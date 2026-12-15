@@ -149,7 +149,6 @@ export class PlayScene extends Phaser.Scene {
     for (const l of [this.beamLoop, this.beltLoop, this.trainLoop]) if (l) this.loops.push(l);
 
     c.inPlay = true;
-    c.services.platform.gameplayStart();
     this.scene.launch(HudScene.KEY, { play: this });
     this.scene.bringToTop(HudScene.KEY);
   }
@@ -538,7 +537,6 @@ export class PlayScene extends Phaser.Scene {
         grantSpecial(p, w.info.reward);
         if (!had) reward = w.info.reward;
       }
-      if (this.level === LEVEL_COUNT || (w.info.boss && firstClear)) c.services.platform.happytime();
     } else {
       penalty = deathPenalty(p.gold);
       p.gold -= penalty;
@@ -546,7 +544,6 @@ export class PlayScene extends Phaser.Scene {
     }
     c.commit();
     c.inPlay = false;
-    c.services.platform.gameplayStop();
     const result: LevelResult = {
       won, level: this.level, gold: w.roundGold, bonus, penalty, cause: w.player.deathCause, reward, kills: w.kills,
       time: w.time, firstClear,
@@ -630,11 +627,7 @@ export class PlayScene extends Phaser.Scene {
     for (const l of this.loops) l.stop();
     this.loops = [];
     this.scale.off('resize', this.onResize, this);
-    const c = ctx();
-    if (c.inPlay) {
-      c.inPlay = false;
-      c.services.platform.gameplayStop();
-    }
+    ctx().inPlay = false;
   }
 }
 

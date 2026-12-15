@@ -14,7 +14,7 @@ function px(v: string | undefined): number {
 
 /**
  * Safe-area insets in CSS px, read from the computed position of `#safe-probe` (index.html), whose edges are set
- * from CrazyGames' `--safe-area-inset-*` variables with an `env(safe-area-inset-*)` fallback.
+ * from `env(safe-area-inset-*)`.
  * Returns zeros when the element, the DOM or computed styles are unavailable. Call again on every resize.
  */
 export function readSafeArea(doc: Document | undefined = typeof document !== 'undefined' ? document : undefined): SafeArea {

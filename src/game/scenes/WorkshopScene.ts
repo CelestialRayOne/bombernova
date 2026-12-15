@@ -1,4 +1,6 @@
 // Workshop: basic upgrades and the four special categories (equip one per category, upgrade each category).
+// Part of the campaign (owner, 2026-12-15): opened from the Campaign menu, the level map, a result card or the pause
+// menu; BACK returns there. LB/RB (or Q/E) switch tabs.
 import Phaser from 'phaser';
 import { BOSSES } from '../../core/levels';
 import {
@@ -6,9 +8,10 @@ import {
 } from '../../core/progress';
 import { BASIC_UPGRADES, type BasicUpgrade, CATEGORIES, type Category, LEVEL_COUNT, SPECIAL_CATEGORY, SPECIAL_IDS, type SpecialId } from '../../core/types';
 import { CSS, UI } from '../config';
+import { type Focusable, NavLayer } from '../nav';
 import { ctx } from '../services';
 import { BASIC_NAMES } from '../strings';
-import { button, chamferFill, chamferStroke, dimmer, drawPanel, formatGold, menuBackdrop, text } from '../ui';
+import { button, chamferFill, chamferStroke, dimmer, drawPanel, formatGold, menuBackdrop, navItem, text } from '../ui';
 
 const BASIC_ICON: Record<BasicUpgrade, string> = { damage: 'icon_damage', hp: 'icon_hp', range: 'icon_range', speed: 'icon_speed', bombs: 'icon_bombs' };
 
@@ -20,20 +23,26 @@ export class WorkshopScene extends Phaser.Scene {
   private live: number | null = null;
   /** Gear changed since: the kept level restarts instead of resuming (owner). */
   private dirty = false;
+  /** Where BACK goes: the screen the shop was opened from. */
+  private from: 'Campaign' | 'Map' = 'Map';
+  /** The first card's button: where the focus starts. */
+  private firstItem: Focusable | null = null;
 
   constructor() {
     super(WorkshopScene.KEY);
   }
 
-  init(data: { next?: number; tab?: 'basic' | 'special'; live?: number | null; dirty?: boolean }): void {
+  init(data: { next?: number; tab?: 'basic' | 'special'; live?: number | null; dirty?: boolean; from?: 'Campaign' | 'Map' }): void {
     this.next = data.next ?? ctx().progress.unlocked;
     this.tab = data.tab ?? this.tab;
     this.live = data.live ?? null;
     this.dirty = data.dirty ?? false;
+    this.from = data.from ?? 'Map';
+    this.firstItem = null;
   }
 
   /** Leave the shop: resume the kept level if nothing changed, otherwise drop it and go to `key`. */
-  private leave(key: 'Map' | 'Play', level?: number): void {
+  private leave(key: 'Campaign' | 'Map' | 'Play', level?: number): void {
     if (this.live !== null && !this.dirty) {
       this.scene.stop();
       this.scene.wake('Hud');
@@ -68,12 +77,16 @@ export class WorkshopScene extends Phaser.Scene {
     cont.add(text(this, width / 2, (height - ph) / 2 + 98, `Changing your gear restarts level ${this.live}.
 Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } }).setOrigin(0.5));
     const by = (height + ph) / 2 - 46;
-    cont.add(button(this, width / 2 - 110, by, 190, 50, 'CANCEL', () => cont.destroy()).root);
+    // Its own navigation layer: Esc / B cancel, and the shop behind can't be reached until it closes.
+    const layer = NavLayer.modal(this, cont, { back: () => cont.destroy() });
+    const cancel = button(this, width / 2 - 110, by, 190, 50, 'CANCEL', () => cont.destroy());
+    cont.add(cancel.root);
     cont.add(button(this, width / 2 + 110, by, 190, 50, 'CONTINUE', () => {
       cont.destroy();
       this.dirty = true;
       fn();
     }, { accent: UI.gold }).root);
+    layer.initial(cancel.nav);
   }
 
   create(): void {
@@ -85,7 +98,7 @@ Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } })
   }
 
   private redraw(): void {
-    this.scene.restart({ next: this.next, tab: this.tab, live: this.live, dirty: this.dirty });
+    this.scene.restart({ next: this.next, tab: this.tab, live: this.live, dirty: this.dirty, from: this.from });
   }
 
   private draw(): void {
@@ -94,6 +107,14 @@ Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } })
     const { width, height } = this.scale;
     const compact = this.compact();
     menuBackdrop(this);
+    const layer = new NavLayer(this, {
+      back: () => this.leave(this.from),
+      tabs: () => {
+        this.tab = this.tab === 'basic' ? 'special' : 'basic';
+        c.sfx('uiClick');
+        this.redraw();
+      },
+    });
     const titleY = compact ? 30 : 38;
     text(this, width / 2, titleY, 'GEAR SHOP', compact ? 32 : 40, CSS.gold, { title: true }).setOrigin(0.5);
     const lv = Math.min(LEVEL_COUNT, this.next);
@@ -104,9 +125,9 @@ Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } })
     const actY = compact ? 76 : row ? 130 : Math.min(height - 46, 552);
     const backX = compact ? 62 : row ? width / 2 - 330 : width / 2 - 170;
     const playX = compact ? width - 104 : row ? width / 2 + 370 : width / 2 + 90;
-    button(this, backX, actY, compact ? 104 : 150, compact ? 40 : row ? 46 : 54, 'BACK', () => this.leave('Map'), { icon: 'icon_back', iconScale: 0.5 });
+    button(this, backX, actY, compact ? 104 : 150, compact ? 40 : row ? 46 : 54, 'BACK', () => this.leave(this.from), { icon: 'icon_back', iconScale: 0.5, navId: 'back' });
     const resume = this.live !== null && !this.dirty;
-    const play = button(this, playX, actY, compact ? 184 : row ? 230 : 280, compact ? 40 : row ? 48 : 60, resume ? `RESUME LEVEL ${lv}` : `PLAY LEVEL ${lv}`, () => this.leave('Play', lv), { accent: UI.lime, size: compact ? 16 : row ? 20 : 24 });
+    const play = button(this, playX, actY, compact ? 184 : row ? 230 : 280, compact ? 40 : row ? 48 : 60, resume ? `RESUME LEVEL ${lv}` : `PLAY LEVEL ${lv}`, () => this.leave('Play', lv), { accent: UI.lime, size: compact ? 16 : row ? 20 : 24, navId: 'play' });
     this.tweens.add({ targets: play.root, scale: 1.04, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     // Gold: under the title on desktop, beside it on phones.
     const goldX = compact ? width / 2 + 120 : width / 2 - 70;
@@ -121,14 +142,15 @@ Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } })
     button(this, tabX - tb / 2 - 6, tabY, tb, tabH, 'UPGRADES', () => {
       this.tab = 'basic';
       this.redraw();
-    }, { accent: this.tab === 'basic' ? UI.gold : UI.mute });
+    }, { accent: this.tab === 'basic' ? UI.gold : UI.mute, navId: 'tab:basic' });
     button(this, tabX + tb / 2 + 6, tabY, tb, tabH, 'SPECIALS', () => {
       this.tab = 'special';
       this.redraw();
-    }, { accent: this.tab === 'special' ? UI.magenta : UI.mute });
+    }, { accent: this.tab === 'special' ? UI.magenta : UI.mute, navId: 'tab:special' });
     const top = compact ? 104 : 170;
     if (this.tab === 'basic') this.drawBasic(top);
     else this.drawSpecials(top);
+    layer.initial(this.firstItem);
   }
 
   /** Phone landscape and other short screens get a tighter layout. */
@@ -180,7 +202,7 @@ Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } })
       }
       const cost = basicCost(id, lvl);
       const can = cost !== null && p.gold >= cost;
-      const b = button(this, x + cw / 2, top + chh - (compact ? 32 : 44), cw - 30, compact ? 44 : 52,cost === null ? 'MAXED' : `${formatGold(cost)}`, () => {
+      const b = button(this, x + cw / 2, top + chh - (compact ? 32 : 44), cw - 30, compact ? 44 : 52, cost === null ? 'MAXED' : `${formatGold(cost)}`, () => {
         if (!can) {
           c.sfx('uiError');
           return;
@@ -192,9 +214,10 @@ Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } })
             this.redraw();
           } else c.sfx('uiError');
         });
-      }, { accent: can ? UI.gold : UI.mute, icon: cost === null ? undefined : 'icon_gold', iconScale: 0.55, sound: false });
+      }, { accent: can ? UI.gold : UI.mute, icon: cost === null ? undefined : 'icon_gold', iconScale: 0.55, sound: false, navId: `buy:${id}` });
       b.setEnabled(cost !== null);
       if (cost !== null && !can) b.label.setColor(CSS.red);
+      if (cost !== null) this.firstItem ??= b.nav;
     });
   }
 
@@ -262,15 +285,17 @@ Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } })
             icon.setTint(0x333a55);
             text(this, tx + ts / 2, ty + ts - 9, `LV ${unlockLevel(s)}`, 11, CSS.mute).setOrigin(0.5);
           } else {
-            this.add.zone(tx + ts / 2, ty + ts / 2, ts, ts).setInteractive({ useHandCursor: true }).on('pointerup', () => onTap(s, eq));
+            const z = this.add.zone(tx + ts / 2, ty + ts / 2, ts, ts).setInteractive({ useHandCursor: true }).on('pointerup', () => onTap(s, eq));
+            const f = navItem(this, { id: `sp:${s}`, rect: () => ({ x: tx, y: ty, w: ts, h: ts }), activate: () => onTap(s, eq), hover: [z], color: UI.magenta, pad: 3 });
+            this.firstItem ??= f;
           }
         });
         const ny = ty + ts + 8;
-        const name = sel ? SPECIALS[sel].name : anyOwned ? 'Tap an item to equip it.' : 'Defeat bosses to unlock specials.';
+        const name = sel ? SPECIALS[sel].name : anyOwned ? 'Select an item to equip it.' : 'Defeat bosses to unlock specials.';
         text(this, x + 12, ny, name, sel ? 15 : 13, sel ? CSS.magenta : CSS.dim, { style: { wordWrap: { width: cw - 24 } } });
         if (sel) text(this, x + 12, ny + 20, SPECIALS[sel].describe(cl), 12, CSS.dim, { style: { wordWrap: { width: cw - 24 } } });
         const b = button(this, x + cw / 2, top + chh - 30, cw - 20, 42, cost === null ? 'MAXED' : `UPGRADE ${formatGold(cost)}`, upgrade,
-          { accent: can ? UI.magenta : UI.mute, sound: false, size: 15 });
+          { accent: can ? UI.magenta : UI.mute, sound: false, size: 15, navId: `cat:${cat}` });
         b.setEnabled(cost !== null);
         if (cost !== null && !can) b.label.setColor(CSS.red);
         return;
@@ -291,18 +316,20 @@ Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } })
         text(this, x + ih + 18, y + ih / 2 - 10, SPECIALS[s].name, 16, owned ? CSS.ink : CSS.mute).setOrigin(0, 0.5);
         text(this, x + ih + 18, y + ih / 2 + 10, owned ? (eq ? 'EQUIPPED' : SPECIALS[s].short) : `Boss level ${unlockLevel(s)}`, 12, eq ? CSS.magenta : CSS.dim).setOrigin(0, 0.5);
         if (owned) {
-          this.add.zone(x + cw / 2, y + ih / 2, cw - 20, ih).setInteractive({ useHandCursor: true }).on('pointerup', () => onTap(s, eq));
+          const z = this.add.zone(x + cw / 2, y + ih / 2, cw - 20, ih).setInteractive({ useHandCursor: true }).on('pointerup', () => onTap(s, eq));
+          const f = navItem(this, { id: `sp:${s}`, rect: () => ({ x: x + 10, y, w: cw - 20, h: ih }), activate: () => onTap(s, eq), hover: [z], color: UI.magenta, pad: 3 });
+          this.firstItem ??= f;
         }
       });
       // Description of the equipped item at this category level.
       const dy = top + 70 + items.length * (ih + 8) + 6;
-      const desc = sel ? SPECIALS[sel].describe(cl) : anyOwned ? 'Tap an item to equip it.' : 'Defeat bosses to unlock specials.';
+      const desc = sel ? SPECIALS[sel].describe(cl) : anyOwned ? 'Select an item to equip it.' : 'Defeat bosses to unlock specials.';
       text(this, x + 14, dy, desc, 14, CSS.dim, { style: { wordWrap: { width: cw - 28 } } });
       if (sel && cl < CATEGORY_MAX) {
         text(this, x + 14, dy + 74, `Next: ${SPECIALS[sel].describe(cl + 1)}`, 13, CSS.lime, { style: { wordWrap: { width: cw - 28 } } });
       }
       const b = button(this, x + cw / 2, top + chh - 40, cw - 24, 50, cost === null ? 'MAXED' : `UPGRADE ${formatGold(cost)}`, upgrade,
-        { accent: can ? UI.magenta : UI.mute, sound: false, size: 17 });
+        { accent: can ? UI.magenta : UI.mute, sound: false, size: 17, navId: `cat:${cat}` });
       b.setEnabled(cost !== null);
       if (cost !== null && !can) b.label.setColor(CSS.red);
     });

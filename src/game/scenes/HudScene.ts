@@ -6,7 +6,8 @@ import { robotsAlive } from '../../core/robots';
 import { LEVEL_COUNT, SPECIAL_CATEGORY, type Dir, type LevelType, type RobotKind, type SpecialId } from '../../core/types';
 import type { GameEvent } from '../../core/world';
 import { CSS, UI } from '../config';
-import { keyLabel } from '../input';
+import { actionPrompt, keyLabel } from '../input';
+import { inputDevice, NavLayer } from '../nav';
 import { ctx } from '../services';
 import { BOSS_TAUNTS, ROBOT_INTRO, ROBOT_NAMES, TIPS, TYPE_INTRO, TYPE_NAMES } from '../strings';
 import { bar, button, dimmer, drawPanel, formatGold, text } from '../ui';
@@ -139,7 +140,7 @@ export class HudScene extends Phaser.Scene {
     if (n) n();
   }
 
-  /** A modal card with an OK-style button (Space/Enter also close it). `seenKey` '' = shown every time. */
+  /** A modal card with an OK-style button (Enter, Space, A or B also close it). `seenKey` '' = shown every time. */
   private card(title: string, body: string, color: number, art: (cont: Phaser.GameObjects.Container, x: number, y: number) => void, seenKey: string, okLabel = 'GOT IT'): void {
     const { width, height } = this.scale;
     const cont = this.add.container(0, 0);
@@ -151,6 +152,7 @@ export class HudScene extends Phaser.Scene {
     const g = this.add.graphics();
     drawPanel(g, px, py, pw, ph, color, 22);
     cont.add(g);
+    NavLayer.modal(this, cont, { back: () => this.closeCard(seenKey), armMs: 350 });
     const compact = ph < 340;
     cont.add(text(this, width / 2, py + 34, title, compact ? 26 : 30, CSS.ink, { title: true }).setOrigin(0.5));
     // Body sits just above the button; the art is centred in whatever space is left and shrunk to fit.
@@ -167,21 +169,16 @@ export class HudScene extends Phaser.Scene {
     const b = button(this, width / 2, btnY, 200, bh, okLabel, () => this.closeCard(seenKey), { accent: color });
     cont.add(b.root);
     this.overlay = cont;
-    const once = (e: KeyboardEvent) => {
-      if (e.code === 'Space' || e.code === 'Enter') {
-        window.removeEventListener('keydown', once);
-        if (this.overlay === cont) this.closeCard(seenKey);
-      }
-    };
-    this.time.delayedCall(350, () => window.addEventListener('keydown', once));
-    cont.once('destroy', () => window.removeEventListener('keydown', once));
   }
 
   private howToCard(): void {
     const k = ctx().progress.settings.keys;
-    const body = this.touch
-      ? 'Drag on the left side to move. Tap the bomb button to lay a bomb. Blast every robot, then find the portal hidden under a brick!'
-      : `Move with ${keyLabel(k.up?.[0] ?? 'ArrowUp')}${keyLabel(k.left?.[0] ?? '')}${keyLabel(k.down?.[0] ?? '')}${keyLabel(k.right?.[0] ?? '')} or WASD. ${keyLabel(k.bomb?.[0] ?? 'Space')} lays a bomb. Blast every robot, then find the portal hidden under a brick!`;
+    const goal = 'Blast every robot, then find the portal hidden under a brick!';
+    const body = inputDevice() === 'pad'
+      ? `Move with the left stick or the D-pad. A lays a bomb. ${goal}`
+      : this.touch
+        ? `Drag on the left side to move. Tap the bomb button to lay a bomb. ${goal}`
+        : `Move with ${keyLabel(k.up?.[0] ?? 'ArrowUp')}${keyLabel(k.left?.[0] ?? '')}${keyLabel(k.down?.[0] ?? '')}${keyLabel(k.right?.[0] ?? '')} or WASD. ${keyLabel(k.bomb?.[0] ?? 'Space')} lays a bomb. ${goal}`;
     this.card('MISSION BRIEFING', body, UI.cyan, (cont, x, y) => {
       cont.add(this.add.image(x - 60, y, 'icon_bombBtn').setScale(1.5));
       cont.add(this.add.image(x + 60, y, 'icon_portal').setScale(1.5));
@@ -324,35 +321,41 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     const g = this.add.graphics();
     drawPanel(g, (width - pw) / 2, (height - ph) / 2, pw, ph, UI.cyan, 22);
     cont.add(g);
+    // Esc / B / Start resume, like the pause key.
+    const resume = () => this.play.togglePause(false);
+    const layer = NavLayer.modal(this, cont, { back: resume, start: resume, wrap: true, memory: 'pause' });
     cont.add(text(this, width / 2, (height - ph) / 2 + 40, 'PAUSED', 36, CSS.ink, { title: true }).setOrigin(0.5));
     const gap = Math.min(66, (ph - 120) / 5);
     const y0 = (height - ph) / 2 + 80 + gap / 2;
     const items: [string, () => void, number?][] = [
-      ['RESUME', () => this.play.togglePause(false), UI.lime],
+      ['RESUME', resume, UI.lime],
       ['RESTART', () => this.play.restart()],
-      ['CONTROLS', () => this.openControls()],
+      ['SETTINGS', () => this.openSettings()],
       ['GEAR SHOP', () => this.leaveTo('Workshop'), UI.gold],
-      ['QUIT TO MAP', () => this.quit()],
+      // Owner (2026-12-15): quitting a level goes back to the main menu.
+      ['QUIT TO MAIN MENU', () => this.quit('Title')],
     ];
-    items.forEach(([label, fn, acc], i) => cont.add(button(this, width / 2, y0 + i * gap, 260, Math.min(52, gap - 8), label, fn, { accent: acc ?? UI.cyan }).root));
+    const made = items.map(([label, fn, acc], i) => button(this, width / 2, y0 + i * gap, 280, Math.min(52, gap - 8), label, fn, { accent: acc ?? UI.cyan }));
+    for (const b of made) cont.add(b.root);
+    layer.initial(made[0]!.nav);
     this.overlay = cont;
   }
 
-  private openControls(): void {
-    this.scene.launch('Controls', { returnTo: HudScene.KEY });
+  private openSettings(): void {
+    this.scene.launch('Settings', { returnTo: HudScene.KEY });
     // The HUD is moved above everything when a level starts: put the overlay above it.
-    this.scene.bringToTop('Controls');
+    this.scene.bringToTop('Settings');
     this.scene.pause();
-    this.scene.get('Controls').events.once('shutdown', () => {
+    this.scene.get('Settings').events.once('closed', () => {
       this.scene.resume();
       this.play.input2.setKeys(ctx().progress.settings.keys);
     });
   }
 
-  private quit(): void {
+  private quit(to: 'Title' | 'Map'): void {
     ctx().music('musicMenu');
     this.scene.stop(this.play.scene.key);
-    this.scene.start('Map');
+    this.scene.start(to);
   }
 
   // ---- Results ----
@@ -369,6 +372,8 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     const g = this.add.graphics();
     drawPanel(g, px, py, pw, ph, r.won ? UI.lime : UI.red, 22);
     cont.add(g);
+    // A bomb key or button still being pressed when the level ends must not click straight through.
+    const layer = NavLayer.modal(this, cont, { armMs: 700 });
     const title = r.won ? (r.level === LEVEL_COUNT ? 'CAMPAIGN COMPLETE!' : 'LEVEL CLEAR!') : 'MISSION FAILED';
     // Short screens: tighter rows so the unlock panel, gold line and buttons never overlap.
     const k = ph < 440;
@@ -411,18 +416,11 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
       ? (r.level < LEVEL_COUNT ? button(this, width / 2 + bw + 10, by, bw, bh, 'NEXT', () => this.play.restart(r.level + 1), { accent: UI.lime }) : null)
       : button(this, width / 2 + bw + 10, by, bw, bh, 'RETRY', () => this.play.restart(), { accent: UI.lime });
     const shop = button(this, width / 2, by, bw, bh, 'GEAR SHOP', () => this.goWorkshop(r), { accent: UI.gold });
-    const map = button(this, width / 2 - bw - 10, by, bw, bh, 'MAP', () => this.quit());
+    const map = button(this, width / 2 - bw - 10, by, bw, bh, 'MAP', () => this.quit('Map'));
     for (const b of [primary, shop, map]) if (b) cont.add(b.root);
+    // Enter, Space or A: the next level (or retry), as before.
+    layer.initial((primary ?? shop).nav);
     this.overlay = cont;
-    const keyNext = (e: KeyboardEvent) => {
-      if ((e.code === 'Space' || e.code === 'Enter') && this.overlay === cont) {
-        window.removeEventListener('keydown', keyNext);
-        if (r.won && r.level < LEVEL_COUNT) this.play.restart(r.level + 1);
-        else if (!r.won) this.play.restart();
-      }
-    };
-    this.time.delayedCall(700, () => window.addEventListener('keydown', keyNext));
-    cont.once('destroy', () => window.removeEventListener('keydown', keyNext));
     ctx().music('musicMenu');
   }
 
@@ -656,14 +654,14 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     if (load.specials.bomb === 'remote' || load.specials.bomb === 'cluster') {
       const s = SPECIALS[load.specials.bomb];
       hints.push(load.specials.bomb === 'remote'
-        ? `[${keyLabel(k.special?.[0] ?? 'KeyQ')}] Detonate remote bombs`
-        : `[${keyLabel(k.special?.[0] ?? 'KeyQ')}] ${s.name} ×${p.quota}`);
+        ? `[${actionPrompt('special', k)}] Detonate remote bombs`
+        : `[${actionPrompt('special', k)}] ${s.name} ×${p.quota}`);
     }
     if (load.specials.move === 'wallpass') {
       // While active, the ring beside the cadet shows the time left (owner: no text).
-      if (p.ghostT <= 0) hints.push(`[${keyLabel(k.ability?.[0] ?? 'KeyE')}] Wall Passer ${p.ghostCd > 0 ? `${Math.ceil(p.ghostCd)}s` : 'READY'}`);
+      if (p.ghostT <= 0) hints.push(`[${actionPrompt('ability', k)}] Wall Passer ${p.ghostCd > 0 ? `${Math.ceil(p.ghostCd)}s` : 'READY'}`);
     }
-    if (load.specials.bomb === 'line') hints.push(`Line bombs: press ${keyLabel(k.bomb?.[0] ?? 'Space')} twice`);
+    if (load.specials.bomb === 'line') hints.push(`Line bombs: press ${actionPrompt('bomb', k)} twice`);
     this.hintText.setVisible(!this.touch && hints.length > 0).setText(hints.join('\n'));
     // Touch.
     this.drawTouch();

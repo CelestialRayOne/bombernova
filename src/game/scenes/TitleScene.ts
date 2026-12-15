@@ -1,9 +1,10 @@
-// Title: a dropping logo with a lit bomb, a ringed planet and shooting stars, the cadet bombing its way through the
-// chasing robot army, and the main menu sliding in. The first screen a portal reviewer sees.
+// Title and main menu (owner, 2026-12-15: PLAY, SETTINGS, CREDITS, QUIT): a dropping logo with a lit bomb, a ringed
+// planet and shooting stars, the cadet bombing its way through the chasing robot army, and the menu sliding in.
 import Phaser from 'phaser';
 import type { Dir, RobotKind } from '../../core/types';
 import type { Robot } from '../../core/world';
 import { CSS, GAME_TITLE, UI } from '../config';
+import { NavLayer } from '../nav';
 import { ctx } from '../services';
 import { button, formatGold, menuBackdrop, text } from '../ui';
 import { CadetRig, RobotRig } from '../view/rigs';
@@ -68,21 +69,29 @@ export class TitleScene extends Phaser.Scene {
     this.events.once('shutdown', () => this.events.off('update', fizz));
 
     const p = c.progress;
+    const platform = c.services.platform;
     const bx = width / 2;
     const by = height * 0.4;
     const bw = Math.min(320, width * 0.4);
-    const next = Math.min(p.unlocked, 150);
-    const buttons = [
-      button(this, bx, by, bw, 62, p.cleared.length ? `CONTINUE (LEVEL ${next})` : 'START MISSION', () => this.scene.start('Play', { level: next }), { accent: UI.lime, size: 24 }),
-      button(this, bx, by + 74, bw, 54, 'LEVEL MAP', () => this.scene.start('Map')),
-      button(this, bx, by + 140, bw, 54, 'GEAR SHOP', () => this.scene.start('Workshop', { next }), { accent: UI.gold }),
-      button(this, bx, by + 206, bw, 54, 'CONTROLS & SETTINGS', () => {
-        this.scene.launch('Controls', { returnTo: TitleScene.KEY });
-        this.scene.bringToTop('Controls');
+    // Keys and controllers move through the menu (round and round); Enter or A on PLAY.
+    const layer = new NavLayer(this, { wrap: true });
+    const items: [string, () => void, number][] = [
+      ['SETTINGS', () => {
+        this.scene.launch('Settings', { returnTo: TitleScene.KEY });
+        this.scene.bringToTop('Settings');
         this.scene.pause();
-        this.scene.get('Controls').events.once('shutdown', () => this.scene.resume());
-      }),
+        this.scene.get('Settings').events.once('closed', () => this.scene.resume());
+      }, UI.cyan],
+      ['CREDITS', () => this.scene.start('Credits'), UI.cyan],
     ];
+    // The desktop app can close itself; a browser tab can't.
+    if (platform.canQuit) items.push(['QUIT', () => platform.quit(), UI.red]);
+    const step = Math.min(66, (height * 0.88 - by - 62) / (items.length + 0.5));
+    const buttons = [
+      button(this, bx, by, bw, 62, 'PLAY', () => this.scene.start('Menu', { menu: 'play' }), { accent: UI.lime, size: 26 }),
+      ...items.map(([label, fn, accent], i) => button(this, bx, by + 74 + i * step, bw, Math.min(54, step - 10), label, fn, { accent })),
+    ];
+    layer.initial(buttons[0]!.nav);
     // UI above the parade (robots respawn every lap, so draw order alone is not enough).
     title.setDepth(10);
     bomb.setDepth(10);
@@ -102,15 +111,8 @@ export class TitleScene extends Phaser.Scene {
     const owned = p.owned.length;
     const stats = `${formatGold(p.gold)} scraps   ·   ${p.cleared.length}/150 levels   ·   ${owned}/12 specials`;
     text(this, 20, height - 34, stats, 18, CSS.gold);
-    text(this, width - 20, height - 34, 'v0.1', 14, CSS.mute).setOrigin(1, 0);
-    const go = (e: KeyboardEvent) => {
-      if (e.code === 'Enter' || e.code === 'Space') {
-        window.removeEventListener('keydown', go);
-        if (this.scene.isActive()) this.scene.start('Play', { level: next });
-      }
-    };
-    window.addEventListener('keydown', go);
-    this.events.once('shutdown', () => window.removeEventListener('keydown', go));
+    const steam = platform.steam();
+    text(this, width - 20, height - 34, steam.running && steam.name ? `${steam.name}  ·  v0.1` : 'v0.1', 14, CSS.mute).setOrigin(1, 0);
   }
 
   /** A ringed planet, twinkling stars and the odd shooting star behind everything. */

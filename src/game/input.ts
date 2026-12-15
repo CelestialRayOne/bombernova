@@ -1,7 +1,10 @@
-// Player input: rebindable keyboard (KeyboardEvent.code) plus touch (joystick and buttons fed by the HUD).
-// Two directions on different axes move diagonally; otherwise the most recently pressed direction wins; presses between fixed steps are queued so none are lost.
+// Player input: rebindable keyboard (KeyboardEvent.code), controllers (owner: full controller support) and touch
+// (joystick and buttons fed by the HUD). Two directions on different axes move diagonally; otherwise the most recently
+// pressed direction wins; presses between fixed steps are queued so none are lost.
 import type { Dir } from '../core/types';
 import type { Input } from '../core/world';
+import { inputDevice } from './nav';
+import { type PadButton, padMove, pollPads } from './pad';
 
 export type Action = 'up' | 'down' | 'left' | 'right' | 'bomb' | 'special' | 'ability' | 'pause';
 export const ACTIONS: readonly Action[] = ['up', 'down', 'left', 'right', 'bomb', 'special', 'ability', 'pause'];
@@ -11,6 +14,19 @@ export const ACTION_NAMES: Readonly<Record<Action, string>> = {
 };
 
 const DIR_OF: Partial<Record<Action, Dir>> = { up: 0, right: 1, down: 2, left: 3 };
+
+/** Controller buttons per action (fixed; Steam Input remaps controllers). Settings shows the same layout. */
+export const PAD_ACTIONS: Readonly<Record<'bomb' | 'special' | 'ability' | 'pause', readonly PadButton[]>> = {
+  bomb: ['A', 'RT'], special: ['B', 'RB'], ability: ['X', 'LB'], pause: ['START', 'BACK'],
+};
+const PAD_PROMPT: Partial<Record<Action, string>> = { bomb: 'A', special: 'B', ability: 'X', pause: 'START' };
+
+/** How to do an action with what the player is using right now: a key, or a controller button. */
+export function actionPrompt(a: Action, keys: Record<string, string[]>): string {
+  const pad = PAD_PROMPT[a];
+  if (pad && inputDevice() === 'pad') return pad;
+  return keyLabel(keys[a]?.[0] ?? '');
+}
 
 export function keyLabel(code: string): string {
   if (code.startsWith('Key')) return code.slice(3);
@@ -38,6 +54,12 @@ export class PlayerInput {
   specialHeldTouch = false;
   private bombHeldKey = false;
   bombHeldTouch = false;
+  private padPrev = new Set<PadButton>();
+  /** Buttons already held when play (re)started: they count only once released and pressed again. */
+  private padLatch = new Set<PadButton>();
+  private padPolled = 0;
+  private padBombHeld = false;
+  private padSpecialHeld = false;
   onPause: (() => void) | null = null;
   enabled = true;
   private readonly kd = (e: KeyboardEvent) => this.keyDown(e);
@@ -124,11 +146,41 @@ export class PlayerInput {
     this.specialHeldTouch = false;
     this.bombHeldKey = false;
     this.bombHeldTouch = false;
+    this.padBombHeld = false;
+    this.padSpecialHeld = false;
+    this.padPolled = 0;
+  }
+
+  /**
+   * The controllers, read once per step: presses since the last step are queued like key presses, and the stick or
+   * D-pad gives the direction. After a break (pause, a card, a menu) whatever is still held is ignored until released,
+   * so the button that closed the menu doesn't lay a bomb.
+   */
+  private pollPad(): ReturnType<typeof padMove> {
+    const now = performance.now();
+    const p = pollPads();
+    if (now - this.padPolled > 250) this.padLatch = new Set(p.held);
+    this.padPolled = now;
+    for (const b of [...this.padLatch]) if (!p.held.has(b)) this.padLatch.delete(b);
+    const prev = this.padPrev;
+    this.padPrev = p.held;
+    const live = (b: PadButton) => p.held.has(b) && !this.padLatch.has(b);
+    const pressed = (list: readonly PadButton[]) => list.some((b) => live(b) && !prev.has(b));
+    if (pressed(PAD_ACTIONS.pause)) this.onPause?.();
+    if (!this.enabled) return null;
+    if (pressed(PAD_ACTIONS.bomb)) this.bombQ++;
+    if (pressed(PAD_ACTIONS.special)) this.specialQ++;
+    if (pressed(PAD_ACTIONS.ability)) this.abilityQ++;
+    this.padBombHeld = PAD_ACTIONS.bomb.some(live);
+    this.padSpecialHeld = PAD_ACTIONS.special.some(live);
+    return padMove(p);
   }
 
   /** One fixed step's input. Queued presses are released one per step. */
   consume(): Input {
-    const dir = this.touchDir ?? (this.held.length ? (this.held[this.held.length - 1] as Dir) : null);
+    const pad = this.pollPad();
+    const keyDir = this.held.length ? (this.held[this.held.length - 1] as Dir) : null;
+    const dir = this.touchDir ?? keyDir ?? pad?.dir ?? null;
     // Two held directions on different axes = diagonal; on the same axis the latest press wins.
     let mx = 0;
     let my = 0;
@@ -139,6 +191,9 @@ export class PlayerInput {
     if (this.touchDir !== null) {
       mx = this.touchVec?.x ?? 0;
       my = this.touchVec?.y ?? 0;
+    } else if (keyDir === null && pad) {
+      mx = pad.mx;
+      my = pad.my;
     }
     const on = this.enabled && dir !== null;
     const out: Input = {
@@ -146,9 +201,9 @@ export class PlayerInput {
       mx: on ? mx : 0,
       my: on ? my : 0,
       bomb: this.bombQ > 0,
-      bombHeld: this.enabled && (this.bombHeldKey || this.bombHeldTouch),
+      bombHeld: this.enabled && (this.bombHeldKey || this.bombHeldTouch || this.padBombHeld),
       specialDown: this.specialQ > 0,
-      specialHeld: this.specialHeldKey || this.specialHeldTouch,
+      specialHeld: this.specialHeldKey || this.specialHeldTouch || this.padSpecialHeld,
       specialUp: false,
       ability: this.abilityQ > 0,
     };

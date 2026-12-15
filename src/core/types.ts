@@ -1,4 +1,5 @@
 // Shared types and constants of the simulation. Coordinates are in tiles; cell (x, y) has its centre at (x, y).
+import type { ModeSettings } from './modes';
 
 export const ROWS = 13;
 export const LEVEL_COUNT = 150;
@@ -78,6 +79,8 @@ export interface Progress {
   found: number[];
   /** Total deaths (stats only). */
   deaths: number;
+  /** The Battle and Survival setups last chosen. */
+  modes: ModeSettings;
 }
 
 /** What the player brings into a level, derived from Progress. */

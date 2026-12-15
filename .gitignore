@@ -10,7 +10,11 @@ Thumbs.db
 # Sound and music candidates for the dev preview (large; regenerate with scripts/harvest-sfx.mjs)
 dev/sfx-candidates/
 dev/sfx-raw/
-*-crazygames.zip
+# Desktop app: compiled main process, packaged builds, and Valve's Steamworks SDK (from the partner site, not ours
+# to publish)
+build/
+release/
+steamworks_sdk/
 __pycache__/
 # Owner's scratch folder (sounds and ideas for later), not tracked
 dev-plans/

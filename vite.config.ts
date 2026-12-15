@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 
-// Relative base is required by CrazyGames (and a future app wrapper).
+// Relative base: the desktop app serves the build from its own folder (app://bombernova/).
 export default defineConfig({
   base: './',
   build: {

@@ -1,10 +1,13 @@
-// Player progress behind the async SaveStore interface (localStorage for now; CrazyGames Data module later).
-// Every load goes through sanitizeProgress, so a corrupt or hand-edited save can never crash the game.
+// Player progress behind the async SaveStore interface: a file in the desktop app (written by electron/saves.cts),
+// localStorage in a browser. Every load goes through sanitizeProgress, so a corrupt or hand-edited save can never
+// crash the game.
+import { sanitizeModes } from '../core/modes';
 import { defaultKeys, defaultProgress, frontier, SAVE_VERSION } from '../core/progress';
 import { BASIC, CATEGORY_MAX } from '../core/progress';
 import {
   BASIC_UPGRADES, CATEGORIES, LEVEL_COUNT, type Progress, SPECIAL_CATEGORY, SPECIAL_IDS, type SpecialId,
 } from '../core/types';
+import type { DesktopBridge, SaveName } from './bridge';
 import { type KeyValue, safeLocalStorage } from './storage';
 
 export interface SaveStore {
@@ -47,6 +50,7 @@ export function sanitizeProgress(raw: unknown): Progress {
   // The level you're on follows from the levels cleared, so a save that skipped levels (the temporary level jump used
   // in testing) comes back to the first level not cleared yet (owner: no jumping ahead). Cleared levels are kept.
   out.unlocked = frontier(out.cleared);
+  out.modes = sanitizeModes(raw.modes);
   if (isRecord(raw.settings)) {
     const s = raw.settings;
     if (isNum(s.sfx, 0, 1)) out.settings.sfx = s.sfx;
@@ -126,6 +130,40 @@ export function kvSaveStore(kv: KeyValue | null, key: string, legacyKeys: readon
         kv?.removeItem(key);
         // An old save left behind must not come back after a reset.
         for (const old of legacyKeys) kv?.removeItem(old);
+      } catch {
+        // ignore
+      }
+    },
+  };
+}
+
+/**
+ * The desktop app: the save is a file in the player's save folder. The app writes it safely (a crash mid-write keeps
+ * the previous save) and in order, so saves can be fired off without waiting.
+ */
+export function bridgeSaveStore(bridge: Pick<DesktopBridge, 'readSave' | 'writeSave' | 'removeSave'>, name: SaveName = 'progress'): SaveStore {
+  let mirror: Progress | null = null;
+  return {
+    async load() {
+      try {
+        mirror = parseProgress(await bridge.readSave(name));
+      } catch {
+        // keep the mirror
+      }
+      return clone(mirror ?? defaultProgress());
+    },
+    async save(p) {
+      mirror = clone(p);
+      try {
+        await bridge.writeSave(name, JSON.stringify(mirror));
+      } catch {
+        // the app logs it; the mirror keeps the session going
+      }
+    },
+    async reset() {
+      mirror = defaultProgress();
+      try {
+        await bridge.removeSave(name);
       } catch {
         // ignore
       }

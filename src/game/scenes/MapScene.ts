@@ -2,16 +2,18 @@
 // 150 levels in six sectors of 25. Each sector is a winding route: the path glows where you have been, pulses
 // up to where you are, and is a faint dotted trail beyond. Every stop shows its level type's picture (bosses show
 // the boss), its number, and badges: cleared, hidden upgrade found. The cadet's helmet marks where you are. Levels
-// you can't play yet are greyed out and faded, and show nothing on hover (owner).
+// you can't play yet are greyed out and faded, and show nothing on hover (owner). Keys and controllers move between
+// the open stops; LB/RB (or Q/E) change sector.
 import Phaser from 'phaser';
 import { BOSSES, levelInfo } from '../../core/levels';
 import { LEVEL_COUNT, type LevelType } from '../../core/types';
 import { toInt } from '../art/paint';
 import { THEMES } from '../art/themes';
 import { CSS, UI } from '../config';
+import { type Focusable, NavLayer } from '../nav';
 import { ctx } from '../services';
 import { ROBOT_NAMES, TYPE_NAMES } from '../strings';
-import { bar, button, chamferFill, chamferStroke, drawPanel, formatGold, menuBackdrop, text } from '../ui';
+import { bar, button, chamferFill, chamferStroke, drawPanel, formatGold, menuBackdrop, navItem, text } from '../ui';
 
 const PER_PAGE = 25;
 const SECTORS = Math.ceil(LEVEL_COUNT / PER_PAGE);
@@ -53,12 +55,20 @@ export class MapScene extends Phaser.Scene {
     // Only levels you've reached count as cleared here (a save from testing may hold clears beyond them).
     const done = (lv: number) => reached(lv) && p.cleared.includes(lv);
     const clearedCount = p.cleared.filter(reached).length;
+    const page = (dp: number) => {
+      const to = Phaser.Math.Clamp(this.page + dp, 0, SECTORS - 1);
+      if (to === this.page) return;
+      c.sfx('uiClick');
+      this.scene.restart({ page: to });
+    };
+    const back = () => this.scene.start('Campaign');
+    const layer = new NavLayer(this, { back, tabs: page });
 
     // ---- Header: back, title, overall progress, scraps, Gear Shop ----
     const titleY = compact ? 26 : 36;
     text(this, width / 2, titleY, 'LEVEL MAP', compact ? 28 : 38, CSS.ink, { title: true }).setOrigin(0.5);
-    button(this, 66, titleY, 110, compact ? 38 : 46, 'BACK', () => this.scene.start('Title'), { icon: 'icon_back', iconScale: 0.5 });
-    button(this, width - 86, titleY, 150, compact ? 38 : 46, 'GEAR SHOP', () => this.scene.start('Workshop', { next: p.unlocked }), { accent: UI.gold });
+    button(this, 66, titleY, 110, compact ? 38 : 46, 'BACK', back, { icon: 'icon_back', iconScale: 0.5, navId: 'back' });
+    button(this, width - 86, titleY, 150, compact ? 38 : 46, 'GEAR SHOP', () => this.scene.start('Workshop', { next: p.unlocked, from: MapScene.KEY }), { accent: UI.gold, navId: 'shop' });
     const statY = compact ? 58 : 78;
     const g0 = this.add.graphics();
     const bw = Math.min(360, width * 0.3);
@@ -91,10 +101,12 @@ export class MapScene extends Phaser.Scene {
       tg.fillStyle(UI.lime, 0.85).fillRect(x + 6, tabY + tabH / 2 - 6, (tabW - 12) * (doneHere / (hi - lo + 1)), 3);
       text(this, x + tabW / 2, tabY - (compact ? 3 : 5), compact ? `${lo}-${hi}` : `SECTOR ${sct + 1} · ${lo}-${hi}`, compact ? 11 : 13, open ? (on ? CSS.ink : CSS.dim) : CSS.mute).setOrigin(0.5);
       const z = this.add.zone(x + tabW / 2, tabY, tabW, tabH).setInteractive({ useHandCursor: true });
-      z.on('pointerup', () => {
+      const pick = () => {
         c.sfx('uiClick');
         this.scene.restart({ page: sct });
-      });
+      };
+      z.on('pointerup', pick);
+      navItem(this, { id: `sector:${sct}`, rect: () => ({ x, y: tabY - tabH / 2, w: tabW, h: tabH }), activate: pick, hover: [z], pad: 4 });
     }
 
     // ---- The route ----
@@ -188,6 +200,8 @@ export class MapScene extends Phaser.Scene {
     const lockedLayer = this.add.container(0, 0).setAlpha(LOCKED_ALPHA);
     lockedLayer.enableFilters();
     lockedLayer.filters?.internal.addColorMatrix().colorMatrix.grayscale(1);
+    let here: Focusable | null = null;
+    let firstOpen: Focusable | null = null;
     for (let i = 0; i <= last - first; i++) {
       const lv = first + i;
       const li = levelInfo(lv);
@@ -238,18 +252,24 @@ export class MapScene extends Phaser.Scene {
       }
       if (open) {
         const z = this.add.zone(x, y, r * 2.2, r * 2.2).setInteractive({ useHandCursor: true });
-        z.on('pointerover', () => {
-          this.tweens.add({ targets: node, scale: 1.1, duration: 120 });
-          info?.setText(describe(lv));
-        });
-        z.on('pointerout', () => {
-          this.tweens.add({ targets: node, scale: 1, duration: 120 });
-          info?.setText(resting());
-        });
-        z.on('pointerup', () => {
+        const lift = (on: boolean) => {
+          this.tweens.add({ targets: node, scale: on ? 1.1 : 1, duration: 120 });
+          info?.setText(on ? describe(lv) : resting());
+        };
+        const play = () => {
           c.sfx('uiClick');
           this.scene.start('Play', { level: lv });
+        };
+        z.on('pointerover', () => lift(true));
+        z.on('pointerout', () => lift(false));
+        z.on('pointerup', play);
+        // Keys and controllers: the same as hovering, and pressing plays it.
+        const f = navItem(this, {
+          id: `stop:${lv}`, rect: () => ({ x: x - r * 1.1, y: y - r * 1.1, w: r * 2.2, h: r * 2.2 }), activate: play, hover: [z],
+          onFocus: (on) => lift(on), color: 0xffffff, pad: 9, round: true,
         });
+        if (lv === current) here = f;
+        firstOpen ??= f;
       } else {
         // Not available yet: faded and greyed with the other locked stops, no lock drawn (owner); no hover, no click.
         lockedLayer.add(node);
@@ -265,17 +285,12 @@ export class MapScene extends Phaser.Scene {
     info = text(this, width / 2 + (compact ? 40 : 60), iy, resting(), compact ? 12 : 16, CSS.ink).setOrigin(0.5);
     // Sector arrows.
     const arrow = (dx: number, label: string, ok: boolean) => {
-      const b = button(this, dx < 0 ? 34 : width - 34, top + areaH / 2, 44, 70, label, () => this.scene.restart({ page: this.page + dx }));
+      const b = button(this, dx < 0 ? 34 : width - 34, top + areaH / 2, 44, 70, label, () => this.scene.restart({ page: this.page + dx }), { navId: dx < 0 ? 'prev' : 'next' });
       b.setEnabled(ok);
     };
     arrow(-1, '◀', this.page > 0);
     arrow(1, '▶', this.page < SECTORS - 1);
-    const kd = (e: KeyboardEvent) => {
-      if (e.code === 'ArrowRight' && this.page < SECTORS - 1) this.scene.restart({ page: this.page + 1 });
-      if (e.code === 'ArrowLeft' && this.page > 0) this.scene.restart({ page: this.page - 1 });
-      if (e.code === 'Escape') this.scene.start('Title');
-    };
-    window.addEventListener('keydown', kd);
-    this.events.once('shutdown', () => window.removeEventListener('keydown', kd));
+    // The focus starts on the level you're on (or this sector's first open level).
+    layer.initial(here ?? firstOpen);
   }
 }

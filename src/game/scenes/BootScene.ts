@@ -1,4 +1,5 @@
-// Boot: wait for fonts, paint textures, load the save, then the title (or a debug level).
+// Boot: wait for fonts, the platform (display mode, Steam) and the save, paint textures, then the title (or a
+// debug level).
 import Phaser from 'phaser';
 import { defaultProgress } from '../../core/progress';
 import { registerShared, registerTheme } from '../art/textures';
@@ -22,13 +23,12 @@ export class BootScene extends Phaser.Scene {
         new Promise((r) => setTimeout(r, 2500)),
       ]).catch(() => {})
       : Promise.resolve();
-    void Promise.all([fontsReady, sv.save.load().catch(() => defaultProgress())]).then(([, progress]) => {
+    void Promise.all([fontsReady, sv.platform.init(), sv.save.load().catch(() => defaultProgress())]).then(([, , progress]) => {
       // Paint after a frame so the loading text shows.
       this.time.delayedCall(30, () => {
         registerShared(this);
         registerTheme(this, 'regular');
         setContext(new GameContext(sv, progress));
-        sv.platform.loadingStop();
         t.destroy();
         const lv = sv.flags.level;
         if (lv && (sv.flags.debug || sv.dev)) this.scene.start('Play', { level: lv });

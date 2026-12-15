@@ -3,7 +3,6 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <meta name="screen-orientation" content="landscape" />
     <title>Bombernova</title>
     <style>
       @font-face { font-family: "Russo One"; src: url("./src/assets/fonts/RussoOne-Regular.ttf") format("truetype"); font-display: block; }
@@ -18,24 +17,18 @@
       #game canvas { display: block; touch-action: none; }
       #safe-probe {
         position: fixed; visibility: hidden; pointer-events: none;
-        top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
-        right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
-        bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
-        left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+        top: env(safe-area-inset-top, 0px); right: env(safe-area-inset-right, 0px);
+        bottom: env(safe-area-inset-bottom, 0px); left: env(safe-area-inset-left, 0px);
       }
-      #rotate { display: none; position: fixed; inset: 0; z-index: 10; background: #070b1a; color: #eaf4ff;
-        font: 600 22px "Chakra Petch", sans-serif; align-items: center; justify-content: center; text-align: center; padding: 30px; }
-      @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } }
+      /* The pointer hides while you play with keys or a controller, and comes back when the mouse moves. */
+      body.no-cursor, body.no-cursor canvas { cursor: none !important; }
       .preload { position: absolute; left: -999px; font-family: "Russo One"; }
       .preload b { font-family: "Chakra Petch"; }
     </style>
-    <!-- CrazyGames SDK v3: loaded from the official URL, never bundled. Off-portal it reports environment "disabled". -->
-    <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
   </head>
   <body>
     <div id="game"></div>
     <div id="safe-probe"></div>
-    <div id="rotate"><div>&#8635;<br />Rotate your device to landscape<br />to play Bombernova</div></div>
     <div class="preload">.<b>.</b></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

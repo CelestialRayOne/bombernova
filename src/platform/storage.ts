@@ -1,7 +1,4 @@
-/**
- * Minimal synchronous key/value storage shape. `window.localStorage`, the CrazyGames SDK Data module
- * (`SDK.data`: getItem/setItem/removeItem, synchronous) and simple test fakes all satisfy it.
- */
+/** Minimal synchronous key/value storage shape. `window.localStorage` and simple test fakes satisfy it. */
 export interface KeyValue {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -18,7 +15,7 @@ export function safeLocalStorage(): KeyValue | null {
   try {
     const ls = (globalThis as { localStorage?: KeyValue }).localStorage;
     if (!ls) return null;
-    const probe = '__brickrush_probe__';
+    const probe = '__bombernova_probe__';
     ls.setItem(probe, '1');
     ls.removeItem(probe);
     return ls;

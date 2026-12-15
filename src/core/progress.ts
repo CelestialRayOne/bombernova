@@ -1,4 +1,5 @@
 // Upgrades, specials, economy and the derived loadout.
+import { defaultModes } from './modes';
 import {
   type BasicUpgrade, BASIC_UPGRADES, type Category, CATEGORIES, LEVEL_COUNT, type Loadout, type Progress, SPECIAL_CATEGORY,
   type SpecialId,
@@ -75,6 +76,7 @@ export function defaultProgress(): Progress {
     cleared: [],
     found: [],
     deaths: 0,
+    modes: defaultModes(),
   };
 }
 

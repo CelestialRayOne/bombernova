@@ -8,7 +8,13 @@ building, tunable at any time; change this file when a choice changes.
 - Name: Bombernova **(owner, 2026-12-15; it was Bomber Frenzy)**. Saves made under the old name carry over.
 - Fast-paced futuristic arena bomber, inspired by Atomic Bomberman's feel (owner: "the golden example") and
   Bomber Friends' landscape, horizontally scrolling arena **(owner)**.
-- CrazyGames web release first, keyboard and touch both first-class **(owner)**. Landscape locked on phones.
+- A PC game on Steam, the way Vampire Survivors did it **(owner, 2026-12-15)**: Windows first; Steam Deck, Linux and
+  Mac if they are not too much hassle **(owner)**. Consoles later **(owner)**. A Steam exclusive on PC **(owner)**; PC and
+  console players must be able to play together one day, but that is low priority **(owner)**.
+- The CrazyGames web release is dropped **(owner)**: no portal SDK, no ads, no web packaging. The browser build stays
+  as the development and test harness (and is what the desktop app runs). Choice: phones are no longer a target (no
+  rotate prompt), but touch controls keep working (touchscreen PCs, the Steam Deck's screen).
+- Keyboard and controller both first-class, menus included **(owner)**; the mouse works everywhere too.
 - No monetization yet; the cadet's suit colour is a parameter so skins can be sold later **(owner)**.
 - Public repo, no licence, all rights reserved **(owner)**.
 
@@ -72,8 +78,21 @@ building, tunable at any time; change this file when a choice changes.
 - Touch: floating joystick on the left half of the screen **(owner)**, action buttons on the right.
 - Keyboard **(owner: WASD free, arrows, Space)**: arrows or WASD move, Space/J lays a bomb, Q/K = bomb-type
   special, E/L = movement special, Esc/P = pause. One button per category **(owner)**. Only categories with an
-  active ability show a button (bomb type: remote and cluster; movement: wall passer). Rebindable in the Controls
-  menu.
+  active ability show a button (bomb type: remote and cluster; movement: wall passer). Rebindable in Settings >
+  Controls.
+- Controllers **(owner: full controller support, menus included)**. Choice: the browser Gamepad API (Steam Input
+  presents any controller as an Xbox one, and lets players remap it), every connected controller steers the one
+  cadet. Left stick (8 equal 45° slices, 0.3 dead zone) or D-pad moves, like the keyboard's 8 directions; A or RT lays
+  a bomb (held keeps laying them), B or RB = bomb special / detonate, X or LB = movement ability, Start or Back
+  pauses. A button still held when a menu or card closes counts only once it is released (it never lays a bomb by
+  accident). Prompts on screen (HUD hints, the first briefing) show controller buttons while a controller is in use.
+  Settings > Controls lists the layout.
+- Menus (choice): arrows (or your movement keys), the D-pad or the stick move the focus to the nearest item that way;
+  Enter, Space (or your bomb key) or A press it; Esc, Backspace (or your pause key) or B go back; Q/E, PageUp/PageDown
+  or LB/RB switch tabs (Settings, Gear Shop, map sectors); Start presses too, and resumes from the pause menu.
+  Hovering with the mouse moves the same focus. The focus shows as a pulsing white outline only while keys or a
+  controller are in use (the first press only shows it), and the mouse pointer hides until the mouse moves. A screen
+  you come back to remembers which item had the focus.
 - Any number of keys can be held at once (say, a diagonal and the bomb key). Some keyboards can't send certain
   combinations of three keys (key ghosting), and no game can see a key that was never sent; `/dev/keys.html` on the
   dev server shows what the keyboard actually sends and which diagonal + bomb combinations get through.
@@ -245,7 +264,9 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
   faint dotted trail beyond **(owner: a clear line of progress)**. Every stop shows a small illustration of its level
   type (not a preview of the level: owner); boss stops show the boss. Badges: cleared, and a bold gold "+" standing
   apart from the stop when its hidden upgrade was found **(owner)**;
-  the cadet's helmet marks where you are. Hovering a stop shows its details in a strip at the bottom.
+  the cadet's helmet marks where you are. Hovering a stop shows its details in a strip at the bottom; with keys or a
+  controller the focus moves between the open stops (it starts on the level you're on) and shows the same details,
+  LB/RB change sector. BACK goes to the Campaign menu (choice).
 - Levels open in order: a level opens once every level before it is cleared, no jumping ahead **(owner)**. Levels you
   can't play yet get the usual "not available" look, greyed out and faded **(owner)**, with no lock drawn **(owner)**, and hovering them
   shows nothing **(owner)**. Choice: 40% opacity; on a locked sector the strip says which level opens it instead of
@@ -403,20 +424,38 @@ levels, pricier than basic upgrades **(owner)**.
 
 ## Menus and onboarding
 
+- Main menu **(owner, 2026-12-15)**: PLAY, SETTINGS, CREDITS, QUIT (QUIT only in the desktop app). PLAY leads to
+  CAMPAIGN, BATTLE and SURVIVAL **(owner)**: big cards with living pictures (choice). CAMPAIGN has SINGLE PLAYER
+  (CONTINUE · LEVEL N, LEVEL MAP), CO-OP and the GEAR SHOP, which only the campaign uses **(owner)**. BATTLE and
+  SURVIVAL each offer LOCAL PLAY and ONLINE PLAY **(owner: "single player and online, or something like that")**;
+  choice: "local" because it covers you against bots as well as friends on the same PC. CO-OP offers WITH FRIENDS,
+  QUICK MATCH and SAME SCREEN. What isn't built yet shows a COMING SOON badge (online play, co-op), and the Battle and
+  Survival setups work but their START waits for the modes (see Game modes).
+- Pausing a level: RESUME, RESTART, SETTINGS, GEAR SHOP, QUIT TO MAIN MENU **(owner: quit goes to the main menu, not
+  the map)**. Choice: the result card keeps NEXT / RETRY, GEAR SHOP and MAP (going on to another level is a campaign
+  step).
+- Settings (an overlay from the main menu or the pause menu; choice: two tabs). GENERAL: display (fullscreen or
+  windowed, desktop app), sound effects, music, screen shake, touch joystick size, reset progress (main menu only,
+  press twice). CONTROLS: the keyboard bindings (two keys per action) and the controller layout.
+- Credits (choice): what the game is made with (Phaser, Electron, Steamworks through steamworks-ffi-node), the fonts
+  (Russo One by Jovanny Lemonad, Chakra Petch by Cadson Demak, SIL OFL) and every recording author, read from
+  CREDITS.md when the game is built so the list always matches the sounds.
 - Every level opens with a dialog the player must confirm (OK, Space or Enter) **(owner: tips must not be missable)**.
   Choice: level number, level type, one tip, and a SOLID / BREAKABLE legend with the two block pictures. Level 1
   shows the mission briefing first; new level types and new robots get their own intro cards.
-- The Gear Shop is reachable from the main menu, the level map, the result cards and the pause menu **(owner)**.
+- The Gear Shop is reachable from the Campaign menu **(owner, 2026-12-15)**, the level map, the result cards and the
+  pause menu **(owner)**; BACK returns to where it was opened from (choice).
   From the pause menu the level is kept while you shop: BACK or RESUME returns to it as it was **(owner)**. Buying an
   upgrade or changing a special restarts it: the first time, a dialog asks to confirm; after that it doesn't ask
   again, since the level will restart anyway **(owner)**. Choice: from then on BACK goes to the map and PLAY starts
   the level afresh.
 - Menu backgrounds run on the game clock, so moving between menus never restarts their animation **(owner)**.
-- Overlays (Controls & Settings) always draw above the screen that opened them **(owner)**.
+- Overlays (Settings) always draw above the screen that opened them **(owner)**, which stays paused until the overlay
+  closes.
 
 - On-screen messages (portal found, all clear, boss warnings...) are large, stay about 3 s and pulse toward the
   viewer like the title logo **(owner)**.
-- Title screen **(owner: first thing portal reviewers see, make it interesting)**. Choice: the logo drops in with a
+- Title screen **(owner: the first thing players see, make it interesting)**. Choice: the logo drops in with a
   lit bomb, a ringed planet and shooting stars behind, the menu slides in, and along the floor the cadet runs from
   the robot army dropping bombs that blow robots apart. No subtitle **(owner)**.
 
@@ -444,6 +483,75 @@ levels, pricier than basic upgrades **(owner)**.
   once per robot spawned, in quick succession **(owner)**. Each boss fight plays one of three boss tracks at random
   **(owner)**. The conveyor belt is very quiet and positional **(owner)**.
 
-## Out of scope for the MVP (owner)
+## Desktop app (PC)
 
-Multiplayer and battle mode, story, skin shop, cloud save, achievements.
+- Electron **(owner: "if you think it's the best decision")**: the web build in a desktop window, as Vampire Survivors
+  shipped. The game is served from its own files at `app://bombernova/`, with no internet access and no Node in the
+  page (sandboxed, a content security policy); it reaches the app only through a small bridge (save files, display
+  mode, quit, Steam status). Debug switches (`?debug=1`, `?level=N`, `?unlock=1`) never reach a packaged build.
+- Saves (choice): one JSON file per Steam account in the app's data folder,
+  `%APPDATA%\Bombernova\saves\<steam id>\progress.json` (`local` instead of the id without Steam): the
+  folder Steam Cloud will sync (Auto-Cloud, set up on the Steamworks site).
+  Written atomically with the previous version kept as a backup; a damaged file falls back to it. The first time a
+  Steam account starts with no save, it takes over the one made without Steam. Display settings stay on the machine
+  (`display.json`: a Steam Deck and a desktop want different ones).
+- Display (choice): fullscreen (borderless) by default; F11 or Alt+Enter switch, as does Settings > General; the
+  window's size, place and maximised state are remembered; never smaller than 1024 x 576.
+- Choice: the level pauses when the window loses focus (Alt+Tab), as PC games do; one copy of the game at a time;
+  a log file in the data folder (`logs/main.log`); a page that crashes reloads (the save is on disk).
+- Steam through steamworks-ffi-node (choice: maintained, and covers lobbies, P2P networking, leaderboards,
+  achievements, cloud and Steam Input; steamworks.js was last updated in 2024). Valve's Steamworks SDK files go in
+  `steamworks_sdk/` (from the partner site, git-ignored); until they are there, or without Steam running, the game
+  runs normally without Steam. App ID 480 (Valve's test app) until the real one exists **(owner: it comes later)**;
+  with the real ID, a packaged game started outside Steam restarts through Steam.
+- Builds: `npm run desktop` (the built game in the app), `npm run desktop:dev` (the Vite dev server with hot reload),
+  `npm run dist:win` (release/win-unpacked/, the folder Steam ships; no installer). The app icon
+  (build-resources/icon.png, from /dev/icon.html: the game's lit bomb on a nova burst) is a placeholder (choice).
+
+## Game modes (owner, 2026-12-15)
+
+Built so far: the menus and the Battle and Survival setups (saved with the progress). The rules below come in later
+updates, in this order: several cadets in one level (on one PC first), online play, Battle, Survival, then Steam
+achievements, leaderboards and Steam Deck checks.
+
+- Online play: Steam lobbies (friends join from the friends list, by invite, or with a lobby code: all three, owner),
+  random players through Quick Match, and Steam's relayed peer-to-peer networking. When the host leaves, the next
+  player takes over and the match goes on **(owner: very important, even though it is more work)**.
+- Co-op campaign: up to 4 cadets **(owner)**. Everyone plays the host's level; everyone keeps their scraps and found
+  upgrades, but a clear only counts in a player's own save if they had reached that level **(owner)**. Upgrades are
+  each player's own; everyone can visit the Gear Shop between levels **(owner)**. Robots and bosses get +50% HP per
+  extra player **(owner)**. A downed cadet is revived by a teammate who stays by them for 5 seconds, Borderlands style;
+  the level is lost when everyone is down **(owner)**. Every flame hurts every player, teammates' too **(owner)**.
+  Everyone gets the hidden upgrade and the boss special **(owner)**; the first one into the portal wins the level for
+  everyone **(owner)**.
+- Same screen on one PC, one controller each **(owner)**, for every mode. How the camera handles levels wider than
+  the screen is still open **(owner: decide later; the owner's idea: today's size on separate PCs, levels compressed
+  for the same screen)**. Low priority **(owner)**.
+- Battle: up to 8 players **(owner)**; queue with friends, random players or against bots, and play each other
+  **(owner)**. One-screen arenas with no scrolling **(owner: about 30 x 17 cells with the edge walls)**. Level type:
+  none or any special type **(owner)**, hazards Classic (the type at its simplest: only 1x1 meteors, the fewest train
+  tracks...) or Escalating (they grow over the round along the campaign's own progression, up to the hardest
+  campaign version, reached when sudden death would start) **(owner, names too)**. No robots **(owner)**. Opponents are
+  other players or bots that play like Atomic Bomberman's computer players, Easy / Normal / Hard **(owner)**. No
+  upgrades: power-ups are found in bricks, flames kill instantly (no HP) **(owner)**. Basic power-ups (bombs, flame
+  range, speed) are common, special ones rare; two sliders: the share of bricks with a power-up (50% by default) and
+  the chance a power-up is upgraded to a special one (10% by default) **(owner)**. Special power-ups are the campaign
+  specials that work in PvP, plus a curse **(owner; what each one does is decided later)**. Rounds: first to N
+  (1, 2 of 3, 3 of 5, 4 of 7, 5 of 9) **(owner)**; choice: first to 3 by default, rounds of 2:30. Sudden death off by
+  default **(owner)**. Teams as players like, any split (1v7, 3v3, 3v4) **(owner)**; choice: up to four teams, every
+  player for themselves when teams are off. Quick Match fills empty seats with bots after a while, and players can
+  choose to wait longer for people **(owner)**. Choice: the default setup is you and three Normal bots; RANDOM is also a
+  level type.
+- Survival: choose the level type **(owner)** (choice: RANDOM too); last as long as you can. Robots come out of
+  portals; over time more robot types, more base stats, better AI and more portals **(owner)**, about one campaign
+  level stronger every 5 seconds (500 s feels like level 100) **(owner)**, gradually. Robots drop the power-ups: the
+  campaign upgrades plus rare specials, balanced so players grow about as fast as the robots until they reach their
+  peak (about the 8-minute mark), while the robots never stop growing **(owner)**. Player HP and flame damage apply
+  **(owner)**; revives as in co-op **(owner)**. +50% power-ups for each extra player **(owner)**. The arena is as big as
+  a campaign level **(owner)**. No Classic / Escalating choice **(owner)**. Steam leaderboards for the time survived,
+  per level type, solo and co-op **(owner)**.
+- Launch with Steam achievements, cloud saves, rich presence and the Survival leaderboards **(owner)**.
+
+## Out of scope for now (owner)
+
+Story, skin shop.

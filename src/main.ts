@@ -1,12 +1,19 @@
-// Composition root: platform services, page lifecycle, input hygiene, Phaser boot.
+// Composition root: platform services (the desktop app, or a browser in development), lifecycle, input hygiene,
+// Phaser boot.
 import Phaser from 'phaser';
-import { createPlatform, localStorageSaveStore, onVisibilityChange, readSafeArea, webAudio } from './platform';
+import { createPlatform, createSaveStore, onVisibilityChange, readSafeArea, webAudio } from './platform';
 import { BASE_HEIGHT, BASE_WIDTH, PAGE_BG, parseFlags } from './game/config';
+import { attachNav } from './game/nav';
+import { BattleSetupScene } from './game/scenes/BattleSetupScene';
 import { BootScene } from './game/scenes/BootScene';
-import { ControlsScene } from './game/scenes/ControlsScene';
+import { CampaignScene } from './game/scenes/CampaignScene';
+import { CreditsScene } from './game/scenes/CreditsScene';
 import { HudScene } from './game/scenes/HudScene';
 import { MapScene } from './game/scenes/MapScene';
+import { MenuScene } from './game/scenes/MenuScene';
 import { PlayScene } from './game/scenes/PlayScene';
+import { SettingsScene } from './game/scenes/SettingsScene';
+import { SurvivalSetupScene } from './game/scenes/SurvivalSetupScene';
 import { TitleScene } from './game/scenes/TitleScene';
 import { WorkshopScene } from './game/scenes/WorkshopScene';
 import { CadetRig, RobotRig } from './game/view/rigs';
@@ -15,19 +22,15 @@ import { ctx, provideServices } from './game/services';
 const flags = parseFlags(location.search);
 const platform = createPlatform();
 const audio = webAudio();
-const save = localStorageSaveStore();
+const save = createSaveStore();
 let lastTouch = 0;
 window.addEventListener('touchstart', () => { lastTouch = Date.now(); }, { capture: true, passive: true });
 const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const forceTouch = new URLSearchParams(location.search).get('touch') === '1';
 
-platform.loadingStart();
-void platform.init().then(() => audio.setHostMuted(platform.isMutedByHost()));
-platform.onMuteChange((muted) => audio.setHostMuted(muted));
-
 provideServices({
   platform, audio, save, flags, dev: import.meta.env.DEV, readSafeArea: () => readSafeArea(),
-  isTouch: () => forceTouch || coarse || lastTouch > 0 || platform.deviceType() === 'mobile' || platform.deviceType() === 'tablet',
+  isTouch: () => forceTouch || coarse || lastTouch > 0,
 });
 
 // Audio may only start inside a user gesture (iOS).
@@ -41,7 +44,7 @@ audio.setFocused(document.hasFocus());
 // menu music immediately; the others keep the context suspended until the first click or key press anywhere.
 unlock();
 
-// Portal input hygiene: no page scrolling from keys or wheel, no context menu.
+// Input hygiene: no page scrolling from keys or wheel (nor Ctrl+wheel zoom), no context menu.
 const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Spacebar', 'PageUp', 'PageDown']);
 window.addEventListener('keydown', (e) => { if (SCROLL_KEYS.has(e.key)) e.preventDefault(); }, { passive: false });
 window.addEventListener('wheel', (e) => e.preventDefault(), { passive: false });
@@ -73,24 +76,23 @@ const game = new Phaser.Game({
     width: Math.round(BASE_WIDTH * baseScale),
     height: Math.round(BASE_HEIGHT * baseScale),
   },
-  scene: [BootScene, TitleScene, MapScene, WorkshopScene, PlayScene, HudScene, ControlsScene],
+  scene: [
+    BootScene, TitleScene, MenuScene, CampaignScene, BattleSetupScene, SurvivalSetupScene, CreditsScene, MapScene, WorkshopScene,
+    PlayScene, HudScene, SettingsScene,
+  ],
 });
 
-// Hidden tab: stop gameplay reporting, silence audio and pause the level.
+// Keys and controllers in every menu (the player's own movement, bomb and pause keys work there too).
+attachNav(game, () => ctx().progress.settings.keys);
+
+// Hidden (minimised, another tab) or, in the desktop app, out of focus (Alt+Tab, another window): silence audio and
+// pause the level, as PC games do.
 onVisibilityChange((visible) => {
   audio.suspend(!visible);
-  if (!visible) {
-    platform.gameplayStop();
-    const play = game.scene.getScene(PlayScene.KEY) as PlayScene | null;
-    if (play?.scene.isActive() && !play.paused) play.togglePause(true);
-    return;
-  }
-  try {
-    if (ctx().inPlay) platform.gameplayStart();
-  } catch {
-    // still booting
-  }
-}, { includeFocus: false });
+  if (visible) return;
+  const play = game.scene.getScene(PlayScene.KEY) as PlayScene | null;
+  if (play?.scene.isActive() && !play.paused) play.togglePause(true);
+}, { includeFocus: platform.kind === 'desktop' });
 
 function updateRenderScale(): void {
   const k = renderScale();
@@ -104,15 +106,10 @@ function updateRenderScale(): void {
 window.addEventListener('resize', updateRenderScale);
 window.visualViewport?.addEventListener('resize', updateRenderScale);
 
-// Mobile browsers may drop the WebGL context; textures are painted at boot, so reload (progress is saved).
+// A GPU reset (driver update, a crash) can drop the WebGL context; textures are painted at boot, so reload
+// (progress is saved).
 game.canvas.addEventListener('webglcontextlost', (e) => e.preventDefault(), false);
 game.canvas.addEventListener('webglcontextrestored', () => location.reload(), false);
-
-try {
-  (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.('landscape').catch(() => {});
-} catch {
-  // not supported
-}
 
 if (flags.debug || import.meta.env.DEV) {
   const play = () => game.scene.getScene(PlayScene.KEY) as PlayScene | null;

@@ -1,11 +1,7 @@
-// Page lifecycle helper. The game decides what to do (pause, gameplayStop, resume); this only reports changes.
+// Page lifecycle helper. The game decides what to do (pause, mute); this only reports changes.
 
 export interface VisibilityOptions {
-  /**
-   * Also treat window blur as "hidden" (default false). The CrazyGames docs (https://docs.crazygames.com/sdk/game/,
-   * checked 2026-11-20) say of gameplayStop: "Don't call this event when the user switches focus or leaves the game
-   * area (we handle this on our side)." So focus loss must not drive `gameplayStop`; only opt in for local pausing.
-   */
+  /** Also treat window blur as "hidden" (default false): the desktop app pauses when it loses focus. */
   includeFocus?: boolean;
   /** Override for tests. Default: the global `document` / `window`. */
   doc?: Pick<Document, 'addEventListener' | 'removeEventListener' | 'visibilityState'> & { hasFocus?: () => boolean };

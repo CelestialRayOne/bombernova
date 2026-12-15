@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultProgress } from '../core/progress';
-import { DEFAULT_SAVE_KEY, LEGACY_SAVE_KEYS, localStorageSaveStore, parseProgress, sanitizeProgress } from './save';
+import { bridgeSaveStore, DEFAULT_SAVE_KEY, LEGACY_SAVE_KEYS, localStorageSaveStore, parseProgress, sanitizeProgress } from './save';
 
 describe('save: the rename to Bombernova (owner)', () => {
   const fakeStorage = (init: Record<string, string>) => {
@@ -29,6 +29,65 @@ describe('save: the rename to Bombernova (owner)', () => {
     await store.reset();
     expect(m.size).toBe(0);
     expect((await localStorageSaveStore(DEFAULT_SAVE_KEY, kv).load()).gold).toBe(defaultProgress().gold);
+  });
+});
+
+describe('save: the desktop app keeps it in a file (through the bridge)', () => {
+  const fakeBridge = () => {
+    const files = new Map<string, string>();
+    const writes: string[] = [];
+    return {
+      files,
+      writes,
+      bridge: {
+        readSave: async (n: 'progress') => files.get(n) ?? null,
+        writeSave: async (n: 'progress', d: string) => {
+          writes.push(n);
+          files.set(n, d);
+        },
+        removeSave: async (n: 'progress') => {
+          files.delete(n);
+        },
+      },
+    };
+  };
+
+  it('a new player starts fresh; progress and the mode setups are written and read back', async () => {
+    const { bridge, files, writes } = fakeBridge();
+    const store = bridgeSaveStore(bridge);
+    const p = await store.load();
+    expect(p).toEqual(defaultProgress());
+    p.gold = 99;
+    p.cleared = [1];
+    p.modes.battle.arena = 'train';
+    p.modes.battle.powerups = 0.7;
+    await store.save(p);
+    expect(writes).toEqual(['progress']);
+    const back = await bridgeSaveStore(bridge).load();
+    expect(back.gold).toBe(99);
+    expect(back.unlocked).toBe(2);
+    expect(back.modes.battle.arena).toBe('train');
+    expect(back.modes.battle.powerups).toBe(0.7);
+    await store.reset();
+    expect(files.size).toBe(0);
+  });
+
+  it('a damaged file never crashes the game, and a failing disk keeps the session going', async () => {
+    const { bridge, files } = fakeBridge();
+    files.set('progress', '{not json');
+    expect((await bridgeSaveStore(bridge).load()).gold).toBe(0);
+    const broken = { ...bridge, writeSave: async () => { throw new Error('disk full'); } };
+    const store = bridgeSaveStore(broken);
+    const p = await store.load();
+    p.gold = 5;
+    await expect(store.save(p)).resolves.toBeUndefined();
+    expect((await store.load()).gold).toBe(0); // the load reads the file again (still the damaged one)
+  });
+
+  it('a save from before the mode setups gets the defaults', () => {
+    const old = { ...defaultProgress() } as Record<string, unknown>;
+    delete old.modes;
+    expect(sanitizeProgress(JSON.parse(JSON.stringify(old))).modes).toEqual(defaultProgress().modes);
   });
 });
 

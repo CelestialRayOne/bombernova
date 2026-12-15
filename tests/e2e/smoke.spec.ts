@@ -1,6 +1,6 @@
 /* global window, localStorage */
-// Smoke tests against the production build: boot, menus, a level played with real input, win/lose flows, saving,
-// the Workshop, every level type, and the portrait-phone rotate prompt.
+// Smoke tests against the production build: boot, the menus (mouse, keys and a controller), a level played with real
+// input, win/lose flows, saving, the Workshop, the mode setups and every level type.
 import { expect, type Page, test } from '@playwright/test';
 
 type G = {
@@ -76,12 +76,51 @@ async function clickLabel(page: Page, scene: string, label: string): Promise<voi
 
 const active = (page: Page, key: string) => page.waitForFunction((k) => window.__game.game.scene.isActive(k), key, { timeout: 15_000 });
 
-test.describe('landscape', () => {
-  test.skip(({ isMobile, viewport }) => !!isMobile && !!viewport && viewport.height > viewport.width, 'portrait has its own test');
+/** Main menu -> PLAY -> CAMPAIGN (the cards slide in, so wait for them). */
+async function toCampaign(page: Page): Promise<void> {
+  await clickLabel(page, 'Title', 'PLAY');
+  await active(page, 'Menu');
+  await page.waitForTimeout(700);
+  await clickLabel(page, 'Menu', 'CAMPAIGN');
+  await active(page, 'Campaign');
+  await page.waitForTimeout(300);
+}
 
-  test('title -> start mission -> level 1 plays with real input', async ({ page }) => {
+/** A fake controller (the browser's Gamepad API), driven by the test through `window.__pad`. */
+async function fakePad(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const pad = {
+      id: 'Test controller', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })),
+    };
+    (window as unknown as { __pad: typeof pad }).__pad = pad;
+    navigator.getGamepads = () => [pad as unknown as Gamepad, null, null, null];
+  });
+}
+const PAD = { A: 0, B: 1, X: 2, START: 9, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 } as const;
+async function padButton(page: Page, b: keyof typeof PAD, on: boolean): Promise<void> {
+  await page.evaluate(([i, v]) => {
+    const pad = (window as unknown as { __pad: { buttons: { pressed: boolean; value: number }[] } }).__pad;
+    pad.buttons[i as number] = { pressed: v as boolean, value: v ? 1 : 0 };
+  }, [PAD[b], on] as const);
+}
+async function padPress(page: Page, b: keyof typeof PAD, wait = 300): Promise<void> {
+  await padButton(page, b, true);
+  await page.waitForTimeout(100);
+  await padButton(page, b, false);
+  await page.waitForTimeout(wait);
+}
+async function padStick(page: Page, x: number, y: number): Promise<void> {
+  await page.evaluate(([x, y]) => {
+    (window as unknown as { __pad: { axes: number[] } }).__pad.axes = [x, y, 0, 0];
+  }, [x, y] as const);
+}
+
+test.describe('desktop browser', () => {
+  test('main menu -> play -> campaign -> start: level 1 plays with real input', async ({ page }) => {
     await boot(page);
-    await clickLabel(page, 'Title', 'START MISSION');
+    await toCampaign(page);
+    await clickLabel(page, 'Campaign', 'START CAMPAIGN');
     await active(page, 'Play');
     await untilRunning(page);
     const start = await page.evaluate(() => ({ ...window.__game.world()!.player }));
@@ -209,7 +248,8 @@ test.describe('landscape', () => {
   test('map and workshop: buying an upgrade spends gold', async ({ page }) => {
     await boot(page);
     await page.evaluate(() => window.__game.give(5000));
-    await clickLabel(page, 'Title', 'LEVEL MAP');
+    await toCampaign(page);
+    await clickLabel(page, 'Campaign', 'LEVEL MAP');
     await active(page, 'Map');
     await clickLabel(page, 'Map', 'GEAR SHOP');
     await active(page, 'Workshop');
@@ -244,7 +284,8 @@ test.describe('landscape', () => {
       p.cleared = [1, 2, 3];
       p.unlocked = 4;
     });
-    await clickLabel(page, 'Title', 'LEVEL MAP');
+    await toCampaign(page);
+    await clickLabel(page, 'Campaign', 'LEVEL MAP');
     await active(page, 'Map');
     await page.waitForTimeout(500);
     // Screen position of a stop (the centre of its node), and the info strip's text.
@@ -301,23 +342,128 @@ test.describe('landscape', () => {
     expect(errors).toEqual([]);
   });
 
-  test('pause menu: controls open on top of it, workshop is reachable', async ({ page }) => {
+  test('pause menu: settings open on top of it and keep it paused through tab changes; workshop is reachable', async ({ page }) => {
     await boot(page, '?debug=1&level=3&nointro=1', 'Play');
     await untilRunning(page);
     await page.keyboard.press('Escape');
     await page.waitForTimeout(300);
-    await clickLabel(page, 'Hud', 'CONTROLS');
-    await active(page, 'Controls');
+    await clickLabel(page, 'Hud', 'SETTINGS');
+    await active(page, 'Settings');
     // Drawn after (above) the HUD and its pause menu.
     const order = await page.evaluate(() => {
       const keys = (window.__game.game.scene as unknown as { scenes: { sys: { settings: { key: string } } }[] }).scenes.map((x) => x.sys.settings.key);
-      return { hud: keys.indexOf('Hud'), controls: keys.indexOf('Controls') };
+      return { hud: keys.indexOf('Hud'), settings: keys.indexOf('Settings') };
     });
-    expect(order.controls).toBeGreaterThan(order.hud);
-    await clickLabel(page, 'Controls', 'DONE');
+    expect(order.settings).toBeGreaterThan(order.hud);
+    // Switching tabs rebuilds the overlay: the HUD under it must stay paused until DONE.
+    await page.keyboard.press('KeyE');
+    await page.waitForTimeout(400);
+    await clickLabel(page, 'Settings', 'GENERAL');
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => window.__game.game.scene.isActive('Hud'))).toBe(false);
+    await clickLabel(page, 'Settings', 'DONE');
     await page.waitForTimeout(300);
+    expect(await page.evaluate(() => window.__game.game.scene.isActive('Hud'))).toBe(true);
     await clickLabel(page, 'Hud', 'GEAR SHOP');
     await active(page, 'Workshop');
+    expect(errors).toEqual([]);
+  });
+
+  test('pause menu: quit goes to the main menu (owner)', async ({ page }) => {
+    await boot(page, '?debug=1&level=3&nointro=1', 'Play');
+    await untilRunning(page);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    await clickLabel(page, 'Hud', 'QUIT TO MAIN MENU');
+    await active(page, 'Title');
+    expect(await page.evaluate(() => window.__game.game.scene.isActive('Play'))).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  test('keyboard only: through the menus to the Battle setup; a change is saved; Esc backs out', async ({ page }) => {
+    await boot(page);
+    const scenes = () => page.evaluate(() => (window.__game.game.scene as unknown as { getScenes(a: boolean): { scene: { key: string } }[] }).getScenes(true).map((s) => s.scene.key).join(','));
+    await page.keyboard.press('Enter'); // PLAY
+    await active(page, 'Menu');
+    await page.waitForTimeout(600);
+    await page.keyboard.press('ArrowRight'); // CAMPAIGN -> BATTLE
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(700);
+    await page.keyboard.press('Enter'); // LOCAL PLAY
+    await active(page, 'BattleSetup');
+    await page.waitForTimeout(300);
+    await page.keyboard.press('ArrowRight'); // TYPE: NONE -> ICE
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowRight'); // HAZARDS: CLASSIC -> ESCALATING
+    await page.waitForTimeout(700); // the save is async
+    const b = await page.evaluate(() => (window.__game.progress() as unknown as { modes: { battle: { arena: string; hazards: string } } }).modes.battle);
+    expect(b).toEqual(expect.objectContaining({ arena: 'ice', hazards: 'escalating' }));
+    await page.reload();
+    await page.waitForFunction(() => !!window.__game && window.__game.game.scene.isActive('Title'));
+    const saved = await page.evaluate(() => (window.__game.progress() as unknown as { modes: { battle: { arena: string } } }).modes.battle.arena);
+    expect(saved).toBe('ice');
+    await page.waitForTimeout(1000);
+    await page.keyboard.press('Enter');
+    await active(page, 'Menu');
+    await page.waitForTimeout(500);
+    await page.keyboard.press('Escape');
+    await active(page, 'Title');
+    expect(await scenes()).toBe('Title');
+    expect(errors).toEqual([]);
+  });
+
+  test('controller: menus with the D-pad and A/B; in a level the stick moves, A lays a bomb, Start pauses and resumes', async ({ page }) => {
+    await fakePad(page);
+    await boot(page);
+    await padPress(page, 'A', 700); // PLAY
+    await active(page, 'Menu');
+    await padPress(page, 'RIGHT'); // CAMPAIGN -> BATTLE
+    await padPress(page, 'A', 700);
+    expect(await page.evaluate(() => (window.__game.game.scene.getScene('Menu') as unknown as { menu: string }).menu)).toBe('battle');
+    await padPress(page, 'B', 700); // back to PLAY
+    await padPress(page, 'B', 700); // back to the main menu
+    await active(page, 'Title');
+    // A level, no intro cards.
+    await page.evaluate(() => window.__game.play(5));
+    await page.waitForFunction(() => window.__game.world()?.info.level === 5, null, { timeout: 15_000 });
+    await page.waitForTimeout(1000);
+    for (let i = 0; i < 6 && !(await page.evaluate(() => (window.__game.world()?.time ?? 0) > 0.3)); i++) await padPress(page, 'A', 500);
+    const start = await page.evaluate(() => ({ ...window.__game.world()!.player }));
+    const bombs0 = await page.evaluate(() => (window.__game.world() as unknown as { bombs: unknown[] }).bombs.length);
+    await padStick(page, 1, 0.1);
+    await page.waitForTimeout(500);
+    await padStick(page, 0, 0);
+    await padPress(page, 'A', 200);
+    const after = await page.evaluate(() => ({ ...window.__game.world()!.player, bombs: (window.__game.world() as unknown as { bombs: unknown[] }).bombs.length }));
+    expect(Math.abs(after.x - start.x) + Math.abs(after.y - start.y)).toBeGreaterThan(0.3);
+    expect(after.bombs).toBe(bombs0 + 1);
+    await padPress(page, 'START', 300);
+    expect(await page.evaluate(() => (window.__game.game.scene.getScene('Play') as unknown as { paused: boolean }).paused)).toBe(true);
+    await padPress(page, 'START', 300);
+    expect(await page.evaluate(() => (window.__game.game.scene.getScene('Play') as unknown as { paused: boolean }).paused)).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  test('every new screen opens without errors (Play, Campaign, co-op, Battle and Survival setups, credits, settings)', async ({ page }) => {
+    await boot(page);
+    for (const [key, data] of [
+      ['Menu', { menu: 'play' }], ['Campaign', {}], ['Menu', { menu: 'coop' }], ['Menu', { menu: 'battle' }], ['BattleSetup', {}],
+      ['Menu', { menu: 'survival' }], ['SurvivalSetup', {}], ['Credits', {}], ['Title', {}],
+    ] as const) {
+      await page.evaluate(([k, d]) => {
+        const g = window.__game.game.scene as unknown as { getScenes(a: boolean): { scene: { start(k: string, d: object): void } }[] };
+        g.getScenes(true)[0]!.scene.start(k, d);
+      }, [key, data] as const);
+      await active(page, key);
+      await page.waitForTimeout(400);
+    }
+    await clickLabel(page, 'Title', 'SETTINGS');
+    await active(page, 'Settings');
+    await clickLabel(page, 'Settings', 'CONTROLS');
+    await page.waitForTimeout(300);
+    await clickLabel(page, 'Settings', 'DONE');
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => window.__game.game.scene.isActive('Title'))).toBe(true);
     expect(errors).toEqual([]);
   });
 
@@ -332,15 +478,5 @@ test.describe('landscape', () => {
       expect(['play', 'lost', 'won'], `level ${level}`).toContain(w.status);
     }
     expect(errors).toEqual([]);
-  });
-});
-
-test.describe('portrait phone', () => {
-  test.skip(({ isMobile, viewport }) => !(isMobile && viewport && viewport.height > viewport.width), 'portrait only');
-
-  test('shows the rotate prompt', async ({ page }) => {
-    await page.goto('./');
-    await expect(page.locator('#rotate')).toBeVisible();
-    await expect(page.locator('#rotate')).toContainText('Rotate your device');
   });
 });

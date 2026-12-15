@@ -1,6 +1,8 @@
-// UI kit: neon sci-fi panels, buttons, text, bars. All drawn with Graphics (crisp at any scale).
+// UI kit: neon sci-fi panels, buttons, text, bars. All drawn with Graphics (crisp at any scale). Buttons join the
+// screen's navigation layer (src/game/nav.ts) by themselves, so keys and controllers reach every one of them.
 import Phaser from 'phaser';
 import { CSS, FONT_TITLE, FONT_UI, UI } from './config';
+import { type Focusable, NavLayer, type Rect } from './nav';
 import { ctx } from './services';
 
 export function text(scene: Phaser.Scene, x: number, y: number, s: string, size: number, color: string = CSS.ink, opts: { title?: boolean; style?: Partial<Phaser.Types.GameObjects.Text.TextStyle> } = {}): Phaser.GameObjects.Text {
@@ -59,6 +61,10 @@ export interface Button {
   setText(s: string): void;
   setAccent(c: number): void;
   enabled(): boolean;
+  /** Press it as a click would (if enabled). */
+  press(): void;
+  /** Its entry in the navigation layer (null when made outside one, or with `nav: false`). */
+  nav: Focusable | null;
 }
 
 export interface ButtonOpts {
@@ -68,6 +74,107 @@ export interface ButtonOpts {
   iconScale?: number;
   sound?: boolean;
   fill?: number;
+  /** Leave it out of keyboard / controller navigation. */
+  nav?: false;
+  /** Name used to keep the focus on it when the screen is rebuilt (default: its label). */
+  navId?: string;
+}
+
+/** Bounds of something drawn at (0, 0) ± w/2, h/2 inside `obj`, in scene coordinates (follows parent containers). */
+export function worldRect(obj: Phaser.GameObjects.Container | Phaser.GameObjects.Zone, w: number, h: number): Rect {
+  const m = obj.getWorldTransformMatrix();
+  const sx = Math.abs(m.scaleX) || 1;
+  const sy = Math.abs(m.scaleY) || 1;
+  return { x: m.tx - (w * sx) / 2, y: m.ty - (h * sy) / 2, w: w * sx, h: h * sy };
+}
+
+/** Visible all the way up its parent containers. */
+export function shown(obj: Phaser.GameObjects.GameObject & { visible: boolean }): boolean {
+  let o: (Phaser.GameObjects.GameObject & { visible: boolean }) | null = obj;
+  while (o) {
+    if (!o.visible || !o.active) return false;
+    o = o.parentContainer;
+  }
+  return true;
+}
+
+/** The focus ring's outline around `r` (items that aren't buttons: map stops, tabs, sliders). */
+function drawRing(g: Phaser.GameObjects.Graphics, r: Rect, color = 0xffffff, cut = 10): void {
+  g.clear();
+  g.lineStyle(3, color, 1);
+  chamferStroke(g, r.x, r.y, r.w, r.h, Math.min(cut, r.w / 2, r.h / 2));
+}
+
+/** A pulsing focus ring graphic (hidden until shown). */
+function pulsingRing(scene: Phaser.Scene): { g: Phaser.GameObjects.Graphics; show(on: boolean): void } {
+  const g = scene.add.graphics().setVisible(false);
+  let tween: Phaser.Tweens.Tween | null = null;
+  return {
+    g,
+    show(on) {
+      if (on === g.visible) return;
+      g.setVisible(on);
+      tween?.remove();
+      tween = null;
+      if (on) {
+        g.setAlpha(1);
+        tween = scene.tweens.add({ targets: g, alpha: 0.5, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      }
+    },
+  };
+}
+
+/**
+ * Something on screen that isn't a button but takes the focus (a map stop, a tab, a slider): joins the scene's
+ * current navigation layer and draws a pulsing ring around `rect()` while focused.
+ */
+export function navItem(scene: Phaser.Scene, spec: {
+  rect: () => Rect;
+  activate: () => void;
+  adjust?: (dir: -1 | 1) => boolean;
+  canFocus?: () => boolean;
+  onFocus?: (on: boolean) => void;
+  id?: string;
+  color?: number;
+  pad?: number;
+  /** A round ring (map stops) instead of the chamfered box. */
+  round?: boolean;
+  /** Hovering these with the mouse moves the focus here too. */
+  hover?: readonly Phaser.GameObjects.Zone[];
+}): Focusable | null {
+  const layer = NavLayer.of(scene);
+  if (!layer) return null;
+  const ring = pulsingRing(scene);
+  ring.g.setDepth(1000);
+  const pad = spec.pad ?? 6;
+  // `onFocus` hears only when the shown focus changes: with the mouse the focus is never shown, so hover effects
+  // (the level map's info strip) are left to the mouse.
+  let lit = false;
+  const f: Focusable = {
+    id: spec.id,
+    bounds: spec.rect,
+    setFocus(on, show) {
+      if (!ring.g.active) return;
+      if (show) {
+        const r = spec.rect();
+        if (spec.round) {
+          ring.g.clear().lineStyle(3, spec.color ?? 0xffffff, 1).strokeCircle(r.x + r.w / 2, r.y + r.h / 2, Math.max(r.w, r.h) / 2 + pad);
+        } else drawRing(ring.g, { x: r.x - pad, y: r.y - pad, w: r.w + pad * 2, h: r.h + pad * 2 }, spec.color ?? 0xffffff);
+      }
+      ring.show(on && show);
+      if (lit !== (on && show)) {
+        lit = on && show;
+        spec.onFocus?.(lit);
+      }
+    },
+    activate: spec.activate,
+    ...(spec.adjust ? { adjust: spec.adjust } : {}),
+    canFocus: spec.canFocus ?? (() => true),
+  };
+  layer.add(f);
+  for (const z of spec.hover ?? []) z.on('pointerover', () => layer.focus(f));
+  scene.events.once('shutdown', () => layer.remove(f));
+  return f;
 }
 
 /** Chamfered neon button. Fires on release only if the press started on it. */
@@ -78,24 +185,31 @@ export function button(scene: Phaser.Scene, x: number, y: number, w: number, h: 
   let on = true;
   let armed = false;
   let hover = false;
+  /** Focused with keys or a controller (drawn like a hover, plus a pulsing ring). */
+  let navOn = false;
   const cut = Math.min(14, h * 0.3);
+  const ring = pulsingRing(scene);
+  ring.g.lineStyle(3, 0xffffff, 1);
+  chamferStroke(ring.g, -w / 2 - 6, -h / 2 - 6, w + 12, h + 12, cut + 4);
   const draw = (pressed: boolean) => {
     g.clear();
+    const lit = hover || navOn;
     const dy = pressed ? 2 : 0;
     g.fillStyle(0x000000, 0.5);
     chamferFill(g, -w / 2 + 2, -h / 2 + 5, w, h, cut);
     g.fillStyle(on ? (opts.fill ?? UI.panel2) : 0x141a30, 1);
     chamferFill(g, -w / 2, -h / 2 + dy, w, h, cut);
     if (on) {
-      g.fillStyle(accent, hover ? 0.28 : 0.16);
+      g.fillStyle(accent, lit ? 0.28 : 0.16);
       chamferFill(g, -w / 2, -h / 2 + dy, w, h, cut);
       g.fillStyle(0xffffff, 0.1);
       g.fillRect(-w / 2 + cut, -h / 2 + 3 + dy, w - cut * 2, 2);
     }
-    g.lineStyle(hover ? 3.5 : 2.5, on ? accent : UI.mute, on ? 1 : 0.6);
+    g.lineStyle(lit ? 3.5 : 2.5, on ? accent : UI.mute, on ? 1 : 0.6);
     chamferStroke(g, -w / 2, -h / 2 + dy, w, h, cut);
   };
   draw(false);
+  root.add(ring.g);
   const size = opts.size ?? Math.min(26, h * 0.42);
   const t = text(scene, 0, 0, label, size, CSS.ink).setOrigin(0.5);
   root.add([g, t]);
@@ -112,9 +226,33 @@ export function button(scene: Phaser.Scene, x: number, y: number, w: number, h: 
   }
   const zone = scene.add.zone(0, 0, w, h).setInteractive({ useHandCursor: true });
   root.add(zone);
+  const press = () => {
+    if (!on) return;
+    if (opts.sound !== false) ctx().sfx('uiClick');
+    onClick();
+  };
+  // Keyboard and controller navigation: buttons made while a layer is open join it.
+  const layer = opts.nav === false ? null : NavLayer.of(scene);
+  const nav: Focusable | null = layer ? {
+    id: opts.navId ?? label,
+    bounds: () => worldRect(root, w, h),
+    setFocus(f, show) {
+      if (!root.active) return;
+      navOn = f && show;
+      ring.show(navOn);
+      draw(false);
+    },
+    activate: press,
+    canFocus: () => on && shown(root),
+  } : null;
+  if (layer && nav) {
+    layer.add(nav);
+    root.once('destroy', () => layer.remove(nav));
+  }
   zone.on('pointerover', () => {
     hover = true;
     draw(false);
+    if (layer && nav) layer.focus(nav);
   });
   zone.on('pointerdown', () => {
     if (!on) return;
@@ -137,12 +275,13 @@ export function button(scene: Phaser.Scene, x: number, y: number, w: number, h: 
     t.y = 0;
     if (icon) icon.y = 0;
     if (!go) return;
-    if (opts.sound !== false) ctx().sfx('uiClick');
-    onClick();
+    press();
   });
   return {
     root,
     label: t,
+    nav,
+    press,
     setEnabled(v) {
       on = v;
       t.setAlpha(v ? 1 : 0.5);
