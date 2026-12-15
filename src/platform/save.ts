@@ -13,7 +13,9 @@ export interface SaveStore {
   reset(): Promise<void>;
 }
 
-export const DEFAULT_SAVE_KEY = 'bomberfrenzy.progress';
+export const DEFAULT_SAVE_KEY = 'bombernova.progress';
+/** Where saves lived before the rename (Bomber Frenzy -> Bombernova, owner): moved to the new key on first load. */
+export const LEGACY_SAVE_KEYS: readonly string[] = ['bomberfrenzy.progress'];
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isInt = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
@@ -87,13 +89,22 @@ export function memorySaveStore(initial?: Progress): SaveStore {
   };
 }
 
-export function kvSaveStore(kv: KeyValue | null, key: string): SaveStore {
+export function kvSaveStore(kv: KeyValue | null, key: string, legacyKeys: readonly string[] = []): SaveStore {
   let mirror: Progress | null = null;
   return {
     async load() {
       if (kv) {
         try {
-          mirror = parseProgress(kv.getItem(key));
+          let raw = kv.getItem(key);
+          for (const old of legacyKeys) {
+            if (raw !== null) break;
+            raw = kv.getItem(old);
+            if (raw === null) continue;
+            // Move it: the old key goes only once the copy is written (a failed write throws first).
+            kv.setItem(key, raw);
+            kv.removeItem(old);
+          }
+          mirror = parseProgress(raw);
         } catch {
           // keep the mirror
         }
@@ -113,6 +124,8 @@ export function kvSaveStore(kv: KeyValue | null, key: string): SaveStore {
       mirror = defaultProgress();
       try {
         kv?.removeItem(key);
+        // An old save left behind must not come back after a reset.
+        for (const old of legacyKeys) kv?.removeItem(old);
       } catch {
         // ignore
       }
@@ -121,5 +134,5 @@ export function kvSaveStore(kv: KeyValue | null, key: string): SaveStore {
 }
 
 export function localStorageSaveStore(key = DEFAULT_SAVE_KEY, storage: KeyValue | null = safeLocalStorage()): SaveStore {
-  return kvSaveStore(storage, key);
+  return kvSaveStore(storage, key, key === DEFAULT_SAVE_KEY ? LEGACY_SAVE_KEYS : []);
 }

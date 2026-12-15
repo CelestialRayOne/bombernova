@@ -1,6 +1,6 @@
 # Credits
 
-Sound effects and music in Bomber Frenzy are recordings from [Freesound](https://freesound.org), all released under
+Sound effects and music in Bombernova are recordings from [Freesound](https://freesound.org), all released under
 **CC0 1.0 (public domain)**. Credit is given anyway. Sound effects are trimmed, faded, normalised and converted to mono
 22 kHz WAV; music is the Freesound HQ MP3 preview, unchanged.
 

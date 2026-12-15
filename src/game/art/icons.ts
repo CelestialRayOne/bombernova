@@ -108,7 +108,7 @@ function boot(ctx: C2D, x: number, y: number, s: number, c: RGB): void {
 }
 
 export type IconId =
-  | 'hp' | 'damage' | 'range' | 'speed' | 'bombs' | 'gold' | 'lock' | 'pause' | 'sound' | 'music' | 'check' | 'robot'
+  | 'hp' | 'damage' | 'range' | 'speed' | 'bombs' | 'gold' | 'pause' | 'sound' | 'music' | 'check' | 'robot'
   | 'bombBtn' | 'portal' | 'boss' | 'oxygen' | 'mystery' | 'upgradeGot' | 'plus' | 'cat_bomb' | 'cat_move' | 'cat_flame' | 'cat_util' | 'keys' | 'back'
   | `sp_${SpecialId}`;
 
@@ -140,18 +140,6 @@ export const ICONS: Record<IconId, (ctx: C2D, s: number) => void> = {
   },
   // Currency: a little pile of metal scraps (owner: "Scraps").
   gold: (ctx, s) => scrapPile(ctx, s / 2, s * 0.56, s * 0.42),
-  lock: (ctx, s) => {
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 9;
-    ctx.beginPath();
-    ctx.arc(s / 2, s * 0.42, s * 0.18, Math.PI, 0);
-    ctx.stroke();
-    ctx.strokeStyle = '#8ea3cf';
-    ctx.lineWidth = 5;
-    ctx.stroke();
-    rr(ctx, s * 0.24, s * 0.42, s * 0.52, s * 0.4, 6);
-    fillLine(ctx, lgrad(ctx, 0, s * 0.42, 0, s * 0.82, [[0, hex('#c9d2e6')], [1, hex('#5c6382')]]), INK, 3);
-  },
   pause: (ctx, s) => {
     for (const x of [s * 0.3, s * 0.56]) {
       rr(ctx, x, s * 0.24, s * 0.14, s * 0.52, 3);

@@ -1,9 +1,9 @@
 {
-  "name": "bomber-frenzy",
+  "name": "bombernova",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Bomber Frenzy: fast-paced futuristic arena bomber",
+  "description": "Bombernova: fast-paced futuristic arena bomber",
   "engines": {
     "node": ">=24.5 <27"
   },

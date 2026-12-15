@@ -1,12 +1,12 @@
 /* global Buffer */
-// Packs dist/ into bomber-frenzy-crazygames.zip (index.html at the zip root, relative paths) for the CrazyGames upload.
+// Packs dist/ into bombernova-crazygames.zip (index.html at the zip root, relative paths) for the CrazyGames upload.
 // Run after `vite build` (npm run package does both). No dependencies: a minimal ZIP writer on node:zlib.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 
 const DIST = 'dist';
-const OUT = 'bomber-frenzy-crazygames.zip';
+const OUT = 'bombernova-crazygames.zip';
 
 function files(dir, base = '') {
   const out = [];

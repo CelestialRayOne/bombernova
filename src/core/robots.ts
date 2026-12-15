@@ -60,10 +60,8 @@ export const HOOK_LEVEL = 21;
 /** Claw speed out (tiles/s at level 1 pace; back 1.5x as fast) and the pause before it can throw again. */
 export const HOOK_SPEED = 14;
 export const HOOK_COOLDOWN = 4;
-/** Hook reach (owner: grows with the level). Choice: 4 tiles at level 21, one more every 25 levels, 8 at most. */
-export function hookRange(level: number): number {
-  return Math.min(8, 4 + Math.floor(Math.max(0, level - HOOK_LEVEL) / 25));
-}
+/** Hook reach: the same as the laser bot's beam (owner), at every level. */
+export const HOOK_RANGE = LASER_RANGE;
 
 /** A random personality; later levels deal out more flankers, ambushers and dodgers (owner: smarter robots). */
 function pickAi(w: World): RobotAi {
@@ -725,12 +723,11 @@ export function updateRobots(w: World, dt: number): void {
       }
       // Walker hook (owner, past level 20): lined up with you, it charges up, then throws its claw.
       if (r.kind === 'walker' && w.info.level >= HOOK_LEVEL && r.cooldown <= 0 && !p.dead) {
-        const range = hookRange(w.info.level);
-        const d = alignedDir(w, r, range, false);
+        const d = alignedDir(w, r, HOOK_RANGE, false);
         if (d !== null && playerDist(w, r) >= 1.6) {
           r.dir = d;
           r.state = 'aim';
-          r.hookMax = range;
+          r.hookMax = HOOK_RANGE;
           r.timer = r.stateTotal = LASER_CHARGE / pace;
           w.events.push({ e: 'hookAim', id: r.id });
           continue;

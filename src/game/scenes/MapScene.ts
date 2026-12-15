@@ -2,7 +2,7 @@
 // 150 levels in six sectors of 25. Each sector is a winding route: the path glows where you have been, pulses
 // up to where you are, and is a faint dotted trail beyond. Every stop shows its level type's picture (bosses show
 // the boss), its number, and badges: cleared, hidden upgrade found. The cadet's helmet marks where you are. Levels
-// you can't play yet are greyed out and faded, with a lock, and show nothing on hover (owner).
+// you can't play yet are greyed out and faded, and show nothing on hover (owner).
 import Phaser from 'phaser';
 import { BOSSES, levelInfo } from '../../core/levels';
 import { LEVEL_COUNT, type LevelType } from '../../core/types';
@@ -251,8 +251,7 @@ export class MapScene extends Phaser.Scene {
           this.scene.start('Play', { level: lv });
         });
       } else {
-        // Not available yet: a lock, faded and greyed with the other locked stops; no hover, no click.
-        node.add(this.add.image(0, 0, 'icon_lock').setScale(r / 64));
+        // Not available yet: faded and greyed with the other locked stops, no lock drawn (owner); no hover, no click.
         lockedLayer.add(node);
       }
     }

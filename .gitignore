@@ -10,7 +10,7 @@ Thumbs.db
 # Sound and music candidates for the dev preview (large; regenerate with scripts/harvest-sfx.mjs)
 dev/sfx-candidates/
 dev/sfx-raw/
-bomber-frenzy-crazygames.zip
+*-crazygames.zip
 __pycache__/
 # Owner's scratch folder (sounds and ideas for later), not tracked
 dev-plans/

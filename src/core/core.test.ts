@@ -5,7 +5,7 @@ import { trainSpeed, waterTank } from './gen';
 import { asteroidKnockRadius, asteroidSize } from './hazards';
 import { updateAttacks } from './boss';
 import { damageBoss } from './boss';
-import { dangerMap, makeRobot } from './robots';
+import { dangerMap, HOOK_RANGE, LASER_RANGE, makeRobot } from './robots';
 import { aiSmarts, isBossLevel, levelInfo, levelType, TYPE_INTRO } from './levels';
 import { moveAlong, moveAxis, PLAYER_R, robotBlocked } from './physics';
 import { BASIC, defaultProgress, frontier, loadoutOf, pickHiddenUpgrade, SPECIAL_NUMBERS } from './progress';
@@ -1111,6 +1111,27 @@ describe('round: hook, charger overrun, scrap piles (owner)', () => {
     expect(hooked).toBe(true);
     for (let i = 0; i < 60; i++) step(w, NO_INPUT);
     expect(Math.abs(w.player.x - r.x)).toBeLessThan(1.6);
+  });
+  it('the hook reaches as far as the laser bot\'s beam: it throws from 10 tiles, not from 11 (owner)', () => {
+    expect(HOOK_RANGE).toBe(LASER_RANGE);
+    const aimsFrom = (gap: number) => {
+      const w = open(30);
+      w.robots = [makeRobot(w, 'walker', 4 + gap, 5, false)];
+      const r = w.robots[0]!;
+      r.cooldown = 0;
+      r.aggro = Infinity;
+      w.player.x = 4;
+      w.player.y = 5;
+      // The first decision at its starting cell, before it has walked any closer.
+      for (let i = 0; i < 3; i++) {
+        step(w, NO_INPUT);
+        if (w.events.some((e) => e.e === 'hookAim')) return Math.abs(r.x - w.player.x);
+        w.events.length = 0;
+      }
+      return null;
+    };
+    expect(aimsFrom(LASER_RANGE)).toBe(LASER_RANGE);
+    expect(aimsFrom(LASER_RANGE + 1)).toBeNull();
   });
   it('walkers on level 20 and below never hook', () => {
     const w = open(20);

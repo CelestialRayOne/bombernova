@@ -1,10 +1,11 @@
-# Bomber Frenzy: spec
+# Bombernova: spec
 
 Source of truth for the game. Owner decisions are marked **(owner)**. Everything else is a design choice made while
 building, tunable at any time; change this file when a choice changes.
 
 ## Product
 
+- Name: Bombernova **(owner, 2026-12-15; it was Bomber Frenzy)**. Saves made under the old name carry over.
 - Fast-paced futuristic arena bomber, inspired by Atomic Bomberman's feel (owner: "the golden example") and
   Bomber Friends' landscape, horizontally scrolling arena **(owner)**.
 - CrazyGames web release first, keyboard and touch both first-class **(owner)**. Landscape locked on phones.
@@ -159,7 +160,7 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
 |---|---|---|---|---|---|
 | Walker | yellow **(owner)** | 1 | 0.85 **(owner: a bit faster)** | 20 | Walks towards the player on a slightly random, clumsy path **(owner)**. From level 21 it has a hook **(owner)**: lined up with you, it charges as long as the laser bot (shorter on later levels), then throws a claw on a chain along the lane; if it reaches you, it pulls you right up to the robot (no damage of its own). While charging it slowly reaches its arm out along the lane, with a thin continuous
   yellow aim line like the laser bot's, and it cranks the chain in hand over hand, leaning back, while it reels you in
-  **(owner)**. Choice: reach 4 tiles at level 21, +1 every 25 levels up to 8; the claw flies 14 tiles/s and is stopped by walls, bricks and bombs; 4 s before the next throw (all faster with the level's pace). After level 20 walkers are as common as the other kinds **(owner)** (choice: the average of the other kinds' shares) |
+  **(owner)**. It reaches as far as the laser bot's beam, 10 tiles, at every level **(owner)**. Choice: the claw flies 14 tiles/s and is stopped by walls, bricks and bombs; 4 s before the next throw (all faster with the level's pace). After level 20 walkers are as common as the other kinds **(owner)** (choice: the average of the other kinds' shares) |
 | Laser | red **(owner)** | 3 | 0.85, same as the walker **(owner)** | 20 | Lined up with the player and ready: charges up (visible), then fires a laser. The beam is blocked by walls and bricks, passes bombs, damages nothing but the player **(owner)**. Creeps towards the player during cooldown **(owner)** |
 | Hunter | green **(owner)** | 6 | wander 0.75, chase 1.5 (1/2) **(owner)** | 32 | Wanders until it sees the player (shorter sight than other bots) or takes damage **(owner)**, then rushes in |
 | Charger | orange | 16 | 1.0, dash 10 (faster with the level) **(owner)** | 28 | Lined up with the player with nothing in between, from up to 12 tiles away (owner: from a distance, not just up close): revs up, then dashes in a straight line to where you stood plus 3 tiles, or until it hits something **(owner: no more charging across the whole level)**. Dash hit = 2.5x melee (25 base) **(owner)**. No stun after the dash; 2 s before it can charge again **(owner)** |
@@ -242,11 +243,11 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
 - A rich map **(owner)**: six sectors of 25 levels (tabs with their own progress), an overall progress bar, and each
   sector drawn as a winding route. The path glows where you've been, pulses up to the level you're on, and is a
   faint dotted trail beyond **(owner: a clear line of progress)**. Every stop shows a small illustration of its level
-  type (not a preview of the level: owner); boss stops show the boss. Badges: cleared, locked, and a bold gold "+" standing
+  type (not a preview of the level: owner); boss stops show the boss. Badges: cleared, and a bold gold "+" standing
   apart from the stop when its hidden upgrade was found **(owner)**;
   the cadet's helmet marks where you are. Hovering a stop shows its details in a strip at the bottom.
 - Levels open in order: a level opens once every level before it is cleared, no jumping ahead **(owner)**. Levels you
-  can't play yet get the usual "not available" look, greyed out and faded **(owner)**, with a lock, and hovering them
+  can't play yet get the usual "not available" look, greyed out and faded **(owner)**, with no lock drawn **(owner)**, and hovering them
   shows nothing **(owner)**. Choice: 40% opacity; on a locked sector the strip says which level opens it instead of
   describing a level; a save that skipped levels while testing comes back to the first level not cleared (its clears
   are kept, but the map only counts the ones you've reached). `?unlock=1` opens every level, as a test switch.
