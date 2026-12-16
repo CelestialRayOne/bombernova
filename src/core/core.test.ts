@@ -417,7 +417,9 @@ describe('dodger robots', () => {
         w.tiles[4 * w.W + 8] = Tile.Floor;
         w.robots = w.robots.slice(0, 1);
         const r = w.robots[0]!;
-        Object.assign(r, { kind: 'walker', ai, x: 9, y: 5, tx: 9, ty: 5, aggro: 0, hp: 1, maxHp: 1 });
+        // Heading and wandering towards the bomb (set here: a robot's starting direction and wander come from the level
+        // it was made in).
+        Object.assign(r, { kind: 'walker', ai, x: 9, y: 5, tx: 9, ty: 5, dir: 3, wanderDir: 3, wanderT: 3, aggro: 0, hp: 1, maxHp: 1 });
         w.player.x = 1;
         w.player.y = 5;
         w.player.hp = w.player.maxHp = 1e6;
@@ -434,7 +436,7 @@ describe('dodger robots', () => {
     };
     const dodger = survive('dodger');
     const drifter = survive('drifter');
-    // Measured: 31/40 vs 4/40.
+    // Measured: 31/40 vs 8/40.
     expect(dodger).toBeGreaterThan(drifter + 15);
     expect(dodger).toBeLessThan(38);
   });

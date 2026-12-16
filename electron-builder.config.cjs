@@ -10,7 +10,7 @@ const steamFiles = ['win64/steam_api64.dll', 'linux64/libsteam_api.so', 'osx/lib
 module.exports = {
   appId: 'com.bombernova.game',
   productName: 'Bombernova',
-  copyright: 'Copyright © 2026. All rights reserved.',
+  copyright: 'Copyright © 2026 Celestial Games Studio. All rights reserved.',
   directories: { output: 'release', buildResources: 'build-resources' },
   files: ['build/electron/**/*', 'dist/**/*', 'build-resources/icon.png', 'package.json', '!**/*.map'],
   asar: true,

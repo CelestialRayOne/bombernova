@@ -5,6 +5,7 @@
   "version": "0.1.0",
   "type": "module",
   "description": "Bombernova: fast-paced futuristic arena bomber",
+  "author": "Celestial Games Studio",
   "main": "build/electron/main.cjs",
   "engines": {
     "node": ">=24.5 <27"

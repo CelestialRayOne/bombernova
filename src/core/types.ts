@@ -1,7 +1,13 @@
 // Shared types and constants of the simulation. Coordinates are in tiles; cell (x, y) has its centre at (x, y).
 import type { ModeSettings } from './modes';
 
-export const ROWS = 13;
+/** Rows of every scrolling arena, border included (owner, 2026-12-16: 15, was 13; more of it fits on a PC screen). */
+export const ROWS = 15;
+/**
+ * How much bigger a level's inside is than with 13 rows (11 inside): robots per level grow by this (as busy as before),
+ * scraps per brick and per robot shrink by it, so total income stays on the balance curve (as when levels grew before).
+ */
+export const AREA_SCALE = (ROWS - 2) / 11;
 export const LEVEL_COUNT = 150;
 export const STEP = 1 / 60;
 

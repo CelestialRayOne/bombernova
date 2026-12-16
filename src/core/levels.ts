@@ -1,6 +1,6 @@
 // The level table: everything about level N is a pure function of N.
 import { hashSeed } from './rng';
-import { type BossKind, LEVEL_COUNT, type LevelInfo, type LevelType, type RobotKind, SPECIAL_TYPES, type SpecialId } from './types';
+import { AREA_SCALE, type BossKind, LEVEL_COUNT, type LevelInfo, type LevelType, type RobotKind, SPECIAL_TYPES, type SpecialId } from './types';
 
 export const BOSSES: readonly { kind: BossKind; name: string; type: LevelType; reward: SpecialId | null }[] = [
   { kind: 'gearhead', name: 'Gearhead', type: 'ice', reward: 'kick' },
@@ -157,8 +157,9 @@ export function levelInfo(level: number): LevelInfo {
   const baseWidth = levelWidth(lv);
   // Boss levels: a shorter maze plus a 13-column arena on the right.
   const width = boss ? Math.max(46, Math.round(baseWidth * 0.7) + 13) : baseWidth;
-  // Busier mazes (owner: levels felt empty); boss levels keep most of them on the way to the arena (owner).
-  const robotsBase = Math.round(6 + (baseWidth - 17) * 0.62);
+  // Busier mazes (owner: levels felt empty); boss levels keep most of them on the way to the arena (owner). Taller
+  // levels (15 rows) get more, so they are as busy as before.
+  const robotsBase = Math.round((6 + (baseWidth - 17) * 0.62) * AREA_SCALE);
   const robots = boss ? Math.max(5, Math.round(robotsBase * 0.85)) : robotsBase;
   return {
     level: lv,

@@ -59,12 +59,16 @@ building, tunable at any time; change this file when a choice changes.
 
 ## Arena
 
-- 13 rows tall (border included) **(owner)**. Width grows from 17 columns (level 1) to about 61 (level 100) and
-  about 71 (level 150).
+- 15 rows tall (border included) **(owner, 2026-12-16; it was 13: more of the arena fits on a PC screen)**. Width
+  grows from 17 columns (level 1) to about 61 (level 100) and about 71 (level 150). Choice: what had fixed rows keeps
+  its place counted from the top and the bottom (train tracks on rows 2 and 4 and on the last-but-one and last-but-three
+  rows, conveyor loops, boss pillars three rows in from each edge); the start and the boss stand on the middle row.
+  Robots per level grow with the extra space (about 18% more) and scraps per brick and per robot shrink by the same
+  factor, so levels are as busy as before and total income stays on the balance curve (within 1% over the campaign).
 - Hard walls are randomly generated pieces (1x1, 2x1, 1x2, 2x2, L, T, bars), not a checkerboard; open plazas
   wider than 3x3 can occur **(owner)**. Every non-hard cell is reachable from the start (soft bricks ignored).
   Quantum walls are left out of this check **(owner)**.
-- The camera follows the player horizontally (and vertically only if the screen is too short for 13 rows).
+- The camera follows the player horizontally; all 15 rows always fit the screen's height.
 
 ## Movement and controls
 
@@ -437,7 +441,8 @@ levels, pricier than basic upgrades **(owner)**.
 - Settings (an overlay from the main menu or the pause menu; choice: two tabs). GENERAL: display (fullscreen or
   windowed, desktop app), sound effects, music, screen shake, touch joystick size, reset progress (main menu only,
   press twice). CONTROLS: the keyboard bindings (two keys per action) and the controller layout.
-- Credits (choice): what the game is made with (Phaser, Electron, Steamworks through steamworks-ffi-node), the fonts
+- Credits: "A game by Celestial Games Studio" **(owner)**. Choice: what the game is made with (Phaser, Electron,
+  Steamworks through steamworks-ffi-node), the fonts
   (Russo One by Jovanny Lemonad, Chakra Petch by Cadson Demak, SIL OFL) and every recording author, read from
   CREDITS.md when the game is built so the list always matches the sounds.
 - Every level opens with a dialog the player must confirm (OK, Space or Enter) **(owner: tips must not be missable)**.
@@ -521,24 +526,33 @@ achievements, leaderboards and Steam Deck checks.
   upgrades, but a clear only counts in a player's own save if they had reached that level **(owner)**. Upgrades are
   each player's own; everyone can visit the Gear Shop between levels **(owner)**. Robots and bosses get +50% HP per
   extra player **(owner)**. A downed cadet is revived by a teammate who stays by them for 5 seconds, Borderlands style;
-  the level is lost when everyone is down **(owner)**. Every flame hurts every player, teammates' too **(owner)**.
+  the level is lost when everyone is down **(owner)**. A downed cadet can't move or crawl; in the campaign it bleeds out
+  after 10 seconds, every time (the time never gets shorter, unlike Borderlands) **(owner)**. In Survival a downed
+  cadet never bleeds out, and Battle has no downed state at all **(owner)**. Downed, the cadet's wreck sits there
+  powered down until it is revived **(owner)**; the campaign remembers what downed it, and when it bleeds out the wreck
+  plays that death (a burn turns the wreck to ash, a hit bursts it apart, a power-down goes dark), the wreck pose
+  leading into each death animation smoothly **(owner)**. Every flame hurts every player, teammates' too **(owner)**.
   Everyone gets the hidden upgrade and the boss special **(owner)**; the first one into the portal wins the level for
   everyone **(owner)**.
-- Same screen on one PC, one controller each **(owner)**, for every mode. How the camera handles levels wider than
-  the screen is still open **(owner: decide later; the owner's idea: today's size on separate PCs, levels compressed
-  for the same screen)**. Low priority **(owner)**.
+- Same screen on one PC, one controller each **(owner)**, for every mode; low priority **(owner)**. The camera, for
+  levels wider than the screen **(owner, 2026-12-16)**: no zoom and no changed levels. While everyone fits on the
+  screen it plays as usual. When a player heads off the shared view, the screen splits down the middle and each half
+  follows its own player; the part of the level between them isn't shown, and as they come back together that hidden
+  part shrinks until the halves join and the screen is whole again. (The moment it splits, the two halves together
+  still show exactly the old view, so nothing jumps.) How it works with 3 or 4 players: still to decide.
 - Battle: up to 8 players **(owner)**; queue with friends, random players or against bots, and play each other
-  **(owner)**. One-screen arenas with no scrolling **(owner: about 30 x 17 cells with the edge walls)**. Level type:
-  none or any special type **(owner)**, hazards Classic (the type at its simplest: only 1x1 meteors, the fewest train
-  tracks...) or Escalating (they grow over the round along the campaign's own progression, up to the hardest
-  campaign version, reached when sudden death would start) **(owner, names too)**. No robots **(owner)**. Opponents are
+  **(owner)**. One-screen arenas with no scrolling, 31 x 17 cells with the edge walls **(owner)**. Level type: none or
+  any special type **(owner)**, hazards Classic (the type at its simplest: only 1x1 meteors, the fewest train
+  tracks...) or Escalating (they grow over the round along the campaign's own progression, up to the hardest campaign
+  version after 3 minutes) **(owner, names too)**. No robots **(owner)**. Opponents are
   other players or bots that play like Atomic Bomberman's computer players, Easy / Normal / Hard **(owner)**. No
   upgrades: power-ups are found in bricks, flames kill instantly (no HP) **(owner)**. Basic power-ups (bombs, flame
   range, speed) are common, special ones rare; two sliders: the share of bricks with a power-up (50% by default) and
   the chance a power-up is upgraded to a special one (10% by default) **(owner)**. Special power-ups are the campaign
   specials that work in PvP, plus a curse **(owner; what each one does is decided later)**. Rounds: first to N
-  (1, 2 of 3, 3 of 5, 4 of 7, 5 of 9) **(owner)**; choice: first to 3 by default, rounds of 2:30. Sudden death off by
-  default **(owner)**. Teams as players like, any split (1v7, 3v3, 3v4) **(owner)**; choice: up to four teams, every
+  (1, 2 of 3, 3 of 5, 4 of 7, 5 of 9) **(owner)**; choice: first to 3 by default. Rounds have no time limit by default
+  **(owner)**; sudden death is off by default, and when it is on the walls close in from 3:00 **(owner)**. Choice: so
+  there is no round time setting. Teams as players like, any split (1v7, 3v3, 3v4) **(owner)**; choice: up to four teams, every
   player for themselves when teams are off. Quick Match fills empty seats with bots after a while, and players can
   choose to wait longer for people **(owner)**. Choice: the default setup is you and three Normal bots; RANDOM is also a
   level type.
@@ -547,9 +561,11 @@ achievements, leaderboards and Steam Deck checks.
   level stronger every 5 seconds (500 s feels like level 100) **(owner)**, gradually. Robots drop the power-ups: the
   campaign upgrades plus rare specials, balanced so players grow about as fast as the robots until they reach their
   peak (about the 8-minute mark), while the robots never stop growing **(owner)**. Player HP and flame damage apply
-  **(owner)**; revives as in co-op **(owner)**. +50% power-ups for each extra player **(owner)**. The arena is as big as
-  a campaign level **(owner)**. No Classic / Escalating choice **(owner)**. Steam leaderboards for the time survived,
-  per level type, solo and co-op **(owner)**.
+  **(owner)**; revives as in co-op, but a downed cadet never bleeds out **(owner)**. +50% power-ups for each extra player
+  **(owner)**. The arena is 45 columns x 15 rows **(owner)**. Hazards Classic or Escalating too **(owner, 2026-12-16)**:
+  Escalating grows them up to the hardest campaign version after 500 seconds, when the players' power peaks
+  **(owner)**; choice: Escalating by default (the mode is about everything getting harder). Steam leaderboards for the
+  time survived, per level type, solo and co-op **(owner)**.
 - Launch with Steam achievements, cloud saves, rich presence and the Survival leaderboards **(owner)**.
 
 ## Out of scope for now (owner)

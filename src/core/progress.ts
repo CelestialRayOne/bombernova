@@ -1,8 +1,8 @@
 // Upgrades, specials, economy and the derived loadout.
 import { defaultModes } from './modes';
 import {
-  type BasicUpgrade, BASIC_UPGRADES, type Category, CATEGORIES, LEVEL_COUNT, type Loadout, type Progress, SPECIAL_CATEGORY,
-  type SpecialId,
+  AREA_SCALE, type BasicUpgrade, BASIC_UPGRADES, type Category, CATEGORIES, LEVEL_COUNT, type Loadout, type Progress,
+  SPECIAL_CATEGORY, type SpecialId,
 } from './types';
 
 export const SAVE_VERSION = 1 as const;
@@ -203,16 +203,17 @@ export const CATEGORY_NAMES: Readonly<Record<Category, string>> = {
 /** Scraps in one brick drop at this level. */
 export function brickGold(level: number): number {
   // Scaled down when levels got more bricks (owner), so total income stays on the balance curve.
-  // Owner: twice as many brick drops at a quarter of the value (a slight nerf overall).
-  return Math.max(1, Math.round((3 + level * 0.45) * 0.82 * 0.25));
+  // Owner: twice as many brick drops at a quarter of the value (a slight nerf overall). Taller levels (15 rows) hold
+  // more bricks: each pays that much less (AREA_SCALE).
+  return Math.max(1, Math.round(((3 + level * 0.45) * 0.82 * 0.25) / AREA_SCALE));
 }
 
 /** Gold dropped by one robot (robots pay more than bricks). */
 export function robotGold(level: number, kind: string): number {
   const k = kind === 'mini' ? 0.5 : kind === 'walker' ? 1 : 1.3;
   // Scaled down when levels got more robots (owner), so total income stays on the balance curve.
-  // Owner: robots pay a bit less too (x0.8 on top).
-  return Math.max(1, Math.round((8 + level * 1.2) * k * 0.65 * 0.8));
+  // Owner: robots pay a bit less too (x0.8 on top). Taller levels (15 rows) have more robots: each pays less (AREA_SCALE).
+  return Math.max(1, Math.round(((8 + level * 1.2) * k * 0.65 * 0.8) / AREA_SCALE));
 }
 
 export function bossGold(level: number, bossIndex: number): number {

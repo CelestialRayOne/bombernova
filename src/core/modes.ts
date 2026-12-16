@@ -7,6 +7,19 @@ export const MAX_BATTLE_PLAYERS = 8;
 /** Players in co-op campaign and Survival (owner: 4). */
 export const MAX_COOP_PLAYERS = 4;
 
+/** Battle arena, edge walls included (owner: one screen, 31 x 17). */
+export const BATTLE_COLS = 31;
+export const BATTLE_ROWS = 17;
+/** Survival arena width (owner: 45 columns; 15 rows like every scrolling level). */
+export const SURVIVAL_COLS = 45;
+
+/** Battle rounds have no time limit (owner); with sudden death on, the walls start closing in after this many seconds. */
+export const SUDDEN_DEATH_AT = 180;
+/** Escalating hazards reach the hardest campaign version after this long (owner): 3 minutes in Battle... */
+export const BATTLE_PEAK = 180;
+/** ...and 500 seconds in Survival, when the players' power peaks too (owner). */
+export const SURVIVAL_PEAK = 500;
+
 /**
  * Special levels in Battle (owner): Classic keeps a type at its simplest (only 1x1 meteors, the fewest train tracks...);
  * Escalating grows it over the round up to how the hardest campaign levels look, on the campaign's own progression.
@@ -39,9 +52,7 @@ export interface BattleSetup {
   hazards: Hazards;
   /** Rounds needed to win the match (owner: 2/3, 3/5, 4/7 and so on: first to N). */
   firstTo: number;
-  /** Seconds per round; 0 = no limit. */
-  roundTime: number;
-  /** Walls close in when the time runs out (owner: off by default). */
+  /** Walls close in from SUDDEN_DEATH_AT (owner: off by default; rounds have no time limit otherwise). */
   suddenDeath: boolean;
   /** Teams (owner: any split, 1v7, 3v3, 3v4...) instead of every player for themselves. */
   teams: boolean;
@@ -55,6 +66,8 @@ export interface BattleSetup {
 
 export interface SurvivalSetup {
   arena: ArenaType;
+  /** Classic or Escalating (owner, 2026-12-16), Escalating peaking at SURVIVAL_PEAK. */
+  hazards: Hazards;
 }
 
 export interface ModeSettings {
@@ -63,14 +76,12 @@ export interface ModeSettings {
 }
 
 export const FIRST_TO: readonly number[] = [1, 2, 3, 4, 5];
-export const ROUND_TIMES: readonly number[] = [60, 90, 120, 150, 180, 240, 300, 0];
 
 export function defaultBattle(): BattleSetup {
   return {
     arena: 'regular',
     hazards: 'classic',
     firstTo: 3,
-    roundTime: 150,
     suddenDeath: false,
     teams: false,
     powerups: 0.5,
@@ -85,7 +96,8 @@ export function defaultBattle(): BattleSetup {
 }
 
 export function defaultModes(): ModeSettings {
-  return { battle: defaultBattle(), survival: { arena: 'regular' } };
+  // Survival is about everything getting harder: its hazards escalate unless you choose otherwise (choice).
+  return { battle: defaultBattle(), survival: { arena: 'regular', hazards: 'escalating' } };
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -103,7 +115,6 @@ export function sanitizeModes(raw: unknown): ModeSettings {
     d.arena = oneOf(b.arena, ARENA_TYPES, d.arena);
     d.hazards = oneOf(b.hazards, HAZARDS, d.hazards);
     d.firstTo = oneOf(b.firstTo, FIRST_TO, d.firstTo);
-    d.roundTime = oneOf(b.roundTime, ROUND_TIMES, d.roundTime);
     if (typeof b.suddenDeath === 'boolean') d.suddenDeath = b.suddenDeath;
     if (typeof b.teams === 'boolean') d.teams = b.teams;
     d.powerups = share(b.powerups, d.powerups);
@@ -121,7 +132,10 @@ export function sanitizeModes(raw: unknown): ModeSettings {
     }
   }
   const s = raw.survival;
-  if (isRecord(s)) out.survival.arena = oneOf(s.arena, ARENA_TYPES, out.survival.arena);
+  if (isRecord(s)) {
+    out.survival.arena = oneOf(s.arena, ARENA_TYPES, out.survival.arena);
+    out.survival.hazards = oneOf(s.hazards, HAZARDS, out.survival.hazards);
+  }
   return out;
 }
 

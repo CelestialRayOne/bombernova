@@ -1,8 +1,9 @@
-// Survival, local play: choose the level type (owner, 2026-12-15) and see how the mode works. The mode itself comes
-// in a later update, so START waits for it; the choice is saved.
+// Survival, local play: choose the level type (owner, 2026-12-15) and Classic or Escalating hazards (owner,
+// 2026-12-16: Escalating peaks after 500 s, with the players' power), and see how the mode works. The mode itself
+// comes in a later update, so START waits for it; the choices are saved.
 import Phaser from 'phaser';
-import { ARENA_TYPES, type ArenaType, MAX_COOP_PLAYERS } from '../../core/modes';
-import type { LevelType } from '../../core/types';
+import { ARENA_TYPES, type ArenaType, HAZARDS, MAX_COOP_PLAYERS, SURVIVAL_COLS, SURVIVAL_PEAK } from '../../core/modes';
+import { type LevelType, ROWS } from '../../core/types';
 import { CSS, UI } from '../config';
 import { NavLayer } from '../nav';
 import { header } from '../screens';
@@ -57,23 +58,35 @@ export class SurvivalSetupScene extends Phaser.Scene {
     // ---- Arena ----
     const g = this.add.graphics();
     drawPanel(g, x0, py, wA, ph, UI.gold, 18, UI.panel, 0.92);
-    text(this, x0 + 18, py + 14, 'ARENA', 15, CSS.cyan, { title: true });
-    const artS = Math.min(170, ph * 0.45);
+    text(this, x0 + 18, py + 14, `ARENA · ${SURVIVAL_COLS} x ${ROWS}`, 15, CSS.cyan, { title: true });
+    const artS = Math.min(150, ph * 0.36);
     const ax = x0 + wA / 2;
     const ay = py + 56 + artS / 2;
     const pic = this.add.image(ax, ay, 'lt_regular').setScale(artS / 96);
     const q = text(this, ax, ay, '?', artS * 0.6, CSS.ink, { title: true }).setOrigin(0.5);
+    const rowW = wA - 28;
+    const rowY = ay + artS / 2 + 16;
+    const desc = text(this, x0 + 18, rowY + 112, '', 14, CSS.dim, { style: { wordWrap: { width: wA - 36 } } });
+    const hazards = selector(this, x0 + 14, rowY + 54, rowW, 44, 'HAZARDS', ['CLASSIC', 'ESCALATING'], HAZARDS.indexOf(s.hazards), (i) => {
+      s.hazards = HAZARDS[i]!;
+      c.commit();
+      show();
+    }, { id: 'hazards', valueW: rowW * 0.55 });
     const show = () => {
       pic.setTexture(s.arena === 'random' ? 'lt_regular' : `lt_${s.arena}`).setAlpha(s.arena === 'random' ? 0.35 : 1);
       q.setVisible(s.arena === 'random');
+      hazards.setEnabled(s.arena !== 'regular');
+      desc.setText(s.arena === 'regular'
+        ? 'A plain arena: bricks, steel and robots.'
+        : s.hazards === 'classic'
+          ? 'The level type at its simplest all game.'
+          : `The level type grows with the robots, up to the hardest campaign version after ${SURVIVAL_PEAK} seconds.`);
     };
-    const rowW = wA - 28;
-    const typeSel = selector(this, x0 + 14, ay + artS / 2 + 18, rowW, 46, 'LEVEL TYPE', ARENA_TYPES.map(arenaName), ARENA_TYPES.indexOf(s.arena), (i) => {
+    const typeSel = selector(this, x0 + 14, rowY, rowW, 44, 'LEVEL TYPE', ARENA_TYPES.map(arenaName), ARENA_TYPES.indexOf(s.arena), (i) => {
       s.arena = ARENA_TYPES[i] as ArenaType;
       c.commit();
       show();
     }, { id: 'arena', valueW: rowW * 0.55 });
-    text(this, ax, ay + artS / 2 + 84, 'As big as a campaign level.', 14, CSS.dim).setOrigin(0.5, 0);
     show();
 
     // ---- How it works ----

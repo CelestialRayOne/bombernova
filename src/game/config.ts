@@ -2,6 +2,8 @@
 
 /** The game's name (owner, 2026-12-15: renamed from Bomber Frenzy). */
 export const GAME_TITLE = 'Bombernova';
+/** Who makes it (owner, 2026-12-16): shown in the credits and on the app's files. */
+export const STUDIO = 'Celestial Games Studio';
 
 /** Logical base for Scale.EXPAND (landscape 16:9). Layout always uses the live size. */
 export const BASE_WIDTH = 1280;

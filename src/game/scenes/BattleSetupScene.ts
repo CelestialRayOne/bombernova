@@ -1,11 +1,12 @@
 // Battle, local play: the match setup (owner, 2026-12-15). Arena (level type, Classic or Escalating hazards), rules
-// (rounds as "first to N", round time, sudden death off by default, teams), power-ups found in bricks (two sliders:
-// 50% of bricks, 10% special by default) and up to 8 players (you and bots: Easy / Normal / Hard). The battle rules
-// themselves come in a later update, so START waits for them; the setup is saved as you change it.
+// (rounds as "first to N", no time limit, sudden death off by default and from 3:00 when on, teams), power-ups found
+// in bricks (two sliders: 50% of bricks, 10% special by default) and up to 8 players (you and bots: Easy / Normal /
+// Hard). The battle rules themselves come in a later update, so START waits for them; the setup is saved as you
+// change it.
 import Phaser from 'phaser';
 import {
-  ARENA_TYPES, type ArenaType, battlePlayers, battleProblem, BOT_LEVELS, FIRST_TO, HAZARDS, MAX_BATTLE_PLAYERS, ROUND_TIMES,
-  TEAM_COUNT,
+  ARENA_TYPES, type ArenaType, BATTLE_PEAK, battlePlayers, battleProblem, BOT_LEVELS, FIRST_TO, HAZARDS, MAX_BATTLE_PLAYERS,
+  SUDDEN_DEATH_AT, TEAM_COUNT,
 } from '../../core/modes';
 import { CSS, UI } from '../config';
 import { NavLayer } from '../nav';
@@ -23,7 +24,7 @@ export function roundsName(n: number): string {
 }
 
 export function timeName(s: number): string {
-  return s === 0 ? 'NO LIMIT' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
 export class BattleSetupScene extends Phaser.Scene {
@@ -87,7 +88,7 @@ export class BattleSetupScene extends Phaser.Scene {
         ? 'A plain arena: bricks, steel and each other.'
         : b.hazards === 'classic'
           ? 'The level type at its simplest all round long: only 1x1 meteors, the fewest train tracks...'
-          : 'The level type grows over the round, up to how the hardest campaign levels look.');
+          : `The level type grows over the round, up to how the hardest campaign levels look after ${timeName(BATTLE_PEAK)}.`);
     };
     const typeSel = selector(this, x0 + 12, y, rowW, rh, 'TYPE', ARENA_TYPES.map(arenaName), ARENA_TYPES.indexOf(b.arena), (i) => {
       b.arena = ARENA_TYPES[i] as ArenaType;
@@ -99,7 +100,7 @@ export class BattleSetupScene extends Phaser.Scene {
     // ---- Rules ----
     const rx = x0 + wA + gap;
     panel(rx, wR, 'RULES', UI.cyan);
-    const rrh = Math.min(48, (ph - 64) / 6 - 6);
+    const rrh = Math.min(50, (ph - 64) / 5 - 7);
     const rw = wR - 24;
     y = py + 48;
     const step = rrh + 7;
@@ -107,15 +108,12 @@ export class BattleSetupScene extends Phaser.Scene {
       b.firstTo = FIRST_TO[i]!;
       save();
     }, { id: 'rounds', valueW: rw * 0.56 });
-    selector(this, rx + 12, y + step, rw, rrh, 'ROUND TIME', ROUND_TIMES.map(timeName), ROUND_TIMES.indexOf(b.roundTime), (i) => {
-      b.roundTime = ROUND_TIMES[i]!;
-      save();
-    }, { id: 'time', valueW: rw * 0.42 });
-    selector(this, rx + 12, y + step * 2, rw, rrh, 'SUDDEN DEATH', ['OFF', 'ON'], b.suddenDeath ? 1 : 0, (i) => {
+    // Rounds have no time limit (owner); sudden death, when on, closes the walls in from 3:00.
+    selector(this, rx + 12, y + step, rw, rrh, 'SUDDEN DEATH', ['OFF', `FROM ${timeName(SUDDEN_DEATH_AT)}`], b.suddenDeath ? 1 : 0, (i) => {
       b.suddenDeath = i === 1;
       save();
-    }, { id: 'sudden', valueW: rw * 0.42 });
-    selector(this, rx + 12, y + step * 3, rw, rrh, 'TEAMS', ['FREE FOR ALL', 'TEAMS'], b.teams ? 1 : 0, (i) => {
+    }, { id: 'sudden', valueW: rw * 0.46 });
+    selector(this, rx + 12, y + step * 2, rw, rrh, 'TEAMS', ['FREE FOR ALL', 'TEAMS'], b.teams ? 1 : 0, (i) => {
       b.teams = i === 1;
       save();
       // The players list gets (or loses) its team column.
@@ -123,10 +121,10 @@ export class BattleSetupScene extends Phaser.Scene {
     }, { id: 'teams', valueW: rw * 0.46 });
     // Owner: the share of bricks with a power-up, and the chance a power-up is upgraded to a special one.
     const narrow = rw < 400;
-    slider(this, rx + 12, y + step * 4, rw, rrh, narrow ? 'POWER-UPS' : 'BRICK POWER-UPS', b.powerups, (v) => {
+    slider(this, rx + 12, y + step * 3, rw, rrh, narrow ? 'POWER-UPS' : 'BRICK POWER-UPS', b.powerups, (v) => {
       b.powerups = v;
     }, { id: 'powerups', onRelease: save, accent: UI.gold });
-    slider(this, rx + 12, y + step * 5, rw, rrh, narrow ? 'SPECIALS' : 'SPECIAL CHANCE', b.specials, (v) => {
+    slider(this, rx + 12, y + step * 4, rw, rrh, narrow ? 'SPECIALS' : 'SPECIAL CHANCE', b.specials, (v) => {
       b.specials = v;
     }, { id: 'specials', onRelease: save, accent: UI.magenta });
 
@@ -170,7 +168,7 @@ export class BattleSetupScene extends Phaser.Scene {
       const problem = battleProblem(b);
       const n = battlePlayers(b);
       const teams = new Set(b.slots.filter((s) => s.kind !== 'empty').map((s) => s.team)).size;
-      status.setText(problem ?? `${n} players  ·  ${b.teams ? `${teams} teams` : 'every cadet for themselves'}  ·  flames kill instantly, no upgrades`);
+      status.setText(problem ?? `${n} players  ·  ${b.teams ? `${teams} teams` : 'every cadet for themselves'}  ·  no time limit  ·  flames kill instantly, no upgrades`);
       status.setColor(problem ? CSS.red : CSS.dim);
     };
     refreshPlayers();

@@ -8,7 +8,8 @@ import type { Hazards, Player, TeleportPad, World } from './world';
 import { SPECIAL_NUMBERS } from './progress';
 
 const START_X = 1;
-const START_Y = 6;
+/** The middle row. */
+const START_Y = Math.floor((ROWS - 1) / 2);
 
 type Shape = readonly (readonly [number, number])[];
 const SHAPES: readonly Shape[] = [
@@ -75,7 +76,7 @@ export function generate(info: LevelInfo, load: Loadout): World {
   if (info.type === 'conveyor') {
     beltDirs = new Int8Array(N).fill(-1);
     const top = 3;
-    const bot = 9;
+    const bot = H - 4;
     const left = 3;
     const right = W - 4;
     const set = (x: number, y: number, d: Dir) => {
@@ -108,7 +109,7 @@ export function generate(info: LevelInfo, load: Loadout): World {
         const a1 = x0 + Math.floor(((x1 - x0) * (k + 1)) / n) - 1;
         const l = a0 + rng.int(0, 2);
         const r = Math.max(l + 4, a1 - rng.int(0, 2));
-        loop(l, rng.int(1, 3), Math.min(r, W - 3), rng.int(8, 11), rng.chance(0.5));
+        loop(l, rng.int(1, 3), Math.min(r, W - 3), rng.int(H - 5, H - 2), rng.chance(0.5));
       }
     } else if (variant === 1) {
       // A snake winding across the level: up and down, a few tiles further each time, all one way.
@@ -116,7 +117,7 @@ export function generate(info: LevelInfo, load: Loadout): World {
       let down = rng.chance(0.5);
       const step = rng.int(4, 6);
       const t = rng.int(1, 2);
-      const b = rng.int(10, 11);
+      const b = rng.int(H - 3, H - 2);
       while (x + step < W - 4) {
         if (down) for (let y = t; y < b; y++) set(x, y, 2);
         else for (let y = b; y > t; y--) set(x, y, 0);
@@ -143,9 +144,10 @@ export function generate(info: LevelInfo, load: Loadout): World {
   }
   let trackRows: number[] = [];
   if (info.type === 'train') {
-    trackRows = info.intensity >= 0.45 ? [2, 9, 11] : [3, 9];
+    // Counted from the top and from the bottom, so they sit where they did with 13 rows (2, 9, 11 then).
+    trackRows = info.intensity >= 0.45 ? [2, H - 4, H - 2] : [3, H - 4];
     // Owner: later levels make you deal with the trains more. Choice: a fourth track from level 70.
-    if (info.level >= 70 && !info.boss) trackRows = [2, 4, 9, 11];
+    if (info.level >= 70 && !info.boss) trackRows = [2, 4, H - 4, H - 2];
     for (const r of trackRows) for (let x = 1; x < W - 1; x++) reserved[idx(x, r)] = 1;
   }
 
@@ -162,7 +164,7 @@ export function generate(info: LevelInfo, load: Loadout): World {
   // Boss arena: open floor with a few symmetric pillars, sparse bricks.
   if (info.boss) {
     for (let y = 1; y < H - 1; y++) for (let x = bossArenaX; x < W - 1; x++) noHard[idx(x, y)] = 1;
-    const pillars: [number, number][] = [[bossArenaX + 2, 3], [bossArenaX + 2, 9], [W - 4, 3], [W - 4, 9], [bossArenaX + 6, 6]];
+    const pillars: [number, number][] = [[bossArenaX + 2, 3], [bossArenaX + 2, H - 4], [W - 4, 3], [W - 4, H - 4], [bossArenaX + 6, START_Y]];
     for (const [x, y] of pillars) if (interior(x, y) && !reserved[idx(x, y)]) tiles[idx(x, y)] = Tile.Hard;
     // A doorway column separates the maze from the arena: keep it from being sealed.
     for (let y = 1; y < H - 1; y++) noBrick[idx(bossArenaX - 1, y)] = rng.chance(0.4) ? 0 : 1;
@@ -803,7 +805,7 @@ export function generate(info: LevelInfo, load: Loadout): World {
   for (let i = 0; i < N; i++) if (tiles[i] === Tile.Soft) bricks.push(i);
   // Every level ends through the portal, boss levels included (owner).
   const needPortal = true;
-  let portal = { x: W - 3, y: 6, revealed: false, open: false };
+  let portal = { x: W - 3, y: START_Y, revealed: false, open: false };
   if (needPortal) {
     const far = bricks.filter((i) => (i % W) >= Math.floor(W * 0.45) && (i % W) < (info.boss ? bossArenaX : W));
     const pool = far.length ? far : bricks;
@@ -814,7 +816,7 @@ export function generate(info: LevelInfo, load: Loadout): World {
     } else {
       // No bricks at all (tiny chance): the portal sits revealed on a far floor cell.
       const f = freeFloor(Math.floor(W * 0.6));
-      const c = f.length ? rng.pick(f) : idx(W - 3, 6);
+      const c = f.length ? rng.pick(f) : idx(W - 3, START_Y);
       portal = { x: c % W, y: Math.floor(c / W), revealed: true, open: false };
     }
   }
@@ -841,7 +843,7 @@ export function generate(info: LevelInfo, load: Loadout): World {
   };
   for (let i = 0; i < N; i++) if (tiles[i] === Tile.Quantum) world.qSolid[i] = 1;
   for (const s of spawnList) world.robots.push(makeRobot(world, s.kind, s.x, s.y, false));
-  if (info.boss) world.boss = createBoss(world, info.boss, W - 5, 6, bossArenaX);
+  if (info.boss) world.boss = createBoss(world, info.boss, W - 5, START_Y, bossArenaX);
   return world;
 }
 

@@ -2,7 +2,7 @@
 // build time, so the list always matches the sounds in the game).
 import Phaser from 'phaser';
 import creditsMd from '../../../CREDITS.md?raw';
-import { CSS, GAME_TITLE, UI } from '../config';
+import { CSS, GAME_TITLE, STUDIO, UI } from '../config';
 import { NavLayer } from '../nav';
 import { header } from '../screens';
 import { ctx } from '../services';
@@ -54,7 +54,9 @@ export class CreditsScene extends Phaser.Scene {
       y += t.height + 6;
     };
     text(this, width / 2, y, GAME_TITLE.toUpperCase(), 34, CSS.ink, { title: true }).setOrigin(0.5, 0).setShadow(0, 4, '#ff3fa4', 0, true, true);
-    y += 58;
+    y += 48;
+    text(this, width / 2, y, `A GAME BY ${STUDIO.toUpperCase()}`, 16, CSS.gold, { title: true }).setOrigin(0.5, 0);
+    y += 34;
     head('MADE WITH');
     line('Phaser (game engine)   ·   Electron (desktop app)   ·   Steamworks through steamworks-ffi-node');
     y += 8;
