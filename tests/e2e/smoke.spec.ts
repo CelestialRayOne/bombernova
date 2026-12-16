@@ -444,6 +444,29 @@ test.describe('desktop browser', () => {
     expect(errors).toEqual([]);
   });
 
+  test('main menu show (owner): a whole loop runs, the bomb flies off and the far blast goes up', async ({ page }) => {
+    test.setTimeout(60_000);
+    await boot(page);
+    // Watch one full cycle: the bomb in flight (behind the cadet, depth 7) and the blast (behind the wall, depth 2).
+    const seen = await page.evaluate(async () => {
+      type O = { depth: number; visible: boolean; type: string; texture?: { key: string } };
+      const scene = window.__game.game.scene.getScene('Title') as unknown as { children: { list: O[] } };
+      let flew = false;
+      let blast = 0;
+      const t0 = performance.now();
+      while (performance.now() - t0 < 9500) {
+        const list = scene.children.list;
+        if (list.some((o) => o.depth === 7 && o.visible && o.texture?.key === 'hero_bomb')) flew = true;
+        blast = Math.max(blast, list.filter((o) => o.depth === 2 && o.visible).length);
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      return { flew, blast };
+    });
+    expect(seen.flew).toBe(true);
+    expect(seen.blast).toBeGreaterThan(20);
+    expect(errors).toEqual([]);
+  });
+
   test('every new screen opens without errors (Play, Campaign, co-op, Battle and Survival setups, credits, settings)', async ({ page }) => {
     await boot(page);
     for (const [key, data] of [

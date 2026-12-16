@@ -460,9 +460,20 @@ levels, pricier than basic upgrades **(owner)**.
 
 - On-screen messages (portal found, all clear, boss warnings...) are large, stay about 3 s and pulse toward the
   viewer like the title logo **(owner)**.
-- Title screen **(owner: the first thing players see, make it interesting)**. Choice: the logo drops in with a
-  lit bomb, a ringed planet and shooting stars behind, the menu slides in, and along the floor the cadet runs from
-  the robot army dropping bombs that blow robots apart. No subtitle **(owner)**.
+- Title screen **(owner: the first thing players see, make it interesting)**. A real place, not the space grid
+  **(owner, 2026-12-16)**: the blue cadet sits against a wall, facing the screen but turned about 10 degrees to the
+  left, in a futuristic-ish world. A bomb in his hand burns down its fuse; just before it goes off he throws it into
+  the far distance behind him, where it explodes in a nuclear blast; then he digistructs a new bomb in his hand (built
+  up in a sci-fi way) and it starts again **(owner)**. Choice: a rooftop of an outpost at dusk; he leans on its
+  parapet, beyond it a valley under a neon sunset (a banded synthwave sun right behind him, mountains, a far city, a
+  road of lights). The no-look toss goes over his shoulder; the bomb arcs up and shrinks away into the valley. The
+  blast: a flash that lights the whole scene, a fireball, a shockwave racing along the ground, then a mushroom cloud
+  (stem, rolling cap glowing from inside, a condensation ring) that cools to violet smoke and drifts apart. The
+  digistruct: motes of light stream into his palm, a glowing cyan wireframe of the bomb builds up from the bottom under
+  a scan line, the solid bomb fills in behind it and a ring of light marks it done. About 8 s a loop; quiet sounds
+  (a shimmer, the fuse, a whoosh, a distant boom a moment after the flash). Logo and menu on the left; the antenna
+  light blinks, a floor vent steams, stars twinkle. No subtitle **(owner)**. Other menus keep the starfield and grid
+  for now (choice).
 
 ## Audio
 

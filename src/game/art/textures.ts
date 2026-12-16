@@ -9,6 +9,7 @@ import * as FX from './fx';
 import { ICON, ICONS, type IconId } from './icons';
 import { LEVEL_ART, paintLevelArt } from './levelArt';
 import { type C2D, glow, hex, makeCanvas, rgba, rng } from './paint';
+import { paintAntenna, paintBombWire, paintCrates, paintTitleFar, paintTitleNear } from './titleWorld';
 import { robotParts } from './robots';
 import { THEMES } from './themes';
 import * as TL from './tiles';
@@ -36,6 +37,43 @@ export const BELT_FRAMES = 16;
 export const WALL_VARIANTS = 1;
 export const FLOOR_VARIANTS = 3;
 export const CRATE_VARIANTS = 1;
+
+/** The main menu's big cadet: the same parts painted 4x larger, so it stays crisp at menu size. */
+export const HERO_SCALE = 4;
+
+/** Art the main menu needs: the hero cadet's parts, a big bomb and its digistruct wireframe (once). */
+export function registerTitleArt(scene: Phaser.Scene): void {
+  if (scene.textures.exists('hero_bomb')) return;
+  for (const p of cadetParts('hero', CADET_BLUE)) {
+    ORIGINS.set(p.key, { ox: p.ox, oy: p.oy });
+    add(scene, p.key, p.w * HERO_SCALE, p.h * HERO_SCALE, (c) => {
+      c.scale(HERO_SCALE, HERO_SCALE);
+      p.paint(c, p.w, p.h);
+    });
+  }
+  add(scene, 'hero_bomb', T * 2, T * 2, (c) => {
+    c.scale(2, 2);
+    FX.paintBomb(c, 'normal');
+  });
+  add(scene, 'hero_bomb_wire', T * 2, T * 2, (c) => {
+    c.scale(2, 2);
+    paintBombWire(c, T, hex('#7ff0ff'));
+  });
+  add(scene, 'title_crates', 320, 300, (c, w, h) => paintCrates(c, w, h));
+  add(scene, 'title_antenna', 60, 320, (c, w, h) => paintAntenna(c, w, h));
+}
+
+/** The main menu's backdrop for this screen size (repainted when the size changes; the last one is dropped). */
+export function registerTitleBackdrop(scene: Phaser.Scene, w: number, h: number, sunX: number): { far: string; near: string } {
+  const far = `title_far_${w}x${h}`;
+  const near = `title_near_${w}x${h}`;
+  for (const key of scene.textures.getTextureKeys()) {
+    if ((key.startsWith('title_far_') && key !== far) || (key.startsWith('title_near_') && key !== near)) scene.textures.remove(key);
+  }
+  add(scene, far, w, h, (c) => paintTitleFar(c, w, h, sunX));
+  add(scene, near, w, h, (c) => paintTitleNear(c, w, h));
+  return { far, near };
+}
 
 export function registerShared(scene: Phaser.Scene): void {
   addParts(scene, cadetParts('cadet', CADET_BLUE));
