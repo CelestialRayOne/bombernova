@@ -1,6 +1,6 @@
 // Survival, local play: choose the level type (owner, 2026-12-15) and Classic or Escalating hazards (owner,
-// 2026-12-16: Escalating peaks after 500 s, with the players' power), and see how the mode works. The mode itself
-// comes in a later update, so START waits for it; the choices are saved.
+// 2026-12-16: Escalating peaks after 500 s, with the players' power), see how the mode works, and start: alone, or
+// with friends on this PC (the lobby first). The choices are saved, with the best times.
 import Phaser from 'phaser';
 import { ARENA_TYPES, type ArenaType, HAZARDS, MAX_COOP_PLAYERS, SURVIVAL_COLS, SURVIVAL_PEAK } from '../../core/modes';
 import { type LevelType, ROWS } from '../../core/types';
@@ -9,8 +9,9 @@ import { NavLayer } from '../nav';
 import { header } from '../screens';
 import { ctx } from '../services';
 import { TYPE_NAMES } from '../strings';
-import { button, drawPanel, menuBackdrop, text } from '../ui';
+import { button, clockOf, drawPanel, menuBackdrop, text } from '../ui';
 import { selector } from '../widgets';
+import { newRun } from '../match';
 
 /** A level type's short name in the mode setups: NONE, ICE, CONVEYOR..., RANDOM. */
 export function arenaName(t: ArenaType): string {
@@ -101,10 +102,21 @@ export class SurvivalSetupScene extends Phaser.Scene {
       y += t.height + 10;
     }
 
+    // Alone straight in; with friends on this PC, the lobby first (each joins on their controller or keys).
     const sy = Math.min(height - 40, py + ph + 50);
-    const start = button(this, width / 2, sy, 300, 54, 'START SURVIVAL', () => {}, { accent: UI.lime, size: 22, navId: 'start' });
-    start.setEnabled(false);
-    text(this, width / 2 + 166, sy, 'Survival arrives in a\nlater update. Your choice\nis saved.', 13, CSS.mute).setOrigin(0, 0.5);
+    button(this, width / 2 - 160, sy, 300, 54, 'START SURVIVAL', () => {
+      c.commit();
+      this.scene.start('Play', { level: 1, survival: newRun(s, null) });
+    }, { accent: UI.lime, size: 22, navId: 'start' });
+    button(this, width / 2 + 160, sy, 300, 54, 'WITH FRIENDS', () => {
+      c.commit();
+      this.scene.start('Lobby', { mode: 'survival' });
+    }, { accent: UI.gold, size: 20, navId: 'friends' });
+    const best = Object.entries(s.best ?? {}).filter(([k]) => s.arena === 'random' || k.startsWith(`${s.arena}:`));
+    if (best.length) {
+      const top = Math.max(...best.map(([, v]) => v));
+      text(this, width / 2, sy - 44, `BEST HERE: ${clockOf(top)}`, 15, CSS.gold, { title: true }).setOrigin(0.5);
+    }
     layer.initial(typeSel.nav);
   }
 }

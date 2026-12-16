@@ -588,8 +588,8 @@ levels, pricier than basic upgrades **(owner)**.
 ## Game modes (owner, 2026-12-15)
 
 Built so far: the menus, the Battle and Survival setups (saved with the progress), several cadets in one level, the
-co-op campaign on one screen and Battle (below). Still to come: online play (it needs the Steamworks SDK), Survival,
-then Steam achievements, leaderboards and Steam Deck checks.
+co-op campaign on one screen, Battle and Survival (below), all of them on one PC. Still to come: online play (it needs
+the Steamworks SDK), then Steam achievements, leaderboards and Steam Deck checks.
 
 How several cadets share a level (built 2026-12-16): every cadet has its own upgrades, input and bombs; the simulation
 steps on everyone's inputs alone, so peers that swap inputs stay in step (the plan for online play: lockstep, which
@@ -653,6 +653,24 @@ Battle (built 2026-12-16; choices on the owner's rules):
 - Same screen: setup seats 2 to 8 can be PLAYER (a friend on this PC); with more than one person, START opens the
   lobby, a seat for each in their slot's colour. The HUD shows each cadet's tag (P1, CPU) and cups, and the round's
   clock.
+
+Survival (built 2026-12-16; choices on the owner's rules):
+- START SURVIVAL plays alone; WITH FRIENDS opens the lobby (2 to 4). The arena is made like Battle's, 45 columns wide.
+  Everyone starts as the campaign's base cadet (no Gear Shop upgrades), so every run's time means the same. No
+  scraps for the campaign.
+- Two portals open at the start, at least 12 cells from the cadets; another every 75 s, up to 6. Each sends out a
+  robot every 7 s at first, every 2.5 s from level 90; at most 6 robots are out at once, one more every 6 levels and
+  a quarter more for each extra player. Out of a portal, robots come looking for you (always on the move). The robots
+  that come out are the campaign's level 1 + t / 5 s: its kinds, HP, damage, speed and wits; past level 150 they keep
+  growing on the same curves (speed tops out at 1.9 times).
+- 30% of destroyed robots drop a power-up (+50% for each extra player): a campaign upgrade (damage and HP 32% each,
+  range, speed and bombs 12% each), worth one level at first and one more every 30 levels, up to the Gear Shop's top
+  levels (HP picked up heals as much as it adds); 4% of drops are a special (any of the 12), equipped at once at a
+  level that grows with the robots (5 of 5 from level 100).
+- The run ends when everyone is down (a downed cadet never bleeds out). The card: YOU LASTED m:ss, the best time on
+  this PC for the level type, solo and co-op apart (NEW BEST!), robots destroyed and power-ups; AGAIN, SETUP or MAIN
+  MENU. The HUD shows the time in the middle and the robots destroyed. Pause: RESTART, SETTINGS, SURVIVAL SETUP, QUIT.
+  Escalating hazards grow from the type's first campaign level to level 149's version by 500 s.
 
 - Online play: Steam lobbies (friends join from the friends list, by invite, or with a lobby code: all three, owner),
   random players through Quick Match, and Steam's relayed peer-to-peer networking. When the host leaves, the next

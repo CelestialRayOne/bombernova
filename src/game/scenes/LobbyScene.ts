@@ -11,7 +11,7 @@ import { LEVEL_COUNT } from '../../core/types';
 import { CADET_COLORS, cadetPrefix, PLAYER_TINTS } from '../art/cadet';
 import { CSS, UI } from '../config';
 import { keyLabel } from '../input';
-import { newMatch } from '../match';
+import { newMatch, newRun } from '../match';
 import { NavLayer } from '../nav';
 import { padsPressing } from '../pad';
 import { deviceName, type LocalPlayer, type PlayDevice, sameDevice } from '../party';
@@ -20,7 +20,7 @@ import { ctx } from '../services';
 import { button, drawPanel, menuBackdrop, text } from '../ui';
 import * as V from '../vignettes';
 
-export type LobbyMode = 'coop' | 'battle';
+export type LobbyMode = 'coop' | 'battle' | 'survival';
 
 interface Seat {
   device: PlayDevice;
@@ -86,7 +86,8 @@ export class LobbyScene extends Phaser.Scene {
     // The lobby reads every key and controller itself: menu navigation stays out of the way (the mouse still works).
     const layer = new NavLayer(this, { back });
     layer.suspended = true;
-    const top = header(this, 'SAME SCREEN', back, this.mode === 'battle' ? `BATTLE · ${this.need} PLAYERS ON THIS PC` : 'CO-OP CAMPAIGN · UP TO 4 CADETS');
+    const sub = this.mode === 'battle' ? `BATTLE · ${this.need} PLAYERS ON THIS PC` : this.mode === 'survival' ? 'SURVIVAL · UP TO 4 CADETS' : 'CO-OP CAMPAIGN · UP TO 4 CADETS';
+    const top = header(this, 'SAME SCREEN', back, sub);
     const { width, height } = this.scale;
     const keys1 = c.progress.settings.keys;
     const keys2 = c.progress.settings.keys2 ?? defaultKeys2();
@@ -239,12 +240,17 @@ export class LobbyScene extends Phaser.Scene {
       return;
     }
     const party: LocalPlayer[] = this.seats.map((s, i) => ({ device: s.device, color: i }));
+    if (this.mode === 'survival') {
+      this.scene.start('Play', { level: 1, survival: newRun(c.progress.modes.survival, party) });
+      return;
+    }
     c.party = party;
     this.scene.start('Play', { level: Math.min(c.progress.unlocked, LEVEL_COUNT), players: party });
   }
 
   private leave(): void {
     if (this.mode === 'battle') this.scene.start('BattleSetup');
+    else if (this.mode === 'survival') this.scene.start('SurvivalSetup');
     else this.scene.start('Menu', { menu: 'coop' });
   }
 }

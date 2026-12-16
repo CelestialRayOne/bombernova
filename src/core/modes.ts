@@ -68,6 +68,13 @@ export interface SurvivalSetup {
   arena: ArenaType;
   /** Classic or Escalating (owner, 2026-12-16), Escalating peaking at SURVIVAL_PEAK. */
   hazards: Hazards;
+  /** Longest runs on this PC, in seconds, by level type and solo or co-op (`${type}:solo`, `${type}:coop`). */
+  best?: Record<string, number>;
+}
+
+/** Where a Survival run's time is kept: per level type, solo and co-op apart (owner: the leaderboards are). */
+export function survivalKey(type: LevelType, players: number): string {
+  return `${type}:${players > 1 ? 'coop' : 'solo'}`;
 }
 
 export interface ModeSettings {
@@ -135,6 +142,14 @@ export function sanitizeModes(raw: unknown): ModeSettings {
   if (isRecord(s)) {
     out.survival.arena = oneOf(s.arena, ARENA_TYPES, out.survival.arena);
     out.survival.hazards = oneOf(s.hazards, HAZARDS, out.survival.hazards);
+    if (isRecord(s.best)) {
+      const best: Record<string, number> = {};
+      for (const [k, v] of Object.entries(s.best)) {
+        const [type, who] = k.split(':');
+        if (ARENA_TYPES.includes(type as ArenaType) && type !== 'random' && (who === 'solo' || who === 'coop') && typeof v === 'number' && Number.isFinite(v) && v > 0) best[k] = Math.min(v, 360000);
+      }
+      out.survival.best = best;
+    }
   }
   return out;
 }

@@ -530,7 +530,8 @@ export function updateRobots(w: World, dt: number): void {
       continue;
     }
     // Void bots never sleep and never let go (owner).
-    r.awake = r.kind === 'void' || isAwake(w, r);
+    // Void bots, and Survival's robots out of their portals, are always on the move (they come looking for you).
+    r.awake = r.kind === 'void' || !!w.survival || isAwake(w, r);
     if (!r.awake) continue;
     // It goes for the nearest cadet.
     const p = nearestPlayer(w, r.x, r.y);

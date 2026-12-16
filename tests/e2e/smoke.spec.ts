@@ -729,3 +729,40 @@ test.describe('battle (game modes, owner)', () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe('survival (game modes, owner)', () => {
+  test('START from the setup: robots come out of portals after you; when you are out, the time card shows and the best time is kept', async ({ page }) => {
+    await boot(page, '?debug=1&nointro=1');
+    await page.evaluate(() => {
+      const g = window.__game.game as unknown as { scene: { stop(k: string): void; start(k: string, d?: object): void } };
+      g.scene.stop('Title');
+      g.scene.start('SurvivalSetup');
+    });
+    await active(page, 'SurvivalSetup');
+    await page.waitForTimeout(500);
+    await clickLabel(page, 'SurvivalSetup', 'START SURVIVAL');
+    await active(page, 'Play');
+    type SW = { mode: string; status: string; time: number; robots: { awake: boolean }[]; survival: { portals: unknown[] }; info: { type: string } };
+    await page.waitForFunction(() => ((window.__game.world() as unknown as SW | undefined)?.robots.length ?? 0) > 0, null, { timeout: 20_000 });
+    const w = await page.evaluate(() => window.__game.world() as unknown as SW);
+    expect(w.mode).toBe('survival');
+    expect(w.survival.portals.length).toBe(2);
+    expect(w.robots.every((r) => r.awake)).toBe(true);
+    await page.evaluate(() => (window.__game as unknown as { hurt(pid: number, dmg: number): void }).hurt(0, 99999));
+    await page.waitForFunction(() => (window.__game.world() as unknown as SW).status === 'lost', null, { timeout: 10_000 });
+    await page.waitForTimeout(500);
+    const card = await page.evaluate(() => {
+      type Obj = { type?: string; text?: string; list?: Obj[] };
+      const out: string[] = [];
+      const walk = (l: Obj[]) => l.forEach((o) => { if (o.type === 'Text' && o.text) out.push(o.text); if (o.list) walk(o.list); });
+      walk(window.__game.game.scene.getScene('Hud').children.list as Obj[]);
+      return out;
+    });
+    expect(card.some((t) => /^YOU LASTED \d+:\d\d$/.test(t))).toBe(true);
+    const best = await page.evaluate(() => (window.__game.progress() as unknown as { modes: { survival: { best?: Record<string, number> } } }).modes.survival.best);
+    expect(Object.keys(best ?? {})).toEqual(['regular:solo']);
+    await clickLabel(page, 'Hud', 'AGAIN');
+    await page.waitForFunction(() => (window.__game.world() as unknown as SW | undefined)?.status === 'play' && (window.__game.world() as unknown as SW).time < 3, null, { timeout: 10_000 });
+    expect(errors).toEqual([]);
+  });
+});

@@ -3,6 +3,8 @@ import { canGoDown, goDown } from './coop';
 import { aiSmarts } from './levels';
 import { brickGold, robotGold, SPECIAL_NUMBERS } from './progress';
 import { isSoft, isWall } from './physics';
+import { DROP_CHANCE, dropLevels, SPECIAL_DROP } from './survivalRules';
+import { SPECIAL_IDS } from './types';
 import type { Dir } from './types';
 import type { DeathKind, Pickup, Player, Robot, World } from './world';
 
@@ -147,6 +149,11 @@ export function killRobot(w: World, r: Robot): void {
   const cx = Math.round(r.x);
   const cy = Math.round(r.y);
   w.events.push({ e: 'robotDie', id: r.id, kind: r.kind, x: r.x, y: r.y, dir: r.dir });
+  // Survival: no scraps; now and then a power-up instead (owner).
+  if (w.survival) {
+    survivalDrop(w, cx, cy);
+    return;
+  }
   const cu = w.curse;
   if (r.kind === 'void' && cu?.broken && !cu.rewarded && cu.spawnLeft === 0 &&
     !w.robots.some((q) => q !== r && q.kind === 'void' && q.state !== 'dying')) {
@@ -179,6 +186,24 @@ export function killRobot(w: World, r: Robot): void {
       pk.fromY = r.y;
     });
   }
+}
+
+/**
+ * What a destroyed robot leaves in Survival (owner): now and then a power-up, a campaign upgrade worth more levels as
+ * the robots grow, rarely a special. Each extra player brings 50% more (owner).
+ */
+function survivalDrop(w: World, x: number, y: number): void {
+  const st = w.survival!;
+  if (!w.rng.chance(Math.min(1, DROP_CHANCE * (1 + 0.5 * (w.players.length - 1))))) return;
+  const pk = spawnPickup(w, 'power', x, y, 1);
+  if (w.rng.chance(SPECIAL_DROP)) {
+    pk.power = SPECIAL_IDS[w.rng.int(0, SPECIAL_IDS.length - 1)]!;
+    return;
+  }
+  // Weighted towards damage and HP, which have the most levels (choice).
+  const r = w.rng.next();
+  pk.power = r < 0.32 ? 'up_damage' : r < 0.64 ? 'up_hp' : r < 0.76 ? 'up_range' : r < 0.88 ? 'up_speed' : 'up_bombs';
+  pk.amount = dropLevels(st.level);
 }
 
 /** Push the player back from a point. Distance falls off with distance from the source (owner). */

@@ -7,6 +7,7 @@ import { updateAttacks, updateBoss } from './boss';
 import { generate, newPlayer } from './gen';
 import { initHazards, updateHazards, updatePickups, winLevel } from './hazards';
 import { levelInfo } from './levels';
+import { updateSurvival } from './survival';
 import { updateCurses } from './powers';
 import { updatePlayer } from './player';
 import { computeField, robotsAlive, updateRobots } from './robots';
@@ -111,9 +112,11 @@ export function step(w: World, input: Input | readonly Input[] = NO_INPUT, dt = 
     return;
   }
 
+  // Survival: the robots' clock and their portals; there is no way out (owner: last as long as you can).
+  if (w.survival) updateSurvival(w, dt);
   // Portal: unlocks when every enemy is gone; a portal found early stays locked (owner).
   // Every level, boss levels included, is finished through the portal (owner).
-  const portalLevel = true;
+  const portalLevel = !w.survival;
   if (portalLevel && !w.portal.open && !w.curse?.broken && enemiesCleared(w)) {
     w.portal.open = true;
     w.portal.openedAt = w.time;

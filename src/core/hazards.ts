@@ -415,7 +415,7 @@ export function updatePickups(w: World, dt: number): void {
     if (p && pk.age > (pk.fromX !== undefined ? SCRAP_BURST : 0.25)) {
       // Battle power-ups (powers.ts).
       if (pk.kind === 'power') {
-        if (pk.power) applyPower(w, p, pk.power);
+        if (pk.power) applyPower(w, p, pk.power, pk.amount);
         continue;
       }
       if (pk.kind === 'special') {

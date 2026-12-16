@@ -5,6 +5,8 @@ import { BASIC, completionGold, deathPenalty, defaultKeys2, frontier, grantSpeci
 /** Chance a level's portal is cursed (owner: 10%, rolled at every level start). */
 const CURSE_CHANCE = 0.1;
 import { createBattle } from '../../core/battle';
+import { survivalKey } from '../../core/modes';
+import { createSurvival } from '../../core/survival';
 import { addPlayer, coopScale, createLevel, enemiesCleared, refreshLoadouts, step } from '../../core/sim';
 import { type BasicUpgrade, LEVEL_COUNT, type LevelType, STEP } from '../../core/types';
 import type { GameEvent, Player, World } from '../../core/world';
@@ -13,7 +15,7 @@ import { registerTheme } from '../art/textures';
 import { CSS, T, TEMP_SPEED } from '../config';
 import { PlayerInput } from '../input';
 import { hex, toInt } from '../art/paint';
-import { type BattleMatch, matchWinner, newMatch, nextRound } from '../match';
+import { type BattleMatch, matchWinner, newMatch, newRun, nextRound, type SurvivalRun } from '../match';
 import type { LocalPlayer } from '../party';
 import { TEAM_CSS } from './BattleSetupScene';
 import { padsPressing } from '../pad';
@@ -29,6 +31,18 @@ export interface PlayData {
   players?: LocalPlayer[];
   /** A Battle match (owner): this round of it, instead of a campaign level. */
   battle?: BattleMatch;
+  /** A Survival run (owner), instead of a campaign level. */
+  survival?: SurvivalRun;
+}
+
+/** How a Survival run ended (the result card). */
+export interface SurvivalResult {
+  time: number;
+  best: number;
+  newBest: boolean;
+  kills: number;
+  drops: number;
+  type: LevelType;
 }
 
 export interface LevelResult {
@@ -74,6 +88,8 @@ export class PlayScene extends Phaser.Scene {
   /** Battle: the match this round is part of (null: the campaign), and whether sudden death was announced. */
   match: BattleMatch | null = null;
   private sdShown = false;
+  /** Survival: the run this is (null otherwise). */
+  run: SurvivalRun | null = null;
   /** Who plays each cadet on what, by player id (null: a bot, or the one player on every device). */
   private devices: (LocalPlayer | null)[] = [];
   level = 1;
@@ -105,9 +121,10 @@ export class PlayScene extends Phaser.Scene {
   init(data: PlayData): void {
     this.level = Phaser.Math.Clamp(Math.floor(data.level ?? 1), 1, LEVEL_COUNT);
     this.match = data.battle ?? null;
+    this.run = data.survival ?? null;
     this.sdShown = false;
-    // Same screen: the players given, else the co-op party still playing the campaign together.
-    const party = this.match ? null : data.players ?? ctx().party;
+    // Same screen: the players given (co-op, Survival with friends), else the co-op party still playing the campaign.
+    const party = this.match ? null : this.run ? this.run.people : data.players ?? ctx().party;
     this.locals = party && party.length > 1 ? party.map((l) => ({ ...l })) : null;
     this.lostPad = null;
     this.paused = false;
@@ -129,7 +146,10 @@ export class PlayScene extends Phaser.Scene {
     const c = ctx();
     const prog = c.progress;
     if (this.match) this.createBattle();
-    else this.createCampaign();
+    else if (this.run) {
+      const r = this.run;
+      this.world = createSurvival({ type: r.type, escalating: r.setup.hazards === 'escalating', players: this.locals?.length ?? 1, seed: r.seed });
+    } else this.createCampaign();
     const m = this.match;
     registerTheme(this, this.world.info.type);
     this.cameras.main.setBackgroundColor('#050814');
@@ -166,7 +186,7 @@ export class PlayScene extends Phaser.Scene {
     this.scale.on('resize', this.onResize, this);
     this.events.once('shutdown', () => this.cleanup());
     this.startSound();
-    c.inPlay = !m;
+    c.inPlay = !m && !this.run;
     this.scene.launch(HudScene.KEY, { play: this });
     this.scene.bringToTop(HudScene.KEY);
   }
@@ -322,7 +342,7 @@ export class PlayScene extends Phaser.Scene {
         // Save the outcome the instant it happens (owner: entering the portal counts as won, even if you quit
         // during the victory animation).
         const ps = this.world.players;
-        if (!this.match && !this.committed && (ps.some((q) => q.won) || ps.every((q) => q.dead))) this.commitResult();
+        if (!this.match && !this.run && !this.committed && (ps.some((q) => q.won) || ps.every((q) => q.dead))) this.commitResult();
         if (this.world.status !== 'play') break;
       }
       if (this.world.status !== 'play') this.settle();
@@ -744,6 +764,10 @@ export class PlayScene extends Phaser.Scene {
       this.roundOver();
       return;
     }
+    if (this.run) {
+      this.survivalOver();
+      return;
+    }
     if (!this.committed) this.commitResult();
     if (this.result) (this.scene.get(HudScene.KEY) as HudScene | null)?.showResult(this.result);
   }
@@ -815,8 +839,33 @@ export class PlayScene extends Phaser.Scene {
       this.rematch();
       return;
     }
+    if (this.run) {
+      this.scene.stop(HudScene.KEY);
+      this.scene.restart({ level: 1, survival: newRun(this.run.setup, this.run.people?.map((l) => ({ ...l })) ?? null) } satisfies PlayData);
+      return;
+    }
     this.scene.stop(HudScene.KEY);
     this.scene.restart({ level, ...(this.locals ? { players: this.locals } : {}) });
+  }
+
+  /** Survival: everyone is out. The time is kept if it's the best on this PC (per level type, solo or co-op). */
+  private survivalOver(): void {
+    const c = ctx();
+    const w = this.world;
+    const s = c.progress.modes.survival;
+    const key = survivalKey(this.run!.type, w.players.length);
+    const best = s.best?.[key] ?? 0;
+    // The time the last cadet went out (not counting its death playing out).
+    const time = Math.max(...w.players.map((p) => w.time - p.deadT));
+    const newBest = time > best;
+    if (newBest) {
+      s.best = { ...(s.best ?? {}), [key]: Math.round(time * 10) / 10 };
+      c.commit();
+    }
+    c.music('musicMenu');
+    (this.scene.get(HudScene.KEY) as HudScene | null)?.showSurvival({
+      time, best: Math.max(best, time), newBest, kills: w.kills, drops: w.survival?.drops ?? 0, type: this.run!.type,
+    });
   }
 
   /** Battle: the round is over; the card shows who won it, then the next round (or the match is won). */

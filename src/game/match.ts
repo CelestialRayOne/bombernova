@@ -1,8 +1,8 @@
 // A Battle match on this PC (owner, 2026-12-15/16): the setup's seats (people and bots), the round being played and
 // the rounds each side has won. First to N wins the match. RANDOM picks a new level type every round (choice).
-import type { BattleSetup, BotLevel } from '../core/modes';
+import type { BattleSetup, BotLevel, SurvivalSetup } from '../core/modes';
 import { type LevelType, SPECIAL_TYPES } from '../core/types';
-import type { PlayDevice } from './party';
+import type { LocalPlayer, PlayDevice } from './party';
 
 export interface MatchSeat {
   /** Suit colour: by setup slot (owner's eight colours). */
@@ -73,4 +73,18 @@ export function sideName(m: BattleMatch, side: number, teamNames: readonly strin
   if (m.setup.teams) return `${teamNames[side - 1] ?? 'TEAM'} TEAM`;
   const seat = m.seats[side - 100];
   return seat ? (seat.bot ? `CPU ${side - 100 + 1}` : `PLAYER ${seat.label.slice(1)}`) : '';
+}
+
+/** A Survival run (owner): the setup it started from, the level type in play (RANDOM picked once), who plays. */
+export interface SurvivalRun {
+  setup: SurvivalSetup;
+  type: LevelType;
+  /** The people at this PC with their devices and suits (null: one person, on every device). */
+  people: LocalPlayer[] | null;
+  seed: number;
+}
+
+export function newRun(setup: SurvivalSetup, people: LocalPlayer[] | null, seed = Math.floor(Math.random() * 1e9)): SurvivalRun {
+  const type = setup.arena === 'random' ? SPECIAL_TYPES[seed % SPECIAL_TYPES.length]! : (setup.arena as LevelType);
+  return { setup: structuredClone(setup), type, people, seed };
 }

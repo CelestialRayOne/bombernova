@@ -11,13 +11,14 @@ import { inputDevice, NavLayer } from '../nav';
 import { ctx } from '../services';
 import { BOSS_TAUNTS, ROBOT_INTRO, ROBOT_NAMES, TIPS, TYPE_INTRO, TYPE_NAMES } from '../strings';
 import { BLEED_OUT } from '../../core/coop';
+import { survivalKey } from '../../core/modes';
 import { type BattleMatch, seatSide, sideName } from '../match';
 import { TEAM_CSS, TEAM_NAMES } from './BattleSetupScene';
 import { CADET_COLORS, PLAYER_TINTS } from '../art/cadet';
 import { hex, toInt } from '../art/paint';
-import { bar, button, dimmer, drawPanel, formatGold, text } from '../ui';
+import { bar, button, clockOf, dimmer, drawPanel, formatGold, text } from '../ui';
 import { RobotRig } from '../view/rigs';
-import type { LevelResult, PlayScene } from './PlayScene';
+import type { LevelResult, PlayScene, SurvivalResult } from './PlayScene';
 
 export class HudScene extends Phaser.Scene {
   static readonly KEY = 'Hud';
@@ -125,6 +126,10 @@ export class HudScene extends Phaser.Scene {
     const info = this.play.world.info;
     if (this.play.match) {
       this.battleIntro();
+      return;
+    }
+    if (this.play.run) {
+      this.survivalIntro();
       return;
     }
     const cards: (() => void)[] = [];
@@ -349,8 +354,14 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     cont.add(text(this, width / 2, (height - ph) / 2 + 40, 'PAUSED', 36, CSS.ink, { title: true }).setOrigin(0.5));
     const gap = Math.min(66, (ph - 120) / 5);
     const y0 = (height - ph) / 2 + 80 + gap / 2;
-    // Battle: no Gear Shop (no upgrades in Battle); RESTART starts the match over (choice).
-    const items: [string, () => void, number?][] = this.play.match ? [
+    // Battle: no Gear Shop (no upgrades in Battle); RESTART starts the match over (choice). Survival likewise.
+    const items: [string, () => void, number?][] = this.play.run ? [
+      ['RESUME', resume, UI.lime],
+      ['RESTART', () => this.play.restart()],
+      ['SETTINGS', () => this.openSettings()],
+      ['SURVIVAL SETUP', () => this.quit('SurvivalSetup'), UI.gold],
+      ['QUIT TO MAIN MENU', () => this.quit('Title')],
+    ] : this.play.match ? [
       ['RESUME', resume, UI.lime],
       ['RESTART MATCH', () => this.play.rematch()],
       ['SETTINGS', () => this.openSettings()],
@@ -381,7 +392,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     });
   }
 
-  private quit(to: 'Title' | 'Map' | 'BattleSetup'): void {
+  private quit(to: 'Title' | 'Map' | 'BattleSetup' | 'SurvivalSetup'): void {
     ctx().music('musicMenu');
     this.scene.stop(this.play.scene.key);
     this.scene.start(to);
@@ -629,6 +640,11 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     this.hpIcon?.setVisible(!many);
     this.hpText.setVisible(!many);
     this.drawViews(g, h);
+    if (w.survival) {
+      this.drawSurvivalBar(h);
+      this.drawTouch();
+      return;
+    }
     // Gold.
     const gx = pad + 40 + bw + 34;
     this.goldIcon(gx, h / 2);
@@ -804,6 +820,68 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     cont.add(text(this, width / 2, height / 2 + 8, `Plug it back in and press A,
 or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: 'center' } }).setOrigin(0.5));
     this.padCard = cont;
+  }
+
+  // ---- Survival ----
+
+  /** The run's start: SURVIVE!, the arena, then GO. */
+  private survivalIntro(): void {
+    if (ctx().debug && new URLSearchParams(location.search).get('nointro') === '1') return;
+    const run = this.play.run!;
+    this.play.hold(true);
+    const { width, height } = this.scale;
+    const cont = this.add.container(0, 0).setDepth(500);
+    const title = text(this, width / 2, height * 0.38, 'SURVIVE!', 64, CSS.gold, { title: true }).setOrigin(0.5).setScale(0.5);
+    const best = ctx().progress.modes.survival.best?.[survivalKey(run.type, this.play.world.players.length)];
+    const sub = `${run.type === 'regular' ? 'CLASSIC ARENA' : TYPE_NAMES[run.type].toUpperCase()}${run.type !== 'regular' ? ` (${run.setup.hazards.toUpperCase()})` : ''}${best ? `  ·  BEST ${clockOf(best)}` : ''}`;
+    const subT = text(this, width / 2, height * 0.38 + 56, sub, 20, CSS.cyan, { title: true }).setOrigin(0.5).setAlpha(0);
+    cont.add([title, subT]);
+    this.tweens.add({ targets: title, scale: 1, duration: 380, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: subT, alpha: 1, duration: 300, delay: 200 });
+    this.time.delayedCall(1500, () => {
+      cont.destroy();
+      this.go();
+    });
+  }
+
+  /** The top bar in Survival: the time you've lasted in the middle, and the robots destroyed. */
+  private drawSurvivalBar(h: number): void {
+    const w = this.play.world;
+    const { width } = this.scale;
+    for (const o of [this.goldText, this.portalIcon, this.upIcon, this.upOrb, this.upBadge, this.goldImg]) o?.setVisible(false);
+    this.levelText.setText(clockOf(w.time)).setPosition(width / 2, h / 2);
+    this.robotIcon.setPosition(width / 2 + 110, h / 2);
+    this.robotText.setText(`${w.kills}`).setPosition(width / 2 + 130, h / 2 - 13);
+  }
+
+  /** Everyone is out: how long you lasted, the best on this PC, and what next. */
+  showSurvival(r: SurvivalResult): void {
+    this.overlay?.destroy();
+    const { width, height } = this.scale;
+    const cont = this.add.container(0, 0);
+    cont.add(dimmer(this, 0.72));
+    const pw = Math.min(560, width - 40);
+    const ph = Math.min(360, height - 30);
+    const px = (width - pw) / 2;
+    const py = (height - ph) / 2;
+    const g = this.add.graphics();
+    drawPanel(g, px, py, pw, ph, r.newBest ? UI.gold : UI.red, 22);
+    cont.add(g);
+    const layer = NavLayer.modal(this, cont, { armMs: 800 });
+    const t = text(this, width / 2, py + 44, `YOU LASTED ${clockOf(r.time)}`, 34, r.newBest ? CSS.gold : CSS.ink, { title: true }).setOrigin(0.5).setScale(0.5);
+    this.tweens.add({ targets: t, scale: 1, duration: 350, ease: 'Back.easeOut' });
+    cont.add(t);
+    cont.add(text(this, width / 2, py + 100, r.newBest ? 'NEW BEST!' : `BEST: ${clockOf(r.best)}`, 22, r.newBest ? CSS.lime : CSS.gold, { title: true }).setOrigin(0.5));
+    cont.add(text(this, width / 2, py + 146, `Robots destroyed: ${r.kills}   ·   Power-ups: ${r.drops}`, 18, CSS.dim).setOrigin(0.5));
+    cont.add(text(this, width / 2, py + 176, r.type === 'regular' ? 'Classic arena' : TYPE_NAMES[r.type], 16, CSS.mute).setOrigin(0.5));
+    const by = py + ph - 50;
+    const bw = Math.min(160, (pw - 60) / 3);
+    const again = button(this, width / 2 - bw - 12, by, bw, 52, 'AGAIN', () => this.play.restart(), { accent: UI.lime, size: 18 });
+    const setup = button(this, width / 2, by, bw, 52, 'SETUP', () => this.quit('SurvivalSetup'), { accent: UI.gold, size: 18 });
+    const menu = button(this, width / 2 + bw + 12, by, bw, 52, 'MAIN MENU', () => this.quit('Title'), { size: 18 });
+    for (const b of [again, setup, menu]) cont.add(b.root);
+    layer.initial(again.nav);
+    this.overlay = cont;
   }
 
   // ---- Battle ----

@@ -2,7 +2,7 @@
 import Phaser from 'phaser';
 import { nearestPlayer, SCRAP_BURST } from '../../core/combat';
 import { BLEED_OUT, REVIVE_TIME } from '../../core/coop';
-import { CURSE_NAMES, type PowerId } from '../../core/powers';
+import { CURSE_NAMES, isUpgradePower, type PowerId } from '../../core/powers';
 import { SPECIAL_NUMBERS, SPECIALS } from '../../core/progress';
 import { DX, DY, Tile } from '../../core/types';
 import type { Bomb, Explosion, GameEvent, Pickup, Player, Projectile, Robot, Telegraph, World } from '../../core/world';
@@ -107,6 +107,8 @@ export class WorldView {
   private readonly teamColors: readonly (number | null)[] | null;
   /** Sudden death: the floor marks of steel about to land, by cell. */
   private readonly sdMarks = new Map<number, Phaser.GameObjects.Graphics>();
+  /** Survival: the portals robots come out of (a red-lit version of the exit portal). */
+  private readonly robotPortals: { img: Img; swirl: Img; glow: Img }[] = [];
 
   constructor(scene: Phaser.Scene, w: World, colors?: readonly number[], look: { labels?: readonly string[]; teamColors?: readonly (number | null)[] } = {}) {
     this.labels = look.labels ?? null;
@@ -458,8 +460,9 @@ export class WorldView {
         break;
       }
       case 'power': {
-        const name = ev.power === 'curse' ? null : WorldView.powerName(ev.power);
-        if (name) this.floatText(wx(ev.x), wy(ev.y) - 120, name, ev.power === 'bomb' || ev.power === 'flame' || ev.power === 'speed' ? CSS.cyan : CSS.gold, 30);
+        const name = ev.power === 'curse' ? null : WorldView.powerName(ev.power, ev.levels ?? 1);
+        const basic = ev.power === 'bomb' || ev.power === 'flame' || ev.power === 'speed' || isUpgradePower(ev.power);
+        if (name) this.floatText(wx(ev.x), wy(ev.y) - 120, name, basic ? CSS.cyan : CSS.gold, 30);
         this.sparks.explode(8, wx(ev.x), wy(ev.y) - 30);
         break;
       }
@@ -477,6 +480,11 @@ export class WorldView {
         break;
       case 'wallWarn':
         this.markFall(ev.x, ev.y);
+        break;
+      case 'survivalPortal':
+        this.ring(wx(ev.x), wy(ev.y), 0xff3a4a, 140);
+        this.sparks.explode(14, wx(ev.x), wy(ev.y));
+        this.shake(0.006, 260);
         break;
       case 'wallDrop':
         this.dropWall(ev.x, ev.y);
@@ -632,6 +640,30 @@ export class WorldView {
     this.scene.tweens.add({ targets: t, y: y - 50, alpha: 0, duration: 800, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
   }
 
+  /** Survival's portals: open, lit red, their swirl turning; a new one opens with a burst. */
+  private syncRobotPortals(time: number): void {
+    const list = this.w.survival?.portals ?? [];
+    list.forEach((q, k) => {
+      let v = this.robotPortals[k];
+      if (!v) {
+        const x = wx(q.x);
+        const y = wy(q.y);
+        v = {
+          glow: this.scene.add.image(x, y, 'curse_glow').setDepth(D_OVER + 0.25).setBlendMode(Phaser.BlendModes.ADD).setTint(0xff3a4a),
+          img: this.scene.add.image(x, y, 'portal_open').setDepth(D_OVER + 0.3).setTint(0xff8a8a),
+          swirl: this.scene.add.image(x, y, 'swirl').setDepth(D_OVER + 0.4).setBlendMode(Phaser.BlendModes.ADD).setTint(0xff5a5a),
+        };
+        this.robotPortals[k] = v;
+        for (const o of [v.img, v.swirl, v.glow]) {
+          o.setScale(0.1);
+          this.scene.tweens.add({ targets: o, scale: 1, duration: 450, ease: 'Back.easeOut' });
+        }
+      }
+      if (!this.scene.tweens.isTweening(v.swirl)) v.swirl.setRotation(time * 3 + k).setScale(1 + Math.sin(time * 4 + k) * 0.08);
+      if (!this.scene.tweens.isTweening(v.glow)) v.glow.setAlpha(0.45 + Math.sin(time * 2.4 + k) * 0.15).setScale(0.8 + Math.sin(time * 1.7 + k) * 0.05);
+    });
+  }
+
   /** Sudden death: a red mark on the floor where steel is about to land, darkening as it comes. */
   private markFall(x: number, y: number): void {
     const i = y * this.w.W + x;
@@ -736,6 +768,7 @@ export class WorldView {
       }
     }
 
+    this.syncRobotPortals(time);
     // Portal.
     const cursed = !!w.curse && !w.curse.broken && w.portal.revealed;
     this.portalCurse.setVisible(cursed);
@@ -931,7 +964,8 @@ export class WorldView {
         // Battle power-ups: special ones in gold, the curse in purple, the rest in the arena's cyan.
         if (pk.kind === 'power') {
           const p = pk.power;
-          img.setTint(p === 'curse' ? 0xb04aff : p === 'bomb' || p === 'flame' || p === 'speed' ? 0x7ff6ff : 0xffd23a).setAlpha(0.6);
+          const basic = !!p && (p === 'bomb' || p === 'flame' || p === 'speed' || isUpgradePower(p));
+          img.setTint(p === 'curse' ? 0xb04aff : basic ? 0x7ff6ff : 0xffd23a).setAlpha(0.6);
         }
         // Specials and upgrades show what they are (owner): the icon over a soft glow.
         if (pk.kind === 'upgrade') img.setTint(0xffd23a).setAlpha(0.55);
@@ -1201,6 +1235,7 @@ export class WorldView {
 
   /** A power-up's picture (the Gear Shop's icons; the curse is a skull). */
   static powerIcon(power: PowerId): string {
+    if (isUpgradePower(power)) return `icon_${power.slice(3)}`;
     if (power === 'bomb') return 'icon_bombs';
     if (power === 'flame') return 'icon_range';
     if (power === 'speed') return 'icon_speed';
@@ -1209,7 +1244,11 @@ export class WorldView {
   }
 
   /** What a power-up is called when it is picked up. */
-  static powerName(power: PowerId): string {
+  static powerName(power: PowerId, levels = 1): string {
+    if (isUpgradePower(power)) {
+      const names = { damage: 'DAMAGE', hp: 'MAX HP', range: 'RANGE', speed: 'SPEED', bombs: 'BOMBS' } as const;
+      return levels > 0 ? `+${levels} ${names[power.slice(3) as keyof typeof names]}` : 'MAXED OUT';
+    }
     if (power === 'bomb') return '+1 BOMB';
     if (power === 'flame') return 'FLAME UP';
     if (power === 'speed') return 'SPEED UP';

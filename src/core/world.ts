@@ -383,6 +383,23 @@ export interface Player {
   bot?: BotBrain;
   /** Battle: who blasted it (a player id), for the round's tally. */
   killer?: number;
+  /** Survival: levels of each campaign upgrade picked up this run. */
+  ups?: Record<BasicUpgrade, number>;
+}
+
+/** Survival (survival.ts): where robots come out and how strong they are by now. */
+export interface SurvivalState {
+  /** Where robots come out, and the time to each portal's next robot. */
+  portals: { x: number; y: number; next: number }[];
+  /** Time to the next portal opening. */
+  portalT: number;
+  /** The campaign level the robots are at now. */
+  level: number;
+  /** Escalating hazards: the level they start from, and when they peak (Infinity: Classic). */
+  hazardFrom: number;
+  peak: number;
+  /** Power-ups picked up. */
+  drops: number;
 }
 
 /** A Battle bot's state between decisions (bots.ts). */
@@ -501,12 +518,13 @@ export type GameEvent =
   | { e: 'playerDie'; cause: string; kind: DeathKind; pid?: number; fromWreck?: boolean }
   | { e: 'playerDown'; cause: string; kind: DeathKind; pid: number }
   | { e: 'playerRevive'; pid: number; x: number; y: number }
-  | { e: 'power'; pid: number; power: PowerId; x: number; y: number }
+  | { e: 'power'; pid: number; power: PowerId; x: number; y: number; levels?: number }
   | { e: 'cursed'; pid: number; curse: CurseKind | null }
   | { e: 'wallWarn'; x: number; y: number }
   | { e: 'wallDrop'; x: number; y: number }
   | { e: 'powerBurn'; x: number; y: number }
   | { e: 'roundOver'; winner: number | null }
+  | { e: 'survivalPortal'; x: number; y: number }
   | { e: 'kick'; x: number; y: number }
   | { e: 'bump'; x: number; y: number }
   | { e: 'laserCharge'; id: number }
@@ -607,6 +625,8 @@ export interface World {
   viewX1: number;
   /** Battle: rules and state (absent in the campaign). */
   battle?: BattleState;
+  /** Survival: portals and the robots' growth (absent in the campaign). */
+  survival?: SurvivalState;
   /** Hazards grow (Battle, Survival: Escalating): the campaign level whose version of the type is in play. */
   hazardLevel?: number;
   /** Same-screen split views: the column spans each view shows (when set, robots wake in any of them, not between). */
