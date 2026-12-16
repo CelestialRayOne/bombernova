@@ -4,7 +4,7 @@ import { damagePlayer, killPlayer, SCRAP_BURST } from './combat';
 import { crushCheck } from './player';
 import { isSoft, isWall, nearestCell, robotBlocked } from './physics';
 import { DX, DY, type Dir } from './types';
-import type { World } from './world';
+import type { Player, World } from './world';
 
 const QUANTUM_WARN = 1.2;
 const QUANTUM_ON = 0.55;
@@ -106,23 +106,24 @@ function onBeamLine(w: World, cx: number, cy: number): World['hazards']['beams']
 
 function updateBeams(w: World, dt: number): void {
   const cells = w.hazards.beamCells;
-  const p = w.player;
-  p.beamTick = Math.max(0, p.beamTick - dt);
+  for (const p of w.players) p.beamTick = Math.max(0, p.beamTick - dt);
   if (!cells) return;
   // A bomb in a beam goes off at once (owner).
   for (const b of w.bombs) if (b.fuse > 0 && !b.slideDir && cells[Math.round(b.y) * w.W + Math.round(b.x)] && onBeamLine(w, Math.round(b.x), Math.round(b.y))) b.fuse = 0;
-  if (p.dead) return;
-  const cx = Math.round(p.x);
-  const cy = Math.round(p.y);
-  if (!cells[cy * w.W + cx]) return;
-  // Close to the beam line (the beam runs through cell centres).
-  const beam = onBeamLine(w, cx, cy);
-  if (!beam) return;
-  const off = beam.y0 === beam.y1 ? Math.abs(p.y - cy) : Math.abs(p.x - cx);
-  if (off > 0.4) return;
-  if (p.beamTick <= 0) {
-    p.beamTick = HAZARD_TICK;
-    damagePlayer(w, Math.round(HAZARD_DMG * w.info.dmgScale), 'a laser beam');
+  for (const p of w.players) {
+    if (p.dead) continue;
+    const cx = Math.round(p.x);
+    const cy = Math.round(p.y);
+    if (!cells[cy * w.W + cx]) continue;
+    // Close to the beam line (the beam runs through cell centres).
+    const beam = onBeamLine(w, cx, cy);
+    if (!beam) continue;
+    const off = beam.y0 === beam.y1 ? Math.abs(p.y - cy) : Math.abs(p.x - cx);
+    if (off > 0.4) continue;
+    if (p.beamTick <= 0) {
+      p.beamTick = HAZARD_TICK;
+      damagePlayer(w, Math.round(HAZARD_DMG * w.info.dmgScale), 'a laser beam', undefined, p);
+    }
   }
 }
 
@@ -131,25 +132,31 @@ export const AIR_REFILL = 0.35;
 
 function updateWater(w: World, dt: number): void {
   const water = w.hazards.water;
-  if (!water || w.player.dead || w.player.won) return;
-  const before = water.left;
-  // Air bubbles (owner, later levels): standing in one refills the tank, fast.
-  const p = w.player;
-  const cx = Math.round(p.x);
-  const cy = Math.round(p.y);
-  const inAir = water.pockets?.some((a) => cx >= a.x && cx < a.x + a.w && cy >= a.y && cy < a.y + a.h) ?? false;
-  if (inAir) {
-    if (water.left < water.total - 0.5 && (w.time - (water.refillT ?? -9)) > 1.2) {
-      water.refillT = w.time;
-      w.events.push({ e: 'oxygenRefill' });
+  if (!water) return;
+  // Every cadet breathes from their own tank.
+  for (const p of w.players) {
+    if (p.dead || p.won) continue;
+    const before = p.id === 0 ? water.left : (p.oxygen ??= water.total);
+    let left = before;
+    // Air bubbles (owner, later levels): standing in one refills the tank, fast.
+    const cx = Math.round(p.x);
+    const cy = Math.round(p.y);
+    const inAir = water.pockets?.some((a) => cx >= a.x && cx < a.x + a.w && cy >= a.y && cy < a.y + a.h) ?? false;
+    if (inAir) {
+      if (left < water.total - 0.5 && (w.time - (water.refillT ?? -9)) > 1.2) {
+        water.refillT = w.time;
+        w.events.push({ e: 'oxygenRefill' });
+      }
+      left = Math.min(water.total, left + water.total * AIR_REFILL * dt);
+    } else {
+      left = Math.max(0, left - dt);
+      const warn = (f: number) => before > water.total * f && left <= water.total * f;
+      if (p.id === 0 && (warn(0.25) || warn(0.1) || (left < 10 && Math.floor(before) !== Math.floor(left)))) w.events.push({ e: 'oxygenLow' });
+      if (left <= 0) killPlayer(w, 'running out of oxygen', undefined, p);
     }
-    water.left = Math.min(water.total, water.left + water.total * AIR_REFILL * dt);
-    return;
+    if (p.id === 0) water.left = left;
+    else p.oxygen = left;
   }
-  water.left = Math.max(0, water.left - dt);
-  const warn = (f: number) => before > water.total * f && water.left <= water.total * f;
-  if (warn(0.25) || warn(0.1) || (water.left < 10 && Math.floor(before) !== Math.floor(water.left))) w.events.push({ e: 'oxygenLow' });
-  if (water.left <= 0) killPlayer(w, 'running out of oxygen');
 }
 
 /**
@@ -178,11 +185,13 @@ export const ASTEROID_KB_SCALE = [1, 1.6, 2.2];
 
 function updateAsteroids(w: World, dt: number): void {
   const a = w.hazards.asteroids;
-  const p = w.player;
-  if (!a || p.dead || p.won) return;
+  const alive = w.players.filter((q) => !q.dead && !q.won);
+  if (!a || !alive.length) return;
   a.next -= dt;
   if (a.next > 0) return;
   a.next = a.interval * w.rng.range(0.7, 1.3);
+  // Near one of the cadets (any of them, at random, when there are several).
+  const p = alive.length === 1 ? alive[0]! : alive[w.rng.int(0, alive.length - 1)]!;
   // Target: the player's tile sometimes, otherwise a floor tile near the player (never walls or bricks: owner).
   const ok = (x: number, y: number) => x > 0 && y > 0 && x < w.W - 1 && y < w.H - 1 && !isWall(w, x, y) && !isSoft(w, x, y) &&
     !w.telegraphs.some((t) => t.style === 'asteroid' && t.cells.some((c) => c.x === x && c.y === y));
@@ -224,7 +233,6 @@ function updateAsteroids(w: World, dt: number): void {
 function updateTrains(w: World, dt: number): void {
   const tr = w.hazards.trains;
   if (!tr) return;
-  const p = w.player;
   for (const track of tr.tracks) {
     const busy = tr.list.some((t) => t.row === track.row);
     if (busy) continue;
@@ -244,7 +252,7 @@ function updateTrains(w: World, dt: number): void {
     t.x -= t.speed * dt;
     const x0 = t.x - 0.5;
     const x1 = t.x + t.length - 0.5;
-    if (!p.dead && Math.abs(p.y - t.row) < 0.6 && p.x + 0.4 > x0 && p.x - 0.4 < x1) killPlayer(w, 'a train');
+    for (const p of w.players) if (!p.dead && Math.abs(p.y - t.row) < 0.6 && p.x + 0.4 > x0 && p.x - 0.4 < x1) killPlayer(w, 'a train', undefined, p);
     // Robots are shoved aside unharmed (owner); bombs are destroyed (owner); pickups pushed off.
     w.robots.forEach((r, k) => {
       if (r.state !== 'dying' && Math.abs(r.y - t.row) < 0.7 && r.x + 0.5 > x0 && r.x - 0.5 < x1) {
@@ -283,25 +291,29 @@ function shoveOffTrack(w: World, k: number, row: number): void {
 }
 
 function updateToxic(w: World, dt: number): void {
-  const p = w.player;
-  p.toxicTick = Math.max(0, p.toxicTick - dt);
+  for (const p of w.players) p.toxicTick = Math.max(0, p.toxicTick - dt);
   for (const pp of w.hazards.puddles) pp.t -= dt;
   w.hazards.puddles = w.hazards.puddles.filter((pp) => pp.t > 0);
-  if (p.dead) return;
-  const cx = Math.round(p.x);
-  const cy = Math.round(p.y);
-  const inPool = w.hazards.toxic?.[cy * w.W + cx] === 1 || w.hazards.puddles.some((pp) => pp.x === cx && pp.y === cy);
-  if (inPool && p.toxicTick <= 0) {
-    // Same damage and rate as a laser (owner); toxic doesn't touch bombs.
-    p.toxicTick = HAZARD_TICK;
-    damagePlayer(w, Math.round(HAZARD_DMG * w.info.dmgScale), 'toxic sludge');
-    w.events.push({ e: 'toxic' });
+  for (const p of w.players) {
+    if (p.dead) continue;
+    const cx = Math.round(p.x);
+    const cy = Math.round(p.y);
+    const inPool = w.hazards.toxic?.[cy * w.W + cx] === 1 || w.hazards.puddles.some((pp) => pp.x === cx && pp.y === cy);
+    if (inPool && p.toxicTick <= 0) {
+      // Same damage and rate as a laser (owner); toxic doesn't touch bombs.
+      p.toxicTick = HAZARD_TICK;
+      damagePlayer(w, Math.round(HAZARD_DMG * w.info.dmgScale), 'toxic sludge', undefined, p);
+      w.events.push({ e: 'toxic' });
+    }
   }
 }
 
 function updatePads(w: World): void {
+  for (const p of w.players) padsFor(w, p);
+}
+
+function padsFor(w: World, p: Player): void {
   const pads = w.hazards.pads;
-  const p = w.player;
   if (!pads.length || p.dead || p.won) return;
   if (p.padLock >= 0) {
     const lock = pads.find((pd) => pd.id === p.padLock);
@@ -334,9 +346,11 @@ function updateSlime(w: World, dt: number): void {
     if (r.state === 'dying') continue;
     const cx = Math.round(r.x);
     const cy = Math.round(r.y);
-    if (w.hazards.slime.some((s) => s.x === cx && s.y === cy)) {
+    const s = w.hazards.slime.find((q) => q.x === cx && q.y === cy);
+    if (s) {
       if (r.slowed <= 0) w.events.push({ e: 'slime' });
       r.slowed = 0.6;
+      if (s.lv !== undefined) r.slowLv = s.lv;
     }
   }
 }
@@ -346,7 +360,6 @@ function updateSlime(w: World, dt: number): void {
 export const SCRAP_REACH = 2;
 
 export function updatePickups(w: World, dt: number): void {
-  const p = w.player;
   const belt = w.hazards.belt;
   for (const pk of w.pickups) {
     pk.age += dt;
@@ -369,14 +382,15 @@ export function updatePickups(w: World, dt: number): void {
       }
     }
   }
-  if (p.dead || p.won) return;
-  // Scraps within 2 tiles of the cadet's tile, diagonals included (owner), fly to it.
-  const pcx = Math.round(p.x);
-  const pcy = Math.round(p.y);
+  const alive = w.players.filter((q) => !q.dead && !q.won);
+  if (!alive.length) return;
+  // Scraps within 2 tiles of a cadet's tile, diagonals included (owner), fly to the nearest cadet.
   for (const pk of w.pickups) {
     if ((pk.kind !== 'gold' && pk.kind !== 'goldBig') || pk.age <= (pk.fromX !== undefined ? SCRAP_BURST : 0.25)) continue;
-    if (!pk.homing && Math.abs(Math.round(pk.x) - pcx) <= SCRAP_REACH && Math.abs(Math.round(pk.y) - pcy) <= SCRAP_REACH) pk.homing = true;
+    const near = (q: Player) => Math.abs(Math.round(pk.x) - Math.round(q.x)) <= SCRAP_REACH && Math.abs(Math.round(pk.y) - Math.round(q.y)) <= SCRAP_REACH;
+    if (!pk.homing && alive.some(near)) pk.homing = true;
     if (pk.homing) {
+      const p = alive.length === 1 ? alive[0]! : alive.reduce((a, q) => (Math.hypot(q.x - pk.x, q.y - pk.y) < Math.hypot(a.x - pk.x, a.y - pk.y) ? q : a));
       const dx = p.x - pk.x;
       const dy = p.y - pk.y;
       const d = Math.hypot(dx, dy);
@@ -394,8 +408,8 @@ export function updatePickups(w: World, dt: number): void {
   const keep = [];
   let cursedWin = false;
   for (const pk of w.pickups) {
-    const d = Math.hypot(pk.x - p.x, pk.y - p.y);
-    if (pk.age > (pk.fromX !== undefined ? SCRAP_BURST : 0.25) && d < 0.6) {
+    const p = alive.find((q) => Math.hypot(pk.x - q.x, pk.y - q.y) < 0.6);
+    if (p && pk.age > (pk.fromX !== undefined ? SCRAP_BURST : 0.25)) {
       if (pk.kind === 'special') {
         // Unlocked on the spot; the level still ends through the portal (owner).
         w.rewardTaken = true;
@@ -411,12 +425,12 @@ export function updatePickups(w: World, dt: number): void {
             w.events.push({ e: 'rewardTaken' });
           }
           cursedWin = true;
-          winLevel(w);
+          winLevel(w, p);
         }
         continue;
       }
       w.roundGold += pk.amount;
-      w.events.push({ e: 'gold', amount: pk.amount, x: pk.x, y: pk.y });
+      w.events.push({ e: 'gold', amount: pk.amount, x: pk.x, y: pk.y, pid: p.id });
       continue;
     }
     keep.push(pk);
@@ -424,8 +438,7 @@ export function updatePickups(w: World, dt: number): void {
   w.pickups = cursedWin ? keep.filter((q) => q.kind !== 'special') : keep;
 }
 
-export function winLevel(w: World): void {
-  const p = w.player;
+export function winLevel(w: World, p: Player = w.player): void {
   if (p.won || p.dead) return;
   p.won = true;
   p.wonT = 0;

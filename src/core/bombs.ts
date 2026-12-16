@@ -3,8 +3,8 @@ import { damagePlayer, damageRobot, dropBrickGold, knockPlayer, spawnPickup } fr
 import { bombAt, isSoft, isWall } from './physics';
 import { SPECIAL_NUMBERS } from './progress';
 import { bossCovers, damageBoss } from './boss';
-import { DX, DY, type Dir, Tile } from './types';
-import type { Bomb, BombKind, Explosion, FlameCell, PendingEcho, World } from './world';
+import { DX, DY, type Dir, type Loadout, Tile } from './types';
+import type { Bomb, BombKind, Explosion, FlameCell, PendingEcho, Player, World } from './world';
 
 export const FUSE = 2.2;
 /** Delay before a bomb hit by flames goes off (owner: 0.1 s). */
@@ -20,9 +20,15 @@ export const TOXIC_BOMB_SLOW = 0.5;
 /** How long a blast's flames burn (owner: 0.1 s shorter than the first 0.55). */
 export const FLAME_LIFE = 0.45;
 
-export function playerBombCount(w: World): number {
+/** The loadout behind a cadet's bomb or blast (`by`), or the level's (the first cadet's) when there is none. */
+export function loadOf(w: World, by: number | undefined): Loadout {
+  return (by !== undefined ? w.players[by]?.load : undefined) ?? w.load;
+}
+
+/** How many of this cadet's bombs are out. */
+export function playerBombCount(w: World, p: Player = w.player): number {
   let n = 0;
-  for (const b of w.bombs) if (b.owner === 'player') n++;
+  for (const b of w.bombs) if (b.owner === 'player' && (b.by ?? 0) === p.id) n++;
   return n;
 }
 
@@ -37,14 +43,18 @@ export function canPlaceAt(w: World, x: number, y: number): boolean {
 export function addBomb(w: World, x: number, y: number, kind: BombKind, opts: Partial<Bomb> = {}): Bomb {
   // Remote Control (owner): every regular bomb you lay is a remote bomb. It ticks down by itself, on a longer fuse
   // that upgrades lengthen, and the special button sets them all off at once.
-  if (kind === 'normal' && (opts.owner ?? 'player') === 'player' && w.load.specials.bomb === 'remote') kind = 'remote';
-  const fuse = kind === 'remote' ? SPECIAL_NUMBERS.remoteFuse(w.load.cat.bomb) : FUSE;
-  const golden = (kind === 'normal' || kind === 'remote') && opts.owner !== 'boss' && w.load.specials.flame === 'golden' &&
-    w.rng.chance(SPECIAL_NUMBERS.goldenChance(w.load.cat.flame));
+  // A cadet's bomb takes its range, damage and specials from that cadet's loadout.
+  const mine = (opts.owner ?? 'player') === 'player';
+  const by = mine ? (opts.by ?? 0) : undefined;
+  const lo = loadOf(w, by);
+  if (kind === 'normal' && mine && lo.specials.bomb === 'remote') kind = 'remote';
+  const fuse = kind === 'remote' ? SPECIAL_NUMBERS.remoteFuse(lo.cat.bomb) : FUSE;
+  const golden = (kind === 'normal' || kind === 'remote') && opts.owner !== 'boss' && lo.specials.flame === 'golden' &&
+    w.rng.chance(SPECIAL_NUMBERS.goldenChance(lo.cat.flame));
   const b: Bomb = {
     id: w.nextId++, x, y, fuse, maxFuse: fuse, kind, golden,
-    range: w.load.range, damage: w.load.damage, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false,
-    chained: false, age: 0, ...opts,
+    range: lo.range, damage: lo.damage, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false,
+    chained: false, age: 0, ...(by !== undefined ? { by } : {}), ...opts,
   };
   if (opts.golden !== undefined) b.golden = opts.golden;
   w.bombs.push(b);
@@ -53,18 +63,17 @@ export function addBomb(w: World, x: number, y: number, kind: BombKind, opts: Pa
 }
 
 /** Player lays a bomb (bomb button). Handles the line-bomb double press. */
-export function playerLayBomb(w: World): void {
-  const p = w.player;
+export function playerLayBomb(w: World, p: Player = w.player): void {
   const cx = Math.round(p.x);
   const cy = Math.round(p.y);
   const cell = cy * w.W + cx;
   const here = bombAt(w, cx, cy);
   if (here) {
-    if (w.load.specials.bomb === 'line' && here.owner === 'player' && p.lastBombCell === cell) layLine(w, cx, cy);
+    if (p.load.specials.bomb === 'line' && here.owner === 'player' && (here.by ?? 0) === p.id && p.lastBombCell === cell) layLine(w, p, cx, cy);
     return;
   }
-  if (playerBombCount(w) >= w.load.bombs || !canPlaceAt(w, cx, cy)) return;
-  const b = addBomb(w, cx, cy, 'normal');
+  if (playerBombCount(w, p) >= p.load.bombs || !canPlaceAt(w, cx, cy)) return;
+  const b = addBomb(w, cx, cy, 'normal', { by: p.id });
   p.passBombs.add(b.id);
   p.lastBombCell = cell;
   p.lastBombTime = w.time;
@@ -75,33 +84,32 @@ export function playerLayBomb(w: World): void {
  * long as your bomb capacity allows). Walls, bricks and bombs end it; a robot doesn't (owner): its cell is skipped and
  * the line carries on past it.
  */
-function layLine(w: World, cx: number, cy: number): void {
-  const p = w.player;
+function layLine(w: World, p: Player, cx: number, cy: number): void {
   const d = p.facing;
   let x = cx;
   let y = cy;
-  for (let k = 0; k < w.W + w.H && playerBombCount(w) < w.load.bombs; k++) {
+  for (let k = 0; k < w.W + w.H && playerBombCount(w, p) < p.load.bombs; k++) {
     x += DX[d]!;
     y += DY[d]!;
     if (!canPlaceAt(w, x, y)) break;
     if (w.robots.some((r) => r.state !== 'dying' && Math.round(r.x) === x && Math.round(r.y) === y)) continue;
-    const b = addBomb(w, x, y, 'normal');
+    const b = addBomb(w, x, y, 'normal', { by: p.id });
     b.line = true;
   }
   p.lastBombCell = -1;
 }
 
 /** Special button: detonates remote bombs (the only bomb type with a button since Echo Bombs replaced Cluster Bombs). */
-export function playerSpecial(w: World, down: boolean): void {
+export function playerSpecial(w: World, down: boolean, p: Player = w.player): void {
   // Its own button, and it only ever detonates: never lays a bomb (owner: it used to drop one under you first).
-  if (w.load.specials.bomb === 'remote' && down) detonateRemotes(w);
+  if (p.load.specials.bomb === 'remote' && down) detonateRemotes(w, p);
 }
 
 /** Sets off every remote bomb of yours at once, instantly (owner). */
-export function detonateRemotes(w: World): void {
+export function detonateRemotes(w: World, p: Player = w.player): void {
   let n = 0;
   for (const b of w.bombs) {
-    if (b.kind === 'remote' && b.owner === 'player' && b.fuse > 0) {
+    if (b.kind === 'remote' && b.owner === 'player' && (b.by ?? 0) === p.id && b.fuse > 0) {
       b.fuse = 0;
       n++;
     }
@@ -124,8 +132,7 @@ function cellBlockedForBomb(w: World, x: number, y: number, self: Bomb): boolean
   if (isWall(w, x, y) || isSoft(w, x, y)) return true;
   const other = bombAt(w, x, y);
   if (other && other !== self) return true;
-  const p = w.player;
-  if (!p.dead && Math.abs(p.x - x) < 0.9 && Math.abs(p.y - y) < 0.9 && !p.passBombs.has(self.id)) return true;
+  for (const p of w.players) if (!p.dead && Math.abs(p.x - x) < 0.9 && Math.abs(p.y - y) < 0.9 && !p.passBombs.has(self.id)) return true;
   if (w.boss && !w.boss.dead && w.boss.visible && bossCovers(w.boss, x, y)) return true;
   return false;
 }
@@ -308,28 +315,31 @@ function blastCells(w: World, cx: number, cy: number, range: number, pierceMax: 
 export function explode(w: World, b: Bomb): void {
   const i = w.bombs.indexOf(b);
   if (i >= 0) w.bombs.splice(i, 1);
-  w.player.passBombs.delete(b.id);
+  for (const p of w.players) p.passBombs.delete(b.id);
   const cx = Math.round(b.x);
   const cy = Math.round(b.y);
-  const pierceMax = b.owner === 'player' && w.load.specials.flame === 'pierce' ? SPECIAL_NUMBERS.pierce(w.load.cat.flame) : 0;
+  // Whose specials shape it: its cadet's.
+  const lo = loadOf(w, b.owner === 'player' ? (b.by ?? 0) : undefined);
+  const pierceMax = b.owner === 'player' && lo.specials.flame === 'pierce' ? SPECIAL_NUMBERS.pierce(lo.cat.flame) : 0;
   const range = b.golden ? w.W : b.range;
   const { cells, broken } = blastCells(w, cx, cy, range, pierceMax, b, false);
   // Kick (owner): a bomb you kicked deals a share of its damage, which upgrades bring back up to 100%. Line Bombs: the
   // line's bombs get its bonus (choice).
-  let damage = b.kickedByPlayer ? b.damage * SPECIAL_NUMBERS.kickDamage(w.load.cat.util) : b.damage;
-  if (b.line) damage *= SPECIAL_NUMBERS.lineDamage(w.load.cat.bomb);
+  let damage = b.kickedByPlayer ? b.damage * SPECIAL_NUMBERS.kickDamage(b.kickLv ?? lo.cat.util) : b.damage;
+  if (b.line) damage *= SPECIAL_NUMBERS.lineDamage(lo.cat.bomb);
   // Flames reaching a bomb in the centre cell too (stacked bombs cannot happen, but kicked ones can pass).
   const ex: Explosion = {
     id: w.nextId++, x: cx, y: cy, damage, owner: b.owner, golden: b.golden, t: FLAME_LIFE, life: FLAME_LIFE,
-    cells, hit: new Set(), playerHit: false,
+    cells, hit: new Set(), playerHit: false, ...(b.by !== undefined ? { by: b.by } : {}),
   };
   w.explosions.push(ex);
   w.events.push({ e: 'explode', id: ex.id, x: cx, y: cy, golden: b.golden, size: cells.length, owner: b.owner });
   for (const [x, y] of broken) breakBrick(w, x, y);
   // Echo Bombs (owner): every bomb of yours bursts again from the same spot a moment later, for a share of the damage.
-  if (b.owner === 'player' && w.load.specials.bomb === 'echo') {
+  if (b.owner === 'player' && lo.specials.bomb === 'echo') {
     w.echoes.push({
-      t: SPECIAL_NUMBERS.echoDelay, x: cx, y: cy, range, damage: damage * SPECIAL_NUMBERS.echo(w.load.cat.bomb), golden: b.golden,
+      t: SPECIAL_NUMBERS.echoDelay, x: cx, y: cy, range, damage: damage * SPECIAL_NUMBERS.echo(lo.cat.bomb), golden: b.golden,
+      ...(b.by !== undefined ? { by: b.by } : {}),
       // Where it will reach, as things stand (the bricks just broken are collapsing now): for the robots' danger map.
       cells: blastCells(w, cx, cy, range, pierceMax, null, true).cells.map((c) => ({ ...c })),
     });
@@ -344,7 +354,8 @@ export function explode(w: World, b: Bomb): void {
  * bomb's echo is golden too: endless range, robots destroyed outright, double damage to bosses (owner).
  */
 function burstEcho(w: World, e: PendingEcho): void {
-  const pierceMax = w.load.specials.flame === 'pierce' ? SPECIAL_NUMBERS.pierce(w.load.cat.flame) : 0;
+  const lo = loadOf(w, e.by ?? 0);
+  const pierceMax = lo.specials.flame === 'pierce' ? SPECIAL_NUMBERS.pierce(lo.cat.flame) : 0;
   // The spot itself may have turned to steel (a quantum wall): then the echo has nowhere to burst.
   if (isWall(w, e.x, e.y)) return;
   const { cells, broken } = blastCells(w, e.x, e.y, e.range, pierceMax, null, true);
@@ -355,7 +366,7 @@ function burstEcho(w: World, e: PendingEcho): void {
   }
   const ex: Explosion = {
     id: w.nextId++, x: e.x, y: e.y, damage: e.damage, owner: 'player', golden: e.golden, t: FLAME_LIFE, life: FLAME_LIFE,
-    cells, hit: new Set(), playerHit: false, echo: true,
+    cells, hit: new Set(), playerHit: false, echo: true, ...(e.by !== undefined ? { by: e.by } : {}),
   };
   w.explosions.push(ex);
   w.events.push({ e: 'explode', id: ex.id, x: e.x, y: e.y, golden: e.golden, size: cells.length, owner: 'player', echo: true });
@@ -384,17 +395,24 @@ export function breakBrick(w: World, x: number, y: number): void {
   }
 }
 
-/** Flames hit every unit on their cells once per explosion (no invulnerability frames: owner). */
+/**
+ * Flames hit every unit on their cells once per explosion (no invulnerability frames: owner). Every flame hurts
+ * every cadet, a teammate's too (owner); Flame Shield only softens your own.
+ */
 function applyFlames(w: World, ex: Explosion): void {
-  const p = w.player;
   const onCell = (x: number, y: number) => ex.cells.some((c) => c.x === x && c.y === y);
-  if (!ex.playerHit && !p.dead && !p.won && onCell(Math.round(p.x), Math.round(p.y))) {
-    ex.playerHit = true;
+  for (const p of w.players) {
+    if (p.dead || p.won || !onCell(Math.round(p.x), Math.round(p.y))) continue;
+    const hit = (ex.hitPlayers ??= new Set());
+    if (hit.has(p.id) || (p.id === 0 && ex.playerHit)) continue;
+    hit.add(p.id);
+    if (p.id === 0) ex.playerHit = true;
+    const own = ex.owner === 'player' && (ex.by ?? 0) === p.id;
     let dmg = ex.damage;
-    if (ex.owner === 'player' && w.load.specials.util === 'shield') dmg *= 1 - SPECIAL_NUMBERS.shield(w.load.cat.util);
-    damagePlayer(w, dmg, ex.owner === 'player' ? 'your own bomb' : 'a boss bomb');
+    if (own && p.load.specials.util === 'shield') dmg *= 1 - SPECIAL_NUMBERS.shield(p.load.cat.util);
+    damagePlayer(w, dmg, ex.owner !== 'player' ? 'a boss bomb' : own ? 'your own bomb' : "a teammate's bomb", undefined, p);
     // Knockback only from the flames themselves (owner), never from standing near a blast; closer = further (owner).
-    knockPlayer(w, ex.x, ex.y, Math.max(2.2, Math.hypot(p.x - ex.x, p.y - ex.y) + 0.5), 2.4);
+    knockPlayer(w, ex.x, ex.y, Math.max(2.2, Math.hypot(p.x - ex.x, p.y - ex.y) + 0.5), 2.4, p);
   }
   if (ex.owner !== 'player') return;
   for (const r of w.robots) {
@@ -455,13 +473,15 @@ export function updateExplosions(w: World, dt: number): void {
   const done = w.explosions.filter((e) => e.t <= 0);
   if (done.length) {
     w.explosions = w.explosions.filter((e) => e.t > 0);
-    if (w.load.specials.flame === 'linger') {
-      for (const ex of done) {
-        if (ex.owner !== 'player') continue;
+    for (const ex of done) {
+      // Lingering Flame: the blast's cadet's special.
+      const lo = loadOf(w, ex.by ?? 0);
+      if (ex.owner !== 'player' || lo.specials.flame !== 'linger') continue;
+      {
         for (const c of ex.cells) {
           if (isWall(w, c.x, c.y)) continue;
           const existing = w.lingers.find((l) => l.x === c.x && l.y === c.y);
-          const dmg = ex.damage * SPECIAL_NUMBERS.lingerTick(w.load.cat.flame);
+          const dmg = ex.damage * SPECIAL_NUMBERS.lingerTick(lo.cat.flame);
           if (existing) {
             existing.t = SPECIAL_NUMBERS.lingerTime;
             existing.damage = Math.max(existing.damage, dmg);

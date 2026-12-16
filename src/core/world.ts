@@ -4,6 +4,12 @@ import type { BossKind, Dir, LevelInfo, Loadout, RobotKind, Tile, BasicUpgrade }
 
 export type BombKind = 'normal' | 'remote' | 'boss';
 
+/**
+ * What is being played (owner, 2026-12-15): the campaign alone or in co-op (up to 4 cadets), Battle (up to 8, each
+ * for themselves or in teams, no robots) or Survival (up to 4, robots from portals until everyone is down).
+ */
+export type GameMode = 'campaign' | 'coop' | 'battle' | 'survival';
+
 export interface Bomb {
   id: number;
   x: number;
@@ -22,6 +28,8 @@ export interface Bomb {
   kicked: boolean;
   /** Who kicked it, while it's sliding from a kick. */
   kickedBy?: 'player' | 'robot';
+  /** Which cadet laid it (a player's bomb): its range, damage and specials are theirs. */
+  by?: number;
   /** The kick's own direction and speed (belts add to it, or turn it: owner). */
   kickDir?: Dir;
   kickSpeed?: number;
@@ -29,6 +37,8 @@ export interface Bomb {
   kickedByPlayer?: boolean;
   /** Laid in a line (Line Bombs): the line's damage bonus applies. */
   line?: boolean;
+  /** The kicker's Kick level when a cadet kicked it (its damage share). */
+  kickLv?: number;
   /** Set when a flame reached it (chain reaction scheduled). */
   chained: boolean;
   /** Animation clock. */
@@ -41,6 +51,8 @@ export interface Explosion {
   y: number;
   damage: number;
   owner: 'player' | 'boss';
+  /** Which cadet's bomb it was (a player's blast). */
+  by?: number;
   golden: boolean;
   /** Seconds the flames remain. */
   t: number;
@@ -48,7 +60,9 @@ export interface Explosion {
   cells: FlameCell[];
   /** Unit ids already hit by this explosion. */
   hit: Set<number>;
+  /** The first cadet hit by it (kept for the single-player code); every cadet hit is in `hitPlayers`. */
   playerHit: boolean;
+  hitPlayers?: Set<number>;
   /** The second burst of an Echo Bomb (owner): the same flames again, 0.3 s later. */
   echo?: boolean;
 }
@@ -67,6 +81,8 @@ export interface PendingEcho {
   cells: FlameCell[];
   damage: number;
   golden: boolean;
+  /** Whose bomb it echoes. */
+  by?: number;
 }
 
 export interface FlameCell {
@@ -128,6 +144,10 @@ export interface Robot {
   dashHit: boolean;
   /** Animation clock. */
   anim: number;
+  /** Slime Skates level of the trail it is slowed by. */
+  slowLv?: number;
+  /** The cadet its hook caught. */
+  hookPid?: number;
   /** Slowed by slime (seconds left). */
   slowed: number;
   /** Damage dealt per melee hit. */
@@ -210,6 +230,8 @@ export interface Projectile {
 
 /** A warned area that strikes after `t` (boss attacks, asteroids). */
 export interface Telegraph {
+  /** Cadets a beam's hold has already hurt (once each). */
+  hitPlayers?: Set<number>;
   id: number;
   cells: { x: number; y: number }[];
   t: number;
@@ -275,6 +297,12 @@ export interface BossState {
 }
 
 export interface Player {
+  /** Index in World.players: 0 is the first cadet (the campaign's own). */
+  id: number;
+  /** Their own upgrades and specials (owner: upgrades are each player's own). */
+  load: Loadout;
+  /** Battle teams (0 when every player is for themselves; teammates share a team number above 0). */
+  team: number;
   x: number;
   y: number;
   hp: number;
@@ -315,6 +343,8 @@ export interface Player {
   /** Hazard damage timers. */
   beamTick: number;
   toxicTick: number;
+  /** Oxygen left on water levels, for every cadet but the first (whose tank is hazards.water.left, in the HUD). */
+  oxygen?: number;
   /** Teleport pad we arrived on (disarmed until we step off). */
   padLock: number;
   regenAcc: number;
@@ -381,7 +411,7 @@ export interface Hazards {
   /** 1 = toxic pool; puddles from bosses are temporary (puddleT). */
   toxic: Uint8Array | null;
   puddles: { x: number; y: number; t: number }[];
-  slime: { x: number; y: number; t: number }[];
+  slime: { x: number; y: number; t: number; lv?: number }[];
 }
 
 export type GameEvent =
@@ -396,7 +426,7 @@ export type GameEvent =
   | { e: 'curseBreak'; x: number; y: number }
   | { e: 'voidSpawn'; x: number; y: number }
   | { e: 'curseReward'; x: number; y: number }
-  | { e: 'gold'; amount: number; x: number; y: number }
+  | { e: 'gold'; amount: number; x: number; y: number; pid?: number }
   | { e: 'portalOpen'; x: number; y: number }
   | { e: 'robotHurt'; id: number; x: number; y: number; dmg: number }
   | { e: 'robotDie'; id: number; kind: RobotKind; x: number; y: number; dir: Dir }
@@ -405,8 +435,8 @@ export type GameEvent =
   | { e: 'robotHit'; id: number }
   /** A charger finished revving and starts its dash. */
   | { e: 'dash'; id: number }
-  | { e: 'playerHurt'; dmg: number; x: number; y: number }
-  | { e: 'playerDie'; cause: string; kind: DeathKind }
+  | { e: 'playerHurt'; dmg: number; x: number; y: number; pid?: number }
+  | { e: 'playerDie'; cause: string; kind: DeathKind; pid?: number }
   | { e: 'kick'; x: number; y: number }
   | { e: 'bump'; x: number; y: number }
   | { e: 'laserCharge'; id: number }
@@ -441,7 +471,7 @@ export type GameEvent =
   | { e: 'hookFire'; id: number }
   | { e: 'hooked'; id: number }
   | { e: 'slime' }
-  | { e: 'knock'; power: number }
+  | { e: 'knock'; power: number; pid?: number }
   | { e: 'oxygenLow' }
   | { e: 'summon'; x: number; y: number };
 
@@ -472,6 +502,10 @@ export interface World {
   qSolid: Uint8Array;
   /** openedAt: world time the portal unlocked (a hint glow shows on its brick 15 s later if still hidden). */
   portal: { x: number; y: number; revealed: boolean; open: boolean; openedAt?: number };
+  /** What is being played. */
+  mode: GameMode;
+  /** Every cadet in the level; `player` is the first of them (players[0]). */
+  players: Player[];
   player: Player;
   bombs: Bomb[];
   explosions: Explosion[];

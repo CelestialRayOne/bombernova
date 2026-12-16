@@ -10,8 +10,8 @@ import { aiSmarts, isBossLevel, levelInfo, levelType, TYPE_INTRO } from './level
 import { moveAlong, moveAxis, PLAYER_R, robotBlocked } from './physics';
 import { BASIC, CATEGORY_MAX, defaultProgress, frontier, lastOpenLevel, loadoutOf, pickHiddenUpgrade, SPECIAL_NUMBERS, toggleCheat } from './progress';
 import { Rng } from './rng';
-import { BURN_DEATH_TIME, createLevel, DEATH_TIME, step } from './sim';
-import { BASIC_UPGRADES, CATEGORIES, LEVEL_COUNT, ROWS, SPECIAL_IDS, SPECIAL_TYPES, Tile, type Dir, type Loadout } from './types';
+import { addPlayer, BURN_DEATH_TIME, createLevel, DEATH_TIME, step } from './sim';
+import { BASIC_UPGRADES, CATEGORIES, DX, DY, LEVEL_COUNT, ROWS, SPECIAL_IDS, SPECIAL_TYPES, Tile, type Dir, type Loadout } from './types';
 import { NO_INPUT, type Input, type World } from './world';
 
 const baseLoad = (): Loadout => loadoutOf(defaultProgress());
@@ -1718,5 +1718,92 @@ describe('round: echoes through broken bricks, line bombs, lingering fire, bosse
     step(w, NO_INPUT);
     expect(hp0 - b.hp).toBeLessThanOrEqual(50 + 1e-6);
     expect(hp0 - b.hp).toBeGreaterThan(0);
+  });
+});
+
+describe('several cadets in one level (game modes, milestone 1)', () => {
+  const open = (level = 1) => {
+    const w = createLevel(level, loadoutOf(defaultProgress()));
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    w.robots = [];
+    w.hazards.pads = [];
+    w.viewX0 = 0;
+    w.viewX1 = w.W;
+    return w;
+  };
+  const go = (dir: Dir): Input => ({ ...NO_INPUT, dir, mx: DX[dir], my: DY[dir] });
+
+  it('each cadet moves with its own input, lays its own bombs up to its own capacity', () => {
+    const w = open();
+    const second = { ...loadoutOf(defaultProgress()), bombs: 2 };
+    const p2 = addPlayer(w, second, 6, 5);
+    expect(p2.id).toBe(1);
+    w.player.x = 2;
+    w.player.y = 5;
+    for (let i = 0; i < 20; i++) step(w, [go(1), go(3)]);
+    expect(w.player.x).toBeGreaterThan(2.5);
+    expect(p2.x).toBeLessThan(5.5);
+    // Player 2 has two bombs, player 1 one: three bombs in all after everyone presses on fresh cells.
+    const press = { ...NO_INPUT, bomb: true };
+    step(w, [press, press]);
+    for (let i = 0; i < 25; i++) step(w, [go(2), go(0)]);
+    step(w, [press, press]);
+    expect(w.bombs.filter((b) => (b.by ?? 0) === 0).length).toBe(1);
+    expect(w.bombs.filter((b) => b.by === 1).length).toBe(2);
+  });
+
+  it("every flame hurts every cadet, a teammate's too; Flame Shield only softens your own", () => {
+    const w = open();
+    const shielded = { ...loadoutOf(defaultProgress()), specials: { util: 'shield' as const }, cat: { bomb: 0, move: 0, flame: 0, util: 5 } };
+    w.player.load = shielded;
+    w.player.x = 5;
+    w.player.y = 5;
+    const p2 = addPlayer(w, { ...shielded }, 6, 5);
+    w.player.hp = w.player.maxHp = 1000;
+    p2.hp = p2.maxHp = 1000;
+    explode(w, { id: 1, x: 5, y: 5, fuse: 0, maxFuse: 2, kind: 'normal', golden: false, range: 3, damage: 100, owner: 'player', by: 0, slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+    // Player 1's own bomb: 70% off with the shield; player 2 takes it in full.
+    expect(1000 - w.player.hp).toBe(30);
+    expect(1000 - p2.hp).toBe(100);
+  });
+
+  it('robots go for the nearest cadet', () => {
+    const w = open();
+    w.player.x = 2;
+    w.player.y = 5;
+    addPlayer(w, loadoutOf(defaultProgress()), 14, 5);
+    const r = makeRobot(w, 'walker', 12, 5, false);
+    r.aggro = Infinity;
+    w.robots = [r];
+    const x0 = r.x;
+    for (let i = 0; i < 90; i++) step(w, [NO_INPUT, NO_INPUT]);
+    expect(r.x).toBeGreaterThan(x0);
+  });
+
+  it('the first cadet into the open portal wins the level; it is lost only once every cadet is down', () => {
+    const w = open();
+    const p2 = addPlayer(w, loadoutOf(defaultProgress()), 3, 3);
+    w.portal.revealed = true;
+    w.portal.open = true;
+    w.tiles[w.portal.y * w.W + w.portal.x] = Tile.Floor;
+    p2.x = w.portal.x;
+    p2.y = w.portal.y;
+    step(w, [NO_INPUT, NO_INPUT]);
+    expect(p2.won).toBe(true);
+    for (let i = 0; i < 100 && w.status === 'play'; i++) step(w, [NO_INPUT, NO_INPUT]);
+    expect(w.status).toBe('won');
+    const v = open();
+    const q2 = addPlayer(v, loadoutOf(defaultProgress()), 3, 3);
+    damagePlayerFor(v, 'a test');
+    for (let i = 0; i < 200; i++) step(v, [NO_INPUT, NO_INPUT]);
+    expect(v.player.dead).toBe(true);
+    expect(v.status).toBe('play');
+    q2.hp = 1;
+    q2.x = 5;
+    q2.y = 5;
+    explode(v, { id: 9, x: 5, y: 5, fuse: 0, maxFuse: 2, kind: 'normal', golden: false, range: 2, damage: 100, owner: 'player', by: 1, slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+    expect(q2.dead).toBe(true);
+    for (let i = 0; i < 400 && v.status === 'play'; i++) step(v, [NO_INPUT, NO_INPUT]);
+    expect(v.status).toBe('lost');
   });
 });

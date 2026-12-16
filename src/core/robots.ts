@@ -1,6 +1,6 @@
 // Robot AI. Robots walk cell to cell; bombs block them; they overlap each other and the player (owner).
 // AI is idle off screen (owner). Pathing is deliberately clumsy (owner): a distance field with random detours.
-import { damagePlayer } from './combat';
+import { damagePlayer, nearestPlayer } from './combat';
 import { bombAt, blocksFire, clearLine, dirTo, isSoft, isWall, lineOfSight, nearestCell, robotBlocked } from './physics';
 import { DX, DY, type Dir, type RobotKind } from './types';
 import { kickable } from './bombs';
@@ -91,19 +91,25 @@ export function makeRobot(w: World, kind: RobotKind, x: number, y: number, minio
   };
 }
 
-/** BFS distance field from the player's cell. ghost=true lets soft bricks through (phantoms). */
+/**
+ * BFS distance field to the nearest cadet (every cadet still in the level is a source; the first one when nobody
+ * is). ghost=true lets soft bricks through (phantoms).
+ */
 export function computeField(w: World, out: Int16Array, ghost: boolean): void {
   out.fill(-1);
-  const p = w.player;
-  const sx = Math.round(p.x);
-  const sy = Math.round(p.y);
-  if (sx < 0 || sy < 0 || sx >= w.W || sy >= w.H) return;
   const q = new Int32Array(w.W * w.H);
   let head = 0;
   let tail = 0;
-  const s = sy * w.W + sx;
-  out[s] = 0;
-  q[tail++] = s;
+  const live = w.players.filter((p) => !p.dead && !p.won);
+  for (const p of live.length ? live : [w.player]) {
+    const sx = Math.round(p.x);
+    const sy = Math.round(p.y);
+    if (sx < 0 || sy < 0 || sx >= w.W || sy >= w.H) continue;
+    const s = sy * w.W + sx;
+    if ((out[s] as number) >= 0) continue;
+    out[s] = 0;
+    q[tail++] = s;
+  }
   while (head < tail) {
     const c = q[head++] as number;
     const x = c % w.W;
@@ -186,7 +192,7 @@ export function dangerMap(w: World, maxFuse = Infinity): Uint8Array {
 
 /** Where this robot is heading when it chases: the player, or a spot behind / ahead of them. */
 function targetField(w: World, r: Robot, playerField: Int16Array): Int16Array {
-  const p = w.player;
+  const p = nearestPlayer(w, r.x, r.y);
   const px = Math.round(p.x);
   const py = Math.round(p.y);
   const near = (playerField[Math.round(r.y) * w.W + Math.round(r.x)] ?? -1) <= 2;
@@ -254,7 +260,7 @@ function chooseStep(w: World, r: Robot, cx: number, cy: number, homing: boolean,
   }
   const playerField = r.kind === 'phantom' ? w.fieldGhost : w.field;
   const def = ROBOT_DEFS[r.kind];
-  if (homing && !w.player.dead) {
+  if (homing && w.players.some((q) => !q.dead)) {
     const field = targetField(w, r, playerField);
     const here = field[cy * w.W + cx] ?? -1;
     // Hurt and backing off (later levels): the step that takes it furthest from you, out of blast lines.
@@ -310,7 +316,7 @@ export const ROBOT_KICK_REACH = 2.05;
  * ahead of the bomb along d, within 12 tiles, and inside a wide cone around that line.
  */
 function towardPlayer(w: World, bx: number, by: number, d: Dir): boolean {
-  const p = w.player;
+  const p = nearestPlayer(w, bx, by);
   const horiz = d === 1 || d === 3;
   const along = horiz ? (p.x - bx) * DX[d]! : (p.y - by) * DY[d]!;
   const off = horiz ? Math.abs(p.y - by) : Math.abs(p.x - bx);
@@ -322,7 +328,7 @@ function towardPlayer(w: World, bx: number, by: number, d: Dir): boolean {
  * their way. Checked every frame, mid-step too.
  */
 function robotKick(w: World, r: Robot): boolean {
-  const p = w.player;
+  const p = nearestPlayer(w, r.x, r.y);
   if (p.dead) return false;
   for (const b of w.bombs) {
     if (b.kicked || b.slideDir !== null) continue;
@@ -360,7 +366,7 @@ function robotKick(w: World, r: Robot): boolean {
  * kick will be ready when the bomb arrives.
  */
 function kickIntercept(w: World, r: Robot, cx: number, cy: number): Dir | 'hold' | null {
-  const p = w.player;
+  const p = nearestPlayer(w, cx, cy);
   let mine: Int16Array | null = null;
   let best: { x: number; y: number; cost: number } | null = null;
   for (const b of w.bombs) {
@@ -433,8 +439,10 @@ function kickApproach(w: World, r: Robot, cx: number, cy: number): Dir | null {
   return best?.d ?? null;
 }
 
+/** Distance to the cadet nearest to this robot. */
 function playerDist(w: World, r: Robot): number {
-  return Math.hypot(w.player.x - r.x, w.player.y - r.y);
+  const p = nearestPlayer(w, r.x, r.y);
+  return Math.hypot(p.x - r.x, p.y - r.y);
 }
 
 /**
@@ -452,8 +460,9 @@ function inReach(w: World, r: Robot, reach: number): boolean {
   if (playerDist(w, r) >= reach) return false;
   const rx = Math.round(r.x);
   const ry = Math.round(r.y);
-  const px = Math.round(w.player.x);
-  const py = Math.round(w.player.y);
+  const tp = nearestPlayer(w, r.x, r.y);
+  const px = Math.round(tp.x);
+  const py = Math.round(tp.y);
   if (rx === px && ry === py) return true;
   // Diagonal neighbours: one of the two side cells must be open (no swinging through a wall corner).
   if (rx !== px && ry !== py) return !blocksFire(w, px, ry) || !blocksFire(w, rx, py);
@@ -462,7 +471,7 @@ function inReach(w: World, r: Robot, reach: number): boolean {
 
 /** Aligned with the player on a row or column with a clear line (bombs pass when `bombsPass`). */
 function alignedDir(w: World, r: Robot, maxRange: number, bombsPass: boolean, laneTol = 0.45): Dir | null {
-  const p = w.player;
+  const p = nearestPlayer(w, r.x, r.y);
   if (p.dead) return null;
   const rx = Math.round(r.x);
   const ry = Math.round(r.y);
@@ -479,9 +488,10 @@ function alignedDir(w: World, r: Robot, maxRange: number, bombsPass: boolean, la
 }
 
 function hunterSees(w: World, r: Robot): boolean {
-  const d = playerDist(w, r);
-  if (d > 4.5 || w.player.dead) return false;
-  return lineOfSight(w, r.x, r.y, w.player.x, w.player.y, true);
+  const p = nearestPlayer(w, r.x, r.y);
+  const d = Math.hypot(p.x - r.x, p.y - r.y);
+  if (d > 4.5 || p.dead) return false;
+  return lineOfSight(w, r.x, r.y, p.x, p.y, true);
 }
 
 function beamCells(w: World, r: Robot, d: Dir): { x: number; y: number }[] {
@@ -498,7 +508,6 @@ function beamCells(w: World, r: Robot, d: Dir): { x: number; y: number }[] {
 }
 
 export function updateRobots(w: World, dt: number): void {
-  const p = w.player;
   let danger: Uint8Array | null = null;
   for (const r of w.robots) {
     if (r.aggro !== Infinity) r.aggro = Math.max(0, r.aggro - dt);
@@ -516,6 +525,8 @@ export function updateRobots(w: World, dt: number): void {
     // Void bots never sleep and never let go (owner).
     r.awake = r.kind === 'void' || isAwake(w, r);
     if (!r.awake) continue;
+    // It goes for the nearest cadet.
+    const p = nearestPlayer(w, r.x, r.y);
     r.cooldown -= dt;
     r.meleeCd -= dt;
     r.wanderT -= dt;
@@ -545,7 +556,7 @@ export function updateRobots(w: World, dt: number): void {
       }
       if (!r.dashHit && !p.dead && d < 0.6) {
         r.dashHit = true;
-        damagePlayer(w, r.melee, 'a phantom bot');
+        damagePlayer(w, r.melee, 'a phantom bot', undefined, p);
       }
       if (r.rushT <= 0) {
         // Back onto the grid: the nearest cell it may stand on.
@@ -562,7 +573,7 @@ export function updateRobots(w: World, dt: number): void {
       if (r.timer <= 0) {
         if (!p.dead && inReach(w, r, MELEE_HIT)) {
           w.events.push({ e: 'robotHit', id: r.id });
-          damagePlayer(w, r.melee, `a ${robotName(r.kind)}`);
+          damagePlayer(w, r.melee, `a ${robotName(r.kind)}`, undefined, p);
         }
         r.state = 'walk';
         r.meleeCd = r.meleeCdMax = MELEE_COOLDOWN / pace / (r.kind === 'void' ? 2 : 1);
@@ -582,13 +593,17 @@ export function updateRobots(w: World, dt: number): void {
     }
     if (r.state === 'fire') {
       r.timer -= dt;
-      if (!r.dashHit && r.beam && !p.dead) {
-        const px = Math.round(p.x);
-        const py = Math.round(p.y);
-        const onLine = r.dir === 1 || r.dir === 3 ? Math.abs(p.y - Math.round(r.y)) < 0.5 : Math.abs(p.x - Math.round(r.x)) < 0.5;
-        if (onLine && r.beam.some((c) => c.x === px && c.y === py)) {
-          r.dashHit = true;
-          damagePlayer(w, Math.round(18 * w.info.dmgScale), 'a laser bot');
+      // The beam hurts every cadet on its line (once per shot).
+      if (!r.dashHit && r.beam) {
+        for (const q of w.players) {
+          if (q.dead || q.won) continue;
+          const qx = Math.round(q.x);
+          const qy = Math.round(q.y);
+          const onLine = r.dir === 1 || r.dir === 3 ? Math.abs(q.y - Math.round(r.y)) < 0.5 : Math.abs(q.x - Math.round(r.x)) < 0.5;
+          if (onLine && r.beam.some((c) => c.x === qx && c.y === qy)) {
+            r.dashHit = true;
+            damagePlayer(w, Math.round(18 * w.info.dmgScale), 'a laser bot', undefined, q);
+          }
         }
       }
       if (r.timer <= 0) {
@@ -657,9 +672,11 @@ export function updateRobots(w: World, dt: number): void {
         if (Math.abs(r.y - ty) < 1e-6) r.y = ty;
         dist -= step;
       }
-      if (!r.dashHit && !p.dead && playerDist(w, r) < 0.65) {
+      // Runs over whoever is in its way.
+      const run = w.players.find((q) => !q.dead && !q.won && Math.hypot(q.x - r.x, q.y - r.y) < 0.65);
+      if (!r.dashHit && run) {
         r.dashHit = true;
-        damagePlayer(w, Math.round(r.melee * 2.5), 'a charger bot');
+        damagePlayer(w, Math.round(r.melee * 2.5), 'a charger bot', undefined, run);
       }
       if (r.state !== 'dash') {
         r.tx = Math.round(r.x);
@@ -772,7 +789,7 @@ export function updateRobots(w: World, dt: number): void {
     if (r.kind === 'hunter' && r.alert > 0) speed = HUNTER_CHASE * w.info.speedScale;
     if (r.boostT > 0) speed *= 2; // phantom hit by a blast: double speed for 0.5 s (owner)
     if ((r.strikeT ?? 0) > 0) speed *= 1.3; // coming back after backing off
-    if (r.slowed > 0) speed *= 1 - slimeSlow(w);
+    if (r.slowed > 0) speed *= 1 - slimeSlow(w, r);
     const dist = speed * dt;
     const dx = r.tx - r.x;
     const dy = r.ty - r.y;
@@ -794,7 +811,8 @@ export function updateRobots(w: World, dt: number): void {
  * back. If it reaches the cadet it catches them and reels them in to the robot (owner); no damage of its own.
  */
 function updateHook(w: World, r: Robot, dt: number, pace: number): void {
-  const p = w.player;
+  // The cadet it caught, or the one it's throwing at.
+  const p = (r.hookHit ? w.players[r.hookPid ?? 0] : undefined) ?? nearestPlayer(w, r.x, r.y);
   const cx = Math.round(r.x);
   const cy = Math.round(r.y);
   const speed = HOOK_SPEED * pace;
@@ -826,6 +844,7 @@ function updateHook(w: World, r: Robot, dt: number, pace: number): void {
   // Caught: the cadet is in the lane and the claw has reached them.
   if (!p.dead && off < 0.6 && along > 0.4 && along <= len + 0.3) {
     r.hookHit = true;
+    r.hookPid = p.id;
     r.hookLen = along;
     p.kbDir = ((r.dir + 2) % 4) as Dir;
     p.kbLeft = Math.max(0, along - 1);
@@ -844,8 +863,9 @@ function updateHook(w: World, r: Robot, dt: number, pace: number): void {
   }
 }
 
-function slimeSlow(w: World): number {
-  return 0.3 + 0.08 * w.load.cat.move;
+/** How much a robot in slime is slowed: by the level of the cadet whose trail it is in. */
+function slimeSlow(w: World, r: Robot): number {
+  return 0.3 + 0.08 * (r.slowLv ?? w.load.cat.move);
 }
 
 export function robotName(k: RobotKind): string {

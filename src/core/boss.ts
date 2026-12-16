@@ -1,5 +1,5 @@
 // Bosses: hovering 2x2 machines built from a shared attack toolkit. Each has its own moveset and enrages at 50%.
-import { damagePlayer, killPlayer, knockPlayer, spawnPickup } from './combat';
+import { damagePlayer, killPlayer, knockPlayer, nearestPlayer, spawnPickup } from './combat';
 import { bossName } from './levels';
 import { isSoft, isWall, lineOfSight, nearestCell } from './physics';
 import { bossGold } from './progress';
@@ -215,7 +215,7 @@ function floorNear(w: World, x: number, y: number, r: number, n: number, include
 }
 
 function startAttack(w: World, b: BossState, atk: Attack): void {
-  const p = w.player;
+  const p = nearestPlayer(w, b.x, b.y);
   const pow = b.power;
   const rage = b.enraged ? 1.25 : 1;
   w.events.push({ e: 'bossAttack', what: atk.a });
@@ -373,7 +373,7 @@ export const SHOT_CHARGE = 0.65;
 
 /** The volley itself, after the charge-up. */
 function fireVolley(w: World, b: BossState, atk: Attack): void {
-  const p = w.player;
+  const p = nearestPlayer(w, b.x, b.y);
   if (atk.a === 'aimed') {
     b.step = atk.bursts ?? 1;
     b.action = 'aimed';
@@ -446,7 +446,8 @@ export function updateBoss(w: World, dt: number): void {
     w.events.push({ e: 'bossWake', name: b.name });
     b.think = 1.8;
   }
-  const p = w.player;
+  // It goes for the nearest cadet.
+  const p = nearestPlayer(w, b.x, b.y);
   const def = BOSS_DEFS[b.kind];
   for (const k of Object.keys(b.cds)) b.cds[k] = (b.cds[k] ?? 0) - dt;
   b.contactCd -= dt;
@@ -627,17 +628,19 @@ export function updateBoss(w: World, dt: number): void {
     b.y = Math.max(1.5, Math.min(w.H - 2.5, b.y + b.vy * dt));
   }
 
-  // Contact damage.
-  if (b.visible && !p.dead && b.contactCd <= 0 && Math.abs(p.x - b.x) < 1.1 && Math.abs(p.y - b.y) < 1.1) {
-    b.contactCd = 1;
-    damagePlayer(w, b.power, b.name);
-    knockPlayer(w, b.x, b.y, 2.5, 1.8);
+  // Contact damage, to whoever touches it.
+  if (b.visible && b.contactCd <= 0) {
+    for (const q of w.players) {
+      if (q.dead || q.won || Math.abs(q.x - b.x) >= 1.1 || Math.abs(q.y - b.y) >= 1.1) continue;
+      b.contactCd = 1;
+      damagePlayer(w, b.power, b.name, undefined, q);
+      knockPlayer(w, b.x, b.y, 2.5, 1.8, q);
+    }
   }
 }
 
 /** Boss projectiles and telegraphed strikes (also used by asteroids). */
 export function updateAttacks(w: World, dt: number): void {
-  const p = w.player;
   for (const pr of w.projectiles) {
     pr.life -= dt;
     pr.x += pr.vx * dt;
@@ -649,10 +652,11 @@ export function updateAttacks(w: World, dt: number): void {
       if (pr.puddle) addPuddle(w, Math.round(pr.x - pr.vx * 0.1), Math.round(pr.y - pr.vy * 0.1));
       continue;
     }
-    if (!p.dead && Math.hypot(p.x - pr.x, p.y - pr.y) < pr.radius + 0.3) {
+    const p = w.players.find((q) => !q.dead && !q.won && Math.hypot(q.x - pr.x, q.y - pr.y) < pr.radius + 0.3);
+    if (p) {
       pr.life = 0;
       // Energy shots power the cadet down; ice shards hit like anything solid.
-      damagePlayer(w, pr.damage, w.boss?.name ?? 'a projectile', pr.style === 'shard' ? 'kinetic' : 'shutdown');
+      damagePlayer(w, pr.damage, w.boss?.name ?? 'a projectile', pr.style === 'shard' ? 'kinetic' : 'shutdown', p);
       if (pr.puddle) addPuddle(w, cx, cy);
     } else if (pr.puddle && pr.life < 6 - 1.1) {
       // Goo lands after a short flight.
@@ -670,10 +674,9 @@ export function updateAttacks(w: World, dt: number): void {
       const cx = t.cells.reduce((a, c) => a + c.x, 0) / t.cells.length;
       const cy = t.cells.reduce((a, c) => a + c.y, 0) / t.cells.length;
       w.events.push({ e: 'impact', x: cx, y: cy, style: t.style });
-      const onIt = !p.dead && t.cells.some((c) => c.x === Math.round(p.x) && c.y === Math.round(p.y));
       if (t.style === 'crate') {
         for (const c of t.cells) {
-          const occupied = (Math.round(p.x) === c.x && Math.round(p.y) === c.y) ||
+          const occupied = w.players.some((p) => Math.round(p.x) === c.x && Math.round(p.y) === c.y) ||
             w.bombs.some((b) => Math.round(b.x) === c.x && Math.round(b.y) === c.y) ||
             w.pickups.some((pk) => Math.round(pk.x) === c.x && Math.round(pk.y) === c.y) ||
             w.robots.some((r) => r.state !== 'dying' && Math.round(r.x) === c.x && Math.round(r.y) === c.y) ||
@@ -685,22 +688,29 @@ export function updateAttacks(w: World, dt: number): void {
         for (const c of t.cells) for (const b of w.bombs) if (Math.round(b.x) === c.x && Math.round(b.y) === c.y) b.fuse = Math.min(b.fuse, 0);
       }
       if (t.hold > 0) continue; // beams damage during the hold
-      // Owner: a direct asteroid hit kills outright.
-      if (onIt && t.style === 'asteroid') killPlayer(w, 'an asteroid');
-      else if (onIt) {
-        const dmg = t.hpFraction > 0 ? p.maxHp * t.hpFraction : t.damage;
-        // Asteroids never one-shot from full (owner).
-        const safe = t.hpFraction > 0 && p.hp >= p.maxHp ? Math.min(dmg, p.hp - 1) : dmg;
-        if (safe > 0) damagePlayer(w, safe, t.style === 'asteroid' ? 'an asteroid' : (w.boss?.name ?? 'a strike'), t.style === 'bubble' ? 'shutdown' : 'kinetic');
+      for (const p of w.players) {
+        if (p.dead || p.won) continue;
+        const onIt = t.cells.some((c) => c.x === Math.round(p.x) && c.y === Math.round(p.y));
+        // Owner: a direct asteroid hit kills outright.
+        if (onIt && t.style === 'asteroid') killPlayer(w, 'an asteroid', undefined, p);
+        else if (onIt) {
+          const dmg = t.hpFraction > 0 ? p.maxHp * t.hpFraction : t.damage;
+          // Asteroids never one-shot from full (owner).
+          const safe = t.hpFraction > 0 && p.hp >= p.maxHp ? Math.min(dmg, p.hp - 1) : dmg;
+          if (safe > 0) damagePlayer(w, safe, t.style === 'asteroid' ? 'an asteroid' : (w.boss?.name ?? 'a strike'), t.style === 'bubble' ? 'shutdown' : 'kinetic', p);
+        }
+        // Hiding behind a wall (or brick) dodges an asteroid's shockwave (owner).
+        const shielded = t.kbWalls && !lineOfSight(w, cx, cy, p.x, p.y, true);
+        if (t.knockback && !shielded) knockPlayer(w, cx, cy, t.kbRadius ?? 1.8, t.kbDist ?? 2.0, p);
       }
-      // Hiding behind a wall (or brick) dodges an asteroid's shockwave (owner).
-      const shielded = t.kbWalls && !lineOfSight(w, cx, cy, p.x, p.y, true);
-      if (t.knockback && !shielded) knockPlayer(w, cx, cy, t.kbRadius ?? 1.8, t.kbDist ?? 2.0);
     } else if (t.hold > 0) {
       t.hold -= dt;
-      if (t.damage > 0 && !p.dead && t.cells.some((c) => c.x === Math.round(p.x) && c.y === Math.round(p.y))) {
-        damagePlayer(w, t.damage, w.boss?.name ?? 'a beam', 'shutdown');
-        t.damage = 0;
+      for (const p of w.players) {
+        if (t.damage <= 0 || p.dead || (t.hitPlayers?.has(p.id) ?? false) || !t.cells.some((c) => c.x === Math.round(p.x) && c.y === Math.round(p.y))) continue;
+        damagePlayer(w, t.damage, w.boss?.name ?? 'a beam', 'shutdown', p);
+        (t.hitPlayers ??= new Set()).add(p.id);
+        // One cadet alone: spent after the hit, as before (each cadet is hit once).
+        if (w.players.length === 1) t.damage = 0;
       }
     }
   }

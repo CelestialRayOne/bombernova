@@ -3,7 +3,7 @@ import { aiSmarts } from './levels';
 import { brickGold, robotGold, SPECIAL_NUMBERS } from './progress';
 import { isSoft, isWall } from './physics';
 import type { Dir } from './types';
-import type { DeathKind, Pickup, Robot, World } from './world';
+import type { DeathKind, Pickup, Player, Robot, World } from './world';
 
 export function goldMult(w: World): number {
   // Replays of a level already cleared pay half (owner); set by the game layer.
@@ -13,24 +13,42 @@ export function goldMult(w: World): number {
 /** Causes that power the cadet down rather than smash it (owner: anything that isn't a hit or its own fire). */
 const SHUTDOWN_CAUSES = new Set(['a laser beam', 'running out of oxygen', 'toxic sludge', 'a laser bot', 'a beam']);
 /** Its own bomb's fire (owner): the burn death. */
-const BURN_CAUSES = new Set(['your own bomb', 'lingering fire']);
+const BURN_CAUSES = new Set(['your own bomb', "a teammate's bomb", 'lingering fire']);
 
 export function deathKindOf(cause: string): DeathKind {
   return BURN_CAUSES.has(cause) ? 'burn' : SHUTDOWN_CAUSES.has(cause) ? 'shutdown' : 'kinetic';
 }
 
-export function damagePlayer(w: World, dmg: number, cause: string, kind?: DeathKind): void {
-  const p = w.player;
+/**
+ * The cadet nearest to (x, y) still in the level (not dead, not gone through the portal): who robots and bosses go
+ * for. The first cadet when there's only one, or nobody left.
+ */
+export function nearestPlayer(w: World, x: number, y: number): Player {
+  if (w.players.length === 1) return w.player;
+  let best = w.player;
+  let bd = Infinity;
+  for (const p of w.players) {
+    if (p.dead || p.won) continue;
+    const d = (p.x - x) ** 2 + (p.y - y) ** 2;
+    if (d < bd) {
+      bd = d;
+      best = p;
+    }
+  }
+  return best;
+}
+
+/** Hurts a cadet (`p`, the first one unless given). */
+export function damagePlayer(w: World, dmg: number, cause: string, kind?: DeathKind, p: Player = w.player): void {
   if (p.dead || p.won || dmg <= 0) return;
   const d = Math.max(1, Math.round(dmg));
   p.hp -= d;
   p.flash = 0.25;
-  w.events.push({ e: 'playerHurt', dmg: d, x: p.x, y: p.y });
-  if (p.hp <= 0) killPlayer(w, cause, kind);
+  w.events.push({ e: 'playerHurt', dmg: d, x: p.x, y: p.y, pid: p.id });
+  if (p.hp <= 0) killPlayer(w, cause, kind, p);
 }
 
-export function killPlayer(w: World, cause: string, kind: DeathKind = deathKindOf(cause)): void {
-  const p = w.player;
+export function killPlayer(w: World, cause: string, kind: DeathKind = deathKindOf(cause), p: Player = w.player): void {
   if (p.dead || p.won) return;
   p.hp = 0;
   p.dead = true;
@@ -39,7 +57,7 @@ export function killPlayer(w: World, cause: string, kind: DeathKind = deathKindO
   p.deathKind = kind;
   p.kbLeft = 0;
   p.ghostT = 0;
-  w.events.push({ e: 'playerDie', cause, kind });
+  w.events.push({ e: 'playerDie', cause, kind, pid: p.id });
 }
 
 /** How long scraps take to fly out of a wreck onto their tiles (can't be picked up before they land). */
@@ -158,8 +176,7 @@ export function killRobot(w: World, r: Robot): void {
 }
 
 /** Push the player back from a point. Distance falls off with distance from the source (owner). */
-export function knockPlayer(w: World, fromX: number, fromY: number, radius: number, maxDist: number): void {
-  const p = w.player;
+export function knockPlayer(w: World, fromX: number, fromY: number, radius: number, maxDist: number, p: Player = w.player): void {
   if (p.dead || p.won) return;
   const dx = p.x - fromX;
   const dy = p.y - fromY;
@@ -167,7 +184,7 @@ export function knockPlayer(w: World, fromX: number, fromY: number, radius: numb
   if (d >= radius) return;
   const power = (radius - d) / radius;
   let dist = 0.5 + power * (maxDist - 0.5);
-  if (w.load.specials.move === 'magnet') dist *= 1 - SPECIAL_NUMBERS.knockbackCut(w.load.cat.move);
+  if (p.load.specials.move === 'magnet') dist *= 1 - SPECIAL_NUMBERS.knockbackCut(p.load.cat.move);
   let dir: Dir;
   if (d < 0.25) dir = ((p.facing + 2) % 4) as Dir;
   else if (Math.abs(dx) >= Math.abs(dy)) dir = dx > 0 ? 1 : 3;
@@ -177,5 +194,5 @@ export function knockPlayer(w: World, fromX: number, fromY: number, radius: numb
   p.vel = 0;
   p.mvx = 0;
   p.mvy = 0;
-  w.events.push({ e: 'knock', power });
+  w.events.push({ e: 'knock', power, pid: p.id });
 }

@@ -4,7 +4,7 @@ import { killPlayer } from './combat';
 import { bombAt, isSoft, moveAxis, nearestCell, PLAYER_R, playerBlocked } from './physics';
 import { SPECIAL_NUMBERS } from './progress';
 import { DX, DY, type Dir } from './types';
-import type { Input, World } from './world';
+import type { Input, Player, World } from './world';
 
 /** Corner sliding: how far (tiles, from the player's centre) a lane may be and still pull the player into it. */
 const ASSIST = 0.8;
@@ -28,9 +28,8 @@ export function bombRepeat(speed: number): number {
   return Math.min(0.25 - 0.01 * lv, 0.95 / Math.max(0.1, speed));
 }
 
-function speedNow(w: World): number {
-  const p = w.player;
-  let s = w.load.speed;
+function speedNow(w: World, p: Player): number {
+  let s = p.load.speed;
   const cell = Math.round(p.y) * w.W + Math.round(p.x);
   const toxic = w.hazards.toxic?.[cell] === 1 || w.hazards.puddles.some((pp) => pp.x === Math.round(p.x) && pp.y === Math.round(p.y));
   if (toxic) s *= 1 - TOXIC_SLOW; // owner: 33% slower in sludge
@@ -44,8 +43,8 @@ function beltAt(w: World, x: number, y: number): Dir | null {
   return d >= 0 ? (d as Dir) : null;
 }
 
-export function updatePlayer(w: World, input: Input, dt: number): void {
-  const p = w.player;
+/** One cadet's step: `p` (the first cadet unless given) with its own input and loadout. */
+export function updatePlayer(w: World, input: Input, dt: number, p: Player = w.player): void {
   p.flash = Math.max(0, p.flash - dt);
   p.kickT = Math.max(0, p.kickT - dt);
   if (p.dead) {
@@ -56,7 +55,7 @@ export function updatePlayer(w: World, input: Input, dt: number): void {
     p.wonT += dt;
     return;
   }
-  const blocked = (x: number, y: number) => playerBlocked(w, x, y);
+  const blocked = (x: number, y: number) => playerBlocked(w, x, y, p);
 
   // Abilities.
   if (p.ghostCd > 0) p.ghostCd -= dt;
@@ -72,7 +71,7 @@ export function updatePlayer(w: World, input: Input, dt: number): void {
       const cy = Math.round(p.y);
       const stuck = isSoft(w, cx, cy) || isSoft(w, Math.ceil(p.x - 0.01), Math.ceil(p.y - 0.01)) || isSoft(w, Math.floor(p.x + 0.01), Math.floor(p.y + 0.01));
       if (stuck) {
-        const spot = nearestCell(w, cx, cy, (x, y) => !playerBlocked(w, x, y));
+        const spot = nearestCell(w, cx, cy, (x, y) => !playerBlocked(w, x, y, p));
         if (spot) {
           p.x = spot[0];
           p.y = spot[1];
@@ -80,9 +79,9 @@ export function updatePlayer(w: World, input: Input, dt: number): void {
       }
     }
   }
-  if (input.ability && w.load.specials.move === 'wallpass' && p.ghostCd <= 0 && p.ghostT <= 0) {
+  if (input.ability && p.load.specials.move === 'wallpass' && p.ghostCd <= 0 && p.ghostT <= 0) {
     p.ghostT = SPECIAL_NUMBERS.wallpassDuration;
-    p.ghostCd = SPECIAL_NUMBERS.wallpassCooldown(w.load.cat.move);
+    p.ghostCd = SPECIAL_NUMBERS.wallpassCooldown(p.load.cat.move);
     w.events.push({ e: 'ghost', on: true });
   }
 
@@ -95,19 +94,19 @@ export function updatePlayer(w: World, input: Input, dt: number): void {
     if (moved < step * 0.5) p.kbLeft = 0;
     p.moving = false;
   } else {
-    movement(w, input, dt);
+    movement(w, p, input, dt);
   }
 
   // Bombs. Holding the button keeps laying them as you go (owner): after the press, a 0.3 s wait, then a bomb on
   // every free cell at once. A held button never sets off the line bomb's double tap (that needs a second press).
   p.bombHoldT = Math.max(0, (p.bombHoldT ?? 0) - dt);
   if (input.bomb) {
-    playerLayBomb(w);
-    p.bombHoldT = bombRepeat(w.load.speed);
+    playerLayBomb(w, p);
+    p.bombHoldT = bombRepeat(p.load.speed);
   } else if (input.bombHeld && p.bombHoldT <= 0 && !bombAt(w, Math.round(p.x), Math.round(p.y))) {
-    playerLayBomb(w);
+    playerLayBomb(w, p);
   }
-  playerSpecial(w, input.specialDown);
+  playerSpecial(w, input.specialDown, p);
 
   // Walk-through set: forget bombs we no longer overlap.
   for (const id of p.passBombs) {
@@ -119,28 +118,30 @@ export function updatePlayer(w: World, input: Input, dt: number): void {
   // Footsteps and trail.
   const cell = Math.round(p.y) * w.W + Math.round(p.x);
   if (cell !== p.lastCell) {
-    if (w.load.specials.move === 'slime') {
+    if (p.load.specials.move === 'slime') {
       const lx = p.lastCell % w.W;
       const ly = (p.lastCell - lx) / w.W;
       const ex = w.hazards.slime.find((s) => s.x === lx && s.y === ly);
-      if (ex) ex.t = SPECIAL_NUMBERS.slimeLife;
-      else w.hazards.slime.push({ x: lx, y: ly, t: SPECIAL_NUMBERS.slimeLife });
+      if (ex) {
+        ex.t = SPECIAL_NUMBERS.slimeLife;
+        ex.lv = Math.max(ex.lv ?? 0, p.load.cat.move);
+      } else w.hazards.slime.push({ x: lx, y: ly, t: SPECIAL_NUMBERS.slimeLife, lv: p.load.cat.move });
     }
     p.lastCell = cell;
   }
   if (p.moving) {
-    p.anim += dt * (w.load.speed / 3);
+    p.anim += dt * (p.load.speed / 3);
     p.stepT += dt;
     // One step every 0.3 s at base speed (3 tiles/s), quicker as speed upgrades go up (owner).
-    if (p.stepT > 0.9 / Math.max(1, speedNow(w))) {
+    if (p.stepT > 0.9 / Math.max(1, speedNow(w, p))) {
       p.stepT = 0;
       w.events.push({ e: 'step' });
     }
   }
 
   // Regeneration.
-  if (w.load.specials.util === 'regen' && p.hp < p.maxHp) {
-    p.regenAcc += p.maxHp * SPECIAL_NUMBERS.regen(w.load.cat.util) * dt;
+  if (p.load.specials.util === 'regen' && p.hp < p.maxHp) {
+    p.regenAcc += p.maxHp * SPECIAL_NUMBERS.regen(p.load.cat.util) * dt;
     if (p.regenAcc >= 1) {
       const n = Math.floor(p.regenAcc);
       p.regenAcc -= n;
@@ -150,9 +151,8 @@ export function updatePlayer(w: World, input: Input, dt: number): void {
 }
 
 /** A bomb in the next cell ahead that a kick would move, or one already sliding away (kick equipped, in line). */
-function kickAhead(w: World, d: Dir): boolean {
-  if (w.load.specials.util !== 'kick') return false;
-  const p = w.player;
+function kickAhead(w: World, p: Player, d: Dir): boolean {
+  if (p.load.specials.util !== 'kick') return false;
   const horiz = d === 1 || d === 3;
   const lead = Math.round((horiz ? p.x : p.y) + (horiz ? DX[d]! : DY[d]!) * (PLAYER_R - 1e-3));
   const nx = horiz ? lead + DX[d]! : Math.round(p.x);
@@ -164,9 +164,8 @@ function kickAhead(w: World, d: Dir): boolean {
   return b.kicked || kickable(w, b, d);
 }
 
-function tryKick(w: World, d: Dir): boolean {
-  if (w.load.specials.util !== 'kick') return false;
-  const p = w.player;
+function tryKick(w: World, p: Player, d: Dir): boolean {
+  if (p.load.specials.util !== 'kick') return false;
   const horiz = d === 1 || d === 3;
   // The bomb in the cell the cadet is pressing into (just past its leading edge), roughly on the same lane.
   const lx = Math.round(p.x + DX[d]! * (PLAYER_R + 0.06));
@@ -188,6 +187,7 @@ function tryKick(w: World, d: Dir): boolean {
   b.kickedBy = 'player';
   // Owner: a bomb you kicked deals less damage, upgrades bring it back up to 100% (applied when it goes off).
   b.kickedByPlayer = true;
+  b.kickLv = p.load.cat.util;
   b.kickDir = d;
   b.kickSpeed = b.slideSpeed;
   p.kickT = 0.3;
@@ -195,14 +195,13 @@ function tryKick(w: World, d: Dir): boolean {
   return true;
 }
 
-function movement(w: World, input: Input, dt: number): void {
-  const p = w.player;
-  const blocked = (x: number, y: number) => playerBlocked(w, x, y);
-  const max = speedNow(w);
-  const magnet = w.load.specials.move === 'magnet';
+function movement(w: World, p: Player, input: Input, dt: number): void {
+  const blocked = (x: number, y: number) => playerBlocked(w, x, y, p);
+  const max = speedNow(w, p);
+  const magnet = p.load.specials.move === 'magnet';
   const black = w.hazards.blackIce?.[Math.round(p.y) * w.W + Math.round(p.x)] === 1;
   // Black ice (owner): no control at all, you slide straight across. Magnet skates turn it into plain ice.
-  if (black && !magnet && blackSlide(w, input, dt, max)) return;
+  if (black && !magnet && blackSlide(w, p, input, dt, max)) return;
   if (!black) p.blackDir = null;
   const ice = w.hazards.ice && (!magnet || black) ? w.hazards.ice : null;
   const dirIn = input.dir;
@@ -221,7 +220,7 @@ function movement(w: World, input: Input, dt: number): void {
     const x0 = p.x;
     const y0 = p.y;
     // Pressed straight against a kickable bomb: kick it rather than glide round its corner (owner).
-    if (dirIn !== null && (ix === 0 || iy === 0) && tryKick(w, dirIn)) {
+    if (dirIn !== null && (ix === 0 || iy === 0) && tryKick(w, p, dirIn)) {
       p.moving = false;
       p.vel = 0;
       return;
@@ -249,7 +248,7 @@ function movement(w: World, input: Input, dt: number): void {
         }
       } else {
         // Heading for a kickable bomb: no corner glide round it, so the kick happens on contact (owner).
-        const a = dirIn !== null && kickAhead(w, dirIn) ? 0 : ASSIST;
+        const a = dirIn !== null && kickAhead(w, p, dirIn) ? 0 : ASSIST;
         if (ix !== 0) moveAxis(p, 'x', ix * d, a, blocked);
         else moveAxis(p, 'y', iy * d, a, blocked);
       }
@@ -263,7 +262,7 @@ function movement(w: World, input: Input, dt: number): void {
       p.moveDir = p.facing;
       p.mvx = mx / dt;
       p.mvy = my / dt;
-      if (!p.moving && dirIn !== null) tryKick(w, dirIn);
+      if (!p.moving && dirIn !== null) tryKick(w, p, dirIn);
     } else {
       p.mvx = 0;
       p.mvy = 0;
@@ -316,7 +315,7 @@ function movement(w: World, input: Input, dt: number): void {
   p.moving = Math.abs(mx) + Math.abs(my) > 1e-4;
   if (p.moving) p.facing = Math.abs(mx) >= Math.abs(my) * 0.8 ? (mx > 0 ? 1 : 3) : (my > 0 ? 2 : 0);
   p.moveDir = p.facing;
-  if (!p.moving && dirIn !== null) tryKick(w, dirIn);
+  if (!p.moving && dirIn !== null) tryKick(w, p, dirIn);
 }
 
 /** Speed on black ice: at least this fast (tiles/s), so a patch always carries you across. */
@@ -326,9 +325,8 @@ export const BLACK_ICE_SPEED = 4;
  * Sliding on black ice: once you're on it you keep going the way you came, input ignored, until you're off it or
  * something stops you (then you choose a new way). Returns false when standing still with nothing pressed.
  */
-function blackSlide(w: World, input: Input, dt: number, max: number): boolean {
-  const p = w.player;
-  const blocked = (x: number, y: number) => playerBlocked(w, x, y);
+function blackSlide(w: World, p: Player, input: Input, dt: number, max: number): boolean {
+  const blocked = (x: number, y: number) => playerBlocked(w, x, y, p);
   if (p.blackDir === undefined || p.blackDir === null) {
     const sp = Math.hypot(p.mvx, p.mvy);
     if (sp > 0.3) p.blackDir = Math.abs(p.mvx) >= Math.abs(p.mvy) ? (p.mvx > 0 ? 1 : 3) : (p.mvy > 0 ? 2 : 0);
@@ -363,9 +361,10 @@ function blackSlide(w: World, input: Input, dt: number, max: number): boolean {
   return true;
 }
 
-/** Quantum wall reappearing on the player (owner: instant death). */
+/** Quantum wall reappearing on a cadet (owner: instant death). */
 export function crushCheck(w: World, x: number, y: number): void {
-  const p = w.player;
-  if (p.dead) return;
-  if (Math.abs(p.x - x) < 0.6 && Math.abs(p.y - y) < 0.6) killPlayer(w, 'a quantum wall');
+  for (const p of w.players) {
+    if (p.dead) continue;
+    if (Math.abs(p.x - x) < 0.6 && Math.abs(p.y - y) < 0.6) killPlayer(w, 'a quantum wall', undefined, p);
+  }
 }

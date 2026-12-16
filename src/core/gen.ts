@@ -7,6 +7,17 @@ import { Tile, ROWS, type Dir, type LevelInfo, type Loadout, type RobotKind } fr
 import type { Hazards, Player, TeleportPad, World } from './world';
 
 const START_X = 1;
+
+/** A cadet at full health standing on (x, y): player `id` of the level, with their own loadout. */
+export function newPlayer(id: number, load: Loadout, x: number, y: number, W: number): Player {
+  return {
+    id, load, team: 0,
+    x, y, hp: load.maxHp, maxHp: load.maxHp, facing: 1, moving: false, moveDir: null, mvx: 0, mvy: 0, vel: 0,
+    passBombs: new Set(), kbDir: null, kbLeft: 0, flash: 0, kickT: 0, dead: false, deadT: 0, deathCause: '',
+    ghostT: 0, ghostCd: 0, lastBombCell: -1, lastBombTime: -10, beamTick: 0, toxicTick: 0, padLock: -1, regenAcc: 0,
+    anim: 0, stepT: 0, slimeT: 0, lastCell: y * W + x, holdT: 0, won: false, wonT: 0,
+  };
+}
 /** The middle row. */
 const START_Y = Math.floor((ROWS - 1) / 2);
 
@@ -845,15 +856,10 @@ export function generate(info: LevelInfo, load: Loadout): World {
   // Owner: half the bricks hide scraps (was a quarter), each worth a quarter as much (brickGold).
   for (const i of bricks) if (!hidden[i] && rng.chance(0.5)) hidden[i] = 1;
 
-  const player: Player = {
-    x: START_X, y: START_Y, hp: load.maxHp, maxHp: load.maxHp, facing: 1, moving: false, moveDir: null, mvx: 0, mvy: 0, vel: 0,
-    passBombs: new Set(), kbDir: null, kbLeft: 0, flash: 0, kickT: 0, dead: false, deadT: 0, deathCause: '',
-    ghostT: 0, ghostCd: 0, lastBombCell: -1, lastBombTime: -10, beamTick: 0, toxicTick: 0, padLock: -1, regenAcc: 0,
-    anim: 0, stepT: 0, slimeT: 0, lastCell: idx(START_X, START_Y), holdT: 0, won: false, wonT: 0,
-  };
+  const player = newPlayer(0, load, START_X, START_Y, W);
 
   const world: World = {
-    info, load, W, H, tiles, hidden, qSolid: new Uint8Array(N), portal, player,
+    info, load, W, H, tiles, hidden, qSolid: new Uint8Array(N), portal, player, mode: 'campaign', players: [player],
     bombs: [], explosions: [], echoes: [], lingers: [], robots: [], boss: null, pickups: [], projectiles: [], telegraphs: [],
     hazards: hz, time: 0, status: 'play', events: [], rng, nextId: 1, roundGold: 0,
     field: new Int16Array(N), fieldGhost: new Int16Array(N), fieldT: 0, viewX0: 0, viewX1: 20, kills: 0,

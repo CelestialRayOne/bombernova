@@ -1,6 +1,6 @@
 // Collision queries and lane movement (Atomic-style corner sliding).
 import { DX, DY, type Dir, Tile, type RobotKind } from './types';
-import type { Bomb, World } from './world';
+import type { Bomb, Player, World } from './world';
 
 /** Hard for everyone: border, hard, emitter, solid quantum. */
 export function isWall(w: World, x: number, y: number): boolean {
@@ -36,11 +36,11 @@ export function collapsing(w: World, x: number, y: number): boolean {
   return t !== undefined && t > w.collapseTotal - COLLAPSE_BLOCK;
 }
 
-export function playerBlocked(w: World, x: number, y: number): boolean {
+export function playerBlocked(w: World, x: number, y: number, p: Player = w.player): boolean {
   if (isWall(w, x, y)) return true;
-  if ((isSoft(w, x, y) || collapsing(w, x, y)) && w.player.ghostT <= 0) return true;
+  if ((isSoft(w, x, y) || collapsing(w, x, y)) && p.ghostT <= 0) return true;
   const b = bombAt(w, x, y);
-  return !!b && !w.player.passBombs.has(b.id);
+  return !!b && !p.passBombs.has(b.id);
 }
 
 export function robotBlocked(w: World, x: number, y: number, kind: RobotKind): boolean {
