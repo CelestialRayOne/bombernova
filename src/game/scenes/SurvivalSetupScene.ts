@@ -21,7 +21,7 @@ export function arenaName(t: ArenaType): string {
 
 const HOW = [
   'Robots pour out of portals, and keep coming.',
-  'Every 5 seconds they grow as strong as one campaign level further: after 8 minutes, they fight like level 100.',
+  'They keep growing stronger the longer you last.',
   'Over time come more robot types, smarter robots and more portals.',
   'Destroyed robots drop power-ups. Grab them to keep up, until you can grow no more and they still can.',
   `You have HP, and every flame hurts. Up to ${MAX_COOP_PLAYERS} players: each one more brings 50% more power-ups.`,

@@ -84,7 +84,7 @@ export function registerShared(scene: Phaser.Scene): void {
 
   for (const kind of ['normal', 'golden', 'remote', 'golden_remote', 'boss'] as const) add(scene, `bomb_${kind}`, T, T, (c) => FX.paintBomb(c, kind));
   add(scene, 'spark', 32, 32, (c) => FX.paintSpark(c));
-  for (const col of ['fire', 'gold', 'boss', 'linger', 'echo'] as const) {
+  for (const col of ['fire', 'gold', 'boss', 'echo'] as const) {
     for (let f = 0; f < FLAME_FRAMES; f++) {
       for (const part of ['c', 'arm', 'tip'] as const) add(scene, `flame_${col}_${part}_${f}`, T, T, (c) => FX.paintFlame(c, part, col, f));
     }
@@ -109,7 +109,10 @@ export function registerShared(scene: Phaser.Scene): void {
   add(scene, 'beam_red', T, T, (c) => FX.paintBeamSeg(c, [255, 50, 70]));
   add(scene, 'beam_white', T, T, (c) => FX.paintBeamSeg(c, [255, 255, 255]));
   for (const s of ['bolt', 'orb', 'shard', 'goo', 'spark'] as const) add(scene, `proj_${s}`, 48, 48, (c) => FX.paintProjectile(c, s));
-  add(scene, 'slime', T, T, (c) => FX.paintSlime(c));
+  for (let v = 0; v < 4; v++) add(scene, `slime_${v}`, T, T, (c) => FX.paintSlime(c, v));
+  add(scene, 'slime_bubble', 24, 24, (c) => FX.paintSlimeBubble(c));
+  add(scene, 'fire_tongue', 48, 96, (c, w, h) => FX.paintFireTongue(c, w, h));
+  add(scene, 'scorch', T, T, (c) => FX.paintScorch(c));
   add(scene, 'puddle', T, T, (c) => FX.paintPuddle(c));
   add(scene, 'bubble', 24, 24, (c) => FX.paintBubble(c));
   add(scene, 'train_head', T, T + 30, (c) => FX.paintTrainCar(c, true));

@@ -70,20 +70,23 @@ export function playerLayBomb(w: World): void {
   p.lastBombTime = w.time;
 }
 
+/**
+ * Line Bombs (owner): bombs in a line the way you face, as many as you have left (owner, 2026-12-16: the line is as
+ * long as your bomb capacity allows). Walls, bricks and bombs end it; a robot doesn't (owner): its cell is skipped and
+ * the line carries on past it.
+ */
 function layLine(w: World, cx: number, cy: number): void {
   const p = w.player;
   const d = p.facing;
-  const max = SPECIAL_NUMBERS.lineLength(w.load.cat.bomb);
   let x = cx;
   let y = cy;
-  let laid = 0;
-  while (laid < max && playerBombCount(w) < w.load.bombs) {
+  for (let k = 0; k < w.W + w.H && playerBombCount(w) < w.load.bombs; k++) {
     x += DX[d]!;
     y += DY[d]!;
     if (!canPlaceAt(w, x, y)) break;
-    if (w.robots.some((r) => r.state !== 'dying' && Math.round(r.x) === x && Math.round(r.y) === y)) break;
-    addBomb(w, x, y, 'normal');
-    laid++;
+    if (w.robots.some((r) => r.state !== 'dying' && Math.round(r.x) === x && Math.round(r.y) === y)) continue;
+    const b = addBomb(w, x, y, 'normal');
+    b.line = true;
   }
   p.lastBombCell = -1;
 }
@@ -257,15 +260,15 @@ export function updateBombs(w: World, dt: number): void {
   }
 }
 
-export function explode(w: World, b: Bomb): void {
-  const i = w.bombs.indexOf(b);
-  if (i >= 0) w.bombs.splice(i, 1);
-  w.player.passBombs.delete(b.id);
-  const cx = Math.round(b.x);
-  const cy = Math.round(b.y);
+/**
+ * Where a blast's flames go from (cx, cy): a cross, each arm stopping at a hard wall, and destroying and stopping at
+ * the first soft brick (piercing flames burn on through \`pierce\` more). A brick swallows the flame that breaks it, and
+ * a collapsing one keeps absorbing flames (owner) - except an echo's (\`throughCollapse\`): it goes on through the
+ * bricks a blast just broke (owner: the second burst clears the brick behind). A bomb in the way is set off (after
+ * CHAIN_DELAY) and ends the arm. Returns the flame cells and the bricks to break.
+ */
+function blastCells(w: World, cx: number, cy: number, range: number, pierceMax: number, self: Bomb | null, throughCollapse: boolean): { cells: FlameCell[]; broken: [number, number][] } {
   const cells: FlameCell[] = [{ x: cx, y: cy, part: 'c', end: false, dir: -1, dist: 0 }];
-  const pierceMax = b.owner === 'player' && w.load.specials.flame === 'pierce' ? SPECIAL_NUMBERS.pierce(w.load.cat.flame) : 0;
-  const range = b.golden ? w.W : b.range;
   const broken: [number, number][] = [];
   for (let d = 0 as Dir; d < 4; d = (d + 1) as Dir) {
     let pierce = pierceMax;
@@ -275,9 +278,10 @@ export function explode(w: World, b: Bomb): void {
       if (isWall(w, x, y)) break;
       const horiz = d === 1 || d === 3;
       // A brick swallows the flame whole (owner): no fire and no damage on its cell, ever, for anyone. While it
-      // collapses it keeps absorbing every other blast too, however many bombs chain into it.
+      // collapses it keeps absorbing every other blast too, however many bombs chain into it (an echo excepted).
       const soft = isSoft(w, x, y);
-      if (soft || w.collapse.has(y * w.W + x)) {
+      const collapsing = !soft && w.collapse.has(y * w.W + x);
+      if (soft || (collapsing && !throughCollapse)) {
         if (soft) broken.push([x, y]);
         if (soft && pierce > 0) {
           pierce--;
@@ -290,7 +294,7 @@ export function explode(w: World, b: Bomb): void {
       const cell: FlameCell = { x, y, part: horiz ? 'h' : 'v', end: k === range - 1, dir: d, dist: k };
       cells.push(cell);
       const other = bombAt(w, x, y);
-      if (other && other !== b) {
+      if (other && other !== self) {
         if (other.fuse > CHAIN_DELAY) other.fuse = CHAIN_DELAY;
         other.chained = true;
         cell.end = true;
@@ -298,8 +302,22 @@ export function explode(w: World, b: Bomb): void {
       }
     }
   }
-  // Kick (owner): a bomb you kicked deals a share of its damage, which upgrades bring back up to 100%.
-  const damage = b.kickedByPlayer ? b.damage * SPECIAL_NUMBERS.kickDamage(w.load.cat.util) : b.damage;
+  return { cells, broken };
+}
+
+export function explode(w: World, b: Bomb): void {
+  const i = w.bombs.indexOf(b);
+  if (i >= 0) w.bombs.splice(i, 1);
+  w.player.passBombs.delete(b.id);
+  const cx = Math.round(b.x);
+  const cy = Math.round(b.y);
+  const pierceMax = b.owner === 'player' && w.load.specials.flame === 'pierce' ? SPECIAL_NUMBERS.pierce(w.load.cat.flame) : 0;
+  const range = b.golden ? w.W : b.range;
+  const { cells, broken } = blastCells(w, cx, cy, range, pierceMax, b, false);
+  // Kick (owner): a bomb you kicked deals a share of its damage, which upgrades bring back up to 100%. Line Bombs: the
+  // line's bombs get its bonus (choice).
+  let damage = b.kickedByPlayer ? b.damage * SPECIAL_NUMBERS.kickDamage(w.load.cat.util) : b.damage;
+  if (b.line) damage *= SPECIAL_NUMBERS.lineDamage(w.load.cat.bomb);
   // Flames reaching a bomb in the centre cell too (stacked bombs cannot happen, but kicked ones can pass).
   const ex: Explosion = {
     id: w.nextId++, x: cx, y: cy, damage, owner: b.owner, golden: b.golden, t: FLAME_LIFE, life: FLAME_LIFE,
@@ -308,42 +326,32 @@ export function explode(w: World, b: Bomb): void {
   w.explosions.push(ex);
   w.events.push({ e: 'explode', id: ex.id, x: cx, y: cy, golden: b.golden, size: cells.length, owner: b.owner });
   for (const [x, y] of broken) breakBrick(w, x, y);
-  // Echo Bombs (owner): every bomb of yours bursts again on the same cells a moment later, for a share of the damage.
+  // Echo Bombs (owner): every bomb of yours bursts again from the same spot a moment later, for a share of the damage.
   if (b.owner === 'player' && w.load.specials.bomb === 'echo') {
     w.echoes.push({
-      t: SPECIAL_NUMBERS.echoDelay, x: cx, y: cy, cells: cells.map((c) => ({ ...c })),
-      damage: damage * SPECIAL_NUMBERS.echo(w.load.cat.bomb), golden: b.golden,
+      t: SPECIAL_NUMBERS.echoDelay, x: cx, y: cy, range, damage: damage * SPECIAL_NUMBERS.echo(w.load.cat.bomb), golden: b.golden,
+      // Where it will reach, as things stand (the bricks just broken are collapsing now): for the robots' danger map.
+      cells: blastCells(w, cx, cy, range, pierceMax, null, true).cells.map((c) => ({ ...c })),
     });
   }
   applyFlames(w, ex);
 }
 
 /**
- * The echo of a blast (owner): its flames again on the same cells, as a new explosion that hurts robots, bosses, the
- * cursed portal and you like any of your flames, and sets off bombs in its way. An arm stops short where a wall or brick
- * now stands (a quantum wall turned solid, a brick a boss raised).
+ * The echo of a blast (owner): its flames again from the same spot, as a new explosion. It goes through the bricks
+ * the first blast broke (still collapsing) and breaks the next ones (owner: the second burst clears the brick behind);
+ * it hurts robots, bosses, the cursed portal and you like any of your flames, and sets off bombs in its way. A golden
+ * bomb's echo is golden too: endless range, robots destroyed outright, double damage to bosses (owner).
  */
 function burstEcho(w: World, e: PendingEcho): void {
-  const cells: FlameCell[] = [];
-  const cut = new Set<number>();
-  for (const c of e.cells) {
-    if (c.dir !== -1 && cut.has(c.dir)) continue;
-    if (isWall(w, c.x, c.y) || isSoft(w, c.x, c.y)) {
-      if (c.dir === -1) continue;
-      cut.add(c.dir);
-      const last = cells[cells.length - 1];
-      if (last && last.dir === c.dir) last.end = true;
-      continue;
-    }
-    cells.push({ ...c });
-  }
-  if (!cells.length) return;
-  for (const c of cells) {
-    const other = bombAt(w, c.x, c.y);
-    if (other && !other.chained) {
-      if (other.fuse > CHAIN_DELAY) other.fuse = CHAIN_DELAY;
-      other.chained = true;
-    }
+  const pierceMax = w.load.specials.flame === 'pierce' ? SPECIAL_NUMBERS.pierce(w.load.cat.flame) : 0;
+  // The spot itself may have turned to steel (a quantum wall): then the echo has nowhere to burst.
+  if (isWall(w, e.x, e.y)) return;
+  const { cells, broken } = blastCells(w, e.x, e.y, e.range, pierceMax, null, true);
+  const here = bombAt(w, e.x, e.y);
+  if (here && !here.chained) {
+    if (here.fuse > CHAIN_DELAY) here.fuse = CHAIN_DELAY;
+    here.chained = true;
   }
   const ex: Explosion = {
     id: w.nextId++, x: e.x, y: e.y, damage: e.damage, owner: 'player', golden: e.golden, t: FLAME_LIFE, life: FLAME_LIFE,
@@ -351,6 +359,7 @@ function burstEcho(w: World, e: PendingEcho): void {
   };
   w.explosions.push(ex);
   w.events.push({ e: 'explode', id: ex.id, x: e.x, y: e.y, golden: e.golden, size: cells.length, owner: 'player', echo: true });
+  for (const [x, y] of broken) breakBrick(w, x, y);
   applyFlames(w, ex);
 }
 
@@ -393,7 +402,8 @@ function applyFlames(w: World, ex: Explosion): void {
     if (onCell(Math.round(r.x), Math.round(r.y))) {
       ex.hit.add(r.id);
       // Golden Flame (owner): destroys any robot in one hit, even one that was hit a moment ago. An echo lands inside
-      // the robot's 0.45 s of invulnerability by design (owner: 0.3 s after the blast), so it ignores it too.
+      // the robot's 0.45 s of invulnerability by design (owner: 0.3 s after the blast, and it must hurt), so it ignores
+      // it too.
       if (ex.golden || ex.echo) r.hurtAt = undefined;
       damageRobot(w, r, ex.golden ? Math.max(ex.damage, r.hp) : ex.damage);
       if (r.kind === 'phantom') r.boostT = 0.5;
@@ -460,20 +470,22 @@ export function updateExplosions(w: World, dt: number): void {
       }
     }
   }
-  // Lingering fire: damage over time to robots and the player (owner: it hurts the player).
+  // Lingering fire: damage over time to robots and bosses, never to you (owner, 2026-12-16). It doesn't provoke
+  // anyone: a robot burning in it doesn't start hunting you, nor a phantom rushing at you (owner).
+  const boss = w.boss;
+  if (boss && (boss.lingerCd ?? 0) > 0) boss.lingerCd = (boss.lingerCd ?? 0) - dt;
   for (const l of w.lingers) {
     l.t -= dt;
     l.tick -= dt;
     if (l.tick > 0) continue;
     l.tick += 0.5;
-    const p = w.player;
-    if (!p.dead && Math.round(p.x) === l.x && Math.round(p.y) === l.y) {
-      let dmg = l.damage;
-      if (w.load.specials.util === 'shield') dmg *= 1 - SPECIAL_NUMBERS.shield(w.load.cat.util);
-      damagePlayer(w, dmg, 'lingering fire');
+    for (const r of w.robots) if (r.state !== 'dying' && Math.round(r.x) === l.x && Math.round(r.y) === l.y) damageRobot(w, r, l.damage, false);
+    // A boss burns as one: one tick every 0.5 s however many burning cells it covers (it used to take one per cell,
+    // so a single bomb's fire could hurt it several times at once).
+    if (boss && !boss.dead && (boss.lingerCd ?? 0) <= 0 && bossCovers(boss, l.x, l.y)) {
+      damageBoss(w, l.damage * 0.5);
+      boss.lingerCd = 0.45;
     }
-    for (const r of w.robots) if (r.state !== 'dying' && Math.round(r.x) === l.x && Math.round(r.y) === l.y) damageRobot(w, r, l.damage);
-    if (w.boss && !w.boss.dead && bossCovers(w.boss, l.x, l.y)) damageBoss(w, l.damage * 0.5);
   }
   w.lingers = w.lingers.filter((l) => l.t > 0);
 }

@@ -1581,3 +1581,142 @@ describe('round: Echo Bombs, kick damage, golden and shield numbers, the cheat (
     expect(lastOpenLevel(p)).toBe(4);
   });
 });
+
+describe('round: echoes through broken bricks, line bombs, lingering fire, bosses hit once per bomb (owner, 2026-12-16)', () => {
+  const arena = (bomb: 'echo' | 'line' | null, flame: 'golden' | 'linger' | null = null, lv = 0, level = 1) => {
+    const load = loadoutOf(defaultProgress());
+    load.specials = { ...(bomb ? { bomb } : {}), ...(flame ? { flame } : {}) };
+    load.cat = { bomb: lv, move: 0, flame: lv, util: 0 };
+    load.bombs = 11;
+    const w = createLevel(level, load);
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    w.robots = [];
+    w.hazards.pads = [];
+    w.player.x = 1;
+    w.player.y = 1;
+    w.player.hp = w.player.maxHp = 1e9;
+    w.viewX0 = 0;
+    w.viewX1 = w.W;
+    return w;
+  };
+  const bomb = (id: number, x: number, y: number, range = 4, golden = false) =>
+    ({ id, x, y, fuse: 0, maxFuse: 2, kind: 'normal' as const, golden, range, damage: 20, owner: 'player' as const, slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+  const untilEcho = (w: World) => {
+    for (let i = 0; i < 30 && !w.explosions.some((e) => e.echo); i++) step(w, NO_INPUT);
+    return w.explosions.find((e) => e.echo)!;
+  };
+
+  it('the first blast breaks the first brick, the echo burns through it and breaks the one behind (owner)', () => {
+    const w = arena('echo');
+    w.tiles[5 * w.W + 9] = Tile.Soft;
+    w.tiles[5 * w.W + 10] = Tile.Soft;
+    explode(w, bomb(1, 7, 5));
+    expect(w.tiles[5 * w.W + 9]).toBe(Tile.Floor);
+    expect(w.tiles[5 * w.W + 10]).toBe(Tile.Soft);
+    const echo = untilEcho(w);
+    // Its flames are drawn on the broken brick's cell, and the brick behind goes too.
+    expect(echo.cells.some((c) => c.x === 9 && c.y === 5)).toBe(true);
+    expect(w.tiles[5 * w.W + 10]).toBe(Tile.Floor);
+  });
+
+  it("a golden bomb's echo is golden: endless reach, robots destroyed outright", () => {
+    const w = arena('echo', 'golden');
+    const r = makeRobot(w, 'hunter', w.W - 3, 5, false);
+    r.hp = r.maxHp = 5000;
+    r.speed = 0;
+    w.robots.push(r);
+    explode(w, bomb(1, 3, 5, 3, true));
+    expect(r.state).toBe('dying');
+    const r2 = makeRobot(w, 'hunter', w.W - 4, 5, false);
+    r2.hp = r2.maxHp = 5000;
+    r2.speed = 0;
+    w.robots.push(r2);
+    const echo = untilEcho(w);
+    expect(echo.golden).toBe(true);
+    expect(Math.max(...echo.cells.filter((c) => c.y === 5).map((c) => c.x))).toBe(w.W - 2);
+    expect(r2.state).toBe('dying');
+  });
+
+  it('a line is as long as your bombs allow, and robots in the way are skipped, not a stop (owner)', () => {
+    const w = arena('line', null, 2);
+    w.player.x = 2;
+    w.player.y = 5;
+    w.player.facing = 1;
+    const r = makeRobot(w, 'walker', 6, 5, false);
+    r.speed = 0;
+    w.robots.push(r);
+    const press = { ...NO_INPUT, bomb: true };
+    step(w, press);
+    step(w, NO_INPUT);
+    step(w, press);
+    // 11 bombs: the one underfoot and ten in the line (2 + level used to stop it at 4), none under the robot.
+    expect(w.bombs.length).toBe(11);
+    expect(w.bombs.some((b) => Math.round(b.x) === 6)).toBe(false);
+    expect(w.bombs.some((b) => Math.round(b.x) === 7)).toBe(true);
+    expect(w.bombs.filter((b) => b.line).length).toBe(10);
+    expect(SPECIAL_NUMBERS.lineDamage(2)).toBeCloseTo(1.2);
+  });
+
+  it('lingering fire burns 2 s, never hurts you, and provokes no one: a phantom in it does not rush you (owner)', () => {
+    const w = arena(null, 'linger', 5);
+    const ph = makeRobot(w, 'phantom', 9, 5, false);
+    ph.hp = ph.maxHp = 5000;
+    ph.speed = 0;
+    w.robots.push(ph);
+    explode(w, bomb(1, 7, 5, 2));
+    w.player.x = 8;
+    w.player.y = 5;
+    const hp = w.player.hp;
+    const hurtAt = ph.hp;
+    // Let the blast end, then stand in the fire.
+    for (let i = 0; i < 30; i++) step(w, NO_INPUT);
+    w.player.hp = hp;
+    ph.rushT = 0;
+    ph.aggro = 0;
+    ph.x = 8;
+    ph.y = 6;
+    w.player.x = 8;
+    w.player.y = 5;
+    for (let i = 0; i < 60; i++) step(w, NO_INPUT);
+    expect(w.lingers.length).toBeGreaterThan(0);
+    expect(w.player.hp).toBe(hp);
+    expect(SPECIAL_NUMBERS.lingerTime).toBe(2);
+    // Top level: half the flame damage per second.
+    expect(SPECIAL_NUMBERS.lingerTick(5) * 2).toBeCloseTo(0.5);
+    void hurtAt;
+    // A phantom burning in it is hurt but not provoked.
+    ph.x = 7;
+    ph.y = 5;
+    const before = ph.hp;
+    for (let i = 0; i < 40; i++) step(w, NO_INPUT);
+    expect(ph.hp).toBeLessThan(before);
+    expect(ph.rushT ?? 0).toBe(0);
+    expect(ph.aggro).not.toBe(Infinity);
+    // Gone after 2 s.
+    for (let i = 0; i < 150; i++) step(w, NO_INPUT);
+    expect(w.lingers.length).toBe(0);
+  });
+
+  it('a boss burns as one in lingering fire: one tick at a time however many burning cells it covers', () => {
+    const w = createLevel(30, (() => {
+      const l = loadoutOf(defaultProgress());
+      l.specials = { flame: 'linger' };
+      l.cat = { bomb: 0, move: 0, flame: 5, util: 0 };
+      return l;
+    })());
+    w.robots = [];
+    const b = w.boss!;
+    Object.assign(b, { visible: true, invulnerable: false, awake: true, hp: 1e6, maxHp: 1e6, enraged: false });
+    const cx = Math.round(b.x);
+    const cy = Math.round(b.y);
+    // Burning cells all over the boss, all ticking together.
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) w.lingers.push({ x: cx + dx, y: cy + dy, t: 2, tick: 0.01, damage: 100 });
+    w.player.x = 1;
+    w.player.y = 1;
+    w.player.hp = w.player.maxHp = 1e9;
+    const hp0 = b.hp;
+    step(w, NO_INPUT);
+    expect(hp0 - b.hp).toBeLessThanOrEqual(50 + 1e-6);
+    expect(hp0 - b.hp).toBeGreaterThan(0);
+  });
+});

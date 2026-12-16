@@ -27,6 +27,8 @@ export interface Bomb {
   kickSpeed?: number;
   /** You kicked it at some point: it goes off with Kick's damage share (owner: less damage, levels bring it to 100%). */
   kickedByPlayer?: boolean;
+  /** Laid in a line (Line Bombs): the line's damage bonus applies. */
+  line?: boolean;
   /** Set when a flame reached it (chain reaction scheduled). */
   chained: boolean;
   /** Animation clock. */
@@ -51,12 +53,17 @@ export interface Explosion {
   echo?: boolean;
 }
 
-/** Echo Bomb (owner): a blast's flames, waiting to burst again on the same cells. */
+/**
+ * Echo Bomb (owner): a blast waiting to burst again from the same spot. Its flames are worked out when it bursts (it
+ * goes through the bricks the first blast broke and breaks the next ones); `cells` is where they will reach as far
+ * as can be told now (for the robots to keep out of).
+ */
 export interface PendingEcho {
   /** Seconds until it bursts. */
   t: number;
   x: number;
   y: number;
+  range: number;
   cells: FlameCell[];
   damage: number;
   golden: boolean;
@@ -223,6 +230,8 @@ export interface Telegraph {
 }
 
 export interface BossState {
+  /** Seconds before lingering fire can burn it again (it burns as one, not once per covered cell). */
+  lingerCd?: number;
   kind: BossKind;
   name: string;
   x: number;

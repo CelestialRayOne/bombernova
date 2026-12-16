@@ -126,8 +126,13 @@ building, tunable at any time; change this file when a choice changes.
   the way for about 0.3 s before anyone can walk through **(owner)**.
 - Flames hit each unit once per explosion. The player has no invulnerability frames **(owner)**; robots (not
   bosses) can't be hurt again for 0.45 s after a hit, so two flames back to back count once **(owner)**; an Echo Bomb's
-  second burst ignores it (choice: it comes 0.3 s after the blast by design). Your own flames hurt you as much as they
-  hurt robots **(owner)**, minus Flame Shield.
+  second burst ignores it (owner: it must hurt, that's the point of it). A boss takes each bomb's blast once: after
+  a blast hit it, that blast can't hurt it again **(owner, 2026-12-16)**, the echo counting as its own blast
+  **(owner)**. Lingering fire burns a boss as one: one tick every 0.5 s however many burning cells it covers (it used
+  to tick once per cell, so one bomb's fire could hurt a boss several times at once). Your own flames hurt you as much
+  as they hurt robots **(owner)**, minus Flame Shield.
+- The flames shoot out fast **(owner, 2026-12-16)**: 12 ms a cell, and every arm is alight within 0.15 s however long
+  it is (a golden bomb's, which runs to the walls, used to burn out before it was drawn all the way).
 - Knockback **(owner)**: only the flames push the player, never standing near a blast **(owner)**. The closer the
   player is to the bomb, the further the push, up to 2.4 tiles. Asteroid impacts knock back too, across a radius that
   grows with the level, harder the closer you are to the impact **(owner: a reason to wear Magnet Skates off ice)**;
@@ -340,15 +345,18 @@ levels, pricier than basic upgrades **(owner)**.
     bombs count against the bomb limit **(owner)**.
   - Echo Bombs **(owner, 2026-12-16: replace the Cluster Bomb)**: every bomb you lay echoes. Its flames burst again on
     the same cells 0.3 s after the blast, for a share of the blast's damage that the upgrades raise to 100%
-    **(owner)**; choice: 30% with no upgrade, +14% per category level (30/44/58/72/86/100%). Choice: the echo is a new
-    explosion with the same flames, cut short where a wall or brick now stands. It hurts robots (through their 0.45 s,
-    see above), bosses, the cursed portal and you like any of your flames (Flame Shield applies), sets off bombs in
-    its way and can leave lingering fire; a golden bomb's echo is golden too. It's drawn as cold blue plasma with a
-    softer, higher boom, and robots keep out of an echo still to come. No button, no quota. A save that had Cluster
-    Bombs has Echo Bombs instead.
-  - Line bombs: pressing the bomb button twice on the same tile lays bombs in a line in the direction you face, up
-    to your remaining bombs **(owner)**. Upgrades raise the line length (2 + 1 per level), never above the bomb
-    limit **(owner)**.
+    **(owner)**; choice: 30% with no upgrade, +14% per category level (30/44/58/72/86/100%). The echo is a new
+    explosion from the same spot, its flames worked out when it bursts: it is not stopped by the bricks the first
+    blast just broke, it burns through them and breaks the next brick behind **(owner, 2026-12-16)**; a wall stops it
+    as usual. It hurts robots (through their 0.45 s, see above), bosses, the cursed portal and you like any of your
+    flames (Flame Shield applies), sets off bombs in its way and can leave lingering fire. A golden bomb's echo is
+    golden too: endless range, robots destroyed outright, double damage to bosses **(owner)**. Every echo is drawn
+    as cold blue plasma, a golden one too **(owner)**, with a softer, higher boom; robots keep out of an echo still to
+    come. No button, no quota. A save that had Cluster Bombs has Echo Bombs instead.
+  - Line bombs: pressing the bomb button twice on the same tile lays bombs in a line in the direction you face, as
+    many as your remaining bombs: the line only stops at your bomb capacity **(owner, 2026-12-16)**, or a wall, brick
+    or bomb. A robot in the way doesn't stop it: its cell is skipped and the line goes on past it **(owner)**. Choice:
+    with no length to raise, the upgrades give the line's bombs more damage, +10% per category level.
 - **Movement** **(owner)**
   - Magnet skates: immune to ice. Upgrades reduce knockback (12% per level) **(owner: no speed bonus)**.
   - Wall passer: the movement button lets you pass through soft walls for 5 s. Cooldown 30 s, minus 3 s per
@@ -356,7 +364,9 @@ levels, pricier than basic upgrades **(owner)**.
     nearest free tile. While active, a ring beside the cadet drains to show the time left and blinks orange in the
     last second; no text **(owner)**.
   - Slime skates: you leave a yellow slime trail that lasts 1.5 s and slows robots by 30%, plus 8% per level
-    **(owner)**.
+    **(owner)**. Its look **(owner, 2026-12-16: a better one)**: choice: wet splats of see-through lemon goo, a little
+    wider than a cell so the trail reads as one smear, with droplets around them, a sheen of light, a bubble now and
+    then; they splat down, wobble, and dry up over their last moments.
 - **Flames** **(owner)**
   - Golden flame: a chance that a bomb is golden, 20/30/40/50/60% at category levels 1-5 **(owner, 2026-12-16: it was
     too low)** (choice: 10% with no upgrade yet), rolled when it's laid and drawn golden from
@@ -365,8 +375,12 @@ levels, pricier than basic upgrades **(owner)**.
     hit, even one that was hit a moment ago, and deal bosses double damage **(owner)**; they hurt the cadet no more
     than usual (choice).
   - Piercing flame: flames pass through 1 soft brick, plus 1 per level, destroying each one **(owner)**.
-  - Lingering flame: flame tiles keep burning for 1.5 s and deal small damage over time, to the player as well
-    **(owner)**. Upgrades raise the damage **(owner)**.
+  - Lingering flame: flame tiles keep burning for 2 s **(owner, 2026-12-16; it was 1.5)** and deal damage over time,
+    at most 50% of the flame's damage per second **(owner)**; choice: 15% a second with no upgrade, +7% per level.
+    Upgrades raise the damage **(owner)**. It never hurts the player **(owner, 2026-12-16; it used to)**, and it
+    doesn't provoke: a robot burning in it doesn't start hunting you, a phantom doesn't rush at you **(owner)**. It looks
+    like an actual fire **(owner)**: choice: three flame tongues flickering up from scorched floor on each cell, a
+    warm glow, embers rising and a wisp of smoke; it flares up and dies down at the end.
 - **Utility** **(owner)**
   - Kick: walk into a bomb to kick it. A kicked bomb stops when it reaches a robot (owner: nerf; it used to
     explode). A bomb with a wall, brick, bomb or robot right behind it can't be kicked: no kick, no sound **(owner)**.
@@ -497,8 +511,9 @@ levels, pricier than basic upgrades **(owner)**.
   stream into his palm, a glowing cyan wireframe of the bomb builds up from the bottom under a scan line, the solid
   bomb fills in behind it and a ring of light marks it done. 9 s a loop; quiet sounds (a shimmer, the fuse, the far
   boom a moment after the flash, with a faint rumble). Logo and menu on the left, the same gap between all the
-  buttons **(owner)**; the antenna and pillar lights blink, a floor vent steams, stars twinkle. No subtitle
-  **(owner)**. Other menus keep the starfield and grid for now (choice).
+  buttons **(owner)**; the logo drops in the first time and then stays still, PLAY doesn't pulse and there's no bomb
+  beside the logo **(owner, 2026-12-16)**. The antenna and pillar lights blink, a floor vent steams, stars twinkle.
+  No subtitle **(owner)**. Other menus keep the starfield and grid for now (choice).
 - Testing cheat **(owner, 2026-12-16)**: typing MAXOUT on the main menu opens every level and maxes every upgrade
   and special (all 12 owned, every category at level 5, an empty slot gets its category's first special). Choice:
   typed again, it puts the save back as it was before (settings and mode setups chosen since are kept); the progress
@@ -597,15 +612,15 @@ achievements, leaderboards and Steam Deck checks.
   follows its own player; the part of the level between them isn't shown, and as they come back together that hidden
   part shrinks until the halves join and the screen is whole again. (The moment it splits, the two halves together
   still show exactly the old view, so nothing jumps.) With 3 or more players the screen is split into separate
-  smaller screens; with 4, four equal quarters **(owner, 2026-12-16)**. Proposed, waiting for the owner: 3 players
-  get three of the quarters, the fourth shows a live overview of the whole level; and in a quarter (half the
-  screen's height) all 17 rows show at half the tile size. Controls: at most two players share one keyboard, each
+  smaller screens; with 4, four equal quarters **(owner, 2026-12-16)**; with 3, three of the quarters and the fourth
+  showing a live overview of the whole level (proposed, owner: settled). In a quarter (half the screen's height) all
+  17 rows show at half the tile size **(owner: fine for 3+)**. Controls: at most two players share one keyboard, each
   with their own set of keys in Settings; everyone else plays on a controller, and anyone may use a controller
-  **(owner, 2026-12-16)**. Proposed for controllers, waiting for the owner: in the lobby each player joins by pressing
-  A (a controller) or their bomb key (a keyboard set); a controller then belongs to that player until they leave
-  with B; controller buttons are remappable per player; a disconnected controller pauses the game until it (or any
-  free controller) presses A. Player colours **(owner, 2026-12-16)**: blue (player 1), yellow, red and orange in
-  co-op; Battle adds green, purple and two more (choice, to be confirmed: white and pink).
+  **(owner, 2026-12-16)**. Controllers (proposed, owner: "sounds good"): in the lobby each player joins by pressing A
+  (a controller) or their bomb key (a keyboard set); a controller then belongs to that player until they leave with
+  B; controller buttons are remappable per player; a disconnected controller pauses the game until it (or any free
+  controller) presses A. Player colours **(owner, 2026-12-16)**: blue (player 1), yellow, red and orange in co-op;
+  Battle adds green, purple, white and pink **(owner)**.
 - Battle: up to 8 players **(owner)**; queue with friends, random players or against bots, and play each other
   **(owner)**. One-screen arenas with no scrolling, 31 x 17 cells with the edge walls **(owner)**. Level type: none or
   any special type **(owner)**, hazards Classic (the type at its simplest: only 1x1 meteors, the fewest train
@@ -624,7 +639,8 @@ achievements, leaderboards and Steam Deck checks.
   level type.
 - Survival: choose the level type **(owner)** (choice: RANDOM too); last as long as you can. Robots come out of
   portals; over time more robot types, more base stats, better AI and more portals **(owner)**, about one campaign
-  level stronger every 5 seconds (500 s feels like level 100) **(owner)**, gradually. Robots drop the power-ups: the
+  level stronger every 5 seconds (500 s feels like level 100) **(owner)**, gradually; the setup screen doesn't give
+  these numbers **(owner, 2026-12-16)**. Robots drop the power-ups: the
   campaign upgrades plus rare specials, balanced so players grow about as fast as the robots until they reach their
   peak (about the 8-minute mark), while the robots never stop growing **(owner)**. Player HP and flame damage apply
   **(owner)**; revives as in co-op, but a downed cadet never bleeds out **(owner)**. +50% power-ups for each extra player

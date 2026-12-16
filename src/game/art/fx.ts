@@ -1,7 +1,7 @@
 // Bombs, flames, pickups, portal, hazards, projectiles and particles.
 import { T } from '../config';
 import { scrapGear, scrapNut, scrapPile, scrapPlate } from './icons';
-import { type C2D, type RGB, chamfer, ellipse, fillLine, glow, hex, lgrad, radial, rng, rr, shade, star } from './paint';
+import { type C2D, type RGB, chamfer, ellipse, fillLine, glow, hex, lgrad, radial, rgba, rng, rr, shade, star, vgrad } from './paint';
 
 const INK = 'rgba(6,8,22,0.95)';
 
@@ -70,12 +70,11 @@ export function paintSpark(ctx: C2D): void {
 
 // ---- Flames: centre, arm, tip. colour sets: player (orange plasma), golden, boss (magenta) ----
 
-export type FlameColor = 'fire' | 'gold' | 'boss' | 'linger' | 'echo';
+export type FlameColor = 'fire' | 'gold' | 'boss' | 'echo';
 const FLAME: Record<FlameColor, [RGB, RGB, RGB]> = {
   fire: [hex('#ff4a1a'), hex('#ffb02e'), hex('#fff6d0')],
   gold: [hex('#ffa31a'), hex('#ffe14a'), hex('#ffffff')],
   boss: [hex('#a0109a'), hex('#ff3fa4'), hex('#ffd6f0')],
-  linger: [hex('#c0300a'), hex('#ff7a2a'), hex('#ffd08a')],
   // Echo Bombs' second burst (choice): the same flame as cold blue plasma, so it reads as the echo.
   echo: [hex('#1f6bff'), hex('#4fc8ff'), hex('#e8fbff')],
 };
@@ -409,11 +408,110 @@ export function paintProjectile(ctx: C2D, style: 'bolt' | 'orb' | 'shard' | 'goo
   }
 }
 
-export function paintSlime(ctx: C2D): void {
-  const r = rng(9);
-  ctx.fillStyle = 'rgba(255,225,60,0.75)';
+/**
+ * Slime Skates' trail (owner, 2026-12-16: a better look): a wet splat of see-through lemon goo, wider than its cell so
+ * the trail reads as one smear - a ragged outline with a few droplets thrown around it, a darker rim where it pools,
+ * a streak of light along the top; `v` picks one of a few shapes.
+ */
+export function paintSlime(ctx: C2D, v: number): void {
+  const s = T;
+  const r = rng(31 + v * 17);
+  const blob = (cx: number, cy: number, base: number, squash: number, lobes: number) => {
+    const ls = Array.from({ length: lobes }, () => [r() * 6.28, 0.12 + r() * 0.2] as const);
+    const n = 22;
+    const pts: [number, number][] = [];
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2;
+      let rad = base * (0.86 + r() * 0.08);
+      for (const [L, amp] of ls) rad += base * amp * Math.max(0, Math.cos(a - L)) ** 8;
+      pts.push([cx + Math.cos(a) * rad, cy + Math.sin(a) * rad * squash]);
+    }
+    ctx.beginPath();
+    for (let k = 0; k <= n; k++) {
+      const [x0, y0] = pts[k % n]!;
+      const [x1, y1] = pts[(k + 1) % n]!;
+      if (k === 0) ctx.moveTo((x0 + x1) / 2, (y0 + y1) / 2);
+      else ctx.quadraticCurveTo(x0, y0, (x0 + x1) / 2, (y0 + y1) / 2);
+    }
+    ctx.closePath();
+  };
+  const cx = s / 2;
+  const cy = s / 2;
+  // Droplets thrown out around the splat.
   for (let k = 0; k < 4; k++) {
-    rr(ctx, 14 + r() * 20, 30 + k * 10, 30 + r() * 30, 7, 3.5);
+    const a = r() * 6.28;
+    const d = s * (0.36 + r() * 0.08);
+    blob(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.8, s * (0.035 + r() * 0.03), 0.85, 2);
+    ctx.fillStyle = rgba(hex('#f2e040'), 0.7);
+    ctx.fill();
+  }
+  // The splat: clear in the middle, thicker (and darker) where it pools at the rim.
+  blob(cx, cy, s * 0.4, 0.8, 5);
+  ctx.fillStyle = radial(ctx, cx, cy, 2, s * 0.42, [[0, hex('#fff9a8'), 0.42], [0.65, hex('#f4e24a'), 0.55], [0.92, hex('#d8b81a'), 0.75], [1, hex('#b08e0a'), 0.85]]);
+  ctx.fill();
+  ctx.strokeStyle = rgba(hex('#8a6a00'), 0.45);
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // The wet sheen: a soft streak of light along its top edge.
+  ctx.save();
+  ctx.filter = 'blur(1.5px)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(cx - s * 0.02, cy + s * 0.02, s * 0.27, -2.55, -1.35);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** A bubble of goo that swells and pops on the slime: a see-through dome with a glint. */
+export function paintSlimeBubble(ctx: C2D): void {
+  const s = 24;
+  ctx.fillStyle = radial(ctx, s / 2, s / 2, 1, s / 2, [[0, hex('#fffbd0'), 0.2], [0.75, hex('#f4e24a'), 0.35], [1, hex('#d8b81a'), 0.6]]);
+  ctx.beginPath();
+  ctx.arc(s / 2, s / 2, s / 2 - 1.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ellipse(ctx, s / 2 - 3, s / 2 - 4, 3, 1.6, -0.6);
+  ctx.fill();
+}
+
+/**
+ * Lingering fire (owner, 2026-12-16: like an actual fire): one flame tongue rising from its base, w x h - a red-orange
+ * outside, a hotter yellow inside and a white heart low down, soft-edged for additive drawing. The view stands three
+ * of them on each burning cell and makes them flicker.
+ */
+export function paintFireTongue(ctx: C2D, w: number, h: number): void {
+  const cx = w / 2;
+  const layer = (cw: number, top: number, c0: RGB, c1: RGB, a: number, blur: number) => {
+    ctx.save();
+    ctx.filter = `blur(${blur}px)`;
+    ctx.beginPath();
+    ctx.moveTo(cx, h * top);
+    ctx.bezierCurveTo(cx + w * cw * 0.35, h * (top + 0.22), cx + w * cw, h * 0.6, cx + w * cw * 0.82, h * 0.84);
+    ctx.quadraticCurveTo(cx, h * 1.02, cx - w * cw * 0.82, h * 0.84);
+    ctx.bezierCurveTo(cx - w * cw, h * 0.6, cx - w * cw * 0.35, h * (top + 0.22), cx, h * top);
+    ctx.closePath();
+    ctx.fillStyle = vgrad(ctx, h * top, h, [[0, c0, 0], [0.35, c0, a * 0.8], [1, c1, a]]);
+    ctx.fill();
+    ctx.restore();
+  };
+  layer(0.44, 0.04, hex('#ff2a0a'), hex('#ff6a14'), 0.95, 2.5);
+  layer(0.3, 0.26, hex('#ff8a1a'), hex('#ffc83a'), 1, 1.8);
+  layer(0.15, 0.52, hex('#ffe070'), hex('#fffbe6'), 1, 1.2);
+}
+
+/** The soot a lingering fire leaves under it, darkest in the middle. */
+export function paintScorch(ctx: C2D): void {
+  const s = T;
+  const r = rng(77);
+  for (let k = 0; k < 8; k++) {
+    const x = s / 2 + (r() - 0.5) * s * 0.3;
+    const y = s / 2 + (r() - 0.5) * s * 0.22;
+    const rad = s * (0.16 + r() * 0.16);
+    ctx.fillStyle = radial(ctx, x, y, 0, rad, [[0, [14, 8, 12], 0.5], [1, [14, 8, 12], 0]]);
+    ctx.beginPath();
+    ctx.arc(x, y, rad, 0, Math.PI * 2);
     ctx.fill();
   }
 }

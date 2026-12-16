@@ -144,7 +144,11 @@ export const SPECIAL_NUMBERS = {
    * upgrade, +14% a level).
    */
   echo: (lv: number) => Math.min(1, 0.3 + 0.14 * lv),
-  lineLength: (lv: number) => 2 + lv,
+  /**
+   * Line Bombs (owner, 2026-12-16): a line is as long as your remaining bombs. Choice: so the upgrades give the line's
+   * bombs more damage instead, +10% a level.
+   */
+  lineDamage: (lv: number) => 1 + 0.1 * lv,
   knockbackCut: (lv: number) => Math.min(0.6, 0.12 * lv),
   wallpassDuration: 5,
   wallpassCooldown: (lv: number) => 30 - 3 * lv,
@@ -153,9 +157,13 @@ export const SPECIAL_NUMBERS = {
   /** Owner, 2026-12-16: 20/30/40/50/60% at category levels 1-5 (choice: 10% with no upgrade yet). */
   goldenChance: (lv: number) => 0.1 + 0.1 * lv,
   pierce: (lv: number) => 1 + lv,
-  lingerTime: 1.5,
-  /** Fraction of flame damage per 0.5 s tick. */
-  lingerTick: (lv: number) => 0.06 + 0.03 * lv,
+  /** Owner, 2026-12-16: 2 s (was 1.5). */
+  lingerTime: 2,
+  /**
+   * Fraction of flame damage per 0.5 s tick. Owner, 2026-12-16: at most 50% of the damage per second; choice: 15% a
+   * second with no upgrade, +7% a level, so 50% at the top.
+   */
+  lingerTick: (lv: number) => (0.15 + 0.07 * lv) / 2,
   /** Every kick slides the bomb at 8 tiles/s (owner: the speed no longer scales). */
   kickSpeed: 8,
   /** A bomb you kicked deals this share of its damage (owner: up to 100% with levels; choice: 50% with no upgrade). */
@@ -184,7 +192,7 @@ export const SPECIALS: Readonly<Record<SpecialId, SpecialDef>> = {
   echo: { id: 'echo', name: 'Echo Bombs', short: 'Every blast bursts twice', active: false,
     describe: (lv) => `Every bomb's flames burst again ${N.echoDelay} s after the blast, dealing ${pct(N.echo(lv))} of its damage.` },
   line: { id: 'line', name: 'Line Bombs', short: 'Double-tap for a line', active: false,
-    describe: (lv) => `Press bomb twice on the same spot to lay up to ${N.lineLength(lv)} bombs in a line.` },
+    describe: (lv) => `Press bomb twice on the same spot to lay all your remaining bombs in a line; robots don't stop it.${lv ? ` Line bombs deal ${Math.round((N.lineDamage(lv) - 1) * 100)}% more damage.` : ' Upgrades add damage.'}` },
   magnet: { id: 'magnet', name: 'Magnet Skates', short: 'Grip on ice', active: false,
     describe: (lv) => `Immune to ice.${lv ? ` Knockback ${pct(N.knockbackCut(lv))} shorter.` : ' Upgrades shorten knockback.'}` },
   wallpass: { id: 'wallpass', name: 'Wall Passer', short: 'Phase through bricks', active: true,
@@ -196,7 +204,7 @@ export const SPECIALS: Readonly<Record<SpecialId, SpecialDef>> = {
   pierce: { id: 'pierce', name: 'Piercing Flame', short: 'Burns through bricks', active: false,
     describe: (lv) => `Flames burn through ${N.pierce(lv)} extra brick${N.pierce(lv) > 1 ? 's' : ''}.` },
   linger: { id: 'linger', name: 'Lingering Flame', short: 'Burning ground', active: false,
-    describe: (lv) => `Flames keep burning for ${N.lingerTime} s, dealing ${pct(N.lingerTick(lv) * 2)} of flame damage per second. Hurts you too.` },
+    describe: (lv) => `Flames keep burning for ${N.lingerTime} s, dealing ${pct(N.lingerTick(lv) * 2)} of flame damage per second.` },
   kick: { id: 'kick', name: 'Kick', short: 'Kick bombs', active: false,
     describe: (lv) => `Walk into a bomb to kick it (${N.kickSpeed} tiles/s). A kicked bomb deals ${pct(N.kickDamage(lv))} damage. It stops when it reaches a robot.` },
   shield: { id: 'shield', name: 'Flame Shield', short: 'Resist own flames', active: false,

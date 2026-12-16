@@ -56,40 +56,19 @@ export class TitleScene extends Phaser.Scene {
     const { width, height } = this.scale;
     this.world(width, height);
 
-    // Logo, over the menu on the left: drops in the first time, then breathes; a lit bomb hangs off its end.
+    // Logo, over the menu on the left: it drops in the first time, then stays still (owner, 2026-12-16: no pulsing, no
+    // bomb beside it).
     const colX = Math.max(width * 0.27, 230);
     const size = Math.min(76, width * 0.058, height * 0.11);
     const logoY = height * 0.15;
     const title = text(this, colX, logoY, GAME_TITLE.toUpperCase(), size, CSS.ink, { title: true }).setOrigin(0.5).setDepth(20);
     title.setShadow(0, 6, '#ff3fa4', 0, true, true);
     title.setStroke('#0b0f2a', 14);
-    const bomb = this.add.image(colX + title.width / 2 + size * 0.55, logoY - size * 0.1, 'bomb_normal').setScale(size / 80).setDepth(20);
-    const fuse = this.add.graphics().setDepth(20);
-    const spark = this.add.image(0, 0, 'spark').setBlendMode(Phaser.BlendModes.ADD).setDepth(20);
     if (!TitleScene.introduced) {
       TitleScene.introduced = true;
       title.y = -120;
-      bomb.y = -160;
       this.tweens.add({ targets: title, y: logoY, duration: 900, ease: 'Bounce.easeOut' });
-      this.tweens.add({ targets: bomb, y: logoY - size * 0.1, duration: 1100, delay: 250, ease: 'Bounce.easeOut' });
     }
-    this.tweens.add({ targets: title, scale: 1.04, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    const fizz = () => {
-      const t = this.game.loop.time / 1000;
-      bomb.rotation = Math.sin(t * 2.2) * 0.12;
-      const s = bomb.scale;
-      // Fuse tip: up and to the right of the bomb's collar.
-      const rot = (x: number, y: number) => [bomb.x + x * s * Math.cos(bomb.rotation) - y * s * Math.sin(bomb.rotation),
-        bomb.y + x * s * Math.sin(bomb.rotation) + y * s * Math.cos(bomb.rotation)] as const;
-      const [x0, y0] = rot(0, -31);
-      const [x1, y1] = rot(2, -45);
-      const [x2, y2] = rot(16, -50);
-      fuse.clear().lineStyle(5 * s, 0x0b0d1c, 1).beginPath().moveTo(x0, y0).lineTo(x1, y1).lineTo(x2, y2).strokePath();
-      fuse.lineStyle(2.6 * s, 0xb38a5a, 1).beginPath().moveTo(x0, y0).lineTo(x1, y1).lineTo(x2, y2).strokePath();
-      spark.setPosition(x2, y2).setScale(0.6 + Math.random() * 0.7).setAngle(Math.random() * 360);
-    };
-    this.events.on('update', fizz);
-    this.events.once('shutdown', () => this.events.off('update', fizz));
 
     const p = c.progress;
     const platform = c.services.platform;
@@ -124,8 +103,6 @@ export class TitleScene extends Phaser.Scene {
       btn.root.setAlpha(0).setY(y + 30);
       this.tweens.add({ targets: btn.root, alpha: 1, y, duration: 380, delay: 250 + i * 90, ease: 'Back.easeOut' });
     });
-    // The main button gently pulses so it is obvious where to start.
-    this.tweens.add({ targets: buttons[0]!.root, scale: 1.04, duration: 700, delay: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 
     // Progress strip.
     const owned = p.owned.length;

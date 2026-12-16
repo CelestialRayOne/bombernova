@@ -32,6 +32,8 @@ const row = (y: number) => 10 + wy(y) + T / 2;
 interface FlameView {
   imgs: { img: Img; glow: Img; dist: number; part: 'c' | 'arm' | 'tip' }[];
   col: 'fire' | 'gold' | 'boss' | 'echo';
+  /** Seconds between one cell lighting up and the next along an arm. */
+  per: number;
 }
 
 export class WorldView {
@@ -55,9 +57,9 @@ export class WorldView {
   private projectiles = new Map<number, Img>();
   private telegraphs = new Map<number, { imgs: Img[]; rock: Img | null; tail: Img | null; lit: boolean; ring: Phaser.GameObjects.Graphics | null }>();
   private trains = new Map<number, Img[]>();
-  private slimes = new Map<string, Img>();
+  private slimes = new Map<string, { blob: Img; bubble: Img; born: number; seed: number }>();
   private puddles = new Map<string, Img>();
-  private lingers = new Map<string, Img>();
+  private lingers = new Map<string, { scorch: Img; glow: Img; tongues: Img[]; embers: Img[]; smoke: Img; born: number; seed: number }>();
   private laserBeams = new Map<number, Img[]>();
   /** Walker hooks: aim line while charging, then the chain and claw. */
   private hooks = new Map<number, Phaser.GameObjects.Graphics>();
@@ -401,7 +403,7 @@ export class WorldView {
           this.smoke.explode(6, x, y);
         }
         const flash = this.scene.add.image(x, y, 'puff').setBlendMode(Phaser.BlendModes.ADD).setDepth(9300)
-          .setTint(ev.owner === 'boss' ? 0xff3fa4 : ev.golden ? 0xffe14a : echo ? 0x4fc8ff : 0xffb02e).setScale(echo ? 1.6 : 2.2);
+          .setTint(ev.owner === 'boss' ? 0xff3fa4 : echo ? 0x4fc8ff : ev.golden ? 0xffe14a : 0xffb02e).setScale(echo ? 1.6 : 2.2);
         this.scene.tweens.add({ targets: flash, scale: echo ? 3.4 : 4.5, alpha: 0, duration: 260, onComplete: () => flash.destroy() });
         const ring = this.scene.add.image(x, y, 'shock').setDepth(9300).setScale(0.3).setAlpha(0.8);
         if (echo) ring.setTint(0x8fe4ff);
@@ -770,7 +772,7 @@ export class WorldView {
       const age = ex.life - ex.t;
       const frame = Math.floor(age * 22) % FLAME_FRAMES;
       for (const f of v.imgs) {
-        const appear = Phaser.Math.Clamp((age - f.dist * 0.025) / 0.06, 0, 1);
+        const appear = Phaser.Math.Clamp((age - f.dist * v.per) / 0.045, 0, 1);
         const vanish = Phaser.Math.Clamp(ex.t / 0.15, 0, 1);
         const s = appear * (0.55 + vanish * 0.45);
         f.img.setTexture(`flame_${v.col}_${f.part}_${frame}`);
@@ -791,8 +793,12 @@ export class WorldView {
   }
 
   private makeFlame(ex: Explosion): FlameView {
-    const col = ex.owner === 'boss' ? 'boss' : ex.golden ? 'gold' : ex.echo ? 'echo' : 'fire';
-    const v: FlameView = { imgs: [], col };
+    // An echo is blue whatever bomb it echoes, golden ones too (owner).
+    const col = ex.owner === 'boss' ? 'boss' : ex.echo ? 'echo' : ex.golden ? 'gold' : 'fire';
+    // The flames shoot out quicker than they used to (owner): 12 ms a cell, and however long an arm is (a golden
+    // bomb's runs to the walls) it is all alight within 0.15 s, well inside the 0.45 s the flames burn.
+    const reach = ex.cells.reduce((m, c) => Math.max(m, c.dist), 1);
+    const v: FlameView = { imgs: [], col, per: Math.min(0.012, 0.15 / reach) };
     for (const c of ex.cells) {
       const part = c.part === 'c' ? 'c' : c.end ? 'tip' : 'arm';
       const ang = c.dir === -1 ? 0 : [-90, 0, 90, 180][c.dir]!;
@@ -1320,11 +1326,97 @@ export class WorldView {
         map.delete(k);
       }
     };
-    sync(this.slimes, this.w.hazards.slime, 'slime', 1.5, D_OVER + 0.6);
     sync(this.puddles, this.w.hazards.puddles, 'puddle', 6, D_OVER + 0.6);
-    sync(this.lingers, this.w.lingers, 'flame_linger_c_0', 1.5, D_OVER + 0.7, (img) => {
-      img.setTexture(`flame_linger_c_${Math.floor(time * 12) % FLAME_FRAMES}`).setScale(0.55 + Math.sin(time * 20) * 0.04).setBlendMode(Phaser.BlendModes.ADD);
-    });
+    this.syncSlime(time);
+    this.syncFire(time);
+  }
+
+  /** Slime Skates' trail (owner, 2026-12-16: a better look): golden goo that splats down, wobbles, bubbles, dries up. */
+  private syncSlime(time: number): void {
+    const seen = new Set<string>();
+    for (const s of this.w.hazards.slime) {
+      const k = `${s.x},${s.y}`;
+      seen.add(k);
+      let v = this.slimes.get(k);
+      if (!v) {
+        const seed = ((s.x * 73856093) ^ (s.y * 19349663)) >>> 0;
+        const blob = this.scene.add.image(wx(s.x), wy(s.y), `slime_${seed % 4}`).setDepth(D_OVER + 0.6).setRotation((seed % 628) / 100);
+        const bubble = this.scene.add.image(wx(s.x), wy(s.y), 'slime_bubble').setDepth(D_OVER + 0.61);
+        v = { blob, bubble, born: time, seed };
+        this.slimes.set(k, v);
+      }
+      const splat = Phaser.Math.Clamp((time - v.born) / 0.14, 0, 1);
+      const out = 1 + 2.7 * (splat - 1) ** 3 + 1.7 * (splat - 1) ** 2;
+      // It dries up over its last 0.45 s.
+      const dry = Phaser.Math.Clamp(s.t / 0.45, 0, 1);
+      const size = (0.94 + (v.seed % 13) / 100) * (0.45 + 0.55 * out) * (0.78 + 0.22 * dry);
+      const wob = Math.sin(time * 5 + v.seed) * 0.025;
+      v.blob.setScale(size * (1 + wob), size * (1 - wob)).setAlpha(0.35 + 0.6 * dry);
+      // A bubble swells and pops every second or so.
+      const ph = (time * 0.9 + (v.seed % 97) / 97) % 1;
+      v.bubble.setPosition(wx(s.x) + ((v.seed >> 3) % 40) - 20, wy(s.y) + ((v.seed >> 7) % 28) - 14)
+        .setScale(ph < 0.85 ? 0.3 + ph * 0.8 : 1.1).setAlpha(ph < 0.85 ? 0.9 * dry * splat : 0);
+    }
+    for (const [k, v] of this.slimes) {
+      if (seen.has(k)) continue;
+      v.blob.destroy();
+      v.bubble.destroy();
+      this.slimes.delete(k);
+    }
+  }
+
+  /**
+   * Lingering fire (owner, 2026-12-16: like an actual fire): three flame tongues flickering up from scorched floor on
+   * each burning cell, a warm glow, embers rising and a wisp of smoke; it flares up, and dies down over its last 0.6 s.
+   */
+  private syncFire(time: number): void {
+    const seen = new Set<string>();
+    for (const l of this.w.lingers) {
+      const k = `${l.x},${l.y}`;
+      seen.add(k);
+      let v = this.lingers.get(k);
+      const x = wx(l.x);
+      const y = wy(l.y);
+      if (!v) {
+        const seed = ((l.x * 92837111) ^ (l.y * 689287499)) >>> 0;
+        const add = this.scene.add;
+        v = {
+          scorch: add.image(x, y, 'scorch').setDepth(D_OVER + 0.62).setRotation((seed % 628) / 100),
+          glow: add.image(x, y + 10, 'puff').setBlendMode(Phaser.BlendModes.ADD).setTint(0xff6a1a).setDepth(row(l.y) - 21),
+          tongues: [0, 1, 2].map((i) => add.image(x + (i - 1) * 25, y + 34, 'fire_tongue').setOrigin(0.5, 1).setBlendMode(Phaser.BlendModes.ADD).setDepth(row(l.y) - 18 + i * 0.01)),
+          embers: [0, 1].map(() => add.image(x, y, 'dot').setBlendMode(Phaser.BlendModes.ADD).setDepth(row(l.y) - 17)),
+          smoke: add.image(x, y, 'smoke').setDepth(row(l.y) - 16.5),
+          born: time,
+          seed,
+        };
+        this.lingers.set(k, v);
+      }
+      const grow = Phaser.Math.Clamp((time - v.born) / 0.15, 0, 1);
+      const dying = Phaser.Math.Clamp(l.t / 0.6, 0, 1);
+      const f = grow * dying;
+      v.scorch.setAlpha(0.85 * Math.min(1, (time - v.born) * 5) * (0.4 + 0.6 * dying));
+      v.glow.setScale((1.5 + Math.sin(time * 9 + v.seed) * 0.12) * (0.4 + 0.6 * f)).setAlpha(0.45 * f);
+      v.tongues.forEach((img, i) => {
+        const ph = (v.seed % 100) * 0.37 + i * 2.1;
+        const base = [0.66, 0.88, 0.7][i]!;
+        const flick = 0.72 + 0.28 * (0.5 + 0.5 * Math.sin(time * 11 + ph)) + 0.12 * Math.sin(time * 23 + ph * 1.7);
+        img.setScale(base * (0.9 + 0.1 * Math.sin(time * 7 + ph)) * (0.6 + 0.4 * f), base * flick * f)
+          .setRotation(0.12 * Math.sin(time * 4.3 + ph)).setAlpha((0.85 + 0.15 * Math.sin(time * 17 + ph)) * Math.min(1, f * 1.5));
+      });
+      v.embers.forEach((img, i) => {
+        const ph = (time * 0.8 + i * 0.5 + (v.seed % 10) / 10) % 1;
+        img.setPosition(x + (i ? 12 : -12) + Math.sin(ph * 6 + i) * 10, y + 20 - ph * 92)
+          .setScale(0.28 * (1 - ph * 0.5)).setAlpha((1 - ph) * f);
+      });
+      const sp = (time * 0.35 + (v.seed % 10) / 10) % 1;
+      v.smoke.setPosition(x + Math.sin(sp * 5 + v.seed) * 8, y - 8 - sp * 84).setScale(0.5 + sp * 0.9)
+        .setAlpha(0.2 * Math.sin(Math.PI * sp) * (1.3 - 0.6 * dying) * grow);
+    }
+    for (const [k, v] of this.lingers) {
+      if (seen.has(k)) continue;
+      for (const img of [v.scorch, v.glow, ...v.tongues, ...v.embers, v.smoke]) img.destroy();
+      this.lingers.delete(k);
+    }
   }
 }
 

@@ -79,7 +79,11 @@ export function dropBrickGold(w: World, x: number, y: number): void {
 /** Seconds a robot can't be hurt again after a hit. */
 export const ROBOT_IFRAMES = 0.45;
 
-export function damageRobot(w: World, r: Robot, dmg: number): void {
+/**
+ * Hurts a robot. `provoke`: whether it reacts to you (hunts you from then on, a phantom rushes at you, a hunter goes on
+ * alert, a smart one backs off); lingering fire doesn't provoke (owner, 2026-12-16).
+ */
+export function damageRobot(w: World, r: Robot, dmg: number, provoke = true): void {
   if (r.state === 'dying' || dmg <= 0) return;
   // Owner: 0.45 s of invulnerability after each hit, so two flames back to back count once (robots only).
   if (r.hurtAt !== undefined && w.time - r.hurtAt < ROBOT_IFRAMES) return;
@@ -87,6 +91,11 @@ export function damageRobot(w: World, r: Robot, dmg: number): void {
   const d = Math.max(1, Math.round(dmg));
   r.hp -= d;
   r.flash = 0.18;
+  if (!provoke) {
+    w.events.push({ e: 'robotHurt', id: r.id, x: r.x, y: r.y, dmg: d });
+    if (r.hp <= 0) killRobot(w, r);
+    return;
+  }
   // Hurt it and it hunts you down from then on (owner).
   r.aggro = Infinity;
   // Hurt phantoms rush straight at you through everything for a second (owner).
