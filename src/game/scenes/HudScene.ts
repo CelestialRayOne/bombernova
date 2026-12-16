@@ -471,7 +471,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     };
     mk('bomb', 'icon_bombBtn');
     const load = this.play.world.load;
-    if (load.specials.bomb === 'remote' || load.specials.bomb === 'cluster') mk('special', `icon_sp_${load.specials.bomb}`);
+    if (load.specials.bomb === 'remote') mk('special', 'icon_sp_remote');
     if (load.specials.move === 'wallpass') mk('ability', 'icon_sp_wallpass');
   }
 
@@ -651,12 +651,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     const load = w.load;
     const k = ctx().progress.settings.keys;
     const hints: string[] = [];
-    if (load.specials.bomb === 'remote' || load.specials.bomb === 'cluster') {
-      const s = SPECIALS[load.specials.bomb];
-      hints.push(load.specials.bomb === 'remote'
-        ? `[${actionPrompt('special', k)}] Detonate remote bombs`
-        : `[${actionPrompt('special', k)}] ${s.name} ×${p.quota}`);
-    }
+    if (load.specials.bomb === 'remote') hints.push(`[${actionPrompt('special', k)}] Detonate remote bombs`);
     if (load.specials.move === 'wallpass') {
       // While active, the ring beside the cadet shows the time left (owner: no text).
       if (p.ghostT <= 0) hints.push(`[${actionPrompt('ability', k)}] Wall Passer ${p.ghostCd > 0 ? `${Math.ceil(p.ghostCd)}s` : 'READY'}`);
@@ -705,7 +700,6 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
       bg.lineStyle(3, b.kind === 'bomb' ? UI.magenta : UI.cyan, 0.8);
       bg.strokeCircle(b.x, b.y, b.r);
       if (b.kind === 'special') {
-        b.label.setText(`×${p.quota}`);
         if (p.holdT > 0) {
           bg.lineStyle(5, UI.red, 1);
           bg.beginPath();

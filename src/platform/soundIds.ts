@@ -39,7 +39,6 @@ export const SFX = {
   oxygenAlarm: 'Oxygen running low: alarm beep',
   bubbles: 'Underwater bubbles',
   asteroidWarn: 'Asteroid incoming: warning whistle or alarm',
-  asteroidImpact: 'Asteroid impact: heavy crash',
   trainWarn: 'Train about to pass: horn or bell',
   trainPass: 'Train rushing past: fast whoosh and rumble',
   toxic: 'Walking in toxic pool: acid sizzle',

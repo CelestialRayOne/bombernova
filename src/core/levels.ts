@@ -10,7 +10,7 @@ export const BOSSES: readonly { kind: BossKind; name: string; type: LevelType; r
   { kind: 'prism', name: 'Prism', type: 'laser', reward: 'pierce' },
   { kind: 'leviathan', name: 'Leviathan', type: 'water', reward: 'wallpass' },
   { kind: 'meteor', name: 'Meteor Caller', type: 'asteroid', reward: 'golden' },
-  { kind: 'locomotor', name: 'Locomotor', type: 'train', reward: 'cluster' },
+  { kind: 'locomotor', name: 'Locomotor', type: 'train', reward: 'echo' },
   { kind: 'sludge', name: 'Sludge Titan', type: 'toxic', reward: 'slime' },
   { kind: 'inferno', name: 'Inferno Core', type: 'ice', reward: 'linger' },
   { kind: 'hydra', name: 'Hydra Array', type: 'laser', reward: 'line' },
@@ -158,7 +158,7 @@ export function levelInfo(level: number): LevelInfo {
   // Boss levels: a shorter maze plus a 13-column arena on the right.
   const width = boss ? Math.max(46, Math.round(baseWidth * 0.7) + 13) : baseWidth;
   // Busier mazes (owner: levels felt empty); boss levels keep most of them on the way to the arena (owner). Taller
-  // levels (15 rows) get more, so they are as busy as before.
+  // levels (17 rows) get more, so they are as busy as before.
   const robotsBase = Math.round((6 + (baseWidth - 17) * 0.62) * AREA_SCALE);
   const robots = boss ? Math.max(5, Math.round(robotsBase * 0.85)) : robotsBase;
   return {

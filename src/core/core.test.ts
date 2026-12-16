@@ -8,10 +8,10 @@ import { damageBoss } from './boss';
 import { dangerMap, HOOK_RANGE, LASER_RANGE, makeRobot } from './robots';
 import { aiSmarts, isBossLevel, levelInfo, levelType, TYPE_INTRO } from './levels';
 import { moveAlong, moveAxis, PLAYER_R, robotBlocked } from './physics';
-import { BASIC, defaultProgress, frontier, loadoutOf, pickHiddenUpgrade, SPECIAL_NUMBERS } from './progress';
+import { BASIC, CATEGORY_MAX, defaultProgress, frontier, lastOpenLevel, loadoutOf, pickHiddenUpgrade, SPECIAL_NUMBERS, toggleCheat } from './progress';
 import { Rng } from './rng';
 import { BURN_DEATH_TIME, createLevel, DEATH_TIME, step } from './sim';
-import { BASIC_UPGRADES, LEVEL_COUNT, ROWS, SPECIAL_TYPES, Tile, type Dir, type Loadout } from './types';
+import { BASIC_UPGRADES, CATEGORIES, LEVEL_COUNT, ROWS, SPECIAL_IDS, SPECIAL_TYPES, Tile, type Dir, type Loadout } from './types';
 import { NO_INPUT, type Input, type World } from './world';
 
 const baseLoad = (): Loadout => loadoutOf(defaultProgress());
@@ -249,10 +249,10 @@ describe('fuzz: every level runs with a random player', () => {
     it(`level ${l}`, () => {
       const prog = defaultProgress();
       prog.basic.bombs = 3;
-      const specials = ['remote', 'cluster', 'line', 'magnet', 'wallpass', 'slime', 'golden', 'pierce', 'linger', 'kick', 'shield', 'regen'] as const;
+      const specials = ['remote', 'echo', 'line', 'magnet', 'wallpass', 'slime', 'golden', 'pierce', 'linger', 'kick', 'shield', 'regen'] as const;
       prog.owned = [...specials];
       const r = new Rng(l * 7);
-      prog.equipped = { bomb: r.pick(['remote', 'cluster', 'line'] as const), move: r.pick(['magnet', 'wallpass', 'slime'] as const), flame: r.pick(['golden', 'pierce', 'linger'] as const), util: r.pick(['kick', 'shield', 'regen'] as const) };
+      prog.equipped = { bomb: r.pick(['remote', 'echo', 'line'] as const), move: r.pick(['magnet', 'wallpass', 'slime'] as const), flame: r.pick(['golden', 'pierce', 'linger'] as const), util: r.pick(['kick', 'shield', 'regen'] as const) };
       prog.basic.hp = 40;
       const w = createLevel(l, loadoutOf(prog));
       let dir: Dir | null = 1;
@@ -1111,8 +1111,13 @@ describe('round: hook, charger overrun, scrap piles (owner)', () => {
       w.events.length = 0;
     }
     expect(hooked).toBe(true);
-    for (let i = 0; i < 60; i++) step(w, NO_INPUT);
-    expect(Math.abs(w.player.x - r.x)).toBeLessThan(1.6);
+    // Reeled in next to it within a second (where it walks after that is up to its AI).
+    let closest = Infinity;
+    for (let i = 0; i < 60; i++) {
+      step(w, NO_INPUT);
+      closest = Math.min(closest, Math.abs(w.player.x - r.x));
+    }
+    expect(closest).toBeLessThan(1.6);
   });
   it('the hook reaches as far as the laser bot\'s beam: it throws from 10 tiles, not from 11 (owner)', () => {
     expect(HOOK_RANGE).toBe(LASER_RANGE);
@@ -1450,3 +1455,129 @@ function damagePlayerFor(w: World, cause: string): void {
   w.player.deathCause = cause;
   w.player.deathKind = deathKindOf(cause);
 }
+
+describe('round: Echo Bombs, kick damage, golden and shield numbers, the cheat (owner, 2026-12-16)', () => {
+  const open = (bomb: 'echo' | 'line' | null = 'echo', util: 'kick' | 'shield' | null = null, lv = 0) => {
+    const load = loadoutOf(defaultProgress());
+    load.specials = { ...(bomb ? { bomb } : {}), ...(util ? { util } : {}) };
+    load.cat = { bomb: lv, move: 0, flame: 0, util: lv };
+    const w = createLevel(1, load);
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    w.robots = [];
+    w.hazards.pads = [];
+    w.player.x = 1;
+    w.player.y = 1;
+    w.player.hp = w.player.maxHp = 1e9;
+    w.viewX0 = 0;
+    w.viewX1 = w.W;
+    return w;
+  };
+  const bomb = (id: number, x: number, y: number, damage = 20) =>
+    ({ id, x, y, fuse: 0, maxFuse: 2, kind: 'normal' as const, golden: false, range: 3, damage, owner: 'player' as const, slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+  const sturdy = (w: World, x: number, y: number) => {
+    const r = makeRobot(w, 'walker', x, y, false);
+    r.hp = r.maxHp = 5000;
+    r.speed = 0;
+    w.robots.push(r);
+    return r;
+  };
+
+  it('an echo bursts on the same cells 0.3 s later for its share of the damage, through the robot\'s invulnerability', () => {
+    for (const lv of [0, 5]) {
+      const w = open('echo', null, lv);
+      const r = sturdy(w, 8, 5);
+      explode(w, bomb(1, 7, 5, 100));
+      const first = w.explosions[0]!;
+      expect(r.hp).toBe(5000 - 100);
+      expect(w.echoes.length).toBe(1);
+      let t = 0;
+      while (!w.explosions.some((e) => e.echo) && t < 1) {
+        step(w, NO_INPUT);
+        t += 1 / 60;
+      }
+      // Within a frame of 0.3 s, on exactly the blast's cells.
+      expect(Math.abs(t - SPECIAL_NUMBERS.echoDelay)).toBeLessThan(1 / 60 + 1e-9);
+      const echo = w.explosions.find((e) => e.echo)!;
+      expect(echo.cells.map((c) => `${c.x},${c.y}`)).toEqual(first.cells.map((c) => `${c.x},${c.y}`));
+      // 30% with no upgrade, 100% at the top level (owner), even though the robot was hit 0.3 s ago.
+      expect(SPECIAL_NUMBERS.echo(lv)).toBeCloseTo(lv === 0 ? 0.3 : 1);
+      expect(r.hp).toBe(5000 - 100 - Math.round(100 * SPECIAL_NUMBERS.echo(lv)));
+    }
+  });
+
+  it('no echo without Echo Bombs; an echo sets off bombs in its way; robots keep out of an echo still to come', () => {
+    const plain = open('line');
+    explode(plain, bomb(1, 7, 5));
+    expect(plain.echoes.length).toBe(0);
+    const w = open('echo');
+    explode(w, bomb(1, 7, 5));
+    expect(dangerMap(w)[5 * w.W + 9]).toBe(1);
+    // A bomb laid on the blast's cells after it went off.
+    w.explosions = [];
+    w.bombs.push({ ...bomb(2, 9, 5), fuse: 5, maxFuse: 5 });
+    for (let i = 0; i < 25; i++) step(w, NO_INPUT);
+    expect(w.bombs.find((b) => b.id === 2)?.chained ?? true).toBe(true);
+  });
+
+  it('an echo stops where a wall stands now', () => {
+    const w = open('echo');
+    explode(w, bomb(1, 7, 5));
+    w.tiles[5 * w.W + 8] = Tile.Hard;
+    for (let i = 0; i < 25 && !w.explosions.some((e) => e.echo); i++) step(w, NO_INPUT);
+    const echo = w.explosions.find((e) => e.echo)!;
+    expect(echo.cells.some((c) => c.y === 5 && c.x >= 8)).toBe(false);
+    expect(echo.cells.some((c) => c.y === 5 && c.x === 6)).toBe(true);
+  });
+
+  it('kick: always 8 tiles/s; a bomb you kicked deals 50% damage with no upgrade, 100% at the top level', () => {
+    expect(SPECIAL_NUMBERS.kickSpeed).toBe(8);
+    for (const lv of [0, 3, 5]) {
+      const w = open(null, 'kick', lv);
+      const r = sturdy(w, 8, 5);
+      explode(w, { ...bomb(1, 7, 5, 100), kickedByPlayer: true });
+      expect(r.hp).toBe(5000 - [50, 80, 100][[0, 3, 5].indexOf(lv)]!);
+    }
+    // The kick itself.
+    const w = open(null, 'kick', 5);
+    w.player.x = 5;
+    w.player.y = 5;
+    w.bombs.push({ ...bomb(9, 4, 5), fuse: 3, maxFuse: 3 });
+    const press: Input = { dir: 3, mx: -1, my: 0, bomb: false, specialDown: false, specialHeld: false, specialUp: false, ability: false };
+    for (let i = 0; i < 12 && w.bombs[0]!.slideDir === null; i++) step(w, press);
+    expect(w.bombs[0]!.slideSpeed).toBe(8);
+    expect(w.bombs[0]!.kickedByPlayer).toBe(true);
+  });
+
+  it('golden flame 20-60% and flame shield 30-70% at category levels 1-5 (owner)', () => {
+    expect([1, 2, 3, 4, 5].map((lv) => Math.round(SPECIAL_NUMBERS.goldenChance(lv) * 100))).toEqual([20, 30, 40, 50, 60]);
+    expect([1, 2, 3, 4, 5].map((lv) => Math.round(SPECIAL_NUMBERS.shield(lv) * 100))).toEqual([30, 40, 50, 60, 70]);
+  });
+
+  it('the cheat opens every level and maxes everything; typed again, the save is back as it was', () => {
+    const p = defaultProgress();
+    p.gold = 1234;
+    p.cleared = [1, 2, 3];
+    p.unlocked = 4;
+    p.owned = ['kick'];
+    p.equipped.util = 'kick';
+    const before = JSON.stringify(p);
+    expect(toggleCheat(p)).toBe(true);
+    expect(lastOpenLevel(p)).toBe(LEVEL_COUNT);
+    for (const id of BASIC_UPGRADES) expect(p.basic[id]).toBe(BASIC[id].max);
+    for (const c of CATEGORIES) {
+      expect(p.cat[c]).toBe(CATEGORY_MAX);
+      expect(p.equipped[c]).not.toBeNull();
+    }
+    expect(p.owned.length).toBe(SPECIAL_IDS.length);
+    expect(p.equipped.util).toBe('kick');
+    // Playing on with it: a new setting is kept when it is switched off, everything else goes back.
+    p.gold = 99;
+    p.settings.music = 0.1;
+    expect(toggleCheat(p)).toBe(false);
+    expect(p.cheat).toBeUndefined();
+    expect(p.settings.music).toBe(0.1);
+    p.settings.music = JSON.parse(before).settings.music;
+    expect(JSON.stringify(p)).toBe(before);
+    expect(lastOpenLevel(p)).toBe(4);
+  });
+});

@@ -2,7 +2,7 @@
 import { defaultModes } from './modes';
 import {
   AREA_SCALE, type BasicUpgrade, BASIC_UPGRADES, type Category, CATEGORIES, LEVEL_COUNT, type Loadout, type Progress,
-  SPECIAL_CATEGORY, type SpecialId,
+  SPECIAL_CATEGORY, SPECIAL_IDS, type SpecialId,
 } from './types';
 
 export const SAVE_VERSION = 1 as const;
@@ -137,20 +137,31 @@ export function pickHiddenUpgrade(p: Progress, r: number): BasicUpgrade | null {
 export const SPECIAL_NUMBERS = {
   /** Remote bombs' own fuse in seconds: 3 s, +1 s per upgrade (choice). */
   remoteFuse: (lv: number) => 3 + lv,
-  clusterQuota: (lv: number) => 3 + 2 * lv,
+  /** Echo Bomb (owner): every bomb's flames burst again this long after the blast. */
+  echoDelay: 0.3,
+  /**
+   * The echo's share of the blast's damage (owner: levels raise it to 100%, starting at about 30%; choice: 30% with no
+   * upgrade, +14% a level).
+   */
+  echo: (lv: number) => Math.min(1, 0.3 + 0.14 * lv),
   lineLength: (lv: number) => 2 + lv,
   knockbackCut: (lv: number) => Math.min(0.6, 0.12 * lv),
   wallpassDuration: 5,
   wallpassCooldown: (lv: number) => 30 - 3 * lv,
   slimeSlow: (lv: number) => Math.min(0.75, 0.3 + 0.08 * lv),
   slimeLife: 1.5,
-  goldenChance: (lv: number) => 0.1 + 0.06 * lv,
+  /** Owner, 2026-12-16: 20/30/40/50/60% at category levels 1-5 (choice: 10% with no upgrade yet). */
+  goldenChance: (lv: number) => 0.1 + 0.1 * lv,
   pierce: (lv: number) => 1 + lv,
   lingerTime: 1.5,
   /** Fraction of flame damage per 0.5 s tick. */
   lingerTick: (lv: number) => 0.06 + 0.03 * lv,
-  kickSpeed: (lv: number) => 7 + 1.5 * lv,
-  shield: (lv: number) => Math.min(0.75, 0.25 + 0.1 * lv),
+  /** Every kick slides the bomb at 8 tiles/s (owner: the speed no longer scales). */
+  kickSpeed: 8,
+  /** A bomb you kicked deals this share of its damage (owner: up to 100% with levels; choice: 50% with no upgrade). */
+  kickDamage: (lv: number) => Math.min(1, 0.5 + 0.1 * lv),
+  /** Owner, 2026-12-16: 30/40/50/60/70% at category levels 1-5 (choice: 20% with no upgrade yet). */
+  shield: (lv: number) => Math.min(0.7, 0.2 + 0.1 * lv),
   /** Fraction of max HP per second. */
   regen: (lv: number) => 0.004 + 0.002 * lv,
 } as const;
@@ -170,8 +181,8 @@ const N = SPECIAL_NUMBERS;
 export const SPECIALS: Readonly<Record<SpecialId, SpecialDef>> = {
   remote: { id: 'remote', name: 'Remote Control', short: 'Detonate on command', active: true,
     describe: (lv) => `All your bombs are remote bombs on a ${N.remoteFuse(lv)} s fuse. The special button detonates them all instantly.` },
-  cluster: { id: 'cluster', name: 'Cluster Bomb', short: 'Splits into 2 more', active: true,
-    describe: (lv) => `Special button lays a cluster bomb that spawns 2 half-power bombs nearby. ${N.clusterQuota(lv)} per level.` },
+  echo: { id: 'echo', name: 'Echo Bombs', short: 'Every blast bursts twice', active: false,
+    describe: (lv) => `Every bomb's flames burst again ${N.echoDelay} s after the blast, dealing ${pct(N.echo(lv))} of its damage.` },
   line: { id: 'line', name: 'Line Bombs', short: 'Double-tap for a line', active: false,
     describe: (lv) => `Press bomb twice on the same spot to lay up to ${N.lineLength(lv)} bombs in a line.` },
   magnet: { id: 'magnet', name: 'Magnet Skates', short: 'Grip on ice', active: false,
@@ -187,7 +198,7 @@ export const SPECIALS: Readonly<Record<SpecialId, SpecialDef>> = {
   linger: { id: 'linger', name: 'Lingering Flame', short: 'Burning ground', active: false,
     describe: (lv) => `Flames keep burning for ${N.lingerTime} s, dealing ${pct(N.lingerTick(lv) * 2)} of flame damage per second. Hurts you too.` },
   kick: { id: 'kick', name: 'Kick', short: 'Kick bombs', active: false,
-    describe: (lv) => `Walk into a bomb to kick it (${N.kickSpeed(lv)} tiles/s). It stops when it reaches a robot.` },
+    describe: (lv) => `Walk into a bomb to kick it (${N.kickSpeed} tiles/s). A kicked bomb deals ${pct(N.kickDamage(lv))} damage. It stops when it reaches a robot.` },
   shield: { id: 'shield', name: 'Flame Shield', short: 'Resist own flames', active: false,
     describe: (lv) => `Take ${pct(N.shield(lv))} less damage from your own flames.` },
   regen: { id: 'regen', name: 'Regeneration', short: 'Slow healing', active: false,
@@ -203,7 +214,7 @@ export const CATEGORY_NAMES: Readonly<Record<Category, string>> = {
 /** Scraps in one brick drop at this level. */
 export function brickGold(level: number): number {
   // Scaled down when levels got more bricks (owner), so total income stays on the balance curve.
-  // Owner: twice as many brick drops at a quarter of the value (a slight nerf overall). Taller levels (15 rows) hold
+  // Owner: twice as many brick drops at a quarter of the value (a slight nerf overall). Taller levels (17 rows) hold
   // more bricks: each pays that much less (AREA_SCALE).
   return Math.max(1, Math.round(((3 + level * 0.45) * 0.82 * 0.25) / AREA_SCALE));
 }
@@ -212,7 +223,7 @@ export function brickGold(level: number): number {
 export function robotGold(level: number, kind: string): number {
   const k = kind === 'mini' ? 0.5 : kind === 'walker' ? 1 : 1.3;
   // Scaled down when levels got more robots (owner), so total income stays on the balance curve.
-  // Owner: robots pay a bit less too (x0.8 on top). Taller levels (15 rows) have more robots: each pays less (AREA_SCALE).
+  // Owner: robots pay a bit less too (x0.8 on top). Taller levels (17 rows) have more robots: each pays less (AREA_SCALE).
   return Math.max(1, Math.round(((8 + level * 1.2) * k * 0.65 * 0.8) / AREA_SCALE));
 }
 
@@ -251,6 +262,32 @@ export function buyCategory(p: Progress, c: Category): boolean {
 export function equip(p: Progress, s: SpecialId | null, c: Category): void {
   if (s && (!p.owned.includes(s) || SPECIAL_CATEGORY[s] !== c)) return;
   p.equipped[c] = s;
+}
+
+/**
+ * The testing cheat (owner, 2026-12-16): every level opens and every upgrade and special is maxed. Typed again, it puts
+ * the save back as it was before (settings and mode setups chosen since are kept). Returns whether it is on now.
+ */
+export function toggleCheat(p: Progress): boolean {
+  if (p.cheat) {
+    // Every field of the saved copy goes back (it is a whole save), then the cheat itself is dropped.
+    Object.assign(p, p.cheat, { settings: p.settings, modes: p.modes });
+    delete p.cheat;
+    return false;
+  }
+  const before = JSON.parse(JSON.stringify(p)) as Progress;
+  delete before.cheat;
+  p.cheat = before;
+  for (const id of BASIC_UPGRADES) p.basic[id] = BASIC[id].max;
+  for (const c of CATEGORIES) p.cat[c] = CATEGORY_MAX;
+  p.owned = [...SPECIAL_IDS];
+  for (const c of CATEGORIES) p.equipped[c] ??= SPECIAL_IDS.find((s) => SPECIAL_CATEGORY[s] === c) ?? null;
+  return true;
+}
+
+/** The highest level that may be started: the frontier, or any level with the cheat on. */
+export function lastOpenLevel(p: Progress): number {
+  return p.cheat ? LEVEL_COUNT : Math.min(LEVEL_COUNT, p.unlocked);
 }
 
 /** Grants a special (boss reward) and equips it if its category is empty. */

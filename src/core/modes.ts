@@ -10,7 +10,7 @@ export const MAX_COOP_PLAYERS = 4;
 /** Battle arena, edge walls included (owner: one screen, 31 x 17). */
 export const BATTLE_COLS = 31;
 export const BATTLE_ROWS = 17;
-/** Survival arena width (owner: 45 columns; 15 rows like every scrolling level). */
+/** Survival arena width (owner: 45 columns; 17 rows like every arena). */
 export const SURVIVAL_COLS = 45;
 
 /** Battle rounds have no time limit (owner); with sudden death on, the walls start closing in after this many seconds. */

@@ -179,6 +179,8 @@ export function dangerMap(w: World, maxFuse = Infinity): Uint8Array {
     }
   }
   for (const e of w.explosions) for (const c of e.cells) out[c.y * w.W + c.x] = 1;
+  // An echo still to come burns the same cells again (Echo Bombs).
+  for (const e of w.echoes) for (const c of e.cells) out[c.y * w.W + c.x] = 1;
   return out;
 }
 

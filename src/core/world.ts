@@ -2,7 +2,7 @@
 import type { Rng } from './rng';
 import type { BossKind, Dir, LevelInfo, Loadout, RobotKind, Tile, BasicUpgrade } from './types';
 
-export type BombKind = 'normal' | 'remote' | 'cluster' | 'child' | 'boss';
+export type BombKind = 'normal' | 'remote' | 'boss';
 
 export interface Bomb {
   id: number;
@@ -25,6 +25,8 @@ export interface Bomb {
   /** The kick's own direction and speed (belts add to it, or turn it: owner). */
   kickDir?: Dir;
   kickSpeed?: number;
+  /** You kicked it at some point: it goes off with Kick's damage share (owner: less damage, levels bring it to 100%). */
+  kickedByPlayer?: boolean;
   /** Set when a flame reached it (chain reaction scheduled). */
   chained: boolean;
   /** Animation clock. */
@@ -45,6 +47,19 @@ export interface Explosion {
   /** Unit ids already hit by this explosion. */
   hit: Set<number>;
   playerHit: boolean;
+  /** The second burst of an Echo Bomb (owner): the same flames again, 0.3 s later. */
+  echo?: boolean;
+}
+
+/** Echo Bomb (owner): a blast's flames, waiting to burst again on the same cells. */
+export interface PendingEcho {
+  /** Seconds until it bursts. */
+  t: number;
+  x: number;
+  y: number;
+  cells: FlameCell[];
+  damage: number;
+  golden: boolean;
 }
 
 export interface FlameCell {
@@ -278,8 +293,6 @@ export interface Player {
   deathCause: string;
   /** Which death animation and sound (owner): see DeathKind. */
   deathKind?: DeathKind;
-  /** Remote/cluster quota left this level. */
-  quota: number;
   /** Wall passer: time left active, cooldown left. */
   ghostT: number;
   ghostCd: number;
@@ -364,7 +377,7 @@ export interface Hazards {
 
 export type GameEvent =
   | { e: 'bomb'; x: number; y: number; kind: BombKind }
-  | { e: 'explode'; id: number; x: number; y: number; golden: boolean; size: number; owner: 'player' | 'boss' }
+  | { e: 'explode'; id: number; x: number; y: number; golden: boolean; size: number; owner: 'player' | 'boss'; echo?: boolean }
   | { e: 'brick'; x: number; y: number }
   | { e: 'reveal'; what: 'gold' | 'portal' | 'upgrade'; x: number; y: number }
   /** The cadet picked up the level's hidden upgrade (the game layer applies it to the save). */
@@ -453,6 +466,8 @@ export interface World {
   player: Player;
   bombs: Bomb[];
   explosions: Explosion[];
+  /** Echo Bomb blasts still to burst a second time. */
+  echoes: PendingEcho[];
   lingers: Linger[];
   robots: Robot[];
   boss: BossState | null;

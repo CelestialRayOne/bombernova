@@ -1,8 +1,11 @@
 // Shared types and constants of the simulation. Coordinates are in tiles; cell (x, y) has its centre at (x, y).
 import type { ModeSettings } from './modes';
 
-/** Rows of every scrolling arena, border included (owner, 2026-12-16: 15, was 13; more of it fits on a PC screen). */
-export const ROWS = 15;
+/**
+ * Rows of every arena, border included (owner, 2026-12-16: 17 for everything, like the Battle arena; it was 13, then
+ * 15 for a day). 17 rows fill a 16:9 screen about 31 tiles wide.
+ */
+export const ROWS = 17;
 /**
  * How much bigger a level's inside is than with 13 rows (11 inside): robots per level grow by this (as busy as before),
  * scraps per brick and per robot shrink by it, so total income stays on the balance curve (as when levels grew before).
@@ -36,13 +39,13 @@ export type Category = 'bomb' | 'move' | 'flame' | 'util';
 export const CATEGORIES: readonly Category[] = ['bomb', 'move', 'flame', 'util'];
 
 export type SpecialId =
-  | 'remote' | 'cluster' | 'line'
+  | 'remote' | 'echo' | 'line'
   | 'magnet' | 'wallpass' | 'slime'
   | 'golden' | 'pierce' | 'linger'
   | 'kick' | 'shield' | 'regen';
 
 export const SPECIAL_CATEGORY: Readonly<Record<SpecialId, Category>> = {
-  remote: 'bomb', cluster: 'bomb', line: 'bomb',
+  remote: 'bomb', echo: 'bomb', line: 'bomb',
   magnet: 'move', wallpass: 'move', slime: 'move',
   golden: 'flame', pierce: 'flame', linger: 'flame',
   kick: 'util', shield: 'util', regen: 'util',
@@ -87,6 +90,8 @@ export interface Progress {
   deaths: number;
   /** The Battle and Survival setups last chosen. */
   modes: ModeSettings;
+  /** The testing cheat is on (owner): the save as it was before, to put back when it is typed again. */
+  cheat?: Progress;
 }
 
 /** What the player brings into a level, derived from Progress. */

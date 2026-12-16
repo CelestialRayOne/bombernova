@@ -9,7 +9,7 @@ import * as FX from './fx';
 import { ICON, ICONS, type IconId } from './icons';
 import { LEVEL_ART, paintLevelArt } from './levelArt';
 import { type C2D, glow, hex, makeCanvas, rgba, rng } from './paint';
-import { paintAntenna, paintBombWire, paintCrates, paintTitleFar, paintTitleNear } from './titleWorld';
+import { paintAntenna, paintBombWire, paintCrates, paintPillar, paintTitleFar, paintTitleNear } from './titleWorld';
 import { robotParts } from './robots';
 import { THEMES } from './themes';
 import * as TL from './tiles';
@@ -60,6 +60,7 @@ export function registerTitleArt(scene: Phaser.Scene): void {
     paintBombWire(c, T, hex('#7ff0ff'));
   });
   add(scene, 'title_crates', 320, 300, (c, w, h) => paintCrates(c, w, h));
+  add(scene, 'title_pillar', 260, 860, (c, w, h) => paintPillar(c, w, h));
   add(scene, 'title_antenna', 60, 320, (c, w, h) => paintAntenna(c, w, h));
 }
 
@@ -81,9 +82,9 @@ export function registerShared(scene: Phaser.Scene): void {
   for (const k of ROBOT_KINDS) addParts(scene, robotParts(k));
   for (const b of BOSSES) addParts(scene, bossParts(b.kind));
 
-  for (const kind of ['normal', 'golden', 'remote', 'golden_remote', 'cluster', 'child', 'boss'] as const) add(scene, `bomb_${kind}`, T, T, (c) => FX.paintBomb(c, kind));
+  for (const kind of ['normal', 'golden', 'remote', 'golden_remote', 'boss'] as const) add(scene, `bomb_${kind}`, T, T, (c) => FX.paintBomb(c, kind));
   add(scene, 'spark', 32, 32, (c) => FX.paintSpark(c));
-  for (const col of ['fire', 'gold', 'boss', 'linger'] as const) {
+  for (const col of ['fire', 'gold', 'boss', 'linger', 'echo'] as const) {
     for (let f = 0; f < FLAME_FRAMES; f++) {
       for (const part of ['c', 'arm', 'tip'] as const) add(scene, `flame_${col}_${part}_${f}`, T, T, (c) => FX.paintFlame(c, part, col, f));
     }

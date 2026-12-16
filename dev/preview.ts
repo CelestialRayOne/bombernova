@@ -41,7 +41,7 @@ const GROUPS: [string, string[]][] = [
   ['Bombs and flames', ['bombPlace', 'fuse', 'explode', 'explodeBig', 'brickBreak', 'kick', 'bombBump', 'remoteClick']],
   ['Robots', ['robotHurt', 'robotDeath', 'robotAttack', 'laserCharge', 'laserFire', 'chargerRev', 'phantomPhase', 'splitterSplit']],
   ['Bosses', ['bossRoar', 'bossShot', 'bossStomp', 'bossDeath']],
-  ['Level hazards', ['portalReveal', 'portalOpen', 'teleport', 'slime', 'quantum', 'beamHum', 'conveyor', 'oxygenAlarm', 'bubbles', 'asteroidWarn', 'asteroidImpact', 'trainWarn', 'trainPass', 'toxic']],
+  ['Level hazards', ['portalReveal', 'portalOpen', 'teleport', 'slime', 'quantum', 'beamHum', 'conveyor', 'oxygenAlarm', 'bubbles', 'asteroidWarn', 'trainWarn', 'trainPass', 'toxic']],
   ['Player', ['footstep', 'playerHurt', 'playerDeath', 'gold', 'powerup', 'wallPass']],
   ['Player death candidates', Object.keys(CANDIDATE_SFX)],
   ['UI', ['uiClick', 'uiBuy', 'uiError', 'levelWin', 'levelLose']],

@@ -36,7 +36,6 @@
   "oxygenAlarm": [6],
   "bubbles": [1],
   "asteroidWarn": [18],
-  "asteroidImpact": [15],
   "trainWarn": [1],
   "trainPass": [1],
   "toxic": [1],

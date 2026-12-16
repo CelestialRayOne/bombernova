@@ -5,7 +5,6 @@ import { Rng } from './rng';
 import { makeRobot } from './robots';
 import { Tile, ROWS, type Dir, type LevelInfo, type Loadout, type RobotKind } from './types';
 import type { Hazards, Player, TeleportPad, World } from './world';
-import { SPECIAL_NUMBERS } from './progress';
 
 const START_X = 1;
 /** The middle row. */
@@ -465,6 +464,26 @@ export function generate(info: LevelInfo, load: Loadout): World {
       hz.beams.push(s);
     }
     hz.beamCells = beamCells;
+    // A gate's end emitter can wall off a floor cell tucked in against the steel beside it: such a pocket becomes
+    // steel (every open cell must be reachable).
+    const seen = new Uint8Array(N);
+    const s0 = idx(START_X, START_Y);
+    seen[s0] = 1;
+    const q = [s0];
+    for (let h = 0; h < q.length; h++) {
+      const c = q[h]!;
+      const x = c % W;
+      const y = (c - x) / W;
+      for (let d = 0; d < 4; d++) {
+        const nx = x + [0, 1, 0, -1][d]!;
+        const ny = y + [-1, 0, 1, 0][d]!;
+        const n = idx(nx, ny);
+        if (!interior(nx, ny) || seen[n] || solid(n)) continue;
+        seen[n] = 1;
+        q.push(n);
+      }
+    }
+    for (let i = 0; i < N; i++) if (interior(i % W, Math.floor(i / W)) && !solid(i) && !seen[i]) tiles[i] = Tile.Hard;
   }
 
   const freeFloor = (minX = 3, maxX = W - 2): number[] => {
@@ -829,14 +848,13 @@ export function generate(info: LevelInfo, load: Loadout): World {
   const player: Player = {
     x: START_X, y: START_Y, hp: load.maxHp, maxHp: load.maxHp, facing: 1, moving: false, moveDir: null, mvx: 0, mvy: 0, vel: 0,
     passBombs: new Set(), kbDir: null, kbLeft: 0, flash: 0, kickT: 0, dead: false, deadT: 0, deathCause: '',
-    quota: load.specials.bomb === 'cluster' ? SPECIAL_NUMBERS.clusterQuota(load.cat.bomb) : 0,
     ghostT: 0, ghostCd: 0, lastBombCell: -1, lastBombTime: -10, beamTick: 0, toxicTick: 0, padLock: -1, regenAcc: 0,
     anim: 0, stepT: 0, slimeT: 0, lastCell: idx(START_X, START_Y), holdT: 0, won: false, wonT: 0,
   };
 
   const world: World = {
     info, load, W, H, tiles, hidden, qSolid: new Uint8Array(N), portal, player,
-    bombs: [], explosions: [], lingers: [], robots: [], boss: null, pickups: [], projectiles: [], telegraphs: [],
+    bombs: [], explosions: [], echoes: [], lingers: [], robots: [], boss: null, pickups: [], projectiles: [], telegraphs: [],
     hazards: hz, time: 0, status: 'play', events: [], rng, nextId: 1, roundGold: 0,
     field: new Int16Array(N), fieldGhost: new Int16Array(N), fieldT: 0, viewX0: 0, viewX1: 20, kills: 0,
     bricksBroken: 0, goldScale: 1, collapse: new Map(), collapseTotal: 0.7, rewardTaken: false, rewardOwned: false, curse: null, startX: START_X, startY: START_Y,

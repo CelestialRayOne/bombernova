@@ -37,10 +37,12 @@ export function sanitizeProgress(raw: unknown): Progress {
     out.basic.hp = Math.min(BASIC.hp.max, out.basic.hp * 2);
   }
   if (isRecord(raw.cat)) for (const c of CATEGORIES) if (isInt(raw.cat[c], 0, CATEGORY_MAX)) out.cat[c] = raw.cat[c];
-  if (Array.isArray(raw.owned)) out.owned = [...new Set(raw.owned.filter((s): s is SpecialId => (SPECIAL_IDS as string[]).includes(s as string)))];
+  // Cluster Bombs became Echo Bombs (owner, 2026-12-16): a save that had them has Echo Bombs instead, equipped or not.
+  const renamed = (s: unknown): unknown => (s === 'cluster' ? 'echo' : s);
+  if (Array.isArray(raw.owned)) out.owned = [...new Set(raw.owned.map(renamed).filter((s): s is SpecialId => (SPECIAL_IDS as string[]).includes(s as string)))];
   if (isRecord(raw.equipped)) {
     for (const c of CATEGORIES) {
-      const s = raw.equipped[c];
+      const s = renamed(raw.equipped[c]);
       if (typeof s === 'string' && out.owned.includes(s as SpecialId) && SPECIAL_CATEGORY[s as SpecialId] === c) out.equipped[c] = s as SpecialId;
     }
   }
@@ -51,6 +53,8 @@ export function sanitizeProgress(raw: unknown): Progress {
   // in testing) comes back to the first level not cleared yet (owner: no jumping ahead). Cleared levels are kept.
   out.unlocked = frontier(out.cleared);
   out.modes = sanitizeModes(raw.modes);
+  // The testing cheat (owner): the save from before it, kept whole to put back (one level deep, never nested).
+  if (isRecord(raw.cheat) && raw.cheat.version === SAVE_VERSION) out.cheat = sanitizeProgress({ ...raw.cheat, cheat: undefined });
   if (isRecord(raw.settings)) {
     const s = raw.settings;
     if (isNum(s.sfx, 0, 1)) out.settings.sfx = s.sfx;

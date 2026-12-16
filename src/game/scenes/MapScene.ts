@@ -6,6 +6,7 @@
 // the open stops; LB/RB (or Q/E) change sector.
 import Phaser from 'phaser';
 import { BOSSES, levelInfo } from '../../core/levels';
+import { lastOpenLevel } from '../../core/progress';
 import { LEVEL_COUNT, type LevelType } from '../../core/types';
 import { toInt } from '../art/paint';
 import { THEMES } from '../art/themes';
@@ -48,10 +49,12 @@ export class MapScene extends Phaser.Scene {
     const { width, height } = this.scale;
     const compact = height < 560;
     menuBackdrop(this);
-    // A level opens once every level before it is cleared (owner: no jumping ahead); `?unlock=1` is a test switch.
+    // A level opens once every level before it is cleared (owner: no jumping ahead); `?unlock=1` is a test switch,
+    // and the testing cheat (owner) opens every level too.
     const unlockAll = c.services.flags.unlockAll;
     const current = Math.min(LEVEL_COUNT, p.unlocked);
-    const reached = (lv: number) => unlockAll || lv <= current;
+    const open = lastOpenLevel(p);
+    const reached = (lv: number) => unlockAll || lv <= open;
     // Only levels you've reached count as cleared here (a save from testing may hold clears beyond them).
     const done = (lv: number) => reached(lv) && p.cleared.includes(lv);
     const clearedCount = p.cleared.filter(reached).length;

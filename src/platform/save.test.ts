@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultProgress } from '../core/progress';
+import { defaultProgress, toggleCheat } from '../core/progress';
 import { bridgeSaveStore, DEFAULT_SAVE_KEY, LEGACY_SAVE_KEYS, localStorageSaveStore, parseProgress, sanitizeProgress } from './save';
 
 describe('save: the rename to Bombernova (owner)', () => {
@@ -105,5 +105,32 @@ describe('save: level progression (owner: no jumping ahead)', () => {
     expect(parseProgress(JSON.stringify({ ...defaultProgress(), unlocked: 4, cleared: [1, 2, 3] })).unlocked).toBe(4);
     expect(parseProgress(JSON.stringify({ ...defaultProgress(), unlocked: 1, cleared: [] })).unlocked).toBe(1);
     expect(parseProgress(null).unlocked).toBe(1);
+  });
+});
+
+describe('save: Echo Bombs and the cheat (owner, 2026-12-16)', () => {
+  it('a save with Cluster Bombs has Echo Bombs instead, still equipped', () => {
+    const raw = { ...defaultProgress(), owned: ['cluster', 'kick'], equipped: { bomb: 'cluster', move: null, flame: null, util: 'kick' } };
+    const p = parseProgress(JSON.stringify(raw));
+    expect(p.owned).toEqual(['echo', 'kick']);
+    expect(p.equipped.bomb).toBe('echo');
+  });
+
+  it('the cheat survives saving and loading, and switching it off after a reload brings the old save back', () => {
+    const p = { ...defaultProgress(), gold: 321, cleared: [1, 2] };
+    p.unlocked = 3;
+    const before = JSON.stringify(p);
+    toggleCheat(p);
+    const loaded = parseProgress(JSON.stringify(p));
+    expect(loaded.cheat).toBeDefined();
+    expect(loaded.basic.range).toBe(p.basic.range);
+    toggleCheat(loaded);
+    expect(JSON.stringify(loaded)).toBe(before);
+  });
+
+  it('a damaged cheat copy is dropped rather than wiping the save when the cheat is switched off', () => {
+    const p = parseProgress(JSON.stringify({ ...defaultProgress(), gold: 50, cheat: { version: 99 } }));
+    expect(p.cheat).toBeUndefined();
+    expect(p.gold).toBe(50);
   });
 });

@@ -271,9 +271,9 @@ export class PlayScene extends Phaser.Scene {
     return r ? { x: r.x, y: r.y } : null;
   }
 
-  private sfx(id: SfxId, vol = 1, x?: number): { stop(): void } | null {
+  private sfx(id: SfxId, vol = 1, x?: number, rate?: number): { stop(): void } | null {
     const pan = x === undefined ? undefined : Phaser.Math.Clamp((wx(x) - this.camX) / (this.viewWidth() / 2), -1, 1) * 0.6;
-    return ctx().sfx(id, { vol, ...(pan === undefined ? {} : { pan }) });
+    return ctx().sfx(id, { vol, ...(pan === undefined ? {} : { pan }), ...(rate === undefined ? {} : { rate }) });
   }
 
   private onEvent(ev: GameEvent): void {
@@ -295,7 +295,9 @@ export class PlayScene extends Phaser.Scene {
         }
         break;
       case 'explode':
-        this.sfx(ev.golden || ev.size > 14 ? 'explodeBig' : 'explode', 1, ev.x);
+        // An Echo Bomb's second burst: the blast again, softer and a little higher, like an echo (choice).
+        if (ev.echo) this.sfx('explode', 0.55, ev.x, 1.18);
+        else this.sfx(ev.golden || ev.size > 14 ? 'explodeBig' : 'explode', 1, ev.x);
         break;
       case 'brick':
         this.sfx('brickBreak', 0.7, ev.x);
@@ -449,8 +451,9 @@ export class PlayScene extends Phaser.Scene {
         this.sfxAt('asteroidWarn', 0.6 * HAZARD_MAX, ev.x, ev.y);
         break;
       case 'impact':
-        if (ev.style === 'asteroid') this.sfxAt('asteroidImpact', HAZARD_MAX, ev.x, ev.y, 10);
-        else if (ev.style === 'meteor') this.sfx('asteroidImpact', 1, ev.x);
+        // Asteroids and the Meteor Caller's meteors hit the ground with the Golden Flame's blast (owner, 2026-12-16).
+        if (ev.style === 'asteroid') this.sfxAt('explodeBig', HAZARD_MAX, ev.x, ev.y, 12);
+        else if (ev.style === 'meteor') this.sfx('explodeBig', 1, ev.x);
         else if (ev.style === 'stomp') this.sfx('bossStomp');
         else if (ev.style === 'beam') this.sfx('laserFire', 0.9);
         else this.sfx('explode', 0.5, ev.x);

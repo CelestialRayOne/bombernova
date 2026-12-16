@@ -7,11 +7,11 @@ const INK = 'rgba(6,8,22,0.95)';
 
 // ---- Bombs ----
 
-export function paintBomb(ctx: C2D, kind: 'normal' | 'golden' | 'remote' | 'golden_remote' | 'cluster' | 'child' | 'boss'): void {
+export function paintBomb(ctx: C2D, kind: 'normal' | 'golden' | 'remote' | 'golden_remote' | 'boss'): void {
   const w = T;
   const cx = w / 2;
   const cy = w * 0.56;
-  const r = kind === 'child' ? 22 : 31;
+  const r = 31;
   const gold = kind === 'golden' || kind === 'golden_remote';
   const body: RGB = gold ? hex('#ffc93c') : kind === 'remote' ? hex('#2b3a66') : kind === 'boss' ? hex('#5a1050') : hex('#1c2446');
   const core: RGB = kind === 'golden' ? hex('#fff6c0') : kind === 'boss' ? hex('#ff3fa4') : kind === 'remote' ? hex('#ff4a5a') : hex('#3ee8ff');
@@ -37,13 +37,6 @@ export function paintBomb(ctx: C2D, kind: 'normal' | 'golden' | 'remote' | 'gold
   fillLine(ctx, radial(ctx, cx - r * 0.35, cy - r * 0.4, 2, r * 1.3, [[0, shade(body, 0.55)], [0.5, body], [1, shade(body, -0.6)]]), INK, 3.5);
   // Plain sphere: no ring or band around it (owner).
   void core;
-  if (kind === 'cluster') {
-    for (const s of [-1, 1]) {
-      ctx.beginPath();
-      ctx.arc(cx + s * r * 0.7, cy + r * 0.55, r * 0.34, 0, Math.PI * 2);
-      fillLine(ctx, radial(ctx, cx + s * r * 0.7 - 3, cy + r * 0.45, 1, r * 0.4, [[0, hex('#ff9a5a')], [1, hex('#a0301a')]]), INK, 2.5);
-    }
-  }
   if (kind === 'remote' || kind === 'golden_remote') {
     // LED display panel (the frozen red timer text is drawn on top by the view).
     rr(ctx, cx - 20, cy - 12, 40, 20, 4);
@@ -77,12 +70,14 @@ export function paintSpark(ctx: C2D): void {
 
 // ---- Flames: centre, arm, tip. colour sets: player (orange plasma), golden, boss (magenta) ----
 
-export type FlameColor = 'fire' | 'gold' | 'boss' | 'linger';
+export type FlameColor = 'fire' | 'gold' | 'boss' | 'linger' | 'echo';
 const FLAME: Record<FlameColor, [RGB, RGB, RGB]> = {
   fire: [hex('#ff4a1a'), hex('#ffb02e'), hex('#fff6d0')],
   gold: [hex('#ffa31a'), hex('#ffe14a'), hex('#ffffff')],
   boss: [hex('#a0109a'), hex('#ff3fa4'), hex('#ffd6f0')],
   linger: [hex('#c0300a'), hex('#ff7a2a'), hex('#ffd08a')],
+  // Echo Bombs' second burst (choice): the same flame as cold blue plasma, so it reads as the echo.
+  echo: [hex('#1f6bff'), hex('#4fc8ff'), hex('#e8fbff')],
 };
 
 export function paintFlame(ctx: C2D, part: 'c' | 'arm' | 'tip', col: FlameColor, frame: number): void {

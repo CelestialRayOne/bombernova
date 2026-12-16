@@ -318,10 +318,23 @@ export const ICONS: Record<IconId, (ctx: C2D, s: number) => void> = {
       ctx.stroke();
     }
   },
-  sp_cluster: (ctx, s) => {
-    miniBomb(ctx, s * 0.5, s * 0.42, s * 0.22, hex('#ff9a3c'));
-    miniBomb(ctx, s * 0.28, s * 0.7, s * 0.14, hex('#ff9a3c'));
-    miniBomb(ctx, s * 0.72, s * 0.7, s * 0.14, hex('#ff9a3c'));
+  sp_echo: (ctx, s) => {
+    // A bomb and its echo: a fainter copy just behind it, with ripples running out from the blast.
+    ctx.save();
+    ctx.globalAlpha = 0.5;
+    miniBomb(ctx, s * 0.62, s * 0.46, s * 0.2, hex('#5ad2ff'), hex('#1d4f86'));
+    ctx.restore();
+    miniBomb(ctx, s * 0.4, s * 0.6, s * 0.22, hex('#5ad2ff'));
+    ctx.strokeStyle = '#5ad2ff';
+    ctx.lineCap = 'round';
+    for (const [r, a] of [[0.33, 1], [0.43, 0.6]] as const) {
+      ctx.globalAlpha = a;
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(s * 0.4, s * 0.6, s * r, -1.25, 0.2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
   },
   sp_line: (ctx, s) => {
     for (let k = 0; k < 3; k++) miniBomb(ctx, s * (0.2 + k * 0.3), s * 0.56, s * 0.13);

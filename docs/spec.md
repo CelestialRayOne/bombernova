@@ -59,16 +59,19 @@ building, tunable at any time; change this file when a choice changes.
 
 ## Arena
 
-- 15 rows tall (border included) **(owner, 2026-12-16; it was 13: more of the arena fits on a PC screen)**. Width
-  grows from 17 columns (level 1) to about 61 (level 100) and about 71 (level 150). Choice: what had fixed rows keeps
-  its place counted from the top and the bottom (train tracks on rows 2 and 4 and on the last-but-one and last-but-three
-  rows, conveyor loops, boss pillars three rows in from each edge); the start and the boss stand on the middle row.
-  Robots per level grow with the extra space (about 18% more) and scraps per brick and per robot shrink by the same
-  factor, so levels are as busy as before and total income stays on the balance curve (within 1% over the campaign).
+- 17 rows tall (border included), every arena alike **(owner, 2026-12-16: 17 for everything, like the Battle arena;
+  it was 13, then 15 for a day: more of the arena fits on a PC screen)**. 17 rows fill a 16:9 screen about 31 tiles
+  wide. Width grows from 17 columns (level 1) to about 61 (level 100) and about 71 (level 150). Choice: what had fixed
+  rows keeps its place counted from the top and the bottom (train tracks on rows 2 and 4 and on the last-but-one and
+  last-but-three rows, conveyor loops, boss pillars three rows in from each edge); the start and the boss stand on the
+  middle row. Robots per level grow with the extra space (about 36% more than with 13 rows) and scraps per brick and per
+  robot shrink by the same factor, so levels are as busy as before and total income stays on the balance curve
+  (535,267 scraps over the campaign against 528,569 with 13 rows: +1.3%).
 - Hard walls are randomly generated pieces (1x1, 2x1, 1x2, 2x2, L, T, bars), not a checkerboard; open plazas
-  wider than 3x3 can occur **(owner)**. Every non-hard cell is reachable from the start (soft bricks ignored).
-  Quantum walls are left out of this check **(owner)**.
-- The camera follows the player horizontally; all 15 rows always fit the screen's height.
+  wider than 3x3 can occur **(owner)**. Every non-hard cell is reachable from the start (soft bricks ignored); a floor
+  cell that a laser gate's end emitter walls off against the steel becomes steel too. Quantum walls are left out of
+  this check **(owner)**.
+- The camera follows the player horizontally; all 17 rows always fit the screen's height.
 
 ## Movement and controls
 
@@ -82,7 +85,7 @@ building, tunable at any time; change this file when a choice changes.
 - Touch: floating joystick on the left half of the screen **(owner)**, action buttons on the right.
 - Keyboard **(owner: WASD free, arrows, Space)**: arrows or WASD move, Space/J lays a bomb, Q/K = bomb-type
   special, E/L = movement special, Esc/P = pause. One button per category **(owner)**. Only categories with an
-  active ability show a button (bomb type: remote and cluster; movement: wall passer). Rebindable in Settings >
+  active ability show a button (bomb type: remote; movement: wall passer). Rebindable in Settings >
   Controls.
 - Controllers **(owner: full controller support, menus included)**. Choice: the browser Gamepad API (Steam Input
   presents any controller as an Xbox one, and lets players remap it), every connected controller steers the one
@@ -122,8 +125,9 @@ building, tunable at any time; change this file when a choice changes.
   **(owner)** (visual only; the cell still never hurts anyone). It visibly crumbles and blocks
   the way for about 0.3 s before anyone can walk through **(owner)**.
 - Flames hit each unit once per explosion. The player has no invulnerability frames **(owner)**; robots (not
-  bosses) can't be hurt again for 0.45 s after a hit, so two flames back to back count once **(owner)**. Your own flames
-  hurt you as much as they hurt robots **(owner)**, minus Flame Shield.
+  bosses) can't be hurt again for 0.45 s after a hit, so two flames back to back count once **(owner)**; an Echo Bomb's
+  second burst ignores it (choice: it comes 0.3 s after the blast by design). Your own flames hurt you as much as they
+  hurt robots **(owner)**, minus Flame Shield.
 - Knockback **(owner)**: only the flames push the player, never standing near a blast **(owner)**. The closer the
   player is to the bomb, the further the push, up to 2.4 tiles. Asteroid impacts knock back too, across a radius that
   grows with the level, harder the closer you are to the impact **(owner: a reason to wear Magnet Skates off ice)**;
@@ -243,7 +247,7 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
 | 5 | 50 | Prism | laser | Piercing Flame |
 | 6 | 60 | Leviathan | water | Wall Passer |
 | 7 | 70 | Meteor Caller | asteroid | Golden Flame |
-| 8 | 80 | Locomotor | train | Cluster Bomb |
+| 8 | 80 | Locomotor | train | Echo Bombs |
 | 9 | 90 | Sludge Titan | toxic | Slime Skates |
 | 10 | 100 | Inferno Core | ice | Lingering Flame |
 | 11 | 110 | Hydra Array | laser | Line Bombs |
@@ -334,8 +338,14 @@ levels, pricier than basic upgrades **(owner)**.
     button is a separate button that only detonates: all your remote bombs go off instantly **(owner)**. It never
     lays a bomb (owner: the old press-to-lay, hold-to-detonate dropped a bomb under you first). No quota. Remote
     bombs count against the bomb limit **(owner)**.
-  - Cluster bomb: the button lays a cluster bomb. When it explodes, 2 child bombs appear on random free cells
-    nearby (0.4 s fuse, half damage, half range) **(owner)**. Quota per level: 3 + 2 per category level.
+  - Echo Bombs **(owner, 2026-12-16: replace the Cluster Bomb)**: every bomb you lay echoes. Its flames burst again on
+    the same cells 0.3 s after the blast, for a share of the blast's damage that the upgrades raise to 100%
+    **(owner)**; choice: 30% with no upgrade, +14% per category level (30/44/58/72/86/100%). Choice: the echo is a new
+    explosion with the same flames, cut short where a wall or brick now stands. It hurts robots (through their 0.45 s,
+    see above), bosses, the cursed portal and you like any of your flames (Flame Shield applies), sets off bombs in
+    its way and can leave lingering fire; a golden bomb's echo is golden too. It's drawn as cold blue plasma with a
+    softer, higher boom, and robots keep out of an echo still to come. No button, no quota. A save that had Cluster
+    Bombs has Echo Bombs instead.
   - Line bombs: pressing the bomb button twice on the same tile lays bombs in a line in the direction you face, up
     to your remaining bombs **(owner)**. Upgrades raise the line length (2 + 1 per level), never above the bomb
     limit **(owner)**.
@@ -348,11 +358,12 @@ levels, pricier than basic upgrades **(owner)**.
   - Slime skates: you leave a yellow slime trail that lasts 1.5 s and slows robots by 30%, plus 8% per level
     **(owner)**.
 - **Flames** **(owner)**
-  - Golden flame: a chance (10% + 6% per level) that a bomb is golden, rolled when it's laid and drawn golden from
+  - Golden flame: a chance that a bomb is golden, 20/30/40/50/60% at category levels 1-5 **(owner, 2026-12-16: it was
+    too low)** (choice: 10% with no upgrade yet), rolled when it's laid and drawn golden from
     that moment **(owner)**, remote bombs included (a golden remote bomb keeps its timer display and antenna). Golden
     flames have infinite range until a hard wall (they still stop at the first soft brick), destroy any robot in one
     hit, even one that was hit a moment ago, and deal bosses double damage **(owner)**; they hurt the cadet no more
-    than usual (choice). Cluster bombs are never golden **(owner)**.
+    than usual (choice).
   - Piercing flame: flames pass through 1 soft brick, plus 1 per level, destroying each one **(owner)**.
   - Lingering flame: flame tiles keep burning for 1.5 s and deal small damage over time, to the player as well
     **(owner)**. Upgrades raise the damage **(owner)**.
@@ -363,9 +374,12 @@ levels, pricier than basic upgrades **(owner)**.
     **(owner)**. Bombs riding a conveyor can be kicked, and the belt still acts on a kicked bomb
     **(owner)**: it follows the belt's direction, and the belt's speed adds to the kick's (with the belt) or eats it
     (against it; if the belt wins, the bomb just rides along). Across a belt, it turns with it keeping all of the
-    kick's speed **(owner)**. A bomb sliding into live flames goes off like any bomb caught in a blast **(owner)**. Upgrades make
-    kicks faster **(owner)**. Kicking has its own animation **(owner)**.
-  - Flame shield: less damage from your own flames, 25% plus 10% per level **(owner)**.
+    kick's speed **(owner)**. A bomb sliding into live flames goes off like any bomb caught in a blast **(owner)**. Every
+    kick slides the bomb at 8 tiles/s; only the damage scales: a bomb you kicked deals less damage, and the upgrades
+    bring it up to 100% **(owner, 2026-12-16)**; choice: 50% with no upgrade, +10% per category level. Kicking has its
+    own animation **(owner)**.
+  - Flame shield: less damage from your own flames, 30/40/50/60/70% at category levels 1-5 **(owner, 2026-12-16)**
+    (choice: 20% with no upgrade yet).
   - Regeneration: very slow healing over time **(owner)**, 0.4% of max HP per second plus 0.2% per level.
 
 ## Special level types (owner, with tuning choices)
@@ -461,19 +475,35 @@ levels, pricier than basic upgrades **(owner)**.
 - On-screen messages (portal found, all clear, boss warnings...) are large, stay about 3 s and pulse toward the
   viewer like the title logo **(owner)**.
 - Title screen **(owner: the first thing players see, make it interesting)**. A real place, not the space grid
-  **(owner, 2026-12-16)**: the blue cadet sits against a wall, facing the screen but turned about 10 degrees to the
-  left, in a futuristic-ish world. A bomb in his hand burns down its fuse; just before it goes off he throws it into
-  the far distance behind him, where it explodes in a nuclear blast; then he digistructs a new bomb in his hand (built
-  up in a sci-fi way) and it starts again **(owner)**. Choice: a rooftop of an outpost at dusk; he leans on its
-  parapet, beyond it a valley under a neon sunset (a banded synthwave sun right behind him, mountains, a far city, a
-  road of lights). The no-look toss goes over his shoulder; the bomb arcs up and shrinks away into the valley. The
-  blast: a flash that lights the whole scene, a fireball, a shockwave racing along the ground, then a mushroom cloud
-  (stem, rolling cap glowing from inside, a condensation ring) that cools to violet smoke and drifts apart. The
-  digistruct: motes of light stream into his palm, a glowing cyan wireframe of the bomb builds up from the bottom under
-  a scan line, the solid bomb fills in behind it and a ring of light marks it done. About 8 s a loop; quiet sounds
-  (a shimmer, the fuse, a whoosh, a distant boom a moment after the flash). Logo and menu on the left; the antenna
-  light blinks, a floor vent steams, stars twinkle. No subtitle **(owner)**. Other menus keep the starfield and grid
-  for now (choice).
+  **(owner, 2026-12-16)**, facing the screen but turned a little to the left, in a futuristic-ish world. The blue
+  cadet stands leaning against a pillar, his legs crossed a little, a cool pose **(owner, 2026-12-16: standing, not
+  sitting)**. His hand is held out a little with the bomb in it, the way you'd show off a jewel **(owner: in his hand,
+  not under it)**. Its fuse burns down; just before it goes off he throws it into the far distance behind him, a
+  natural throw **(owner)**, where it explodes in a nuclear blast; then he digistructs a new bomb in his hand (built
+  up in a sci-fi way) and it starts again **(owner)**. Robots in the distance are blown to smithereens when the bomb
+  lands near them, every loop **(owner)**. Sounds: none for the throw; the blast is the Golden Flame's sound
+  **(owner)**. Choice: a rooftop of an outpost at dusk, beyond its parapet a valley under a neon sunset (a banded
+  synthwave sun behind his helmet, mountains, a far city, a road of lights). The pillar is a light pylon with a
+  beacon; he leans his shoulder on it, a thumb on his belt, the ankles crossed in an X (he stands on the leg away
+  from it), the bomb on his upturned palm at chest height. He looks at it, weighs it with a little toss, glances at
+  us, looks back at the fizzing fuse; then the throw: a dip of the bomb to his hip as he comes off the pillar a
+  little, a sweep up past his helmet that speeds up into the release, a short follow-through, the arm dropping to
+  his side as he settles back. The bomb arcs high against the sky, slowing and shrinking into the valley, trailing
+  sparks. A patrol of four robots (walkers, chargers, hunters, laser bots: the game's own, small with the distance)
+  walks in along the valley floor while the last cloud drifts off; the blast's shockwave throws their pieces out
+  of the fireball, white-hot then charred, and they rain back down and fade. The blast: a flash that lights the
+  whole scene, a fireball, a shockwave racing along the ground, then a mushroom cloud (stem, rolling cap glowing
+  from inside, a condensation ring) that cools to violet smoke and drifts apart. The digistruct: motes of light
+  stream into his palm, a glowing cyan wireframe of the bomb builds up from the bottom under a scan line, the solid
+  bomb fills in behind it and a ring of light marks it done. 9 s a loop; quiet sounds (a shimmer, the fuse, the far
+  boom a moment after the flash, with a faint rumble). Logo and menu on the left, the same gap between all the
+  buttons **(owner)**; the antenna and pillar lights blink, a floor vent steams, stars twinkle. No subtitle
+  **(owner)**. Other menus keep the starfield and grid for now (choice).
+- Testing cheat **(owner, 2026-12-16)**: typing MAXOUT on the main menu opens every level and maxes every upgrade
+  and special (all 12 owned, every category at level 5, an empty slot gets its category's first special). Choice:
+  typed again, it puts the save back as it was before (settings and mode setups chosen since are kept); the progress
+  strip says CHEAT ON while it's on. It works in every build for now; before the release, decide whether it stays
+  (and that it switches off achievements).
 
 ## Audio
 
@@ -498,6 +528,9 @@ levels, pricier than basic upgrades **(owner)**.
   charger's rev is cut the instant the dash starts, then a dash sound **(owner)**. A splitter plays its split sound
   once per robot spawned, in quick succession **(owner)**. Each boss fight plays one of three boss tracks at random
   **(owner)**. The conveyor belt is very quiet and positional **(owner)**.
+- Asteroids and the Meteor Caller's meteors hit the ground with the Golden Flame's blast sound **(owner,
+  2026-12-16)** (asteroids positional, out to 12 tiles). An Echo Bomb's second burst plays the bomb's blast softer and
+  a little higher (choice).
 
 ## Desktop app (PC)
 
@@ -550,7 +583,16 @@ achievements, leaderboards and Steam Deck checks.
   screen it plays as usual. When a player heads off the shared view, the screen splits down the middle and each half
   follows its own player; the part of the level between them isn't shown, and as they come back together that hidden
   part shrinks until the halves join and the screen is whole again. (The moment it splits, the two halves together
-  still show exactly the old view, so nothing jumps.) How it works with 3 or 4 players: still to decide.
+  still show exactly the old view, so nothing jumps.) With 3 or more players the screen is split into separate
+  smaller screens; with 4, four equal quarters **(owner, 2026-12-16)**. Proposed, waiting for the owner: 3 players
+  get three of the quarters, the fourth shows a live overview of the whole level; and in a quarter (half the
+  screen's height) all 17 rows show at half the tile size. Controls: at most two players share one keyboard, each
+  with their own set of keys in Settings; everyone else plays on a controller, and anyone may use a controller
+  **(owner, 2026-12-16)**. Proposed for controllers, waiting for the owner: in the lobby each player joins by pressing
+  A (a controller) or their bomb key (a keyboard set); a controller then belongs to that player until they leave
+  with B; controller buttons are remappable per player; a disconnected controller pauses the game until it (or any
+  free controller) presses A. Player colours **(owner, 2026-12-16)**: blue (player 1), yellow, red and orange in
+  co-op; Battle adds green, purple and two more (choice, to be confirmed: white and pink).
 - Battle: up to 8 players **(owner)**; queue with friends, random players or against bots, and play each other
   **(owner)**. One-screen arenas with no scrolling, 31 x 17 cells with the edge walls **(owner)**. Level type: none or
   any special type **(owner)**, hazards Classic (the type at its simplest: only 1x1 meteors, the fewest train
@@ -573,7 +615,7 @@ achievements, leaderboards and Steam Deck checks.
   campaign upgrades plus rare specials, balanced so players grow about as fast as the robots until they reach their
   peak (about the 8-minute mark), while the robots never stop growing **(owner)**. Player HP and flame damage apply
   **(owner)**; revives as in co-op, but a downed cadet never bleeds out **(owner)**. +50% power-ups for each extra player
-  **(owner)**. The arena is 45 columns x 15 rows **(owner)**. Hazards Classic or Escalating too **(owner, 2026-12-16)**:
+  **(owner)**. The arena is 45 columns x 17 rows **(owner: 17 rows everywhere)**. Hazards Classic or Escalating too **(owner, 2026-12-16)**:
   Escalating grows them up to the hardest campaign version after 500 seconds, when the players' power peaks
   **(owner)**; choice: Escalating by default (the mode is about everything getting harder). Steam leaderboards for the
   time survived, per level type, solo and co-op **(owner)**.

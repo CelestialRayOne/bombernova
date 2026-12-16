@@ -11,7 +11,7 @@ type G = {
   world(): { time: number; status: string; player: { x: number; y: number; hp: number; dead: boolean }; info: { level: number; type: string }; boss: unknown } | undefined;
   play(level: number): void;
   win(): void;
-  progress(): { gold: number; unlocked: number; cleared: number[]; basic: Record<string, number> };
+  progress(): { gold: number; unlocked: number; cleared: number[]; basic: Record<string, number>; owned: string[]; cat: Record<string, number>; cheat?: unknown };
   give(gold: number): void;
 };
 declare global {
@@ -444,26 +444,74 @@ test.describe('desktop browser', () => {
     expect(errors).toEqual([]);
   });
 
-  test('main menu show (owner): a whole loop runs, the bomb flies off and the far blast goes up', async ({ page }) => {
+  test('main menu show (owner): a whole loop runs: the bomb flies off, the blast goes up and the patrol is blown to bits', async ({ page }) => {
     test.setTimeout(60_000);
     await boot(page);
-    // Watch one full cycle: the bomb in flight (behind the cadet, depth 7) and the blast (behind the wall, depth 2).
+    // Watch one full cycle (9 s) of the show: the bomb in flight, the blast's parts, robots walking the valley, and
+    // the pieces they are blown into.
     const seen = await page.evaluate(async () => {
-      type O = { depth: number; visible: boolean; type: string; texture?: { key: string } };
-      const scene = window.__game.game.scene.getScene('Title') as unknown as { children: { list: O[] } };
-      let flew = false;
-      let blast = 0;
+      type Stats = { flying: boolean; blast: number; walking: number; pieces: number };
+      const scene = window.__game.game.scene.getScene('Title') as unknown as { show: { stats(): Stats } };
+      const most = { flying: false, blast: 0, walking: 0, pieces: 0 };
       const t0 = performance.now();
-      while (performance.now() - t0 < 9500) {
-        const list = scene.children.list;
-        if (list.some((o) => o.depth === 7 && o.visible && o.texture?.key === 'hero_bomb')) flew = true;
-        blast = Math.max(blast, list.filter((o) => o.depth === 2 && o.visible).length);
+      while (performance.now() - t0 < 10_000) {
+        const s = scene.show.stats();
+        most.flying ||= s.flying;
+        most.blast = Math.max(most.blast, s.blast);
+        most.walking = Math.max(most.walking, s.walking);
+        most.pieces = Math.max(most.pieces, s.pieces);
         await new Promise((r) => setTimeout(r, 50));
       }
-      return { flew, blast };
+      return most;
     });
-    expect(seen.flew).toBe(true);
+    expect(seen.flying).toBe(true);
     expect(seen.blast).toBeGreaterThan(20);
+    expect(seen.walking).toBeGreaterThanOrEqual(3);
+    expect(seen.pieces).toBeGreaterThan(20);
+    expect(errors).toEqual([]);
+  });
+
+  test('cheat (owner): MAXOUT on the main menu opens every level and maxes everything; typed again, the save is back', async ({ page }) => {
+    await boot(page);
+    const before = await page.evaluate(() => JSON.stringify(window.__game.progress()));
+    await page.keyboard.type('MAXOUT', { delay: 40 });
+    await page.waitForFunction(() => !!window.__game.progress().cheat);
+    const on = await page.evaluate(() => {
+      const p = window.__game.progress();
+      return { owned: p.owned.length, range: p.basic.range, cat: p.cat.bomb };
+    });
+    expect(on).toEqual({ owned: 12, range: 10, cat: 5 });
+    // The last sector's levels open from the map (149: boss stops carry the boss instead of a number).
+    type Scn = { scene: { start(k: string, d?: object): void } };
+    await page.evaluate(() => (window.__game.game.scene.getScene('Title') as unknown as Scn).scene.start('Map', { page: 5 }));
+    await active(page, 'Map');
+    await page.waitForTimeout(500);
+    const pos = await page.evaluate(() => {
+      type Obj = { type?: string; text?: string; list?: Obj[]; parentContainer?: { x: number; y: number } | null };
+      const find = (list: Obj[]): Obj | null => {
+        for (const o of list) {
+          if (o.type === 'Text' && o.text === '149') return o;
+          const f = o.list ? find(o.list) : null;
+          if (f) return f;
+        }
+        return null;
+      };
+      const g = window.__game.game;
+      const node = find(g.scene.getScene('Map').children.list as Obj[])?.parentContainer;
+      if (!node) return null;
+      const r = (document.querySelector('canvas') as HTMLCanvasElement).getBoundingClientRect();
+      return { x: r.left + (node.x / g.scale.width) * r.width, y: r.top + (node.y / g.scale.height) * r.height };
+    });
+    expect(pos).not.toBeNull();
+    await page.mouse.click(pos!.x, pos!.y);
+    await page.waitForFunction(() => window.__game.world()?.info.level === 149, null, { timeout: 15_000 });
+    // Typed again on the main menu (after a restart: the cheat was saved), the save is back as it was.
+    await page.reload();
+    await page.waitForFunction(() => !!window.__game && window.__game.game.scene.isActive('Title'), null, { timeout: 30_000 });
+    expect(await page.evaluate(() => !!window.__game.progress().cheat)).toBe(true);
+    await page.keyboard.type('MAXOUT', { delay: 40 });
+    await page.waitForFunction(() => !window.__game.progress().cheat);
+    expect(await page.evaluate(() => JSON.stringify(window.__game.progress()))).toBe(before);
     expect(errors).toEqual([]);
   });
 

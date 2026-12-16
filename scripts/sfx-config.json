@@ -33,7 +33,6 @@
   "oxygenAlarm": { "queries": ["alarm beep", "warning beep", "low health beep", "alert beep", "sci-fi alarm"], "maxDur": 3, "n": 20, "cap": 2 },
   "bubbles": { "queries": ["bubbles underwater", "bubbles", "underwater bubbles loop", "air bubbles", "bubbling water"], "maxDur": 10, "n": 20, "cap": 3, "loop": true },
   "asteroidWarn": { "queries": ["warning alarm", "falling whistle", "incoming whistle", "siren alarm short", "bomb falling whistle"], "maxDur": 4, "n": 20, "cap": 2.5 },
-  "asteroidImpact": { "queries": ["heavy impact crash", "meteor impact", "rock impact", "explosion crash heavy", "ground impact"], "maxDur": 3, "n": 20, "cap": 2 },
   "trainWarn": { "queries": ["train horn", "train bell", "railroad crossing bell", "horn honk", "train whistle"], "maxDur": 4, "n": 20, "cap": 2.5 },
   "trainPass": { "queries": ["train pass", "train passing fast", "whoosh rumble", "subway passing", "fly by whoosh"], "maxDur": 6, "n": 20, "cap": 3.5 },
   "toxic": { "queries": ["acid sizzle", "sizzle", "hiss sizzle", "frying sizzle", "acid burn"], "maxDur": 3, "n": 20, "cap": 1.5 },

@@ -31,7 +31,7 @@ const row = (y: number) => 10 + wy(y) + T / 2;
 
 interface FlameView {
   imgs: { img: Img; glow: Img; dist: number; part: 'c' | 'arm' | 'tip' }[];
-  col: 'fire' | 'gold' | 'boss';
+  col: 'fire' | 'gold' | 'boss' | 'echo';
 }
 
 export class WorldView {
@@ -394,14 +394,19 @@ export class WorldView {
       case 'explode': {
         const x = wx(ev.x);
         const y = wy(ev.y);
-        this.sparks.explode(ev.golden ? 26 : 14, x, y);
-        this.smoke.explode(6, x, y);
+        // An Echo Bomb's second burst: a lighter, blue pulse (the first one had the sparks, smoke and the big shake).
+        const echo = !!ev.echo;
+        if (!echo) {
+          this.sparks.explode(ev.golden ? 26 : 14, x, y);
+          this.smoke.explode(6, x, y);
+        }
         const flash = this.scene.add.image(x, y, 'puff').setBlendMode(Phaser.BlendModes.ADD).setDepth(9300)
-          .setTint(ev.owner === 'boss' ? 0xff3fa4 : ev.golden ? 0xffe14a : 0xffb02e).setScale(2.2);
-        this.scene.tweens.add({ targets: flash, scale: 4.5, alpha: 0, duration: 260, onComplete: () => flash.destroy() });
+          .setTint(ev.owner === 'boss' ? 0xff3fa4 : ev.golden ? 0xffe14a : echo ? 0x4fc8ff : 0xffb02e).setScale(echo ? 1.6 : 2.2);
+        this.scene.tweens.add({ targets: flash, scale: echo ? 3.4 : 4.5, alpha: 0, duration: 260, onComplete: () => flash.destroy() });
         const ring = this.scene.add.image(x, y, 'shock').setDepth(9300).setScale(0.3).setAlpha(0.8);
+        if (echo) ring.setTint(0x8fe4ff);
         this.scene.tweens.add({ targets: ring, scale: 2.2, alpha: 0, duration: 340, onComplete: () => ring.destroy() });
-        this.shake(ev.golden ? 0.012 : 0.006, ev.golden ? 260 : 150);
+        this.shake(ev.golden ? 0.012 : echo ? 0.003 : 0.006, ev.golden ? 260 : echo ? 110 : 150);
         break;
       }
       case 'robotDie': {
@@ -682,8 +687,7 @@ export class WorldView {
       let v = this.bombs.get(b.id);
       if (!v) {
         // A golden bomb is golden from the moment it's laid (owner), remote bombs included.
-        const key = b.kind === 'boss' ? 'bomb_boss' : b.kind === 'remote' ? (b.golden ? 'bomb_golden_remote' : 'bomb_remote') : b.kind === 'cluster' ? 'bomb_cluster'
-          : b.kind === 'child' ? 'bomb_child' : b.golden ? 'bomb_golden' : 'bomb_normal';
+        const key = b.kind === 'boss' ? 'bomb_boss' : b.kind === 'remote' ? (b.golden ? 'bomb_golden_remote' : 'bomb_remote') : b.golden ? 'bomb_golden' : 'bomb_normal';
         const img = this.scene.add.image(0, 0, key);
         const label = b.kind === 'remote' ? this.scene.add.text(0, 0, '2.2', { fontFamily: FONT_UI, fontSize: '20px', fontStyle: 'bold', color: '#ff2a3a', stroke: '#120004', strokeThickness: 3 }).setOrigin(0.5) : null;
         const spark = b.kind !== 'remote' ? this.scene.add.image(0, 0, 'spark').setBlendMode(Phaser.BlendModes.ADD) : null;
@@ -708,10 +712,10 @@ export class WorldView {
       if (v.spark && v.fuse) {
         // A real fuse: a curled cord from the collar that burns down to nothing as the timer runs out (owner).
         const s = v.img.scale;
-        const r = b.kind === 'child' ? 22 : 31;
+        const r = 31;
         const fx = x;
         const fy = y + (T * 0.06 - r - 6) * s;
-        const len = b.kind === 'child' ? 0.7 : 1;
+        const len = 1;
         const u = b.fuse === Infinity ? 1 : left;
         const pt = (k: number) => {
           // Cubic curve: up, then curling over to the right.
@@ -787,7 +791,7 @@ export class WorldView {
   }
 
   private makeFlame(ex: Explosion): FlameView {
-    const col = ex.owner === 'boss' ? 'boss' : ex.golden ? 'gold' : 'fire';
+    const col = ex.owner === 'boss' ? 'boss' : ex.golden ? 'gold' : ex.echo ? 'echo' : 'fire';
     const v: FlameView = { imgs: [], col };
     for (const c of ex.cells) {
       const part = c.part === 'c' ? 'c' : c.end ? 'tip' : 'arm';
@@ -796,7 +800,7 @@ export class WorldView {
       const y = wy(c.y) - 6;
       const img = this.scene.add.image(x, y, `flame_${col}_${part}_0`).setAngle(ang).setDepth(row(c.y) - 20);
       const glow = this.scene.add.image(x, y, 'puff').setBlendMode(Phaser.BlendModes.ADD).setDepth(row(c.y) - 19)
-        .setTint(col === 'boss' ? 0xff3fa4 : col === 'gold' ? 0xffe14a : 0xff8a2a);
+        .setTint(col === 'boss' ? 0xff3fa4 : col === 'gold' ? 0xffe14a : col === 'echo' ? 0x4fc8ff : 0xff8a2a);
       v.imgs.push({ img, glow, dist: c.dist, part });
     }
     this.flames.set(ex.id, v);

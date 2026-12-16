@@ -183,9 +183,11 @@ function tryKick(w: World, d: Dir): boolean {
   b.x = Math.round(b.x);
   b.y = Math.round(b.y);
   b.slideDir = d;
-  b.slideSpeed = SPECIAL_NUMBERS.kickSpeed(w.load.cat.util);
+  b.slideSpeed = SPECIAL_NUMBERS.kickSpeed;
   b.kicked = true;
   b.kickedBy = 'player';
+  // Owner: a bomb you kicked deals less damage, upgrades bring it back up to 100% (applied when it goes off).
+  b.kickedByPlayer = true;
   b.kickDir = d;
   b.kickSpeed = b.slideSpeed;
   p.kickT = 0.3;

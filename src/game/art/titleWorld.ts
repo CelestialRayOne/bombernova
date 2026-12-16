@@ -265,6 +265,124 @@ export function paintAntenna(ctx: C2D, w: number, h: number): void {
   ctx.stroke();
 }
 
+/**
+ * The pillar the cadet leans on (owner, 2026-12-16): a light pylon of the outpost, w x h, standing on its base at the
+ * bottom. Backlit by the sunset: the face in shade, a warm rim of light down the left edge, a cool one on the right
+ * from its own light strip, panels, vents and bolts, warning stripes on the plinth and a beacon housing on top (the
+ * blinking light itself is a separate glow).
+ */
+export function paintPillar(ctx: C2D, w: number, h: number): void {
+  const capH = h * 0.075;
+  const baseH = h * 0.085;
+  const x0 = w * 0.13;
+  const x1 = w * 0.87;
+  const sw = x1 - x0;
+  const lw = Math.max(2, w * 0.022);
+  // The shaft.
+  ctx.fillStyle = lgrad(ctx, x0, 0, x1, 0, [[0, hex('#4a3f72')], [0.12, hex('#2c3356')], [0.55, hex('#232a4a')], [0.9, hex('#1a2040')], [1, hex('#2a4a70')]]);
+  ctx.fillRect(x0, capH, sw, h - capH - baseH);
+  // Light falling off towards the floor.
+  ctx.fillStyle = vgrad(ctx, capH, h - baseH, [[0, hex('#ffffff'), 0.04], [0.6, hex('#000000'), 0], [1, hex('#000010'), 0.35]]);
+  ctx.fillRect(x0, capH, sw, h - capH - baseH);
+  // Rim light: the sunset down the left edge, the strip's cyan on the right.
+  ctx.fillStyle = vgrad(ctx, capH, h - baseH, [[0, hex('#ff9ac8'), 0.75], [1, hex('#ff7ab8'), 0.25]]);
+  ctx.fillRect(x0, capH, Math.max(2, w * 0.03), h - capH - baseH);
+  ctx.fillStyle = rgba(hex('#3ee8ff'), 0.35);
+  ctx.fillRect(x1 - Math.max(2, w * 0.025), capH, Math.max(2, w * 0.025), h - capH - baseH);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = lw;
+  ctx.strokeRect(x0, capH, sw, h - capH - baseH);
+  // Panels: seams, bolts, a vent or a small display in some of them.
+  const panels = 6;
+  const ph = (h - capH - baseH) / panels;
+  const r = rng(9137);
+  for (let k = 0; k < panels; k++) {
+    const py = capH + k * ph;
+    if (k) {
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fillRect(x0, py - lw * 0.5, sw, lw);
+      ctx.fillStyle = 'rgba(255,255,255,0.07)';
+      ctx.fillRect(x0, py + lw * 0.5, sw, Math.max(1, lw * 0.5));
+    }
+    for (const [bx, by] of [[0.14, 0.12], [0.86, 0.12], [0.14, 0.88], [0.86, 0.88]] as const) {
+      ctx.fillStyle = rgba(hex('#8a96c0'), 0.55);
+      ctx.beginPath();
+      ctx.arc(x0 + sw * bx, py + ph * by, Math.max(1.5, w * 0.022), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const kind = k === 1 ? 'screen' : k === 3 || (k === 5 && r() < 0.6) ? 'vent' : 'plain';
+    if (kind === 'vent') {
+      rr(ctx, x0 + sw * 0.22, py + ph * 0.3, sw * 0.56, ph * 0.4, Math.max(2, w * 0.03));
+      ctx.fillStyle = rgba(hex('#0b0f20'), 0.9);
+      ctx.fill();
+      for (let s = 1; s < 6; s++) {
+        ctx.fillStyle = rgba(hex('#56628c'), 0.55);
+        ctx.fillRect(x0 + sw * 0.26, py + ph * (0.3 + s * 0.065), sw * 0.48, Math.max(1, h * 0.0016));
+      }
+    } else if (kind === 'screen') {
+      // A small display with a warning glyph, its glow spilling on the panel.
+      const sx = x0 + sw * 0.24;
+      const sy = py + ph * 0.26;
+      const sW = sw * 0.52;
+      const sH = ph * 0.46;
+      glow(ctx, sx + sW / 2, sy + sH / 2, sW * 0.9, hex('#ff3fa4'), 0.22);
+      rr(ctx, sx, sy, sW, sH, Math.max(2, w * 0.025));
+      ctx.fillStyle = rgba(hex('#1a0820'), 1);
+      ctx.fill();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = lw * 0.8;
+      ctx.stroke();
+      ctx.fillStyle = rgba(hex('#ff5ab8'), 0.95);
+      ctx.beginPath();
+      ctx.moveTo(sx + sW / 2, sy + sH * 0.2);
+      ctx.lineTo(sx + sW * 0.78, sy + sH * 0.78);
+      ctx.lineTo(sx + sW * 0.22, sy + sH * 0.78);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = rgba(hex('#1a0820'), 1);
+      ctx.fillRect(sx + sW / 2 - sW * 0.035, sy + sH * 0.38, sW * 0.07, sH * 0.22);
+      ctx.fillRect(sx + sW / 2 - sW * 0.035, sy + sH * 0.65, sW * 0.07, sH * 0.07);
+    }
+  }
+  // The light strip running down the face.
+  const lx = x0 + sw * 0.72;
+  ctx.fillStyle = lgrad(ctx, lx - w * 0.12, 0, lx + w * 0.12, 0, [[0, hex('#3ee8ff'), 0], [0.5, hex('#3ee8ff'), 0.3], [1, hex('#3ee8ff'), 0]]);
+  ctx.fillRect(lx - w * 0.12, capH, w * 0.24, h - capH - baseH);
+  ctx.fillStyle = rgba(hex('#3ee8ff'), 0.95);
+  ctx.fillRect(lx - Math.max(1.5, w * 0.012), capH + ph * 0.1, Math.max(3, w * 0.024), h - capH - baseH - ph * 0.2);
+  ctx.fillStyle = 'rgba(230,255,255,0.9)';
+  ctx.fillRect(lx - Math.max(0.75, w * 0.005), capH + ph * 0.1, Math.max(1.5, w * 0.01), h - capH - baseH - ph * 0.2);
+  // The cap: a wider housing with a chamfered top and the beacon's lens.
+  ctx.beginPath();
+  ctx.moveTo(w * 0.06, capH);
+  ctx.lineTo(w * 0.06, capH * 0.45);
+  ctx.lineTo(w * 0.2, capH * 0.12);
+  ctx.lineTo(w * 0.8, capH * 0.12);
+  ctx.lineTo(w * 0.94, capH * 0.45);
+  ctx.lineTo(w * 0.94, capH);
+  ctx.closePath();
+  ctx.fillStyle = lgrad(ctx, 0, 0, 0, capH, [[0, hex('#8a96c8')], [0.5, hex('#4a5682')], [1, hex('#2a3256')]]);
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = lw;
+  ctx.stroke();
+  rr(ctx, w * 0.36, capH * 0.28, w * 0.28, capH * 0.42, Math.max(2, w * 0.04));
+  ctx.fillStyle = rgba(hex('#3a0a24'), 1);
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.stroke();
+  // The plinth: wider, warning stripes, a dark lip where it meets the floor.
+  const by = h - baseH;
+  ctx.fillStyle = lgrad(ctx, 0, by, 0, h, [[0, hex('#5a6894')], [0.25, hex('#333d64')], [1, hex('#161c33')]]);
+  ctx.fillRect(0, by, w, baseH);
+  stripes(ctx, w * 0.06, by + baseH * 0.3, w * 0.88, baseH * 0.32, hex('#ffc93c'), hex('#1a1a26'), Math.max(6, w * 0.07));
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = lw;
+  ctx.strokeRect(0, by, w, baseH);
+  ctx.fillStyle = 'rgba(255,255,255,0.12)';
+  ctx.fillRect(0, by, w, Math.max(1.5, lw * 0.6));
+}
+
 /** The bomb as a glowing wireframe (digistruct), same size and centre as bomb_normal (a T x T texture, scale k). */
 export function paintBombWire(ctx: C2D, T: number, color: RGB): void {
   const cx = T / 2;

@@ -1,9 +1,11 @@
 // Title and main menu (owner, 2026-12-15: PLAY, SETTINGS, CREDITS, QUIT). The world (owner, 2026-12-16): no space
-// grid but a real place, a rooftop of a futuristic outpost at dusk. The blue cadet sits against its wall, facing us
-// and turned a little to the left; a bomb digistructs in his hand, its fuse burns down and he tosses it over his
-// shoulder into the valley, where it goes off in a nuclear blast (src/game/view/titleShow.ts). The logo drops in with
-// its lit bomb and the menu slides in on the left.
+// grid but a real place, a rooftop of a futuristic outpost at dusk. The blue cadet stands leaning on a pillar, ankles
+// crossed, a bomb digistructing on his palm; its fuse burns down and he tosses it back over his shoulder into the
+// valley, where it goes off in a nuclear blast among a patrol of robots (src/game/view/titleShow.ts). The logo drops
+// in with its lit bomb and the menu slides in on the left. Typing the testing cheat here (src/game/cheat.ts) opens
+// every level and maxes everything, or puts the save back.
 import Phaser from 'phaser';
+import { toggleCheat } from '../../core/progress';
 import { registerTitleArt, registerTitleBackdrop } from '../art/textures';
 import { TITLE_LAYOUT } from '../art/titleWorld';
 import { CSS, GAME_TITLE, UI } from '../config';
@@ -16,6 +18,10 @@ export class TitleScene extends Phaser.Scene {
   static readonly KEY = 'Title';
   /** The logo drops in only the first time the title is shown. */
   private static introduced = false;
+  /** A line under the menu for a few seconds (the cheat switched on or off), kept across the restart. */
+  private static notice: { text: string; until: number } | null = null;
+  /** The show (for the tests). */
+  show: TitleShow | null = null;
 
   constructor() {
     super(TitleScene.KEY);
@@ -27,7 +33,22 @@ export class TitleScene extends Phaser.Scene {
     const build = () => this.scene.restart();
     this.draw();
     this.scale.on('resize', build);
-    this.events.once('shutdown', () => this.scale.off('resize', build));
+    // The testing cheat (owner): on, or back to the save as it was; the menu redraws to show it.
+    const onCheat = () => {
+      const on = toggleCheat(c.progress);
+      c.commit();
+      c.sfx(on ? 'powerup' : 'uiClick');
+      TitleScene.notice = {
+        text: on ? 'CHEAT ON  ·  EVERY LEVEL OPEN  ·  EVERYTHING MAXED' : 'CHEAT OFF  ·  YOUR OWN SAVE IS BACK',
+        until: this.game.loop.time + 3500,
+      };
+      this.scene.restart();
+    };
+    this.game.events.on('cheat', onCheat);
+    this.events.once('shutdown', () => {
+      this.scale.off('resize', build);
+      this.game.events.off('cheat', onCheat);
+    });
   }
 
   private draw(): void {
@@ -88,9 +109,12 @@ export class TitleScene extends Phaser.Scene {
     // The desktop app can close itself; a browser tab can't.
     if (platform.canQuit) items.push(['QUIT', () => platform.quit(), UI.red]);
     const step = Math.min(66, (height * 0.86 - by - 62) / (items.length + 0.5));
+    // The same gap under PLAY as between the other buttons (owner: it had a little more).
+    const bh = Math.min(54, step - 10);
+    const first = by + 31 + (step - bh) + bh / 2;
     const buttons = [
       button(this, colX, by, bw, 62, 'PLAY', () => this.scene.start('Menu', { menu: 'play' }), { accent: UI.lime, size: 26 }),
-      ...items.map(([label, fn, accent], i) => button(this, colX, by + 74 + i * step, bw, Math.min(54, step - 10), label, fn, { accent })),
+      ...items.map(([label, fn, accent], i) => button(this, colX, first + i * step, bw, bh, label, fn, { accent })),
     ];
     layer.initial(buttons[0]!.nav);
     // Buttons slide in one after another.
@@ -105,15 +129,22 @@ export class TitleScene extends Phaser.Scene {
 
     // Progress strip.
     const owned = p.owned.length;
-    const stats = `${formatGold(p.gold)} scraps   ·   ${p.cleared.length}/150 levels   ·   ${owned}/12 specials`;
+    const stats = `${formatGold(p.gold)} scraps   ·   ${p.cleared.length}/150 levels   ·   ${owned}/12 specials${p.cheat ? '   ·   CHEAT ON' : ''}`;
     text(this, 20, height - 34, stats, 18, CSS.gold).setDepth(20);
+    const note = TitleScene.notice;
+    if (note && note.until > this.game.loop.time) {
+      const msg = text(this, colX, first + items.length * step + 10, note.text, 16, CSS.gold, { title: true }).setOrigin(0.5, 0).setDepth(20);
+      msg.setStroke('#0b0f2a', 6);
+      this.tweens.add({ targets: msg, alpha: 0, delay: Math.max(0, note.until - this.game.loop.time - 600), duration: 600 });
+    }
     const steam = platform.steam();
     text(this, width - 20, height - 34, steam.running && steam.name ? `${steam.name}  ·  v0.1` : 'v0.1', 14, CSS.dim).setOrigin(1, 0).setDepth(20);
   }
 
   /**
-   * The rooftop at dusk. Depths: 0 sky and valley, 1 stars, 2 the blast, 4 the parapet and floor, 5 props, 6 steam,
-   * 7 the bomb in flight, 8 the cadet, 9 the flash; the menu is above everything (20).
+   * The rooftop at dusk. Depths: 0 sky and valley, 1 stars, 2 the blast, 2.5 the robot patrol, 4 the parapet and
+   * floor, 5 props and the pillar, 6 steam, 7 the bomb in flight, 8 the cadet, 9 the flash; the menu is above
+   * everything (20).
    */
   private world(width: number, height: number): void {
     const c = ctx();
@@ -121,8 +152,11 @@ export class TitleScene extends Phaser.Scene {
     const hz = height * TITLE_LAYOUT.horizon;
     const wallTop = height * TITLE_LAYOUT.wallTop;
     const wallBottom = height * TITLE_LAYOUT.wallBottom;
-    const cadetX = width * 0.73;
-    const { far, near } = registerTitleBackdrop(this, width, height, cadetX - width * 0.035);
+    // He stands on the deck in front of the parapet, his helmet against the low sun.
+    const cadetX = width * 0.71;
+    const feetY = height * 0.905;
+    const scale = (height * 0.47) / 124;
+    const { far, near } = registerTitleBackdrop(this, width, height, cadetX - width * 0.02);
     this.add.image(0, 0, far).setOrigin(0).setDepth(0);
     this.add.image(0, 0, near).setOrigin(0).setDepth(4);
     // Stars twinkling high up, and the odd shooting star.
@@ -132,8 +166,18 @@ export class TitleScene extends Phaser.Scene {
     // The antenna on the parapet, its warning light blinking.
     const antenna = this.add.image(width * 0.43, wallTop + height * 0.006, 'title_antenna').setOrigin(0.5, 1).setScale((height * 0.2) / 320).setDepth(5);
     const beacon = this.add.image(antenna.x, antenna.y - height * 0.2 * 0.93, 'dot_pink').setBlendMode(Phaser.BlendModes.ADD).setScale(height / 1000).setDepth(5);
-    // Supply crates by the wall, to his left.
-    this.add.image(width * 0.94, wallBottom + height * 0.115, 'title_crates').setOrigin(0.5, 1).setScale((height * 0.23) / 300).setDepth(5);
+    // The pillar he leans on (owner), its left face at his shoulder, standing on the deck beside him.
+    const ps = (feetY - height * 0.14) / 860;
+    const pillarX = cadetX + 39 * scale - 260 * 0.13 * ps;
+    const pillarBase = feetY + 3 * scale;
+    const shade = this.add.graphics().setDepth(5);
+    shade.fillStyle(0x05060f, 0.45).fillEllipse(pillarX + 130 * ps, pillarBase - 2, 300 * ps, 34 * ps);
+    this.add.image(pillarX, pillarBase, 'title_pillar').setOrigin(0, 1).setScale(ps).setDepth(5);
+    const pillarLight = this.add.image(pillarX + 130 * ps, pillarBase - 860 * ps + 0.037 * 860 * ps, 'dot_pink')
+      .setBlendMode(Phaser.BlendModes.ADD).setScale(height / 700).setDepth(5);
+    // Supply crates by the wall, past the pillar.
+    const crateW = (height * 0.23) / 300 * 320;
+    this.add.image(pillarX + 260 * ps + crateW * 0.38, wallBottom + height * 0.115, 'title_crates').setOrigin(0.5, 1).setScale((height * 0.23) / 300).setDepth(5);
     // A vent in the floor letting off steam, between the menu and the cadet.
     const ventX = width * 0.57;
     const ventY = wallBottom + height * 0.05;
@@ -143,24 +187,29 @@ export class TitleScene extends Phaser.Scene {
     const steam = Array.from({ length: 8 }, () => this.add.image(ventX, ventY, 'smoke').setDepth(6).setTint(0xb8b0d8));
 
     const show = new TitleShow(this, {
-      // Sitting on the floor with his back to the wall.
       x: cadetX,
-      y: wallBottom + height * 0.035,
-      scale: (height * 0.4) / 108,
+      y: feetY,
+      scale,
+      horizon: hz,
+      arc: height * 0.42,
       landX: width * 0.535,
-      landY: hz + (wallTop - hz) * 0.25,
+      landY: hz + (wallTop - hz) * 0.42,
       blast: height * 0.03,
+      bot: height * 0.045,
       depthBlast: 2,
+      depthBots: 2.5,
       depthFlight: 7,
       depthCadet: 8,
       depthFlash: 9,
     }, (id, vol, rate) => c.sfx(id, rate === undefined ? { vol } : { vol, rate }));
+    this.show = show;
 
     const onUpdate = () => {
       const t = this.game.loop.time / 1000;
       show.update(t);
       stars.forEach((s, i) => s.setAlpha(0.35 + 0.65 * Math.abs(Math.sin(t * (0.6 + (i % 7) * 0.23) + i))));
       beacon.setAlpha(Math.sin(t * 3.1) > 0.55 ? 1 : 0.15);
+      pillarLight.setAlpha(Math.sin(t * 2.3 + 1.7) > 0.4 ? 1 : 0.2);
       // A shooting star every few seconds.
       const sk = (t % 5.3) / 0.65;
       if (sk < 1) {
