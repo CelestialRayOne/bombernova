@@ -1,8 +1,8 @@
 // Battle, local play: the match setup (owner, 2026-12-15). Arena (level type, Classic or Escalating hazards), rules
 // (rounds as "first to N", no time limit, sudden death off by default and from 3:00 when on, teams), power-ups found
-// in bricks (two sliders: 50% of bricks, 10% special by default) and up to 8 players (you and bots: Easy / Normal /
-// Hard). The battle rules themselves come in a later update, so START waits for them; the setup is saved as you
-// change it.
+// in bricks (two sliders: 50% of bricks, 10% special by default) and up to 8 players (you, bots Easy / Normal / Hard,
+// and friends on this PC). The setup is saved as you change it. START: with friends, the lobby first, where each one
+// joins on their controller or keys.
 import Phaser from 'phaser';
 import {
   ARENA_TYPES, type ArenaType, BATTLE_PEAK, battlePlayers, battleProblem, BOT_LEVELS, FIRST_TO, HAZARDS, MAX_BATTLE_PLAYERS,
@@ -14,6 +14,7 @@ import { header } from '../screens';
 import { ctx } from '../services';
 import { button, drawPanel, menuBackdrop, text } from '../ui';
 import { selector, slider } from '../widgets';
+import { newMatch } from '../match';
 import { arenaName } from './SurvivalSetupScene';
 
 export const TEAM_NAMES = ['RED', 'BLUE', 'GREEN', 'YELLOW'] as const;
@@ -143,8 +144,8 @@ export class BattleSetupScene extends Phaser.Scene {
       const lx = px + 36;
       const kind = i === 0
         ? (text(this, lx + 14, ry + prh / 2, 'YOU', 16, CSS.lime, { title: true }).setOrigin(0, 0.5), null)
-        : selector(this, lx, ry, kindW, prh, '', ['BOT', 'EMPTY'], s.kind === 'empty' ? 1 : 0, (k) => {
-          s.kind = k === 0 ? 'bot' : 'empty';
+        : selector(this, lx, ry, kindW, prh, '', ['BOT', 'PLAYER', 'EMPTY'], s.kind === 'empty' ? 2 : s.kind === 'player' ? 1 : 0, (k) => {
+          s.kind = k === 0 ? 'bot' : k === 1 ? 'player' : 'empty';
           save();
           refreshPlayers();
         }, { id: `slot${i}`, valueW: kindW - 8, size: 15 });
@@ -167,17 +168,23 @@ export class BattleSetupScene extends Phaser.Scene {
       }
       const problem = battleProblem(b);
       const n = battlePlayers(b);
+      const people = b.slots.filter((s) => s.kind === 'player').length;
       const teams = new Set(b.slots.filter((s) => s.kind !== 'empty').map((s) => s.team)).size;
-      status.setText(problem ?? `${n} players  ·  ${b.teams ? `${teams} teams` : 'every cadet for themselves'}  ·  no time limit  ·  flames kill instantly, no upgrades`);
+      status.setText(problem ?? `${n} players${people > 1 ? ` (${people} on this PC)` : ''}  ·  ${b.teams ? `${teams} teams` : 'every cadet for themselves'}  ·  flames kill instantly, no upgrades`);
       status.setColor(problem ? CSS.red : CSS.dim);
+      start.setEnabled(!problem);
     };
-    refreshPlayers();
 
-    // ---- Start (the rules come in a later update) ----
+    // ---- Start: straight in, or the lobby first when friends play too ----
     const sy = Math.min(height - 40, py + ph + 66);
-    const start = button(this, width / 2, sy, 300, 54, 'START BATTLE', () => {}, { accent: UI.lime, size: 22, navId: 'start' });
-    start.setEnabled(false);
-    text(this, width / 2 + 166, sy, 'Battle rules arrive in a\nlater update. Your setup\nis saved.', 13, CSS.mute).setOrigin(0, 0.5);
+    const start = button(this, width / 2, sy, 300, 54, 'START BATTLE', () => {
+      if (battleProblem(b)) return;
+      save();
+      const people = b.slots.filter((s) => s.kind === 'player').length;
+      if (people > 1) this.scene.start('Lobby', { mode: 'battle', need: people });
+      else this.scene.start('Play', { level: 1, battle: newMatch(b, null) });
+    }, { accent: UI.lime, size: 22, navId: 'start' });
+    refreshPlayers();
 
     layer.initial(typeSel.nav);
   }

@@ -2,7 +2,8 @@
 // their keyboard set (at most two players share the keyboard, each with their own keys from Settings); a controller
 // then belongs to its player until they leave with B (a keyboard player leaves with their pause key). Joined players
 // press A or their bomb key again when they're ready, and once everyone is, the game starts after a short countdown.
-// Suits go by seat: blue (player 1), yellow, red, orange.
+// Co-op: suits go by seat, blue (player 1), yellow, red, orange. Battle: one seat for each person slot of the setup,
+// in that slot's colour; the bots there fill the rest.
 import Phaser from 'phaser';
 import { MAX_COOP_PLAYERS } from '../../core/modes';
 import { defaultKeys2 } from '../../core/progress';
@@ -10,6 +11,7 @@ import { LEVEL_COUNT } from '../../core/types';
 import { CADET_COLORS, cadetPrefix, PLAYER_TINTS } from '../art/cadet';
 import { CSS, UI } from '../config';
 import { keyLabel } from '../input';
+import { newMatch } from '../match';
 import { NavLayer } from '../nav';
 import { padsPressing } from '../pad';
 import { deviceName, type LocalPlayer, type PlayDevice, sameDevice } from '../party';
@@ -18,7 +20,7 @@ import { ctx } from '../services';
 import { button, drawPanel, menuBackdrop, text } from '../ui';
 import * as V from '../vignettes';
 
-export type LobbyMode = 'coop';
+export type LobbyMode = 'coop' | 'battle';
 
 interface Seat {
   device: PlayDevice;
@@ -30,6 +32,8 @@ export interface LobbyData {
   seats?: Seat[];
   /** The start countdown, carried over when the screen is rebuilt (-1: not counting). */
   count?: number;
+  /** Battle: how many people the setup has seats for (all must join). */
+  need?: number;
 }
 
 /** Seconds from everyone being ready to the game starting. */
@@ -38,6 +42,7 @@ const COUNTDOWN = 3;
 export class LobbyScene extends Phaser.Scene {
   static readonly KEY = 'Lobby';
   private mode: LobbyMode = 'coop';
+  private need = 0;
   private seats: Seat[] = [];
   private padPrev = new Map<number, { a: boolean; b: boolean }>();
   private countT = -1;
@@ -50,16 +55,24 @@ export class LobbyScene extends Phaser.Scene {
 
   init(data: LobbyData): void {
     this.mode = data.mode ?? 'coop';
+    this.need = data.need ?? 0;
     this.seats = (data.seats ?? []).map((s) => ({ ...s }));
     this.countT = data.count ?? -1;
   }
 
   private get max(): number {
-    return MAX_COOP_PLAYERS;
+    return this.mode === 'battle' ? this.need : MAX_COOP_PLAYERS;
   }
 
   private get min(): number {
-    return 2;
+    return this.mode === 'battle' ? this.need : 2;
+  }
+
+  /** Each seat's suit: co-op by seat; Battle by the setup slot it stands for. */
+  private colorOf(i: number): number {
+    if (this.mode !== 'battle') return i;
+    const slots = ctx().progress.modes.battle.slots;
+    return slots.map((s, k) => (s.kind === 'player' ? k : -1)).filter((k) => k >= 0)[i] ?? i;
   }
 
   create(): void {
@@ -73,7 +86,7 @@ export class LobbyScene extends Phaser.Scene {
     // The lobby reads every key and controller itself: menu navigation stays out of the way (the mouse still works).
     const layer = new NavLayer(this, { back });
     layer.suspended = true;
-    const top = header(this, 'SAME SCREEN', back, 'CO-OP CAMPAIGN · UP TO 4 CADETS');
+    const top = header(this, 'SAME SCREEN', back, this.mode === 'battle' ? `BATTLE · ${this.need} PLAYERS ON THIS PC` : 'CO-OP CAMPAIGN · UP TO 4 CADETS');
     const { width, height } = this.scale;
     const keys1 = c.progress.settings.keys;
     const keys2 = c.progress.settings.keys2 ?? defaultKeys2();
@@ -91,14 +104,15 @@ export class LobbyScene extends Phaser.Scene {
     for (let i = 0; i < n; i++) {
       const seat = this.seats[i];
       const x = x0 + i * (sw + gap);
-      const plate = CADET_COLORS[i]!.plate;
+      const col = this.colorOf(i);
+      const plate = CADET_COLORS[col]!.plate;
       const css = `rgb(${plate[0]},${plate[1]},${plate[2]})`;
       const g = this.add.graphics();
-      drawPanel(g, x, y0, sw, sh, seat ? PLAYER_TINTS[i]! : UI.edge, 18, UI.panel, seat ? 0.95 : 0.7);
+      drawPanel(g, x, y0, sw, sh, seat ? PLAYER_TINTS[col]! : UI.edge, 18, UI.panel, seat ? 0.95 : 0.7);
       text(this, x + sw / 2, y0 + 26, `PLAYER ${i + 1}`, 20, seat ? css : CSS.mute, { title: true }).setOrigin(0.5);
       const cont = this.add.container(0, 0);
       const feet = y0 + sh * 0.66;
-      V.cadet(this, cont, x + sw / 2, feet, sh * 0.42, { dir: 2, prefix: cadetPrefix(i), phase: i * 0.7 });
+      V.cadet(this, cont, x + sw / 2, feet, sh * 0.42, { dir: 2, prefix: cadetPrefix(col), phase: i * 0.7 });
       if (!seat) {
         // An empty seat: the suit as a faint shape, waiting.
         cont.setAlpha(0.18);
@@ -133,7 +147,7 @@ export class LobbyScene extends Phaser.Scene {
   }
 
   private restart(): void {
-    this.scene.restart({ mode: this.mode, seats: this.seats, count: this.countT } satisfies LobbyData);
+    this.scene.restart({ mode: this.mode, seats: this.seats, count: this.countT, need: this.need } satisfies LobbyData);
   }
 
   private refresh(): void {
@@ -141,7 +155,10 @@ export class LobbyScene extends Phaser.Scene {
     const ok = n >= this.min;
     this.startBtn.setEnabled(ok);
     if (this.countT >= 0) this.countText.setText(`STARTING IN ${Math.ceil(this.countT)}`).setColor(CSS.lime);
-    else if (!ok) this.countText.setText(n === 0 ? 'Two players or more.' : 'One more player to go.').setColor(CSS.dim);
+    else if (!ok) {
+      const left = this.min - n;
+      this.countText.setText(this.mode === 'battle' ? `${left} more to join.` : n === 0 ? 'Two players or more.' : 'One more player to go.').setColor(CSS.dim);
+    }
     else this.countText.setText('Everyone ready? The game starts when all players are.').setColor(CSS.dim);
   }
 
@@ -215,14 +232,19 @@ export class LobbyScene extends Phaser.Scene {
   /** Everyone in: off to the game. */
   private begin(): void {
     if (this.seats.length < this.min) return;
-    const party: LocalPlayer[] = this.seats.map((s, i) => ({ device: s.device, color: i }));
     const c = ctx();
-    c.party = party;
     c.sfx('uiClick');
+    if (this.mode === 'battle') {
+      this.scene.start('Play', { level: 1, battle: newMatch(c.progress.modes.battle, this.seats.map((s) => s.device)) });
+      return;
+    }
+    const party: LocalPlayer[] = this.seats.map((s, i) => ({ device: s.device, color: i }));
+    c.party = party;
     this.scene.start('Play', { level: Math.min(c.progress.unlocked, LEVEL_COUNT), players: party });
   }
 
   private leave(): void {
-    this.scene.start('Menu', { menu: 'coop' });
+    if (this.mode === 'battle') this.scene.start('BattleSetup');
+    else this.scene.start('Menu', { menu: 'coop' });
   }
 }

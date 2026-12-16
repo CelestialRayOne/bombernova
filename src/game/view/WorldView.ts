@@ -2,7 +2,8 @@
 import Phaser from 'phaser';
 import { nearestPlayer, SCRAP_BURST } from '../../core/combat';
 import { BLEED_OUT, REVIVE_TIME } from '../../core/coop';
-import { SPECIAL_NUMBERS } from '../../core/progress';
+import { CURSE_NAMES, type PowerId } from '../../core/powers';
+import { SPECIAL_NUMBERS, SPECIALS } from '../../core/progress';
 import { DX, DY, Tile } from '../../core/types';
 import type { Bomb, Explosion, GameEvent, Pickup, Player, Projectile, Robot, Telegraph, World } from '../../core/world';
 import { BELT_FRAMES, CRATE_VARIANTS, FLAME_FRAMES, FLOOR_VARIANTS, WALL_VARIANTS } from '../art/textures';
@@ -85,6 +86,7 @@ export class WorldView {
   private readonly heads: {
     bar: Phaser.GameObjects.Graphics | null; ghost: Phaser.GameObjects.Graphics | null; hp: number; hitT: number; tag: Phaser.GameObjects.Text | null;
     down: Phaser.GameObjects.Graphics | null; sparkT: number;
+    skull: Phaser.GameObjects.Image | null; ring: Phaser.GameObjects.Graphics | null;
   }[] = [];
   /** Each player's suit (an index into CADET_COLORS), by player id. */
   private readonly colors: readonly number[];
@@ -100,7 +102,15 @@ export class WorldView {
   private beltT = 0;
   shakeEnabled = true;
 
-  constructor(scene: Phaser.Scene, w: World, colors?: readonly number[]) {
+  /** Battle: each cadet's tag (P1, CPU...) and team colour (a ring at its feet), by player id. */
+  private readonly labels: readonly string[] | null;
+  private readonly teamColors: readonly (number | null)[] | null;
+  /** Sudden death: the floor marks of steel about to land, by cell. */
+  private readonly sdMarks = new Map<number, Phaser.GameObjects.Graphics>();
+
+  constructor(scene: Phaser.Scene, w: World, colors?: readonly number[], look: { labels?: readonly string[]; teamColors?: readonly (number | null)[] } = {}) {
+    this.labels = look.labels ?? null;
+    this.teamColors = look.teamColors ?? null;
     this.scene = scene;
     this.w = w;
     this.widthPx = w.W * T;
@@ -447,6 +457,30 @@ export class WorldView {
         }
         break;
       }
+      case 'power': {
+        const name = ev.power === 'curse' ? null : WorldView.powerName(ev.power);
+        if (name) this.floatText(wx(ev.x), wy(ev.y) - 120, name, ev.power === 'bomb' || ev.power === 'flame' || ev.power === 'speed' ? CSS.cyan : CSS.gold, 30);
+        this.sparks.explode(8, wx(ev.x), wy(ev.y) - 30);
+        break;
+      }
+      case 'cursed': {
+        const p = this.w.players[ev.pid];
+        if (p && ev.curse) {
+          this.floatText(wx(p.x), wy(p.y) - 130, `CURSED: ${CURSE_NAMES[ev.curse]}`, '#d070ff', 30);
+          this.ring(wx(p.x), wy(p.y), 0xb04aff, 80);
+        }
+        break;
+      }
+      case 'powerBurn':
+        this.sparks.explode(6, wx(ev.x), wy(ev.y) - 20);
+        this.smoke.explode(3, wx(ev.x), wy(ev.y) - 20);
+        break;
+      case 'wallWarn':
+        this.markFall(ev.x, ev.y);
+        break;
+      case 'wallDrop':
+        this.dropWall(ev.x, ev.y);
+        break;
       case 'playerRevive':
         this.ring(wx(ev.x), wy(ev.y), 0x3ee8ff, 90);
         this.floatText(wx(ev.x), wy(ev.y) - 120, 'REVIVED!', CSS.cyan, 28);
@@ -596,6 +630,54 @@ export class WorldView {
       fontFamily: FONT_UI, fontSize: `${size}px`, fontStyle: 'bold', color, stroke: '#060a1c', strokeThickness: 5,
     }).setOrigin(0.5).setDepth(9800);
     this.scene.tweens.add({ targets: t, y: y - 50, alpha: 0, duration: 800, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
+  }
+
+  /** Sudden death: a red mark on the floor where steel is about to land, darkening as it comes. */
+  private markFall(x: number, y: number): void {
+    const i = y * this.w.W + x;
+    const g = this.scene.add.graphics().setDepth(D_OVER + 0.5);
+    this.sdMarks.set(i, g);
+    const px = wx(x);
+    const py = wy(y);
+    const state = { k: 0 };
+    this.scene.tweens.add({
+      targets: state, k: 1, duration: 750, onUpdate: () => {
+        g.clear();
+        g.fillStyle(0x000000, 0.2 + 0.4 * state.k).fillRect(px - T / 2, py - T / 2, T, T);
+        g.lineStyle(5, 0xff3a4a, 0.5 + 0.5 * state.k).strokeRect(px - T / 2 + 4, py - T / 2 + 4, T - 8, T - 8);
+        const s = (T / 2) * (1.4 - 0.4 * state.k);
+        g.lineStyle(3, 0xff8a8a, 0.4 + 0.4 * state.k).strokeRect(px - s, py - s, s * 2, s * 2);
+      },
+    });
+  }
+
+  /** Sudden death: a block of steel drops onto its cell with a thud (whatever was there is gone). */
+  private dropWall(x: number, y: number): void {
+    const i = y * this.w.W + x;
+    this.sdMarks.get(i)?.destroy();
+    this.sdMarks.delete(i);
+    const crate = this.crates.get(i);
+    if (crate) {
+      crate.destroy();
+      this.crates.delete(i);
+    }
+    const q = this.quantum.get(i);
+    if (q) {
+      q.wall.destroy();
+      q.ghost.destroy();
+      this.quantum.delete(i);
+    }
+    const bx = wx(x);
+    const by = wy(y) + T / 2;
+    const img = this.scene.add.image(bx, by - 700, `wall_${this.w.info.type}_${(x * 5 + y * 3) % WALL_VARIANTS}`).setOrigin(0.5, 1).setDepth(row(y));
+    this.walls.set(i, img);
+    this.scene.tweens.add({
+      targets: img, y: by, duration: 200, ease: 'Quad.easeIn', onComplete: () => {
+        this.smoke.explode(4, bx, by - 20);
+        this.sparks.explode(3, bx, by - 10);
+        this.shake(0.002, 60);
+      },
+    });
   }
 
   shake(intensity: number, duration: number): void {
@@ -845,7 +927,12 @@ export class WorldView {
       let img = this.pickups.get(pk.id);
       if (!img) {
         // Scraps: their size shows their worth, the look within a size is random (owner).
-        img = this.scene.add.image(0, 0, pk.kind === 'special' || pk.kind === 'upgrade' ? 'orb' : `scrap_${pk.tier ?? (pk.kind === 'goldBig' ? 2 : 0)}_${(pk.id * 7) % 3}`);
+        img = this.scene.add.image(0, 0, pk.kind === 'special' || pk.kind === 'upgrade' || pk.kind === 'power' ? 'orb' : `scrap_${pk.tier ?? (pk.kind === 'goldBig' ? 2 : 0)}_${(pk.id * 7) % 3}`);
+        // Battle power-ups: special ones in gold, the curse in purple, the rest in the arena's cyan.
+        if (pk.kind === 'power') {
+          const p = pk.power;
+          img.setTint(p === 'curse' ? 0xb04aff : p === 'bomb' || p === 'flame' || p === 'speed' ? 0x7ff6ff : 0xffd23a).setAlpha(0.6);
+        }
         // Specials and upgrades show what they are (owner): the icon over a soft glow.
         if (pk.kind === 'upgrade') img.setTint(0xffd23a).setAlpha(0.55);
         if (pk.kind === 'special') img.setAlpha(0.55);
@@ -853,7 +940,7 @@ export class WorldView {
       }
       const pop = Math.min(1, pk.age / 0.25);
       let hop = pk.age < 0.4 ? -Math.sin((pk.age / 0.4) * Math.PI) * 30 : 0;
-      const big = pk.kind === 'special' || pk.kind === 'upgrade';
+      const big = pk.kind === 'special' || pk.kind === 'upgrade' || pk.kind === 'power';
       const bob = Math.sin(time * 4 + pk.id) * (big ? 8 : 3);
       // Scraps burst out of a wreck in an arc onto their tiles (owner).
       let px = pk.x;
@@ -868,7 +955,8 @@ export class WorldView {
       } else if (!big) img.rotation = 0;
       img.setPosition(wx(px), wy(py) + hop + bob - (big ? 20 : 0)).setDepth(row(pk.y) - 25).setScale(pop * (big ? 1.15 + Math.sin(time * 5) * 0.06 : 0.85));
       if (big) img.rotation = Math.sin(time * 2) * 0.15;
-      const iconKey = pk.kind === 'special' && this.w.info.reward ? `icon_sp_${this.w.info.reward}` : pk.kind === 'upgrade' && pk.upgrade ? `icon_${pk.upgrade}` : null;
+      const iconKey = pk.kind === 'special' && this.w.info.reward ? `icon_sp_${this.w.info.reward}` : pk.kind === 'upgrade' && pk.upgrade ? `icon_${pk.upgrade}`
+        : pk.kind === 'power' && pk.power ? WorldView.powerIcon(pk.power) : null;
       let icon = this.pickupIcons.get(pk.id);
       if (iconKey && !icon) {
         icon = this.scene.add.image(0, 0, iconKey);
@@ -1076,20 +1164,57 @@ export class WorldView {
         deathKind: p.deathKind, won: p.won, wonT: p.wonT, time, downed,
       });
       if (p.won && p.wonT < 0.05) this.ring(x, y - 40, 0x7ff6ff, 120);
-      const h = (this.heads[p.id] ??= { bar: null, ghost: null, hp: -1, hitT: 0, tag: null, down: null, sparkT: 0 });
+      const h = (this.heads[p.id] ??= { bar: null, ghost: null, hp: -1, hitT: 0, tag: null, down: null, sparkT: 0, skull: null, ring: null });
       this.syncHeadBar(x, y, time, p, h);
       this.syncGhostTimer(x, y, time, p, h);
       this.syncDowned(x, y, time, p, h);
+      this.syncBattleMarks(x, y, time, p, h);
       // With several cadets, each has its player's tag over its head in its suit's colour.
       if (many) {
         if (!h.tag) {
           const col = CADET_COLORS[this.colors[p.id] ?? p.id]!.plate;
-          h.tag = this.scene.add.text(0, 0, `P${p.id + 1}`, { fontFamily: FONT_UI, fontSize: '44px', fontStyle: 'bold', color: `rgb(${col[0]},${col[1]},${col[2]})`, stroke: '#060a1c', strokeThickness: 6 })
+          h.tag = this.scene.add.text(0, 0, this.labels?.[p.id] ?? `P${p.id + 1}`, { fontFamily: FONT_UI, fontSize: '44px', fontStyle: 'bold', color: `rgb(${col[0]},${col[1]},${col[2]})`, stroke: '#060a1c', strokeThickness: 6 })
             .setOrigin(0.5, 1).setDepth(9601);
         }
-        h.tag.setPosition(x, downed ? y - 216 : y - 196).setVisible((!p.dead || downed) && !p.won);
+        // Kept below the top edge, so a cadet on the first row still shows its tag.
+        h.tag.setPosition(x, Math.max(T * 0.72, downed ? y - 216 : y - 196)).setVisible((!p.dead || downed) && !p.won);
       }
     }
+  }
+
+  /** Battle: the team ring at a cadet's feet, and the curse's skull bobbing over its head. */
+  private syncBattleMarks(x: number, y: number, time: number, p: Player, h: { skull: Phaser.GameObjects.Image | null; ring: Phaser.GameObjects.Graphics | null }): void {
+    const team = this.teamColors?.[p.id] ?? null;
+    if (team !== null) {
+      if (!h.ring) h.ring = this.scene.add.graphics();
+      h.ring.clear().setDepth(row(p.y) - 11.5).setVisible(!p.dead);
+      h.ring.lineStyle(7, team, 0.85).strokeEllipse(x, y - 6, 92, 34);
+      h.ring.lineStyle(3, 0xffffff, 0.35).strokeEllipse(x, y - 6, 92, 34);
+    }
+    if (p.curse && !p.dead) {
+      if (!h.skull) h.skull = this.scene.add.image(0, 0, 'icon_curse').setDepth(9602);
+      const left = p.curseT ?? 0;
+      const blink = left < 3 && Math.floor(time * 8) % 2 === 0;
+      h.skull.setVisible(!blink).setPosition(x, y - 250 + Math.sin(time * 4) * 8).setScale(1.25 + Math.sin(time * 9) * 0.06);
+    } else h.skull?.setVisible(false);
+  }
+
+  /** A power-up's picture (the Gear Shop's icons; the curse is a skull). */
+  static powerIcon(power: PowerId): string {
+    if (power === 'bomb') return 'icon_bombs';
+    if (power === 'flame') return 'icon_range';
+    if (power === 'speed') return 'icon_speed';
+    if (power === 'curse') return 'icon_curse';
+    return `icon_sp_${power}`;
+  }
+
+  /** What a power-up is called when it is picked up. */
+  static powerName(power: PowerId): string {
+    if (power === 'bomb') return '+1 BOMB';
+    if (power === 'flame') return 'FLAME UP';
+    if (power === 'speed') return 'SPEED UP';
+    if (power === 'curse') return 'CURSED!';
+    return SPECIALS[power].name.toUpperCase();
   }
 
   /**

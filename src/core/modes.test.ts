@@ -28,7 +28,7 @@ describe('Battle and Survival setups (owner, 2026-12-15)', () => {
     expect(sanitizeModes(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
 
     const bad = sanitizeModes({
-      battle: { arena: 'lava', firstTo: 9, powerups: 0.523, specials: 3, slots: [{ kind: 'bot' }, { kind: 'player', team: 9 }] },
+      battle: { arena: 'lava', firstTo: 9, powerups: 0.523, specials: 3, slots: [{ kind: 'bot' }, { kind: 'player', team: 9 }, { kind: 'alien' }] },
       survival: { arena: 42, hazards: 'wild' },
     });
     expect(bad.battle.arena).toBe('regular');
@@ -36,7 +36,9 @@ describe('Battle and Survival setups (owner, 2026-12-15)', () => {
     expect(bad.battle.powerups).toBe(0.5); // rounded to 5% steps
     expect(bad.battle.specials).toBe(1);
     expect(bad.battle.slots[0]!.kind).toBe('player'); // slot 1 is always you
-    expect(bad.battle.slots[1]).toEqual({ kind: 'bot', team: 1, bot: 'normal' }); // only you are a player
+    // Friends on this PC may take other seats (game modes, milestone 5); a broken team or kind falls back.
+    expect(bad.battle.slots[1]).toEqual({ kind: 'player', team: 1, bot: 'normal' });
+    expect(bad.battle.slots[2]).toEqual({ kind: 'bot', team: 0, bot: 'normal' });
     expect(bad.survival.arena).toBe('regular');
     expect(bad.survival.hazards).toBe('escalating');
     expect(sanitizeModes(null)).toEqual(defaultModes());

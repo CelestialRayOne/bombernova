@@ -1,10 +1,13 @@
 // The simulation entry points: build a level, advance it by one fixed step.
+import { sideOf, updateBattle } from './battle';
 import { updateBombs, updateExplosions } from './bombs';
+import { botInput } from './bots';
 import { checkAllDown } from './coop';
 import { updateAttacks, updateBoss } from './boss';
 import { generate, newPlayer } from './gen';
 import { initHazards, updateHazards, updatePickups, winLevel } from './hazards';
 import { levelInfo } from './levels';
+import { updateCurses } from './powers';
 import { updatePlayer } from './player';
 import { computeField, robotsAlive, updateRobots } from './robots';
 import { isSoft, isWall, nearestCell } from './physics';
@@ -91,7 +94,9 @@ export function step(w: World, input: Input | readonly Input[] = NO_INPUT, dt = 
     computeField(w, w.field, false);
     computeField(w, w.fieldGhost, true);
   }
-  for (const p of w.players) updatePlayer(w, inputs[p.id] ?? NO_INPUT, dt, p);
+  // Battle bots play from what they see in the world (bots.ts); everyone else from their own input.
+  const side = (q: Player) => sideOf(w, q);
+  for (const p of w.players) updatePlayer(w, p.bot ? botInput(w, p, dt, side) : inputs[p.id] ?? NO_INPUT, dt, p);
   updateBombs(w, dt);
   updateExplosions(w, dt);
   updateRobots(w, dt);
@@ -99,6 +104,12 @@ export function step(w: World, input: Input | readonly Input[] = NO_INPUT, dt = 
   updateAttacks(w, dt);
   updateHazards(w, dt);
   updatePickups(w, dt);
+  // Battle: curses, the round's clock and how it ends (no portal, no robots).
+  if (w.battle) {
+    updateCurses(w, dt);
+    updateBattle(w, dt);
+    return;
+  }
 
   // Portal: unlocks when every enemy is gone; a portal found early stays locked (owner).
   // Every level, boss levels included, is finished through the portal (owner).

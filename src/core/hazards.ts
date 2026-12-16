@@ -3,6 +3,7 @@
 import { damagePlayer, killPlayer, SCRAP_BURST } from './combat';
 import { crushCheck } from './player';
 import { isSoft, isWall, nearestCell, robotBlocked } from './physics';
+import { applyPower } from './powers';
 import { DX, DY, type Dir } from './types';
 import type { Player, World } from './world';
 
@@ -198,8 +199,10 @@ function updateAsteroids(w: World, dt: number): void {
   let target: [number, number] | null = null;
   const px = Math.round(p.x);
   const py = Math.round(p.y);
-  // Big rocks on later levels (owner): 2x2 and 3x3, rarer than the small ones.
-  const size = asteroidSize(w.info.level, w.rng.next());
+  // Big rocks on later levels (owner): 2x2 and 3x3, rarer than the small ones. Escalating hazards: the level they
+  // have grown to.
+  const lv = w.hazardLevel ?? w.info.level;
+  const size = asteroidSize(lv, w.rng.next());
   // The whole footprint must be open floor.
   const fits = (x: number, y: number) => {
     for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) if (!ok(x + dx, y + dy)) return false;
@@ -224,7 +227,7 @@ function updateAsteroids(w: World, dt: number): void {
   w.telegraphs.push({
     id: w.nextId++, cells, t: 1.7, total: 1.7, damage: 0, style: 'asteroid',
     hpFraction: 0.45, knockback: true, hold: 0, fired: false,
-    kbRadius: asteroidKnockRadius(w.info.level) * ASTEROID_KB_SCALE[size - 1]!, kbDist: asteroidKnockDist(w.info.level) + (size - 1) * 1.2, kbWalls: true,
+    kbRadius: asteroidKnockRadius(lv) * ASTEROID_KB_SCALE[size - 1]!, kbDist: asteroidKnockDist(lv) + (size - 1) * 1.2, kbWalls: true,
   });
   const c = (size - 1) / 2;
   w.events.push({ e: 'asteroidWarn', x: target[0] + c, y: target[1] + c });
@@ -410,6 +413,11 @@ export function updatePickups(w: World, dt: number): void {
   for (const pk of w.pickups) {
     const p = alive.find((q) => Math.hypot(pk.x - q.x, pk.y - q.y) < 0.6);
     if (p && pk.age > (pk.fromX !== undefined ? SCRAP_BURST : 0.25)) {
+      // Battle power-ups (powers.ts).
+      if (pk.kind === 'power') {
+        if (pk.power) applyPower(w, p, pk.power);
+        continue;
+      }
       if (pk.kind === 'special') {
         // Unlocked on the spot; the level still ends through the portal (owner).
         w.rewardTaken = true;

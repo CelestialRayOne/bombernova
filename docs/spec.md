@@ -587,9 +587,9 @@ levels, pricier than basic upgrades **(owner)**.
 
 ## Game modes (owner, 2026-12-15)
 
-Built so far: the menus, the Battle and Survival setups (saved with the progress), several cadets in one level, and the
-co-op campaign on one screen (below). Still to come: online play (it needs the Steamworks SDK), Battle, Survival, then
-Steam achievements, leaderboards and Steam Deck checks.
+Built so far: the menus, the Battle and Survival setups (saved with the progress), several cadets in one level, the
+co-op campaign on one screen and Battle (below). Still to come: online play (it needs the Steamworks SDK), Survival,
+then Steam achievements, leaderboards and Steam Deck checks.
 
 How several cadets share a level (built 2026-12-16): every cadet has its own upgrades, input and bombs; the simulation
 steps on everyone's inputs alone, so peers that swap inputs stay in step (the plan for online play: lockstep, which
@@ -621,6 +621,38 @@ Co-op on one screen (built 2026-12-16):
   (blinking in the last 3 s); now and then a spark. The wreck slumps at the knees and bends at the waist, its lights dim
   and sputtering; revived, it gets up the same way; bled out, its death starts from the slump. The cursed portal gets
   co-op's extra HP too (choice).
+
+Battle (built 2026-12-16; choices on the owner's rules):
+- The arena is made like a campaign level 31 columns wide, laid out as the level type's simplest version (no gates
+  across it), a little busier with bricks (72%); with Escalating water it has the air bubbles from the start, since
+  its tank keeps shrinking. Cadets start in the corners, then the middle of each edge; each start spot and the two
+  cells beside it are clear and safe. A new arena every round; RANDOM picks a new type every round.
+- Everyone starts with one bomb, flames two tiles out and the campaign's base speed; power-ups take you to 8 bombs,
+  flames 9 out and double speed (+0.5 a speed-up). Of the basic power-ups, bombs and flames are 40% each, speed 20%.
+  Specials: Remote Control, Line Bombs, Echo Bombs, Kick, Wall Passer, Piercing and Golden Flame, and the curse, all
+  equally likely; a special works as at its level 2 of 5 and replaces one of its kind. Flames burn power-ups left
+  lying in them (not in the blast that freed them). Anything that hurts kills: toxic sludge, laser beams, trains and
+  meteors too.
+- The curse (the classic skull): for 15 s one of six troubles, at random: half speed, too fast, tiny flames, no bombs,
+  dropping bombs wherever it goes, reversed controls. A cursed cadet who touches another passes it on (and can't catch
+  it straight back for 2 s).
+- A round ends 1.5 s after only one side is left (a draw if the last ones go down too); a card shows the winner and the
+  cups, then the next round starts in 4 s (or on a press); the first side to N wins the match: REMATCH, SETUP or MAIN
+  MENU. Pause: RESTART MATCH, SETTINGS, MATCH SETUP, QUIT (no Gear Shop). Every flame hurts everyone, teammates too;
+  teams show as a ring at the cadets' feet. Sudden death: a block every 0.15 s, its cell marked 0.75 s before it lands,
+  ring by ring until the whole arena is steel, so a round always ends (about a minute after 3:00). Escalating hazards
+  grow from the type's first campaign level to level 149's version by 3:00.
+- Bots see what a player sees: every bomb's timer, chains, echoes to come, meteors and trains on their way, falling
+  steel. They never step into a flame they can see coming, head only for cells no blast will reach, and lay a bomb
+  only where they can get away from it. Easy thinks every 0.55 s, notices danger only when it next thinks, now and
+  then (7%) lays a bomb without checking its way out, and rarely hunts; Normal thinks every 0.3 s, almost never slips
+  (1.5%) and hunts a third of the time; Hard thinks every 0.15 s, never slips, hunts most of the time, leaves the
+  curse alone and sets off remote bombs when a foe is in the blast. They hold fire when a teammate is in the blast.
+  Boxed in with no way out, they go to where the fire comes last. All of it runs from the world's own random numbers,
+  so online peers will see the same bots.
+- Same screen: setup seats 2 to 8 can be PLAYER (a friend on this PC); with more than one person, START opens the
+  lobby, a seat for each in their slot's colour. The HUD shows each cadet's tag (P1, CPU) and cups, and the round's
+  clock.
 
 - Online play: Steam lobbies (friends join from the friends list, by invite, or with a lobby code: all three, owner),
   random players through Quick Match, and Steam's relayed peer-to-peer networking. When the host leaves, the next

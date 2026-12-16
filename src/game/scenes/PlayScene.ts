@@ -4,6 +4,7 @@ import { BASIC, completionGold, deathPenalty, defaultKeys2, frontier, grantSpeci
 
 /** Chance a level's portal is cursed (owner: 10%, rolled at every level start). */
 const CURSE_CHANCE = 0.1;
+import { createBattle } from '../../core/battle';
 import { addPlayer, coopScale, createLevel, enemiesCleared, refreshLoadouts, step } from '../../core/sim';
 import { type BasicUpgrade, LEVEL_COUNT, type LevelType, STEP } from '../../core/types';
 import type { GameEvent, Player, World } from '../../core/world';
@@ -11,7 +12,10 @@ import type { LoopHandle, MusicId, SfxId } from '../../platform';
 import { registerTheme } from '../art/textures';
 import { CSS, T, TEMP_SPEED } from '../config';
 import { PlayerInput } from '../input';
+import { hex, toInt } from '../art/paint';
+import { type BattleMatch, matchWinner, newMatch, nextRound } from '../match';
 import type { LocalPlayer } from '../party';
+import { TEAM_CSS } from './BattleSetupScene';
 import { padsPressing } from '../pad';
 import { ctx } from '../services';
 import { BASIC_NAMES } from '../strings';
@@ -23,6 +27,8 @@ export interface PlayData {
   level: number;
   /** Local co-op (owner): everyone at this PC, two or more; none = one player on every device. */
   players?: LocalPlayer[];
+  /** A Battle match (owner): this round of it, instead of a campaign level. */
+  battle?: BattleMatch;
 }
 
 export interface LevelResult {
@@ -65,6 +71,11 @@ export class PlayScene extends Phaser.Scene {
   locals: LocalPlayer[] | null = null;
   /** Same-screen views (local co-op only; one player keeps the single camera). */
   split: SplitCam | null = null;
+  /** Battle: the match this round is part of (null: the campaign), and whether sudden death was announced. */
+  match: BattleMatch | null = null;
+  private sdShown = false;
+  /** Who plays each cadet on what, by player id (null: a bot, or the one player on every device). */
+  private devices: (LocalPlayer | null)[] = [];
   level = 1;
   paused = false;
   private acc = 0;
@@ -93,8 +104,10 @@ export class PlayScene extends Phaser.Scene {
 
   init(data: PlayData): void {
     this.level = Phaser.Math.Clamp(Math.floor(data.level ?? 1), 1, LEVEL_COUNT);
+    this.match = data.battle ?? null;
+    this.sdShown = false;
     // Same screen: the players given, else the co-op party still playing the campaign together.
-    const party = data.players ?? ctx().party;
+    const party = this.match ? null : data.players ?? ctx().party;
     this.locals = party && party.length > 1 ? party.map((l) => ({ ...l })) : null;
     this.lostPad = null;
     this.paused = false;
@@ -113,6 +126,62 @@ export class PlayScene extends Phaser.Scene {
   }
 
   create(): void {
+    const c = ctx();
+    const prog = c.progress;
+    if (this.match) this.createBattle();
+    else this.createCampaign();
+    const m = this.match;
+    registerTheme(this, this.world.info.type);
+    this.cameras.main.setBackgroundColor('#050814');
+    // Backdrop (parallax sky behind the arena).
+    const sky = this.add.tileSprite(0, 0, 4096, 2048, `sky_${this.world.info.type}`).setOrigin(0.5).setScrollFactor(m ? 0 : 0.15).setDepth(-100);
+    sky.setPosition(this.scale.width / 2, this.scale.height / 2);
+    this.view = m
+      ? new WorldView(this, this.world, m.seats.map((s) => s.color), {
+        labels: m.seats.map((s) => s.label),
+        ...(m.setup.teams ? { teamColors: m.seats.map((s) => toInt(hex(TEAM_CSS[s.team] ?? '#ffffff'))) } : {}),
+      })
+      : new WorldView(this, this.world, this.locals?.map((l) => l.color));
+    this.split = this.locals ? new SplitCam(this, this.view, this.locals.length, T) : null;
+    this.view.shakeEnabled = prog.settings.shake;
+    // Who plays which cadet: co-op's party; Battle's people (bots play by themselves); else one player on everything.
+    this.devices = m
+      ? m.seats.map((s) => (s.device ? { device: s.device, color: s.color } : null))
+      : this.locals ?? [null];
+    const people = m ? m.seats.filter((s) => !s.bot).length : 1;
+    this.inputs = m
+      ? m.seats.map((s, i) => (s.bot ? new PlayerInput(null, { pad: null }) : people > 1 && this.devices[i] ? this.inputFor(this.devices[i]!) : new PlayerInput(prog.settings.keys)))
+      : this.locals ? this.locals.map((l) => this.inputFor(l)) : [new PlayerInput(prog.settings.keys)];
+    this.input2 = this.inputs[m ? Math.max(0, m.seats.findIndex((s) => !s.bot)) : 0]!;
+    // Asleep while the Gear Shop is open: the pause key does nothing. Anyone's pause key pauses.
+    for (const inp of this.inputs) {
+      inp.onPause = () => {
+        if (this.scene.isActive()) this.togglePause();
+      };
+    }
+    this.layoutCamera();
+    this.camX = this.targetCamX(true);
+    this.applyCamera();
+    if (this.split) this.applySplit(0, true);
+    this.scale.on('resize', this.onResize, this);
+    this.events.once('shutdown', () => this.cleanup());
+    this.startSound();
+    c.inPlay = !m;
+    this.scene.launch(HudScene.KEY, { play: this });
+    this.scene.bringToTop(HudScene.KEY);
+  }
+
+  /** A Battle round: the arena, the cadets and the bots (core/battle.ts). */
+  private createBattle(): void {
+    const m = this.match!;
+    const s = m.setup;
+    this.world = createBattle({
+      type: m.type, escalating: s.hazards === 'escalating', powerups: s.powerups, specials: s.specials, suddenDeath: s.suddenDeath,
+      teams: s.teams, seats: m.seats.map((seat) => ({ bot: seat.bot, team: seat.team })), seed: m.seed,
+    });
+  }
+
+  private createCampaign(): void {
     const c = ctx();
     const prog = c.progress;
     const load = loadoutOf(prog);
@@ -138,30 +207,11 @@ export class PlayScene extends Phaser.Scene {
     if (prog.cleared.includes(this.level)) this.world.goldScale = 0.5;
     // The hidden upgrade is found once per level, ever (owner): on a replay its brick holds gold instead.
     if (prog.found.includes(this.level)) for (let i = 0; i < this.world.hidden.length; i++) if (this.world.hidden[i] === 3) this.world.hidden[i] = 1;
-    registerTheme(this, this.world.info.type);
-    this.cameras.main.setBackgroundColor('#050814');
-    // Backdrop (parallax sky behind the arena).
-    const sky = this.add.tileSprite(0, 0, 4096, 2048, `sky_${this.world.info.type}`).setOrigin(0.5).setScrollFactor(0.15).setDepth(-100);
-    sky.setPosition(this.scale.width / 2, this.scale.height / 2);
-    this.view = new WorldView(this, this.world, this.locals?.map((l) => l.color));
-    this.split = this.locals ? new SplitCam(this, this.view, this.locals.length, T) : null;
-    this.view.shakeEnabled = prog.settings.shake;
-    this.inputs = this.locals ? this.locals.map((l) => this.inputFor(l)) : [new PlayerInput(prog.settings.keys)];
-    this.input2 = this.inputs[0]!;
-    // Asleep while the Gear Shop is open: the pause key does nothing. Anyone's pause key pauses.
-    for (const inp of this.inputs) {
-      inp.onPause = () => {
-        if (this.scene.isActive()) this.togglePause();
-      };
-    }
-    this.layoutCamera();
-    this.camX = this.targetCamX(true);
-    this.applyCamera();
-    if (this.split) this.applySplit(0, true);
-    this.scale.on('resize', this.onResize, this);
-    this.events.once('shutdown', () => this.cleanup());
+  }
 
-    // Music and ambience.
+  /** Music and the hazards' ambience. */
+  private startSound(): void {
+    const c = ctx();
     const info = this.world.info;
     // Boss levels play the level music until the boss comes on screen (owner), then the boss track.
     c.music(LEVEL_MUSIC[info.type]);
@@ -180,10 +230,6 @@ export class PlayScene extends Phaser.Scene {
     if (info.type === 'laser') this.beamLoop = c.services.audio.loop('beamHum', 0);
     if (info.type === 'train') this.trainLoop = c.services.audio.loop('trainPass', 0);
     for (const l of [this.beamLoop, this.beltLoop, this.trainLoop]) if (l) this.loops.push(l);
-
-    c.inPlay = true;
-    this.scene.launch(HudScene.KEY, { play: this });
-    this.scene.bringToTop(HudScene.KEY);
   }
 
   /**
@@ -195,7 +241,7 @@ export class PlayScene extends Phaser.Scene {
     const keys2 = s.keys2 ?? defaultKeys2();
     if (l.device.kind === 'pad') return new PlayerInput(null, { pad: l.device.index });
     if (l.device.set === 2) return new PlayerInput(keys2, { pad: null });
-    const shared = (this.locals ?? []).some((o) => o.device.kind === 'keys' && o.device.set === 2);
+    const shared = [...(this.locals ?? []), ...this.devices].some((o) => o?.device.kind === 'keys' && o.device.set === 2);
     return new PlayerInput(s.keys, { pad: null, ...(shared ? { exclude: new Set(Object.values(keys2).flat()) } : {}) });
   }
 
@@ -212,7 +258,9 @@ export class PlayScene extends Phaser.Scene {
       return;
     }
     cam.setViewport(0, this.hudHeight, width, height - this.hudHeight);
-    cam.setZoom((height - this.hudHeight) / this.view.heightPx);
+    // Battle: the whole arena on one screen (owner: no scrolling), so it may be shown a little smaller.
+    const fit = (height - this.hudHeight) / this.view.heightPx;
+    cam.setZoom(this.match ? Math.min(fit, width / this.view.widthPx) : fit);
   }
 
   private viewWidth(): number {
@@ -274,7 +322,7 @@ export class PlayScene extends Phaser.Scene {
         // Save the outcome the instant it happens (owner: entering the portal counts as won, even if you quit
         // during the victory animation).
         const ps = this.world.players;
-        if (!this.committed && (ps.some((q) => q.won) || ps.every((q) => q.dead))) this.commitResult();
+        if (!this.match && !this.committed && (ps.some((q) => q.won) || ps.every((q) => q.dead))) this.commitResult();
         if (this.world.status !== 'play') break;
       }
       if (this.world.status !== 'play') this.settle();
@@ -310,24 +358,27 @@ export class PlayScene extends Phaser.Scene {
    */
   private lostPad: number | null = null;
   private watchPads(): void {
-    if (!this.locals || this.settled || this.committed) return;
+    const devs = this.devices;
+    if (!devs.some((d) => d) || this.settled || this.committed) return;
     const pads = padsPressing();
     if (this.lostPad === null) {
-      const i = this.locals.findIndex((l) => l.device.kind === 'pad' && !pads.some((p) => p.index === (l.device as { index: number }).index));
+      const i = devs.findIndex((l) => l?.device.kind === 'pad' && !pads.some((p) => p.index === (l.device as { index: number }).index));
       if (i < 0) return;
       this.lostPad = i;
       for (const inp of this.inputs) inp.clear();
-      (this.scene.get(HudScene.KEY) as HudScene | null)?.padLost(i, this.locals[i]!.color);
+      (this.scene.get(HudScene.KEY) as HudScene | null)?.padLost(i, devs[i]!.color, this.match?.seats[i]?.label);
       return;
     }
-    const owned = new Set(this.locals.flatMap((l, k) => (l.device.kind === 'pad' && k !== this.lostPad ? [l.device.index] : [])));
+    const owned = new Set(devs.flatMap((l, k) => (l?.device.kind === 'pad' && k !== this.lostPad ? [l.device.index] : [])));
     const pick = pads.find((p) => p.a && !owned.has(p.index));
     if (!pick) return;
     const i = this.lostPad;
     this.lostPad = null;
-    this.locals[i] = { ...this.locals[i]!, device: { kind: 'pad', index: pick.index } };
+    devs[i] = { ...devs[i]!, device: { kind: 'pad', index: pick.index } };
+    if (this.locals?.[i]) this.locals[i] = devs[i]!;
+    if (this.match?.seats[i]) this.match.seats[i]!.device = devs[i]!.device;
     this.inputs[i]?.destroy();
-    const inp = this.inputFor(this.locals[i]!);
+    const inp = this.inputFor(devs[i]!);
     inp.onPause = () => {
       if (this.scene.isActive()) this.togglePause();
     };
@@ -354,12 +405,12 @@ export class PlayScene extends Phaser.Scene {
 
   /** Keys were rebound in Settings: every keyboard player picks up their set again (and who owns which key). */
   refreshKeys(): void {
-    if (!this.locals) {
+    if (!this.devices.some((d) => d)) {
       this.input2.setKeys(ctx().progress.settings.keys);
       return;
     }
-    this.locals.forEach((l, i) => {
-      if (l.device.kind !== 'keys') return;
+    this.devices.forEach((l, i) => {
+      if (!l || l.device.kind !== 'keys') return;
       this.inputs[i]?.destroy();
       const inp = this.inputFor(l);
       inp.onPause = () => {
@@ -490,6 +541,27 @@ export class PlayScene extends Phaser.Scene {
       case 'playerRevive':
         this.sfx('powerup', 0.9, ev.x);
         this.sfx('portalReveal', 0.5, ev.x);
+        break;
+      // Battle.
+      case 'power':
+        this.sfx(ev.power === 'curse' ? 'phantomPhase' : 'powerup', ev.power === 'curse' ? 0.9 : 0.75, ev.x);
+        break;
+      case 'powerBurn':
+        this.sfx('brickBreak', 0.35, ev.x);
+        break;
+      case 'wallWarn':
+        // The first block of sudden death: a warning everyone hears.
+        if (!this.sdShown) {
+          this.sdShown = true;
+          this.sfx('bossRoar', 0.5);
+          (this.scene.get(HudScene.KEY) as HudScene | null)?.toastPublic('SUDDEN DEATH!', CSS.red);
+        }
+        break;
+      case 'wallDrop':
+        this.sfx('bossStomp', 0.22, ev.x, 1.25);
+        break;
+      case 'roundOver':
+        this.sfx(ev.winner === null ? 'levelLose' : 'levelWin', 0.8);
         break;
       case 'kick':
         this.sfx('kick', 1, ev.x);
@@ -668,6 +740,10 @@ export class PlayScene extends Phaser.Scene {
   private settle(): void {
     if (this.settled) return;
     this.settled = true;
+    if (this.match) {
+      this.roundOver();
+      return;
+    }
     if (!this.committed) this.commitResult();
     if (this.result) (this.scene.get(HudScene.KEY) as HudScene | null)?.showResult(this.result);
   }
@@ -735,8 +811,36 @@ export class PlayScene extends Phaser.Scene {
   }
 
   restart(level = this.level): void {
+    if (this.match) {
+      this.rematch();
+      return;
+    }
     this.scene.stop(HudScene.KEY);
     this.scene.restart({ level, ...(this.locals ? { players: this.locals } : {}) });
+  }
+
+  /** Battle: the round is over; the card shows who won it, then the next round (or the match is won). */
+  private roundOver(): void {
+    const m = this.match!;
+    const winner = this.world.battle?.winner ?? null;
+    const next = nextRound(m, winner);
+    const champion = matchWinner(next);
+    if (champion !== null) ctx().music('musicMenu');
+    (this.scene.get(HudScene.KEY) as HudScene | null)?.showRound(next, winner, champion);
+  }
+
+  /** Battle: on to the next round of the match. */
+  nextBattleRound(next: BattleMatch): void {
+    this.scene.stop(HudScene.KEY);
+    this.scene.restart({ level: 1, battle: next } satisfies PlayData);
+  }
+
+  /** Battle: the same players and setup again, from round 1. */
+  rematch(): void {
+    const m = this.match;
+    if (!m) return;
+    const people = m.seats.flatMap((s) => (s.device ? [s.device] : []));
+    this.nextBattleRound(newMatch(m.setup, people.length ? people : null));
   }
 
   /**

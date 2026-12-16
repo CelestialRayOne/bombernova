@@ -13,6 +13,8 @@ import { HudScene } from './game/scenes/HudScene';
 import { MapScene } from './game/scenes/MapScene';
 import { MenuScene } from './game/scenes/MenuScene';
 import { damagePlayer } from './core/combat';
+import type { BattleSetup } from './core/modes';
+import { newMatch } from './game/match';
 import type { LocalPlayer } from './game/party';
 import { PlayScene } from './game/scenes/PlayScene';
 import { SettingsScene } from './game/scenes/SettingsScene';
@@ -138,6 +140,12 @@ if (flags.debug || import.meta.env.DEV) {
       game.scene.start(PlayScene.KEY, { level, players });
     },
     win: () => play()?.debugWin(),
+    /** A Battle match with the saved setup, changed by `over` (tests). */
+    battle: (over: Record<string, unknown> = {}) => {
+      for (const s of game.scene.getScenes(true)) if (s.scene.key !== PlayScene.KEY) game.scene.stop(s.scene.key);
+      const setup = { ...ctx().progress.modes.battle, ...over } as BattleSetup;
+      game.scene.start(PlayScene.KEY, { level: 1, battle: newMatch(setup, null, 12345) });
+    },
     /** Hurts a cadet through the game's own damage (tests: going down in co-op). */
     hurt: (pid: number, dmg: number) => {
       const w = play()?.world;

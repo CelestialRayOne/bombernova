@@ -1,0 +1,122 @@
+// Battle power-ups (owner, 2026-12-15): no upgrades in Battle; power-ups are found in bricks instead. Basic ones (more
+// bombs, longer flames, speed) are common, special ones rare: the campaign specials that work against other players,
+// plus a curse (owner: "what each one does is decided later" - the choices are below).
+import type { Loadout, SpecialId } from './types';
+import { SPECIAL_CATEGORY } from './types';
+import type { Player, World } from './world';
+
+/** The campaign specials that do something in a fight between cadets (choice). */
+export const PVP_SPECIALS: readonly SpecialId[] = ['remote', 'line', 'echo', 'kick', 'wallpass', 'pierce', 'golden'];
+
+export type BasicPower = 'bomb' | 'flame' | 'speed';
+export type PowerId = BasicPower | SpecialId | 'curse';
+
+/** Every power-up a brick can hide, by its code in World.hidden (POWER_CODE + index). */
+export const POWER_LIST: readonly PowerId[] = ['bomb', 'flame', 'speed', ...PVP_SPECIALS, 'curse'];
+export const POWER_CODE = 10;
+
+/** Battle: a power-up lying in a flame burns up (choice: the classic rule), but not in the blast that freed it. */
+export function burnPowers(w: World, cells: readonly { x: number; y: number }[]): void {
+  if (w.mode !== 'battle' || !w.pickups.length) return;
+  w.pickups = w.pickups.filter((pk) => {
+    if (pk.kind !== 'power' || pk.age < 0.6) return true;
+    if (!cells.some((c) => c.x === Math.round(pk.x) && c.y === Math.round(pk.y))) return true;
+    w.events.push({ e: 'powerBurn', x: pk.x, y: pk.y });
+    return false;
+  });
+}
+
+/**
+ * A cadet's start in Battle (choice): one bomb, flames two tiles out (range 3, as in the campaign), the campaign's
+ * base speed, and no HP to speak of: anything that hurts kills (owner).
+ */
+export const BATTLE_BASE = { range: 3, speed: 3, bombs: 1 } as const;
+/** How far power-ups take you (choice): 8 bombs, flames 9 tiles out, double the base speed. */
+export const POWER_MAX = { bombs: 8, range: 10, speed: 6 } as const;
+/** Speed per speed-up (choice: six of them to the top). */
+export const SPEED_STEP = 0.5;
+/** Specials found in Battle work as if upgraded twice (choice: their level 2 of 5). */
+export const BATTLE_SPECIAL_LEVEL = 2;
+
+export function battleLoadout(): Loadout {
+  return {
+    maxHp: 1, damage: 100, range: BATTLE_BASE.range, speed: BATTLE_BASE.speed, bombs: BATTLE_BASE.bombs, specials: {},
+    cat: { bomb: BATTLE_SPECIAL_LEVEL, move: BATTLE_SPECIAL_LEVEL, flame: BATTLE_SPECIAL_LEVEL, util: BATTLE_SPECIAL_LEVEL },
+  };
+}
+
+/**
+ * The curse (choice: the classic skull): for 15 seconds one of six troubles, at random. A cursed cadet who touches
+ * another passes it on and is free of it.
+ */
+export type CurseKind = 'slow' | 'fast' | 'tiny' | 'nobomb' | 'drop' | 'reverse';
+export const CURSES: readonly CurseKind[] = ['slow', 'fast', 'tiny', 'nobomb', 'drop', 'reverse'];
+export const CURSE_TIME = 15;
+export const CURSE_NAMES: Readonly<Record<CurseKind, string>> = {
+  slow: 'SLOWED DOWN', fast: 'TOO FAST', tiny: 'TINY FLAMES', nobomb: 'NO BOMBS', drop: 'DROPPING BOMBS', reverse: 'CONTROLS REVERSED',
+};
+
+/**
+ * What a brick hides (choice: of the basic ones, bombs and flames 40% each, speed 20%; a special is one of the PvP
+ * specials or the curse, all equally likely).
+ */
+export function rollPower(rnd: () => number, specialChance: number): PowerId {
+  if (rnd() < specialChance) {
+    const list: PowerId[] = [...PVP_SPECIALS, 'curse'];
+    return list[Math.min(list.length - 1, Math.floor(rnd() * list.length))]!;
+  }
+  const r = rnd();
+  return r < 0.4 ? 'bomb' : r < 0.8 ? 'flame' : 'speed';
+}
+
+/** A cadet picks up a power-up. */
+export function applyPower(w: World, p: Player, power: PowerId): void {
+  const l = p.load;
+  if (power === 'bomb') l.bombs = Math.min(POWER_MAX.bombs, l.bombs + 1);
+  else if (power === 'flame') l.range = Math.min(POWER_MAX.range, l.range + 1);
+  else if (power === 'speed') l.speed = Math.min(POWER_MAX.speed, l.speed + SPEED_STEP);
+  else if (power === 'curse') {
+    curse(w, p, CURSES[w.rng.int(0, CURSES.length - 1)]!);
+  } else {
+    // One special per kind, as in the campaign: a new one of the same kind takes the old one's place.
+    l.specials[SPECIAL_CATEGORY[power]] = power;
+  }
+  w.events.push({ e: 'power', pid: p.id, power, x: p.x, y: p.y });
+}
+
+export function curse(w: World, p: Player, c: CurseKind): void {
+  p.curse = c;
+  p.curseT = CURSE_TIME;
+  w.events.push({ e: 'cursed', pid: p.id, curse: c });
+}
+
+/** After passing the curse on, a cadet can't catch it straight back (choice: no passing it to and fro). */
+export const CURSE_FREE = 2;
+
+/** The curse wears off, and passes to whoever a cursed cadet touches (choice: the classic skull). */
+export function updateCurses(w: World, dt: number): void {
+  for (const p of w.players) if (p.curseFree) p.curseFree = Math.max(0, p.curseFree - dt);
+  for (const p of w.players) {
+    if (!p.curse) continue;
+    if (p.dead) {
+      p.curse = undefined;
+      continue;
+    }
+    p.curseT = (p.curseT ?? 0) - dt;
+    if (p.curseT <= 0) {
+      p.curse = undefined;
+      w.events.push({ e: 'cursed', pid: p.id, curse: null });
+      continue;
+    }
+    // A moment after catching it, touching someone hands it over (so two cadets don't pass it back and forth).
+    if (CURSE_TIME - p.curseT < 0.6) continue;
+    const other = w.players.find((q) => q !== p && !q.dead && !q.won && !q.curse && !q.curseFree && Math.abs(q.x - p.x) < 0.7 && Math.abs(q.y - p.y) < 0.7);
+    if (other) {
+      const c = p.curse;
+      p.curse = undefined;
+      p.curseFree = CURSE_FREE;
+      w.events.push({ e: 'cursed', pid: p.id, curse: null });
+      curse(w, other, c);
+    }
+  }
+}

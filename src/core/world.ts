@@ -1,4 +1,6 @@
 // World state. Everything the simulation knows lives here; the renderer reads it and never writes.
+import type { BotLevel } from './modes';
+import type { CurseKind, PowerId } from './powers';
 import type { Rng } from './rng';
 import type { BossKind, Dir, LevelInfo, Loadout, RobotKind, Tile, BasicUpgrade } from './types';
 
@@ -193,7 +195,9 @@ export type RobotAi = 'chaser' | 'flanker' | 'ambusher' | 'drifter' | 'cautious'
 export interface Pickup {
   id: number;
   /** upgrade: the level's hidden permanent upgrade (owner). */
-  kind: 'gold' | 'special' | 'goldBig' | 'upgrade';
+  kind: 'gold' | 'special' | 'goldBig' | 'upgrade' | 'power';
+  /** Battle: which power-up (owner: found in bricks). */
+  power?: PowerId;
   /** The void bots' reward: picking it up wins the level (owner). */
   wins?: boolean;
   /** The hidden upgrade's type, chosen by the game layer when it is revealed (drawn as its icon). */
@@ -371,6 +375,51 @@ export interface Player {
   bleed?: number;
   /** Just revived: nothing hurts it for this long. */
   safeT?: number;
+  /** Battle: under a curse, and for how long still (powers.ts); just passed it on: can't catch it back for a while. */
+  curse?: CurseKind;
+  curseT?: number;
+  curseFree?: number;
+  /** Battle: a computer player's brain (bots.ts); its input comes from here, not from a device. */
+  bot?: BotBrain;
+  /** Battle: who blasted it (a player id), for the round's tally. */
+  killer?: number;
+}
+
+/** A Battle bot's state between decisions (bots.ts). */
+export interface BotBrain {
+  level: BotLevel;
+  /** Seconds to the next decision. */
+  think: number;
+  /** Cells (indices) still to walk through, nearest first. */
+  path: number[];
+  /** What it is doing. */
+  goal: 'flee' | 'power' | 'brick' | 'hunt' | 'wander' | 'idle';
+  /** Lay a bomb on arrival at the end of the path. */
+  layAtEnd: boolean;
+  /** Just laid a bomb: move off it before anything else. */
+  fled: boolean;
+}
+
+/** Battle (battle.ts): the round's rules and how it stands. */
+export interface BattleState {
+  /** Teams on: a cadet's side is its team (1..4); off, every cadet for itself. */
+  teams: boolean;
+  /** Sudden death (owner: walls close in from 3:00 when on): when it starts (Infinity: off). */
+  sdAt: number;
+  /** Cells still to fill, outermost first, and the time to the next. */
+  spiral: number[];
+  sdNext: number;
+  /** Steel about to land: cell index and seconds left (telegraphed on the floor). */
+  falling: { i: number; t: number }[];
+  /** Escalating hazards peak this long into the round (Infinity: Classic). */
+  peak: number;
+  /** The level the type's hazards start from and the level they grow to (Escalating). */
+  hazardFrom: number;
+  hazardTo: number;
+  /** One side left (or none): the round ends this long after (a last cadet may still go down: a draw). */
+  overT: number;
+  /** The winner: a side (a team number, or 100 + player id), null for a draw; undefined while the round goes on. */
+  winner?: number | null;
 }
 
 export interface TeleportPad {
@@ -452,6 +501,12 @@ export type GameEvent =
   | { e: 'playerDie'; cause: string; kind: DeathKind; pid?: number; fromWreck?: boolean }
   | { e: 'playerDown'; cause: string; kind: DeathKind; pid: number }
   | { e: 'playerRevive'; pid: number; x: number; y: number }
+  | { e: 'power'; pid: number; power: PowerId; x: number; y: number }
+  | { e: 'cursed'; pid: number; curse: CurseKind | null }
+  | { e: 'wallWarn'; x: number; y: number }
+  | { e: 'wallDrop'; x: number; y: number }
+  | { e: 'powerBurn'; x: number; y: number }
+  | { e: 'roundOver'; winner: number | null }
   | { e: 'kick'; x: number; y: number }
   | { e: 'bump'; x: number; y: number }
   | { e: 'laserCharge'; id: number }
@@ -550,6 +605,10 @@ export interface World {
   /** Visible columns (camera), set by the scene each frame. */
   viewX0: number;
   viewX1: number;
+  /** Battle: rules and state (absent in the campaign). */
+  battle?: BattleState;
+  /** Hazards grow (Battle, Survival: Escalating): the campaign level whose version of the type is in play. */
+  hazardLevel?: number;
   /** Same-screen split views: the column spans each view shows (when set, robots wake in any of them, not between). */
   viewSpans?: [number, number][];
   /** Robots killed (stats). */

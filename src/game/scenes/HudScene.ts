@@ -11,7 +11,10 @@ import { inputDevice, NavLayer } from '../nav';
 import { ctx } from '../services';
 import { BOSS_TAUNTS, ROBOT_INTRO, ROBOT_NAMES, TIPS, TYPE_INTRO, TYPE_NAMES } from '../strings';
 import { BLEED_OUT } from '../../core/coop';
+import { type BattleMatch, seatSide, sideName } from '../match';
+import { TEAM_CSS, TEAM_NAMES } from './BattleSetupScene';
 import { CADET_COLORS, PLAYER_TINTS } from '../art/cadet';
+import { hex, toInt } from '../art/paint';
 import { bar, button, dimmer, drawPanel, formatGold, text } from '../ui';
 import { RobotRig } from '../view/rigs';
 import type { LevelResult, PlayScene } from './PlayScene';
@@ -62,6 +65,12 @@ export class HudScene extends Phaser.Scene {
     this.cells = [];
     this.viewTags = [];
     this.padCard = null;
+    // The scene object outlives a restart, its texts don't.
+    this.battleCells = [];
+    this.battleClock = null;
+    this.hpIcon = null;
+    this.goldImg = null;
+    this.upKey = '';
     this.stickId = null;
     this.btns = [];
     this.bossShownAt = -1;
@@ -114,6 +123,10 @@ export class HudScene extends Phaser.Scene {
   private introSequence(): void {
     const c = ctx();
     const info = this.play.world.info;
+    if (this.play.match) {
+      this.battleIntro();
+      return;
+    }
     const cards: (() => void)[] = [];
     const seen = c.progress.seen;
     if (c.debug && new URLSearchParams(location.search).get('nointro') === '1') return;
@@ -336,7 +349,14 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     cont.add(text(this, width / 2, (height - ph) / 2 + 40, 'PAUSED', 36, CSS.ink, { title: true }).setOrigin(0.5));
     const gap = Math.min(66, (ph - 120) / 5);
     const y0 = (height - ph) / 2 + 80 + gap / 2;
-    const items: [string, () => void, number?][] = [
+    // Battle: no Gear Shop (no upgrades in Battle); RESTART starts the match over (choice).
+    const items: [string, () => void, number?][] = this.play.match ? [
+      ['RESUME', resume, UI.lime],
+      ['RESTART MATCH', () => this.play.rematch()],
+      ['SETTINGS', () => this.openSettings()],
+      ['MATCH SETUP', () => this.quit('BattleSetup'), UI.magenta],
+      ['QUIT TO MAIN MENU', () => this.quit('Title')],
+    ] : [
       ['RESUME', resume, UI.lime],
       ['RESTART', () => this.play.restart()],
       ['SETTINGS', () => this.openSettings()],
@@ -361,7 +381,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     });
   }
 
-  private quit(to: 'Title' | 'Map'): void {
+  private quit(to: 'Title' | 'Map' | 'BattleSetup'): void {
     ctx().music('musicMenu');
     this.scene.stop(this.play.scene.key);
     this.scene.start(to);
@@ -588,6 +608,11 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     g.lineStyle(2, UI.cyan, 0.7);
     g.lineBetween(0, h, width, h);
     const pad = Math.max(10, ctx().services.readSafeArea().left);
+    if (this.play.match) {
+      this.drawBattleBar(g, pad, h);
+      this.drawTouch();
+      return;
+    }
     // HP.
     const p = w.player;
     const frac = Math.max(0, p.hp / p.maxHp);
@@ -761,7 +786,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
   }
 
   /** A player's controller came unplugged (null: it's back). Everything waits for A on it, or on a free controller. */
-  padLost(i: number | null, color: number): void {
+  padLost(i: number | null, color: number, label?: string): void {
     this.padCard?.destroy();
     this.padCard = null;
     if (i === null) return;
@@ -775,10 +800,148 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     drawPanel(g, (width - pw) / 2, (height - ph) / 2, pw, ph, tint, 20);
     cont.add(g);
     const plate = CADET_COLORS[color]!.plate;
-    cont.add(text(this, width / 2, height / 2 - 46, `PLAYER ${i + 1}: CONTROLLER UNPLUGGED`, 24, `rgb(${plate[0]},${plate[1]},${plate[2]})`, { title: true }).setOrigin(0.5));
+    cont.add(text(this, width / 2, height / 2 - 46, `PLAYER ${label ? label.slice(1) : i + 1}: CONTROLLER UNPLUGGED`, 24, `rgb(${plate[0]},${plate[1]},${plate[2]})`, { title: true }).setOrigin(0.5));
     cont.add(text(this, width / 2, height / 2 + 8, `Plug it back in and press A,
 or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: 'center' } }).setOrigin(0.5));
     this.padCard = cont;
+  }
+
+  // ---- Battle ----
+
+  /** The round's start (no cards): ROUND N, the arena, then GO. */
+  private battleIntro(): void {
+    const m = this.play.match!;
+    if (ctx().debug && new URLSearchParams(location.search).get('nointro') === '1') return;
+    this.play.hold(true);
+    const { width, height } = this.scale;
+    const cont = this.add.container(0, 0).setDepth(500);
+    const title = text(this, width / 2, height * 0.38, `ROUND ${m.round}`, 64, CSS.ink, { title: true }).setOrigin(0.5).setScale(0.5);
+    const type = this.play.world.info.type;
+    const sub = `${m.setup.firstTo === 1 ? 'ONE ROUND' : `FIRST TO ${m.setup.firstTo}`}  ·  ${type === 'regular' ? 'CLASSIC ARENA' : TYPE_NAMES[type].toUpperCase()}${type !== 'regular' && m.setup.hazards === 'escalating' ? ' (ESCALATING)' : ''}`;
+    const subT = text(this, width / 2, height * 0.38 + 56, sub, 20, CSS.cyan, { title: true }).setOrigin(0.5).setAlpha(0);
+    cont.add([title, subT]);
+    this.tweens.add({ targets: title, scale: 1, duration: 380, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: subT, alpha: 1, duration: 300, delay: 200 });
+    this.time.delayedCall(1500, () => {
+      cont.destroy();
+      this.go();
+    });
+  }
+
+  /** The top bar in Battle: every cadet's tag and round wins (a team's wins on each of its cadets), and the clock. */
+  private battleCells: { tag: Phaser.GameObjects.Text; cups: Phaser.GameObjects.Image[] }[] = [];
+  private battleClock: Phaser.GameObjects.Text | null = null;
+  private drawBattleBar(g: Phaser.GameObjects.Graphics, pad: number, h: number): void {
+    const w = this.play.world;
+    const m = this.play.match!;
+    const { width } = this.scale;
+    for (const o of [this.hpText, this.goldText, this.robotText, this.portalIcon, this.robotIcon, this.upIcon, this.upOrb, this.upBadge, this.hpIcon, this.goldImg, this.bossText]) o?.setVisible(false);
+    this.hintText.setVisible(false);
+    // The clock and the round in the middle; sudden death in red once it's coming.
+    const b = w.battle!;
+    const t = Math.floor(w.time);
+    const clock = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+    const sdSoon = Number.isFinite(b.sdAt) && w.time > b.sdAt - 10;
+    this.levelText.setText(`ROUND ${m.round}`).setPosition(width / 2, h / 2 - 11).setFontSize(18);
+    if (!this.battleClock) this.battleClock = text(this, 0, 0, '', 20, CSS.ink, { title: true }).setOrigin(0.5);
+    this.battleClock.setPosition(width / 2, h / 2 + 12).setText(w.time >= b.sdAt ? `SUDDEN DEATH  ${clock}` : clock)
+      .setColor(sdSoon ? (Math.floor(this.time.now / 300) % 2 ? CSS.red : CSS.ink) : CSS.dim);
+    // Seats: left of the clock and right of it, half each.
+    const n = m.seats.length;
+    const half = Math.ceil(n / 2);
+    const avail = width / 2 - 110 - pad - 60;
+    const cw = Math.round(Phaser.Math.Clamp(avail / half - 10, 60, 150));
+    m.seats.forEach((s, i) => {
+      const right = i >= half;
+      const k = right ? i - half : i;
+      const x = right ? width / 2 + 110 + k * (cw + 10) : pad + k * (cw + 10);
+      const p = w.players[i]!;
+      const plate = CADET_COLORS[s.color]!.plate;
+      const css = `rgb(${plate[0]},${plate[1]},${plate[2]})`;
+      const cell = (this.battleCells[i] ??= { tag: text(this, 0, 0, '', 15, css, { title: true }), cups: [] });
+      cell.tag.setText(p.dead ? `${s.label}  ✖` : s.label).setPosition(x + 4, h / 2 - 20).setColor(p.dead ? CSS.mute : css);
+      g.fillStyle(PLAYER_TINTS[s.color] ?? 0xffffff, p.dead ? 0.3 : 1).fillRoundedRect(x - 4, h / 2 - 16, 3, 28, 1.5);
+      if (m.setup.teams) g.fillStyle(toInt(hex(TEAM_CSS[s.team] ?? '#ffffff')), 1).fillCircle(x + cw - 8, h / 2 - 12, 5);
+      // Round wins: a cup for each, out of what it takes.
+      const won = m.wins[seatSide(m, i)] ?? 0;
+      for (let c = 0; c < m.setup.firstTo; c++) {
+        const cup = (cell.cups[c] ??= this.add.image(0, 0, 'icon_trophy'));
+        const size = Math.min(18, (cw - 8) / m.setup.firstTo);
+        cup.setPosition(x + 4 + size / 2 + c * size, h / 2 + 12).setScale((size / 64) * 1.1).setAlpha(c < won ? 1 : 0.16).setTint(c < won ? 0xffffff : 0x8090b0);
+      }
+    });
+  }
+
+  /** The round is over: who won it and the score; then the next round, or the match's winner and what next. */
+  showRound(next: BattleMatch, winner: number | null, champion: number | null): void {
+    this.overlay?.destroy();
+    const { width, height } = this.scale;
+    const cont = this.add.container(0, 0);
+    cont.add(dimmer(this, 0.6));
+    const m = next;
+    const pw = Math.min(620, width - 40);
+    const rows = m.setup.teams ? new Set(m.seats.map((s) => s.team)).size : m.seats.length;
+    const ph = Math.min(height - 30, 190 + rows * 34 + (champion !== null ? 70 : 20));
+    const px = (width - pw) / 2;
+    const py = (height - ph) / 2;
+    const g = this.add.graphics();
+    const accent = champion !== null ? UI.gold : winner === null ? UI.mute : UI.lime;
+    drawPanel(g, px, py, pw, ph, accent, 22);
+    cont.add(g);
+    const who = (side: number) => sideName(m, side, TEAM_NAMES);
+    const title = champion !== null ? `${who(champion)} WINS THE MATCH!` : winner === null ? 'DRAW!' : `${who(winner)} WINS THE ROUND!`;
+    const t = text(this, width / 2, py + 40, title, champion !== null ? 32 : 30, champion !== null ? CSS.gold : winner === null ? CSS.ink : CSS.lime, { title: true }).setOrigin(0.5).setScale(0.5);
+    this.tweens.add({ targets: t, scale: 1, duration: 350, ease: 'Back.easeOut' });
+    cont.add(t);
+    // The score.
+    const sides: { side: number; label: string; color: string }[] = [];
+    if (m.setup.teams) {
+      for (const team of [...new Set(m.seats.map((s) => s.team))].sort()) sides.push({ side: team + 1, label: `${TEAM_NAMES[team]} TEAM`, color: TEAM_CSS[team] ?? CSS.ink });
+    } else {
+      m.seats.forEach((s, i) => {
+        const plate = CADET_COLORS[s.color]!.plate;
+        sides.push({ side: 100 + i, label: sideName(m, 100 + i, TEAM_NAMES), color: `rgb(${plate[0]},${plate[1]},${plate[2]})` });
+      });
+    }
+    let y = py + 92;
+    for (const s of sides) {
+      const won = m.wins[s.side] ?? 0;
+      cont.add(text(this, px + 60, y, s.label, 18, s.color, { title: true }).setOrigin(0, 0.5));
+      for (let c = 0; c < m.setup.firstTo; c++) {
+        const cup = this.add.image(px + pw - 60 - (m.setup.firstTo - 1 - c) * 30, y, 'icon_trophy').setScale(0.42).setAlpha(c < won ? 1 : 0.15);
+        if (c >= won) cup.setTint(0x8090b0);
+        cont.add(cup);
+      }
+      y += 34;
+    }
+    if (champion === null) {
+      const note = text(this, width / 2, py + ph - 34, 'NEXT ROUND IN 4', 18, CSS.dim).setOrigin(0.5);
+      cont.add(note);
+      let left = 4;
+      const ev = this.time.addEvent({
+        delay: 1000, repeat: 3, callback: () => {
+          left--;
+          note.setText(`NEXT ROUND IN ${Math.max(0, left)}`);
+          if (left <= 0) this.play.nextBattleRound(next);
+        },
+      });
+      cont.once('destroy', () => ev.remove());
+      // A press goes on at once.
+      const layer = NavLayer.modal(this, cont, { armMs: 900, back: () => this.play.nextBattleRound(next), start: () => this.play.nextBattleRound(next) });
+      const go = button(this, width / 2, py + ph - 76, 220, 44, 'NEXT ROUND', () => this.play.nextBattleRound(next), { accent: UI.lime, size: 18 });
+      cont.add(go.root);
+      layer.initial(go.nav);
+    } else {
+      const layer = NavLayer.modal(this, cont, { armMs: 900 });
+      const by = py + ph - 46;
+      const bw = Math.min(170, (pw - 60) / 3);
+      const again = button(this, width / 2 - bw - 12, by, bw, 50, 'REMATCH', () => this.play.rematch(), { accent: UI.lime, size: 17 });
+      const setup = button(this, width / 2, by, bw, 50, 'SETUP', () => this.quit('BattleSetup'), { accent: UI.magenta, size: 17 });
+      const menu = button(this, width / 2 + bw + 12, by, bw, 50, 'MAIN MENU', () => this.quit('Title'), { size: 17 });
+      for (const b of [again, setup, menu]) cont.add(b.root);
+      layer.initial(again.nav);
+    }
+    this.overlay = cont;
   }
 
   private drawIcon(_g: Phaser.GameObjects.Graphics, _id: string, x: number, y: number): void {

@@ -118,7 +118,7 @@ function slotTypes(): LevelType[] {
 }
 
 /** How many times this type has appeared up to (and including) this level, mapped to 0..1. */
-function typeIntensity(level: number, type: LevelType): number {
+export function typeIntensity(level: number, type: LevelType): number {
   if (type === 'regular') return 0;
   const since = Math.max(0, level - TYPE_INTRO[type]);
   return Math.min(1, since / 80);

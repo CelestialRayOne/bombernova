@@ -1,6 +1,7 @@
 // Bombs: laying, fuses, sliding (kick, belts), explosions, chain reactions, flame damage, lingering fire.
 import { damagePlayer, damageRobot, dropBrickGold, knockPlayer, spawnPickup } from './combat';
 import { bombAt, isSoft, isWall } from './physics';
+import { burnPowers, POWER_CODE, POWER_LIST } from './powers';
 import { SPECIAL_NUMBERS } from './progress';
 import { bossCovers, damageBoss } from './boss';
 import { DX, DY, type Dir, type Loadout, Tile } from './types';
@@ -51,9 +52,11 @@ export function addBomb(w: World, x: number, y: number, kind: BombKind, opts: Pa
   const fuse = kind === 'remote' ? SPECIAL_NUMBERS.remoteFuse(lo.cat.bomb) : FUSE;
   const golden = (kind === 'normal' || kind === 'remote') && opts.owner !== 'boss' && lo.specials.flame === 'golden' &&
     w.rng.chance(SPECIAL_NUMBERS.goldenChance(lo.cat.flame));
+  // Battle's Tiny Flames curse (choice): one tile out.
+  const range = by !== undefined && w.players[by]?.curse === 'tiny' ? 2 : lo.range;
   const b: Bomb = {
     id: w.nextId++, x, y, fuse, maxFuse: fuse, kind, golden,
-    range: lo.range, damage: lo.damage, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false,
+    range, damage: lo.damage, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false,
     chained: false, age: 0, ...(by !== undefined ? { by } : {}), ...opts,
   };
   if (opts.golden !== undefined) b.golden = opts.golden;
@@ -399,6 +402,10 @@ export function breakBrick(w: World, x: number, y: number): void {
   } else if (h === 3) {
     spawnPickup(w, 'upgrade', x, y, 1);
     w.events.push({ e: 'reveal', what: 'upgrade', x, y });
+  } else if (h !== undefined && h >= POWER_CODE) {
+    // Battle: the power-up it hid.
+    const power = POWER_LIST[h - POWER_CODE];
+    if (power) spawnPickup(w, 'power', x, y, 0).power = power;
   }
 }
 
@@ -408,6 +415,7 @@ export function breakBrick(w: World, x: number, y: number): void {
  */
 function applyFlames(w: World, ex: Explosion): void {
   const onCell = (x: number, y: number) => ex.cells.some((c) => c.x === x && c.y === y);
+  burnPowers(w, ex.cells);
   for (const p of w.players) {
     if (p.dead || p.won || !onCell(Math.round(p.x), Math.round(p.y))) continue;
     const hit = (ex.hitPlayers ??= new Set());
@@ -415,6 +423,7 @@ function applyFlames(w: World, ex: Explosion): void {
     hit.add(p.id);
     if (p.id === 0) ex.playerHit = true;
     const own = ex.owner === 'player' && (ex.by ?? 0) === p.id;
+    if (ex.owner === 'player') p.killer = ex.by ?? 0;
     let dmg = ex.damage;
     if (own && p.load.specials.util === 'shield') dmg *= 1 - SPECIAL_NUMBERS.shield(p.load.cat.util);
     damagePlayer(w, dmg, ex.owner !== 'player' ? 'a boss bomb' : own ? 'your own bomb' : "a teammate's bomb", undefined, p);

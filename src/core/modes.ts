@@ -60,7 +60,7 @@ export interface BattleSetup {
   powerups: number;
   /** Chance a power-up is upgraded to a special one (owner: 10% by default; a slider). */
   specials: number;
-  /** Slot 0 is you; the others are bots or empty (local play). Online, people take the seats. */
+  /** Slot 0 is you; the others are bots, other people at this PC, or empty (local play). Online, people take the seats. */
   slots: BattleSlot[];
 }
 
@@ -124,8 +124,8 @@ export function sanitizeModes(raw: unknown): ModeSettings {
       d.slots = d.slots.map((def, i): BattleSlot => {
         const s: unknown = slots[i];
         if (!isRecord(s)) return def;
-        // Slot 0 is always you.
-        const kind: SlotKind = i === 0 ? 'player' : oneOf<SlotKind>(s.kind, ['bot', 'empty'], def.kind);
+        // Slot 0 is always you; the others may be people on this PC too, bots, or empty.
+        const kind: SlotKind = i === 0 ? 'player' : oneOf<SlotKind>(s.kind, ['bot', 'player', 'empty'], def.kind);
         const team = typeof s.team === 'number' && Number.isInteger(s.team) && s.team >= 0 && s.team < TEAM_COUNT ? s.team : def.team;
         return { kind, team, bot: oneOf(s.bot, BOT_LEVELS, def.bot) };
       });

@@ -79,6 +79,9 @@ export function selector(
     paint();
   };
   const zone = (zx: number, zw: number, d: -1 | 1) => {
+    // A row with no label (the value fills it) has no room left of the value: a zone with no width can't be hit-tested
+    // (Phaser throws on every pointer event, so no button on the screen would work), so it gets none.
+    if (zw < 2) return null;
     const z = scene.add.zone(zx, h / 2, zw, h).setInteractive({ useHandCursor: true });
     z.on('pointerover', () => {
       hover = true;
@@ -93,7 +96,8 @@ export function selector(
     return z;
   };
   // The row's left part and the value step forward; the left arrow steps back.
-  const zones = [zone((vx - vw / 2) / 2, vx - vw / 2, 1), zone(vx - vw / 2 + 18, 36, -1), zone(vx + 18, vw - 36, 1)];
+  const zones = [zone((vx - vw / 2) / 2, vx - vw / 2, 1), zone(vx - vw / 2 + 18, 36, -1), zone(vx + 18, vw - 36, 1)]
+    .filter((z): z is Phaser.GameObjects.Zone => z !== null);
   const nav = navItem(scene, {
     id: opts.id ?? label,
     rect: () => {

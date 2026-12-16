@@ -693,3 +693,39 @@ test.describe('same screen (game modes, owner)', () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe('battle (game modes, owner)', () => {
+  test('START from the setup: a round against three bots who blast bricks; the last one standing wins it and the next round starts', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => {
+      const g = window.__game.game as unknown as { scene: { stop(k: string): void; start(k: string, d?: object): void } };
+      g.scene.stop('Title');
+      g.scene.start('BattleSetup');
+    });
+    await active(page, 'BattleSetup');
+    await page.waitForTimeout(500);
+    await clickLabel(page, 'BattleSetup', 'START BATTLE');
+    await active(page, 'Play');
+    type BW = { mode: string; status: string; time: number; bricksBroken: number; bombs: unknown[]; players: { bot?: object; dead: boolean; id: number }[]; battle: { winner?: number | null } };
+    const bw = () => page.evaluate(() => window.__game.world() as unknown as BW);
+    await page.waitForFunction(() => ((window.__game.world() as unknown as { time: number } | undefined)?.time ?? 0) > 6, null, { timeout: 20_000 });
+    let w = await bw();
+    expect(w.mode).toBe('battle');
+    expect(w.players.length).toBe(4);
+    expect(w.players.filter((p) => p.bot).length).toBe(3);
+    expect(w.bricksBroken).toBeGreaterThan(0);
+    // Everyone but the last bot goes down: it wins the round.
+    await page.evaluate(() => {
+      const g = window.__game as unknown as { hurt(pid: number, dmg: number): void; world(): { players: { id: number }[] } };
+      for (const p of g.world().players.slice(0, 3)) g.hurt(p.id, 99);
+    });
+    await page.waitForFunction(() => (window.__game.world() as unknown as { status: string }).status === 'won', null, { timeout: 10_000 });
+    w = await bw();
+    expect(w.battle.winner).toBe(103);
+    await clickLabel(page, 'Hud', 'NEXT ROUND');
+    await page.waitForFunction(() => (window.__game.game.scene.getScene('Play') as unknown as { match?: { round: number } }).match?.round === 2, null, { timeout: 10_000 });
+    const m = await page.evaluate(() => (window.__game.game.scene.getScene('Play') as unknown as { match: { wins: Record<string, number> } }).match.wins);
+    expect(m).toEqual({ 103: 1 });
+    expect(errors).toEqual([]);
+  });
+});

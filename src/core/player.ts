@@ -34,7 +34,14 @@ function speedNow(w: World, p: Player): number {
   const cell = Math.round(p.y) * w.W + Math.round(p.x);
   const toxic = w.hazards.toxic?.[cell] === 1 || w.hazards.puddles.some((pp) => pp.x === Math.round(p.x) && pp.y === Math.round(p.y));
   if (toxic) s *= 1 - TOXIC_SLOW; // owner: 33% slower in sludge
+  // Battle curses (choice): half speed, or too fast to steer.
+  if (p.curse === 'slow') s *= 0.5;
+  else if (p.curse === 'fast') s *= 1.8;
   return s;
+}
+
+function reversed(i: Input): Input {
+  return { ...i, dir: i.dir === null ? null : (((i.dir + 2) % 4) as Dir), ...(i.mx !== undefined ? { mx: -i.mx } : {}), ...(i.my !== undefined ? { my: -i.my } : {}) };
 }
 
 function beltAt(w: World, x: number, y: number): Dir | null {
@@ -45,7 +52,9 @@ function beltAt(w: World, x: number, y: number): Dir | null {
 }
 
 /** One cadet's step: `p` (the first cadet unless given) with its own input and loadout. */
-export function updatePlayer(w: World, input: Input, dt: number, p: Player = w.player): void {
+export function updatePlayer(w: World, inputIn: Input, dt: number, p: Player = w.player): void {
+  // Battle curse (choice): the controls are the wrong way round.
+  const input = p.curse === 'reverse' ? reversed(inputIn) : inputIn;
   p.flash = Math.max(0, p.flash - dt);
   p.kickT = Math.max(0, p.kickT - dt);
   if (p.dead) {
@@ -103,7 +112,12 @@ export function updatePlayer(w: World, input: Input, dt: number, p: Player = w.p
   // Bombs. Holding the button keeps laying them as you go (owner): after the press, a 0.3 s wait, then a bomb on
   // every free cell at once. A held button never sets off the line bomb's double tap (that needs a second press).
   p.bombHoldT = Math.max(0, (p.bombHoldT ?? 0) - dt);
-  if (input.bomb) {
+  // Battle curses (choice): no bombs at all, or a bomb dropped wherever it can be.
+  if (p.curse === 'nobomb') {
+    // nothing
+  } else if (p.curse === 'drop' && !bombAt(w, Math.round(p.x), Math.round(p.y))) {
+    playerLayBomb(w, p);
+  } else if (input.bomb) {
     playerLayBomb(w, p);
     p.bombHoldT = bombRepeat(p.load.speed);
   } else if (input.bombHeld && p.bombHoldT <= 0 && !bombAt(w, Math.round(p.x), Math.round(p.y))) {

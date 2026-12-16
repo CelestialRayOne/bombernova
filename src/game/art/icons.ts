@@ -110,7 +110,7 @@ function boot(ctx: C2D, x: number, y: number, s: number, c: RGB): void {
 export type IconId =
   | 'hp' | 'damage' | 'range' | 'speed' | 'bombs' | 'gold' | 'pause' | 'sound' | 'music' | 'check' | 'robot'
   | 'bombBtn' | 'portal' | 'boss' | 'oxygen' | 'mystery' | 'upgradeGot' | 'plus' | 'cat_bomb' | 'cat_move' | 'cat_flame' | 'cat_util' | 'keys' | 'back'
-  | `sp_${SpecialId}`;
+  | 'curse' | 'trophy' | `sp_${SpecialId}`;
 
 export const ICONS: Record<IconId, (ctx: C2D, s: number) => void> = {
   hp: (ctx, s) => heart(ctx, s / 2, s / 2 + 2, s * 0.3, hex('#ff3a5a')),
@@ -295,6 +295,65 @@ export const ICONS: Record<IconId, (ctx: C2D, s: number) => void> = {
       rr(ctx, s * x, s * y, s * 0.22, s * 0.22, 4);
       fillLine(ctx, lgrad(ctx, 0, s * y, 0, s * (y + 0.22), [[0, hex('#eaf4ff')], [1, hex('#8ea3cf')]]), INK, 2.5);
     }
+  },
+  // Battle's curse (choice: the classic skull), in a sickly purple glow.
+  curse: (ctx, s) => {
+    glow(ctx, s / 2, s * 0.46, s * 0.46, hex('#b04aff'), 0.55);
+    const cx = s / 2;
+    ctx.beginPath();
+    ctx.ellipse(cx, s * 0.42, s * 0.3, s * 0.27, 0, Math.PI * 0.9, Math.PI * 2.1);
+    ctx.lineTo(cx + s * 0.2, s * 0.68);
+    ctx.lineTo(cx + s * 0.12, s * 0.8);
+    ctx.lineTo(cx - s * 0.12, s * 0.8);
+    ctx.lineTo(cx - s * 0.2, s * 0.68);
+    ctx.closePath();
+    fillLine(ctx, lgrad(ctx, 0, s * 0.15, 0, s * 0.8, [[0, hex('#f4ecff')], [1, hex('#b69ad8')]]), INK, 3);
+    ctx.fillStyle = '#2a0a3e';
+    for (const sx of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(cx + sx * s * 0.12, s * 0.45, s * 0.085, s * 0.1, sx * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.moveTo(cx, s * 0.55);
+    ctx.lineTo(cx - s * 0.04, s * 0.62);
+    ctx.lineTo(cx + s * 0.04, s * 0.62);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#2a0a3e';
+    ctx.lineWidth = 2;
+    for (let k = -1; k <= 1; k++) {
+      ctx.beginPath();
+      ctx.moveTo(cx + k * s * 0.06, s * 0.7);
+      ctx.lineTo(cx + k * s * 0.06, s * 0.79);
+      ctx.stroke();
+    }
+    // A glint of the curse in each eye.
+    glow(ctx, cx - s * 0.12, s * 0.45, s * 0.05, hex('#e070ff'), 0.9);
+    glow(ctx, cx + s * 0.12, s * 0.45, s * 0.05, hex('#e070ff'), 0.9);
+  },
+  // Round wins in Battle.
+  trophy: (ctx, s) => {
+    const cx = s / 2;
+    ctx.beginPath();
+    ctx.moveTo(cx - s * 0.26, s * 0.18);
+    ctx.lineTo(cx + s * 0.26, s * 0.18);
+    ctx.quadraticCurveTo(cx + s * 0.25, s * 0.55, cx, s * 0.6);
+    ctx.quadraticCurveTo(cx - s * 0.25, s * 0.55, cx - s * 0.26, s * 0.18);
+    ctx.closePath();
+    fillLine(ctx, lgrad(ctx, 0, s * 0.18, 0, s * 0.6, [[0, hex('#fff2a0')], [1, hex('#e89a10')]]), INK, 3);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#e8a41a';
+    for (const sx of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(cx + sx * s * 0.26, s * 0.3, s * 0.09, sx > 0 ? -Math.PI / 2 : Math.PI / 2, sx > 0 ? Math.PI / 2 : Math.PI * 1.5);
+      ctx.stroke();
+    }
+    rr(ctx, cx - s * 0.06, s * 0.58, s * 0.12, s * 0.14, 2);
+    fillLine(ctx, '#e89a10', INK, 2.5);
+    rr(ctx, cx - s * 0.2, s * 0.72, s * 0.4, s * 0.1, 3);
+    fillLine(ctx, '#c47a10', INK, 2.5);
+    glow(ctx, cx - s * 0.08, s * 0.3, s * 0.08, hex('#ffffff'), 0.7);
   },
   back: (ctx, s) => {
     ctx.beginPath();
