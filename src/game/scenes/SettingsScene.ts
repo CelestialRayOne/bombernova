@@ -1,9 +1,10 @@
 // Settings overlay, opened from the main menu or the pause menu. GENERAL: display mode (desktop app), volumes, screen
-// shake, touch joystick size, reset progress (main menu only). CONTROLS: rebind the keyboard (two keys per action),
-// and the controller layout (fixed; Steam Input remaps controllers). LB/RB or Q/E switch tabs. The overlay rebuilds
+// shake, touch joystick size, reset progress (main menu only). CONTROLS: rebind the keyboard (two keys per action), for
+// player 1 or for player 2 on a shared keyboard (owner: two sets), and the controller layout (fixed; Steam Input
+// remaps each controller). LB/RB or Q/E switch tabs. The overlay rebuilds
 // itself (tabs, rebinding), so whoever opened it waits for its 'closed' event, not for a shutdown.
 import Phaser from 'phaser';
-import { defaultKeys, defaultProgress } from '../../core/progress';
+import { defaultKeys, defaultKeys2, defaultProgress } from '../../core/progress';
 import { CSS, UI } from '../config';
 import { ACTIONS, ACTION_NAMES, type Action, keyLabel } from '../input';
 import { NavLayer } from '../nav';
@@ -29,6 +30,8 @@ export class SettingsScene extends Phaser.Scene {
   private returnTo = 'Title';
   private tab: Tab = 'general';
   private listening: { action: Action; slot: number } | null = null;
+  /** Which keyboard set the CONTROLS tab shows: player 1's, or player 2's on a shared keyboard. */
+  private keySet: 1 | 2 = 1;
   private confirmReset = false;
   private layer: NavLayer | null = null;
   private padSeen = new Set<string>();
@@ -37,15 +40,23 @@ export class SettingsScene extends Phaser.Scene {
     super(SettingsScene.KEY);
   }
 
-  init(data: { returnTo?: string; tab?: Tab; listening?: { action: Action; slot: number } | null }): void {
+  init(data: { returnTo?: string; tab?: Tab; listening?: { action: Action; slot: number } | null; keySet?: 1 | 2 }): void {
     this.returnTo = data.returnTo ?? 'Title';
     this.tab = data.tab ?? 'general';
     this.listening = data.listening ?? null;
+    this.keySet = data.keySet ?? 1;
     this.confirmReset = false;
   }
 
-  private restartWith(over: { tab?: Tab; listening?: { action: Action; slot: number } | null } = {}): void {
-    this.scene.restart({ returnTo: this.returnTo, tab: this.tab, listening: null, ...over });
+  private restartWith(over: { tab?: Tab; listening?: { action: Action; slot: number } | null; keySet?: 1 | 2 } = {}): void {
+    this.scene.restart({ returnTo: this.returnTo, tab: this.tab, listening: null, keySet: this.keySet, ...over });
+  }
+
+  /** The key set being shown and rebound (player 2's is made on first use). */
+  private keys(): Record<string, string[]> {
+    const s = ctx().progress.settings;
+    if (this.keySet === 1) return s.keys;
+    return (s.keys2 ??= defaultKeys2());
   }
 
   create(): void {
@@ -61,7 +72,7 @@ export class SettingsScene extends Phaser.Scene {
       e.preventDefault();
       e.stopImmediatePropagation();
       const c = ctx();
-      const keys = c.progress.settings.keys;
+      const keys = this.keys();
       const { action, slot } = this.listening;
       if (e.code !== 'Escape') {
         // A key belongs to one action only.
@@ -180,8 +191,10 @@ export class SettingsScene extends Phaser.Scene {
           return;
         }
         const keys = s.keys;
+        const keys2 = s.keys2;
         c.progress = defaultProgress();
         c.progress.settings.keys = keys;
+        if (keys2) c.progress.settings.keys2 = keys2;
         c.commit();
         this.confirmReset = false;
         reset.setText('PROGRESS ERASED');
@@ -195,13 +208,20 @@ export class SettingsScene extends Phaser.Scene {
     const compact = this.scale.height < 560;
     const lx = px + 30;
     let y = top + 6;
+    const keys = this.keys();
     text(this, lx, y, 'KEYBOARD (press a key slot to change it)', compact ? 13 : 15, CSS.cyan);
-    y += compact ? 22 : 28;
-    const rowH = Math.min(44, (h - 130) / ACTIONS.length);
+    y += compact ? 20 : 26;
+    // Two players can share the keyboard (owner), each with their own keys.
+    const setH = compact ? 34 : 40;
+    selector(this, lx, y, 360, setH, 'KEYS FOR', ['PLAYER 1', 'PLAYER 2'], this.keySet - 1, (i) => {
+      this.restartWith({ keySet: i === 0 ? 1 : 2 });
+    }, { id: 'keySet', valueW: 170, size: compact ? 14 : 15 });
+    y += setH + 6;
+    const rowH = Math.min(44, (h - 130 - setH - 6) / ACTIONS.length);
     for (const a of ACTIONS) {
       text(this, lx, y + rowH / 2, ACTION_NAMES[a], compact ? 14 : 16, CSS.ink).setOrigin(0, 0.5);
       for (let slot = 0; slot < 2; slot++) {
-        const code = s.keys[a]?.[slot];
+        const code = keys[a]?.[slot];
         const isL = this.listening?.action === a && this.listening.slot === slot;
         button(this, lx + 250 + slot * 110, y + rowH / 2, 100, rowH - 8, isL ? '...' : code ? keyLabel(code) : '—', () => {
           this.restartWith({ listening: { action: a, slot } });
@@ -213,10 +233,12 @@ export class SettingsScene extends Phaser.Scene {
       text(this, lx, y + 8, `Press a key for "${ACTION_NAMES[this.listening.action]}" (Esc to cancel)`, 15, CSS.gold);
     } else {
       button(this, lx + 150, y + 26, 220, 40, 'RESET KEYS', () => {
-        s.keys = defaultKeys();
+        if (this.keySet === 1) s.keys = defaultKeys();
+        else s.keys2 = defaultKeys2();
         c.commit();
         this.restartWith();
       }, { size: 15, navId: 'resetKeys' });
+      if (this.keySet === 2) text(this, lx + 270, y + 26, 'Used when two players share\nthe keyboard (their keys win).', 12, CSS.mute).setOrigin(0, 0.5);
     }
     // Controller column.
     const rx = px + pw / 2 + 60;

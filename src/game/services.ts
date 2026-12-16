@@ -2,6 +2,7 @@
 import type { Progress } from '../core/types';
 import type { AudioService, MusicId, Platform, PlayOptions, SafeArea, SaveStore, SfxId } from '../platform';
 import type { UrlFlags } from './config';
+import type { LocalPlayer } from './party';
 
 export interface Services {
   platform: Platform;
@@ -16,6 +17,8 @@ export interface Services {
 export class GameContext {
   progress: Progress;
   inPlay = false;
+  /** Same-screen co-op: who is playing (set by the lobby, kept until the players leave the campaign). */
+  party: LocalPlayer[] | null = null;
 
   constructor(readonly services: Services, progress: Progress) {
     this.progress = progress;

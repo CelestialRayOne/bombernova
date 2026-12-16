@@ -4,7 +4,7 @@
 import type { Dir } from '../core/types';
 import type { Input } from '../core/world';
 import { inputDevice } from './nav';
-import { type PadButton, padMove, pollPads } from './pad';
+import { emptyPads, type PadButton, padMove, pollPadAt, pollPads } from './pad';
 
 export type Action = 'up' | 'down' | 'left' | 'right' | 'bomb' | 'special' | 'ability' | 'pause';
 export const ACTIONS: readonly Action[] = ['up', 'down', 'left', 'right', 'bomb', 'special', 'ability', 'pause'];
@@ -36,6 +36,8 @@ export function keyLabel(code: string): string {
     ShiftLeft: 'L-Shift', ShiftRight: 'R-Shift', ControlLeft: 'L-Ctrl', ControlRight: 'R-Ctrl', AltLeft: 'L-Alt', AltRight: 'R-Alt',
     Tab: 'Tab', Backspace: 'Bksp', Slash: '/', Period: '.', Comma: ',', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']',
     Numpad0: 'Num0', Numpad1: 'Num1', Numpad2: 'Num2', Numpad3: 'Num3', Numpad4: 'Num4', Numpad5: 'Num5', Numpad6: 'Num6', Numpad7: 'Num7', Numpad8: 'Num8', Numpad9: 'Num9',
+    NumpadDecimal: 'Num .', NumpadEnter: 'NumEnter', NumpadAdd: 'Num +', NumpadSubtract: 'Num -', NumpadMultiply: 'Num *', NumpadDivide: 'Num /',
+    Delete: 'Del', Insert: 'Ins', Home: 'Home', End: 'End', PageUp: 'PgUp', PageDown: 'PgDn', Minus: '-', Equal: '=', Backquote: '`', Backslash: 'Bksl',
   };
   return map[code] ?? code;
 }
@@ -62,12 +64,22 @@ export class PlayerInput {
   private padSpecialHeld = false;
   onPause: (() => void) | null = null;
   enabled = true;
+  /** Which controller drives this player: any of them (one player), one in particular, or none. */
+  private readonly pad: number | 'any' | null;
+  /** Keys this player ignores: the other player's set on a shared keyboard. */
+  private readonly exclude: ReadonlySet<string>;
   private readonly kd = (e: KeyboardEvent) => this.keyDown(e);
   private readonly ku = (e: KeyboardEvent) => this.keyUp(e);
   private readonly blur = () => this.clear();
 
-  constructor(keys: Record<string, string[]>) {
-    this.keys = keys;
+  /**
+   * `keys`: the key set (null: no keyboard). `pad`: 'any' controller (the default, one player), one controller's index,
+   * or null. `exclude`: keys that belong to another player on the same keyboard.
+   */
+  constructor(keys: Record<string, string[]> | null, opts: { pad?: number | 'any' | null; exclude?: ReadonlySet<string> } = {}) {
+    this.keys = keys ?? {};
+    this.pad = opts.pad === undefined ? 'any' : opts.pad;
+    this.exclude = opts.exclude ?? new Set();
     window.addEventListener('keydown', this.kd);
     window.addEventListener('keyup', this.ku);
     window.addEventListener('blur', this.blur);
@@ -79,6 +91,7 @@ export class PlayerInput {
   }
 
   private actionOf(code: string): Action | null {
+    if (this.exclude.has(code)) return null;
     for (const a of ACTIONS) if (this.keys[a]?.includes(code)) return a;
     return null;
   }
@@ -158,7 +171,7 @@ export class PlayerInput {
    */
   private pollPad(): ReturnType<typeof padMove> {
     const now = performance.now();
-    const p = pollPads();
+    const p = this.pad === 'any' ? pollPads() : this.pad === null ? emptyPads() : pollPadAt(this.pad);
     if (now - this.padPolled > 250) this.padLatch = new Set(p.held);
     this.padPolled = now;
     for (const b of [...this.padLatch]) if (!p.held.has(b)) this.padLatch.delete(b);

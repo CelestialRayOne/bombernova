@@ -65,6 +65,33 @@ export function readPads(list: readonly (GamepadLike | null | undefined)[]): Pad
   return out;
 }
 
+/** One controller (by its Gamepad API index) on its own: a player's in local multiplayer. */
+export function pollPadAt(index: number): PadState {
+  try {
+    const nav = globalThis.navigator as Navigator | undefined;
+    if (!nav?.getGamepads) return emptyPads();
+    return readPads([nav.getGamepads()[index] ?? null]);
+  } catch {
+    return emptyPads();
+  }
+}
+
+/** The indexes of the controllers connected now, and which of them have A (or Start) held. */
+export function padsPressing(): { index: number; a: boolean; b: boolean }[] {
+  try {
+    const nav = globalThis.navigator as Navigator | undefined;
+    if (!nav?.getGamepads) return [];
+    const out: { index: number; a: boolean; b: boolean }[] = [];
+    for (const gp of nav.getGamepads()) {
+      if (!gp || !gp.connected) continue;
+      out.push({ index: gp.index, a: !!(gp.buttons[PAD.A]?.pressed || gp.buttons[PAD.START]?.pressed), b: !!gp.buttons[PAD.B]?.pressed });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 /** The current state of the controllers (none outside a browser, or before a button was pressed). */
 export function pollPads(): PadState {
   try {

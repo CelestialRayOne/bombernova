@@ -3,7 +3,7 @@
 import { damagePlayer, nearestPlayer } from './combat';
 import { bombAt, blocksFire, clearLine, dirTo, isSoft, isWall, lineOfSight, nearestCell, robotBlocked } from './physics';
 import { DX, DY, type Dir, type RobotKind } from './types';
-import { kickable } from './bombs';
+import { kickable, loadOf } from './bombs';
 import { aiSmarts } from './levels';
 import { SPECIAL_NUMBERS } from './progress';
 import type { Robot, RobotAi, World } from './world';
@@ -76,7 +76,7 @@ const KICKER_AIS: readonly RobotAi[] = ['chaser', 'chaser', 'flanker', 'ambusher
 
 export function makeRobot(w: World, kind: RobotKind, x: number, y: number, minion: boolean): Robot {
   const def = ROBOT_DEFS[kind];
-  const hp = Math.round(def.hp * w.info.hpScale);
+  const hp = Math.round(def.hp * w.info.hpScale * (w.hpMult ?? 1));
   const dir = w.rng.int(0, 3) as Dir;
   return {
     id: w.nextId++, kind, x, y, hp, maxHp: hp, speed: def.speed * ROBOT_SPEED * w.info.speedScale, dir, tx: x, ty: y, state: 'walk', timer: 0,
@@ -128,7 +128,13 @@ export function computeField(w: World, out: Int16Array, ghost: boolean): void {
 }
 
 function isAwake(w: World, r: Robot): boolean {
-  return r.x >= w.viewX0 - 1 && r.x <= w.viewX1 + 1;
+  return inView(w, r.x - 1, r.x + 1);
+}
+
+/** Some of columns x0..x1 are on screen (any of the split views). */
+export function inView(w: World, x0: number, x1: number): boolean {
+  if (w.viewSpans?.length) return w.viewSpans.some(([a, b]) => x1 >= a && x0 <= b);
+  return x1 >= w.viewX0 && x0 <= w.viewX1;
 }
 
 function openDirs(w: World, r: Robot, cx: number, cy: number): Dir[] {
@@ -168,7 +174,8 @@ export function dangerMap(w: World, maxFuse = Infinity): Uint8Array {
     const cy = Math.round(b.y);
     out[cy * w.W + cx] = 1;
     // Same reach as the real blast, piercing flames included (owner: a brick that will be pierced is no cover).
-    const pierceMax = b.owner === 'player' && w.load.specials.flame === 'pierce' ? SPECIAL_NUMBERS.pierce(w.load.cat.flame) : 0;
+    const lo = loadOf(w, b.by);
+    const pierceMax = b.owner === 'player' && lo.specials.flame === 'pierce' ? SPECIAL_NUMBERS.pierce(lo.cat.flame) : 0;
     for (let d = 0; d < 4; d++) {
       let pierce = pierceMax;
       for (let k = 1; k < (b.golden ? w.W : b.range); k++) {

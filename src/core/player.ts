@@ -1,6 +1,7 @@
 // Player controller: lane movement with corner sliding, ice momentum, conveyor belts, knockback, kick, abilities.
 import { kickable, playerLayBomb, playerSpecial } from './bombs';
 import { killPlayer } from './combat';
+import { updateDowned } from './coop';
 import { bombAt, isSoft, moveAxis, nearestCell, PLAYER_R, playerBlocked } from './physics';
 import { SPECIAL_NUMBERS } from './progress';
 import { DX, DY, type Dir } from './types';
@@ -48,9 +49,11 @@ export function updatePlayer(w: World, input: Input, dt: number, p: Player = w.p
   p.flash = Math.max(0, p.flash - dt);
   p.kickT = Math.max(0, p.kickT - dt);
   if (p.dead) {
-    p.deadT += dt;
+    if (p.downed) updateDowned(w, p, dt);
+    else p.deadT += dt;
     return;
   }
+  if (p.safeT) p.safeT = Math.max(0, p.safeT - dt);
   if (p.won) {
     p.wonT += dt;
     return;
@@ -65,7 +68,7 @@ export function updatePlayer(w: World, input: Input, dt: number, p: Player = w.p
     if (before > 1 && p.ghostT <= 1) w.events.push({ e: 'ghostWarn' });
     if (p.ghostT <= 0) {
       p.ghostT = 0;
-      w.events.push({ e: 'ghost', on: false });
+      w.events.push({ e: 'ghost', on: false, pid: p.id });
       // Inside a crate when it ends: pushed to the nearest free tile.
       const cx = Math.round(p.x);
       const cy = Math.round(p.y);
@@ -82,7 +85,7 @@ export function updatePlayer(w: World, input: Input, dt: number, p: Player = w.p
   if (input.ability && p.load.specials.move === 'wallpass' && p.ghostCd <= 0 && p.ghostT <= 0) {
     p.ghostT = SPECIAL_NUMBERS.wallpassDuration;
     p.ghostCd = SPECIAL_NUMBERS.wallpassCooldown(p.load.cat.move);
-    w.events.push({ e: 'ghost', on: true });
+    w.events.push({ e: 'ghost', on: true, pid: p.id });
   }
 
   // Knockback overrides input.

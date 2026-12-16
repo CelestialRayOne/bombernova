@@ -3,7 +3,7 @@ import { damagePlayer, killPlayer, knockPlayer, nearestPlayer, spawnPickup } fro
 import { bossName } from './levels';
 import { isSoft, isWall, lineOfSight, nearestCell } from './physics';
 import { bossGold } from './progress';
-import { makeRobot } from './robots';
+import { inView, makeRobot } from './robots';
 import { DX, DY, type BossKind, type Dir, type RobotKind, Tile } from './types';
 import type { BossState, Telegraph, World } from './world';
 
@@ -440,7 +440,7 @@ export function updateBoss(w: World, dt: number): void {
     return;
   }
   const wasAwake = b.awake;
-  b.awake = b.awake || (b.x - 1 <= w.viewX1 && b.x + 1 >= w.viewX0);
+  b.awake = b.awake || inView(w, b.x - 1, b.x + 1);
   if (!b.awake) return;
   if (!wasAwake) {
     w.events.push({ e: 'bossWake', name: b.name });

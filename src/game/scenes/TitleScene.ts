@@ -30,6 +30,7 @@ export class TitleScene extends Phaser.Scene {
   create(): void {
     const c = ctx();
     c.music('musicMenu');
+    c.party = null;
     const build = () => this.scene.restart();
     this.draw();
     this.scale.on('resize', build);

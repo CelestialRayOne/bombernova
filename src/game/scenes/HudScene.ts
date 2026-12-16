@@ -10,6 +10,8 @@ import { actionPrompt, keyLabel } from '../input';
 import { inputDevice, NavLayer } from '../nav';
 import { ctx } from '../services';
 import { BOSS_TAUNTS, ROBOT_INTRO, ROBOT_NAMES, TIPS, TYPE_INTRO, TYPE_NAMES } from '../strings';
+import { BLEED_OUT } from '../../core/coop';
+import { CADET_COLORS, PLAYER_TINTS } from '../art/cadet';
 import { bar, button, dimmer, drawPanel, formatGold, text } from '../ui';
 import { RobotRig } from '../view/rigs';
 import type { LevelResult, PlayScene } from './PlayScene';
@@ -45,6 +47,10 @@ export class HudScene extends Phaser.Scene {
   private btnG!: Phaser.GameObjects.Graphics;
   private bossShownAt = -1;
   private hpShown = 1;
+  /** Same screen: each player's tag and HP in the top bar, the views' labels, and the unplugged-controller card. */
+  private cells: { tag: Phaser.GameObjects.Text; shown: number }[] = [];
+  private viewTags: Phaser.GameObjects.Text[] = [];
+  private padCard: Phaser.GameObjects.Container | null = null;
 
   constructor() {
     super(HudScene.KEY);
@@ -53,6 +59,9 @@ export class HudScene extends Phaser.Scene {
   init(data: { play: PlayScene }): void {
     this.play = data.play;
     this.overlay = null;
+    this.cells = [];
+    this.viewTags = [];
+    this.padCard = null;
     this.stickId = null;
     this.btns = [];
     this.bossShownAt = -1;
@@ -348,7 +357,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     this.scene.pause();
     this.scene.get('Settings').events.once('closed', () => {
       this.scene.resume();
-      this.play.input2.setKeys(ctx().progress.settings.keys);
+      this.play.refreshKeys();
     });
   }
 
@@ -583,11 +592,18 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     const p = w.player;
     const frac = Math.max(0, p.hp / p.maxHp);
     this.hpShown += (frac - this.hpShown) * 0.15;
-    const bw = Math.min(260, width * 0.2);
-    g.fillStyle(0xff3a5a, 1);
-    bar(g, pad + 40, h / 2 + 8, bw, 12, this.hpShown, frac < 0.3 ? 0xff3a5a : frac < 0.6 ? 0xffb02e : 0x5cff7a);
+    const many = w.players.length > 1;
+    let bw = Math.min(260, width * 0.2);
+    if (many) bw = this.drawCells(g, pad, h) - 40;
+    else {
+      g.fillStyle(0xff3a5a, 1);
+      bar(g, pad + 40, h / 2 + 8, bw, 12, this.hpShown, frac < 0.3 ? 0xff3a5a : frac < 0.6 ? 0xffb02e : 0x5cff7a);
+      this.hpText.setText(`${Math.max(0, Math.ceil(p.hp))} / ${p.maxHp}`).setPosition(pad + 42, h / 2 - 16);
+    }
     this.drawIcon(g, 'hp', pad + 20, h / 2);
-    this.hpText.setText(`${Math.max(0, Math.ceil(p.hp))} / ${p.maxHp}`).setPosition(pad + 42, h / 2 - 16);
+    this.hpIcon?.setVisible(!many);
+    this.hpText.setVisible(!many);
+    this.drawViews(g, h);
     // Gold.
     const gx = pad + 40 + bw + 34;
     this.goldIcon(gx, h / 2);
@@ -637,15 +653,29 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
       bar(g, bx, by + 14, bbw, 14, b.hp / b.maxHp, b.enraged ? 0xff3a4a : 0xff8a2a);
       this.bossText.setVisible(true).setText(bossName(b.kind).toUpperCase()).setPosition(width / 2, by + 3);
     } else this.bossText.setVisible(false);
-    // Oxygen.
+    // Oxygen (same screen: whoever is shortest of air, named).
     const water = w.hazards.water;
     if (water) {
       const ow = Math.min(360, width * 0.34);
       const ox = (width - ow) / 2;
       const oy = h + (b && b.awake && !b.dead ? 62 : 14);
-      const f = water.left / water.total;
+      let left = water.left;
+      let who = 0;
+      if (many) {
+        left = Infinity;
+        for (const q of w.players) {
+          if (q.dead || q.won) continue;
+          const l = q.id === 0 ? water.left : (q.oxygen ?? water.total);
+          if (l < left) {
+            left = l;
+            who = q.id;
+          }
+        }
+        if (!Number.isFinite(left)) left = water.left;
+      }
+      const f = left / water.total;
       bar(g, ox, oy + 12, ow, 12, f, f < 0.25 ? (Math.floor(this.time.now / 250) % 2 ? 0xff3a5a : 0x7ff6ff) : 0x3ee8ff);
-      this.oxyText.setVisible(true).setText(`OXYGEN ${Math.ceil(water.left)}s`).setPosition(width / 2, oy + 2);
+      this.oxyText.setVisible(true).setText(many ? `OXYGEN · P${who + 1} · ${Math.ceil(left)}s` : `OXYGEN ${Math.ceil(left)}s`).setPosition(width / 2, oy + 2);
     } else this.oxyText.setVisible(false);
     // Special/ability status.
     const load = w.load;
@@ -661,6 +691,94 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     // Touch.
     this.drawTouch();
     void SPECIAL_NUMBERS;
+  }
+
+  /**
+   * Same screen, in the top bar: every player's tag in their suit's colour over their HP bar. Down: the bar becomes
+   * the bleed-out time, red ("DOWN"); bled out: "OUT". Returns where the next item may start.
+   */
+  private drawCells(g: Phaser.GameObjects.Graphics, pad: number, h: number): number {
+    const w = this.play.world;
+    const n = w.players.length;
+    const { width } = this.scale;
+    const cw = Math.round(Phaser.Math.Clamp((width * 0.4 - 140) / n - 12, 70, 150));
+    const colors = this.play.locals?.map((l) => l.color) ?? w.players.map((q) => q.id);
+    w.players.forEach((q, i) => {
+      const x = pad + i * (cw + 12);
+      const col = colors[i] ?? i;
+      const plate = CADET_COLORS[col]!.plate;
+      const css = `rgb(${plate[0]},${plate[1]},${plate[2]})`;
+      const c = (this.cells[i] ??= { tag: text(this, 0, 0, '', 15, css, { title: true }), shown: 1 });
+      const downed = q.downed === true;
+      const out = q.dead && !downed;
+      const label = downed ? `P${i + 1}  DOWN` : out ? `P${i + 1}  OUT` : q.won ? `P${i + 1}  ✓` : `P${i + 1}  ${Math.max(0, Math.ceil(q.hp))}`;
+      c.tag.setText(label).setPosition(x + 2, h / 2 - 20).setColor(downed ? CSS.red : out ? CSS.mute : css);
+      g.fillStyle(PLAYER_TINTS[col] ?? 0xffffff, out ? 0.3 : 1).fillRoundedRect(x - 6, h / 2 - 16, 3, 28, 1.5);
+      if (downed) {
+        const f = Number.isFinite(q.bleed ?? Infinity) ? Math.max(0, (q.bleed ?? 0) / BLEED_OUT) : 1;
+        const blink = f < 0.3 && Math.floor(this.time.now / 200) % 2 === 0;
+        bar(g, x, h / 2 + 10, cw, 9, f, blink ? 0xffffff : 0xff3a4a);
+        return;
+      }
+      const frac = out ? 0 : Math.max(0, q.hp / q.maxHp);
+      c.shown += (frac - c.shown) * 0.15;
+      bar(g, x, h / 2 + 10, cw, 9, c.shown, frac < 0.3 ? 0xff3a5a : frac < 0.6 ? 0xffb02e : 0x5cff7a);
+    });
+    return pad + n * (cw + 12);
+  }
+
+  /** The lines between same-screen views, each quarter's player tag, and the overview's label. */
+  private drawViews(g: Phaser.GameObjects.Graphics, h: number): void {
+    const s = this.play.split;
+    const rects = s && s.mode !== 'one' ? s.rects : [];
+    const { width, height } = this.scale;
+    if (rects.length > 1) {
+      g.fillStyle(0x060a1c, 1);
+      if (s!.mode === 'two') g.fillRect(width / 2 - 3, h, 6, height - h);
+      else {
+        g.fillRect(width / 2 - 3, h, 6, height - h);
+        g.fillRect(0, rects[2]!.y - 3, width, 6);
+      }
+      g.lineStyle(1.5, UI.cyan, 0.5);
+      g.lineBetween(width / 2, h, width / 2, height);
+      if (s!.mode === 'quad') g.lineBetween(0, rects[2]!.y, width, rects[2]!.y);
+    }
+    const quad = s?.mode === 'quad';
+    const n = this.play.world.players.length;
+    for (let i = 0; i < 4; i++) {
+      const r = quad ? rects[i] : undefined;
+      if (!r) {
+        this.viewTags[i]?.setVisible(false);
+        continue;
+      }
+      const col = this.play.locals?.[i]?.color ?? i;
+      const plate = CADET_COLORS[col]!.plate;
+      const t = (this.viewTags[i] ??= text(this, 0, 0, '', 16, CSS.ink, { title: true }));
+      t.setVisible(true).setPosition(r.x + 12, r.y + 8);
+      if (i < n) t.setText(`P${i + 1}`).setColor(`rgb(${plate[0]},${plate[1]},${plate[2]})`);
+      else t.setText('OVERVIEW').setColor(CSS.dim);
+    }
+  }
+
+  /** A player's controller came unplugged (null: it's back). Everything waits for A on it, or on a free controller. */
+  padLost(i: number | null, color: number): void {
+    this.padCard?.destroy();
+    this.padCard = null;
+    if (i === null) return;
+    const { width, height } = this.scale;
+    const cont = this.add.container(0, 0).setDepth(1000);
+    cont.add(dimmer(this, 0.6));
+    const pw = Math.min(560, width - 40);
+    const ph = 190;
+    const g = this.add.graphics();
+    const tint = PLAYER_TINTS[color] ?? UI.cyan;
+    drawPanel(g, (width - pw) / 2, (height - ph) / 2, pw, ph, tint, 20);
+    cont.add(g);
+    const plate = CADET_COLORS[color]!.plate;
+    cont.add(text(this, width / 2, height / 2 - 46, `PLAYER ${i + 1}: CONTROLLER UNPLUGGED`, 24, `rgb(${plate[0]},${plate[1]},${plate[2]})`, { title: true }).setOrigin(0.5));
+    cont.add(text(this, width / 2, height / 2 + 8, `Plug it back in and press A,
+or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: 'center' } }).setOrigin(0.5));
+    this.padCard = cont;
   }
 
   private drawIcon(_g: Phaser.GameObjects.Graphics, _id: string, x: number, y: number): void {

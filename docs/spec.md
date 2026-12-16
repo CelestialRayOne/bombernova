@@ -587,9 +587,40 @@ levels, pricier than basic upgrades **(owner)**.
 
 ## Game modes (owner, 2026-12-15)
 
-Built so far: the menus and the Battle and Survival setups (saved with the progress). The rules below come in later
-updates, in this order: several cadets in one level (on one PC first), online play, Battle, Survival, then Steam
-achievements, leaderboards and Steam Deck checks.
+Built so far: the menus, the Battle and Survival setups (saved with the progress), several cadets in one level, and the
+co-op campaign on one screen (below). Still to come: online play (it needs the Steamworks SDK), Battle, Survival, then
+Steam achievements, leaderboards and Steam Deck checks.
+
+How several cadets share a level (built 2026-12-16): every cadet has its own upgrades, input and bombs; the simulation
+steps on everyone's inputs alone, so peers that swap inputs stay in step (the plan for online play: lockstep, which
+also makes taking over from a host that leaves easy). Robots and bosses go for the nearest cadet that is up; robots
+wake when any view shows them (with the screen split, not in the part between the halves). Choice: cadets walk through
+each other.
+
+Co-op on one screen (built 2026-12-16):
+- The lobby (PLAY CO-OP > SAME SCREEN): press A on a controller, or a keyboard set's bomb key, to take the next seat;
+  press it again when ready, and once everyone (two or more) is, the game starts after a 3-second countdown (choice).
+  B, or the keyboard set's pause key, leaves the seat (with nobody seated, it goes back); a controller unplugged in the
+  lobby gives up its seat; START with the mouse starts at once. Suits go by seat (owner's colours). Choice: player 2's
+  default keys are the arrows, Enter / Num 0 to bomb, Right Shift / Num 1 for the special, Right Ctrl / Num 2 for the
+  ability and Backspace / Num . to pause, so player 1 keeps WASD, Space, Q, E and Esc; with both on the keyboard, a key
+  in player 2's set is player 2's. Settings > Controls > KEYS FOR switches between the two sets. Controllers remap
+  through Steam Input, each one its own way (choice: as before, no in-game controller remapping).
+- One save on one PC (choice): everyone plays with this save's upgrades and specials, the scraps go to it, a found
+  hidden upgrade reaches every cadet at once, and the session goes on through levels, the map and the Gear Shop until
+  the players go back to the campaign screen. Anyone's pause key pauses. The top bar shows every player's tag (in their
+  suit's colour) over their HP; in a quarter-screen each view has its player's tag, the fourth one OVERVIEW. A
+  controller that comes unplugged stops the game with a card until it, or any free controller, presses A (that
+  controller then belongs to the player). Sounds are heard from the nearest cadet that is up; the music stops only when
+  nobody is left playing.
+- Downed cadets (choices on the owner's rules): a teammate within 1.6 tiles (the 8 cells around) revives; with nobody
+  there the revive drains back as fast as it filled and the bleed-out runs, and while someone is reviving the bleed-out
+  waits (Borderlands). A revived cadet comes back with 40% HP, can't be hurt for 1.5 s, gets 30% of a tank of air if it
+  drowned and is moved beside anything that closed over it. A downed cadet can't be hurt and robots leave it alone. Over
+  the wreck: a medic cross whose ring fills cyan as it is revived, inside a red ring running down to the bleed-out
+  (blinking in the last 3 s); now and then a spark. The wreck slumps at the knees and bends at the waist, its lights dim
+  and sputtering; revived, it gets up the same way; bled out, its death starts from the slump. The cursed portal gets
+  co-op's extra HP too (choice).
 
 - Online play: Steam lobbies (friends join from the friends list, by invite, or with a lobby code: all three, owner),
   random players through Quick Match, and Steam's relayed peer-to-peer networking. When the host leaves, the next

@@ -75,6 +75,7 @@ export function playerLayBomb(w: World, p: Player = w.player): void {
   if (playerBombCount(w, p) >= p.load.bombs || !canPlaceAt(w, cx, cy)) return;
   const b = addBomb(w, cx, cy, 'normal', { by: p.id });
   p.passBombs.add(b.id);
+  letOff(w, b, p);
   p.lastBombCell = cell;
   p.lastBombTime = w.time;
 }
@@ -95,8 +96,14 @@ function layLine(w: World, p: Player, cx: number, cy: number): void {
     if (w.robots.some((r) => r.state !== 'dying' && Math.round(r.x) === x && Math.round(r.y) === y)) continue;
     const b = addBomb(w, x, y, 'normal', { by: p.id });
     b.line = true;
+    letOff(w, b, p);
   }
   p.lastBombCell = -1;
+}
+
+/** A teammate standing on (or partly on) a bomb a cadet just laid may walk off it, as its layer may. */
+function letOff(w: World, b: Bomb, layer: Player): void {
+  for (const q of w.players) if (q !== layer && !q.dead && Math.abs(q.x - b.x) < 1 && Math.abs(q.y - b.y) < 1) q.passBombs.add(b.id);
 }
 
 /** Special button: detonates remote bombs (the only bomb type with a button since Echo Bombs replaced Cluster Bombs). */

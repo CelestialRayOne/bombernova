@@ -358,6 +358,19 @@ export interface Player {
   holdT: number;
   won: boolean;
   wonT: number;
+  /**
+   * Co-op and Survival (see coop.ts): down and waiting for a teammate. A downed cadet is also `dead` (nothing hurts
+   * it or goes after it); `deathCause` and `deathKind` say what downed it.
+   */
+  downed?: boolean;
+  /** Seconds since it went down (the wreck's animation). */
+  downT?: number;
+  /** Seconds a teammate has stood by it (REVIVE_TIME brings it back). */
+  revive?: number;
+  /** Seconds left before it bleeds out (Infinity in Survival). */
+  bleed?: number;
+  /** Just revived: nothing hurts it for this long. */
+  safeT?: number;
 }
 
 export interface TeleportPad {
@@ -436,7 +449,9 @@ export type GameEvent =
   /** A charger finished revving and starts its dash. */
   | { e: 'dash'; id: number }
   | { e: 'playerHurt'; dmg: number; x: number; y: number; pid?: number }
-  | { e: 'playerDie'; cause: string; kind: DeathKind; pid?: number }
+  | { e: 'playerDie'; cause: string; kind: DeathKind; pid?: number; fromWreck?: boolean }
+  | { e: 'playerDown'; cause: string; kind: DeathKind; pid: number }
+  | { e: 'playerRevive'; pid: number; x: number; y: number }
   | { e: 'kick'; x: number; y: number }
   | { e: 'bump'; x: number; y: number }
   | { e: 'laserCharge'; id: number }
@@ -444,7 +459,7 @@ export type GameEvent =
   | { e: 'rev'; id: number }
   | { e: 'phase'; id: number }
   | { e: 'remote'; count: number }
-  | { e: 'ghost'; on: boolean }
+  | { e: 'ghost'; on: boolean; pid?: number }
   | { e: 'ghostWarn' }
   | { e: 'teleport'; fromX: number; fromY: number; toX: number; toY: number; pair: number }
   | { e: 'quantum'; group: number; solid: boolean }
@@ -504,6 +519,8 @@ export interface World {
   portal: { x: number; y: number; revealed: boolean; open: boolean; openedAt?: number };
   /** What is being played. */
   mode: GameMode;
+  /** Robot and boss HP multiplier (co-op: +50% per extra cadet, owner). */
+  hpMult?: number;
   /** Every cadet in the level; `player` is the first of them (players[0]). */
   players: Player[];
   player: Player;
@@ -533,6 +550,8 @@ export interface World {
   /** Visible columns (camera), set by the scene each frame. */
   viewX0: number;
   viewX1: number;
+  /** Same-screen split views: the column spans each view shows (when set, robots wake in any of them, not between). */
+  viewSpans?: [number, number][];
   /** Robots killed (stats). */
   kills: number;
   bricksBroken: number;

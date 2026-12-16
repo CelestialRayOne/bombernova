@@ -64,6 +64,8 @@ export interface Settings {
   music: number; // 0..1
   /** action -> key codes (KeyboardEvent.code) */
   keys: Record<string, string[]>;
+  /** Player 2's keys when two players share the keyboard (owner: two sets in the menu). */
+  keys2?: Record<string, string[]>;
   /** Joystick size multiplier for touch. */
   stick: number;
   shake: boolean;

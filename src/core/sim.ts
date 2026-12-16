@@ -1,5 +1,6 @@
 // The simulation entry points: build a level, advance it by one fixed step.
 import { updateBombs, updateExplosions } from './bombs';
+import { checkAllDown } from './coop';
 import { updateAttacks, updateBoss } from './boss';
 import { generate, newPlayer } from './gen';
 import { initHazards, updateHazards, updatePickups, winLevel } from './hazards';
@@ -36,6 +37,39 @@ export function addPlayer(w: World, load: Loadout, x?: number, y?: number): Play
   computeField(w, w.field, false);
   computeField(w, w.fieldGhost, true);
   return p;
+}
+
+/**
+ * New upgrades mid-level (the hidden upgrade, owner: applied to the run straight away): every cadet's basic stats
+ * become `fresh`'s, keeping their specials and their levels, and the HP gained is added to what they have. Updated
+ * in place, so the first cadet's loadout stays the world's own.
+ */
+export function refreshLoadouts(w: World, fresh: Loadout): void {
+  for (const p of w.players) {
+    const before = p.load.maxHp;
+    Object.assign(p.load, { ...fresh, specials: p.load.specials, cat: p.load.cat });
+    const gain = p.load.maxHp - before;
+    p.maxHp += gain;
+    if (!p.dead) p.hp += gain;
+  }
+}
+
+/**
+ * Co-op (owner): robots and bosses get +50% HP for every cadet past the first - the ones already in the level and
+ * every one that comes later (summons, void bots).
+ */
+export function coopScale(w: World): void {
+  const mult = 1 + 0.5 * (w.players.length - 1);
+  const k = mult / (w.hpMult ?? 1);
+  w.hpMult = mult;
+  for (const r of w.robots) {
+    r.maxHp = Math.round(r.maxHp * k);
+    r.hp = Math.round(r.hp * k);
+  }
+  if (w.boss) {
+    w.boss.maxHp = Math.round(w.boss.maxHp * k);
+    w.boss.hp = Math.round(w.boss.hp * k);
+  }
 }
 
 /** Every enemy is gone: robots and (if any) the boss. */
@@ -103,6 +137,8 @@ export function step(w: World, input: Input | readonly Input[] = NO_INPUT, dt = 
     w.pickups = w.pickups.filter((pk) => pk.kind !== 'upgrade' || pk.wins);
     winLevel(w, into);
   }
+  // Co-op: nobody left up, so every wreck gives out.
+  checkAllDown(w);
   // Lost once every cadet is gone (their death played out); won once the portal's cadet has gone through.
   if (w.players.every((p) => p.dead && p.deadT > (p.deathKind === 'burn' ? BURN_DEATH_TIME : DEATH_TIME))) w.status = 'lost';
   if (w.players.some((p) => p.won && p.wonT > 1.4)) w.status = 'won';

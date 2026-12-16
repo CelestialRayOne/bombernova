@@ -12,9 +12,12 @@ import { CreditsScene } from './game/scenes/CreditsScene';
 import { HudScene } from './game/scenes/HudScene';
 import { MapScene } from './game/scenes/MapScene';
 import { MenuScene } from './game/scenes/MenuScene';
+import { damagePlayer } from './core/combat';
+import type { LocalPlayer } from './game/party';
 import { PlayScene } from './game/scenes/PlayScene';
 import { SettingsScene } from './game/scenes/SettingsScene';
 import { SurvivalSetupScene } from './game/scenes/SurvivalSetupScene';
+import { LobbyScene } from './game/scenes/LobbyScene';
 import { TitleScene } from './game/scenes/TitleScene';
 import { WorkshopScene } from './game/scenes/WorkshopScene';
 import { CadetRig, RobotRig } from './game/view/rigs';
@@ -78,8 +81,8 @@ const game = new Phaser.Game({
     height: Math.round(BASE_HEIGHT * baseScale),
   },
   scene: [
-    BootScene, TitleScene, MenuScene, CampaignScene, BattleSetupScene, SurvivalSetupScene, CreditsScene, MapScene, WorkshopScene,
-    PlayScene, HudScene, SettingsScene,
+    BootScene, TitleScene, MenuScene, CampaignScene, BattleSetupScene, SurvivalSetupScene, LobbyScene, CreditsScene, MapScene,
+    WorkshopScene, PlayScene, HudScene, SettingsScene,
   ],
 });
 
@@ -124,7 +127,23 @@ if (flags.debug || import.meta.env.DEV) {
       for (const s of game.scene.getScenes(true)) if (s.scene.key !== PlayScene.KEY) game.scene.stop(s.scene.key);
       game.scene.start(PlayScene.KEY, { level });
     },
+    /** Same-screen co-op on a level with these devices (tests): ['keys1', 'keys2', 'pad0', ...]. */
+    coop: (level: number, devices: string[]) => {
+      for (const s of game.scene.getScenes(true)) if (s.scene.key !== PlayScene.KEY) game.scene.stop(s.scene.key);
+      const players: LocalPlayer[] = devices.map((d, color) => ({
+        color,
+        device: d.startsWith('pad') ? { kind: 'pad', index: Number(d.slice(3)) } : { kind: 'keys', set: d === 'keys2' ? 2 : 1 },
+      }));
+      ctx().party = players;
+      game.scene.start(PlayScene.KEY, { level, players });
+    },
     win: () => play()?.debugWin(),
+    /** Hurts a cadet through the game's own damage (tests: going down in co-op). */
+    hurt: (pid: number, dmg: number) => {
+      const w = play()?.world;
+      const p = w?.players[pid];
+      if (w && p) damagePlayer(w, dmg, 'a test', 'kinetic', p);
+    },
     progress: () => ctx().progress,
     give: (gold: number) => { ctx().progress.gold += gold; ctx().commit(); },
     /** The track playing and the audio's sample rate (tests). */

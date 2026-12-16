@@ -26,6 +26,26 @@ export const CADET_BLUE: CadetColors = {
   trim: hex('#e6f2ff'),
 };
 
+/**
+ * Every player's suit (owner, 2026-12-16): blue is player 1; co-op adds yellow, red and orange; Battle adds green,
+ * purple, white and pink. Each keeps the cadet's dark visor and gets a glow that stands out against its suit.
+ */
+export const CADET_COLORS: readonly CadetColors[] = [
+  CADET_BLUE,
+  { suit: hex('#f0bc14'), plate: hex('#ffe066'), under: hex('#6a4606'), visor: hex('#1e1404'), light: hex('#fff7a8'), trim: hex('#fffbe8') },
+  { suit: hex('#e03038'), plate: hex('#ff6a6e'), under: hex('#5e0c14'), visor: hex('#240408'), light: hex('#ffb070'), trim: hex('#ffe8e8') },
+  { suit: hex('#ff7418'), plate: hex('#ffa64e'), under: hex('#6e2a06'), visor: hex('#241004'), light: hex('#ffe46a'), trim: hex('#fff0e0') },
+  { suit: hex('#28b448'), plate: hex('#5ce07a'), under: hex('#0c541c'), visor: hex('#041e0a'), light: hex('#c4ff6a'), trim: hex('#e8ffe8') },
+  { suit: hex('#8848e6'), plate: hex('#b48cff'), under: hex('#341274'), visor: hex('#120828'), light: hex('#f0b4ff'), trim: hex('#f4ecff') },
+  { suit: hex('#dfe6f2'), plate: hex('#ffffff'), under: hex('#56658a'), visor: hex('#0e1628'), light: hex('#62e4ff'), trim: hex('#ffffff') },
+  { suit: hex('#ff58b4'), plate: hex('#ff9ad6'), under: hex('#741656'), visor: hex('#28081e'), light: hex('#ffd8f2'), trim: hex('#fff0fa') },
+];
+/** Their names and a solid colour for each (HUD markers, lobby slots). */
+export const PLAYER_COLOR_NAMES = ['BLUE', 'YELLOW', 'RED', 'ORANGE', 'GREEN', 'PURPLE', 'WHITE', 'PINK'] as const;
+export const PLAYER_TINTS: readonly number[] = [0x2468f0, 0xf0bc14, 0xe03038, 0xff7418, 0x28b448, 0x8848e6, 0xdfe6f2, 0xff58b4];
+/** The texture prefix of player colour i's cadet parts. */
+export const cadetPrefix = (i: number): string => (i === 0 ? 'cadet' : `cadet${i}`);
+
 /** Void bots (owner): an evil version of the cadet. Black armour, blood-red eyes and lights. */
 export const CADET_VOID: CadetColors = {
   suit: hex('#1c1622'), plate: hex('#3a2e44'), under: hex('#07050b'), visor: hex('#14000a'), light: hex('#ff2a3a'),

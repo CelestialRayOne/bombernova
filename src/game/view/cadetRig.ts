@@ -24,6 +24,8 @@ export interface CadetPose {
   won: boolean;
   wonT: number;
   time: number;
+  /** Co-op: down and waiting for a teammate (owner: the wreck sits there powered down until it is revived). */
+  downed?: boolean;
 }
 
 /** Two-segment limb: `root` sits at the hip/shoulder, `joint` at the knee/elbow. */
@@ -69,6 +71,13 @@ const BURN_CRUMBLE = 1.1;
 const ASH_CELL = 5;
 /** Power-down: how far it bends forward at the waist in side view (radians). */
 const SHUTDOWN_LEAN = 0.42;
+/** The downed wreck: how far it slumps (s to go down, s to get back up), its forward bend and how low it sinks. */
+const WRECK_DOWN = 0.45;
+const WRECK_UP = 0.35;
+const WRECK_LEAN = 0.55;
+const WRECK_SINK = 10;
+/** How dark the wreck's lights are (the power-down death goes on from here to fully dark). */
+const WRECK_DARK = 0.55;
 
 function facingOf(d: Dir): Facing {
   return d === 2 ? 'front' : d === 0 ? 'back' : 'side';
@@ -126,6 +135,9 @@ export class CadetRig {
   /** Every part's pose at the moment of death: the death animations work from it (nothing drifts frame to frame). */
   private deathBase: { o: Img | Ctr; x: number; y: number; r: number; sx: number; sy: number }[] | null = null;
   private static ashSeq = 0;
+  /** How far into the downed slump it is (0 standing, 1 slumped), and whether its death started from the slump. */
+  private downK = 0;
+  private fromWreck = false;
 
   constructor(scene: Phaser.Scene, prefix = 'cadet') {
     this.scene = scene;
@@ -208,13 +220,16 @@ export class CadetRig {
 
   update(pose: CadetPose): void {
     if (pose.dead) {
+      // Bled out (co-op): the death plays from the slumped wreck, not from standing.
+      if (!this.deathBase && !this.broken && this.downK > 0) this.fromWreck = true;
       this.die(pose);
       return;
     }
     const t = pose.time;
     const dt = this.lastT < 0 ? 0 : Phaser.Math.Clamp(t - this.lastT, 0, 0.1);
     this.lastT = t;
-    this.idleT = pose.moving || pose.won || pose.kick > 0 ? 0 : this.idleT + dt;
+    this.idleT = pose.moving || pose.won || pose.kick > 0 || pose.downed ? 0 : this.idleT + dt;
+    this.downK = pose.downed ? Math.min(1, this.downK + dt / WRECK_DOWN) : Math.max(0, this.downK - dt / WRECK_UP);
     let f = facingOf(pose.dir);
     // Standing around for a while: turn to the camera and start fidgeting.
     if (this.idleT > 1.6) f = 'front';
@@ -345,6 +360,97 @@ export class CadetRig {
         img.setTintMode(Phaser.TintModes.MULTIPLY);
       }
     } else fill(this.imgs, null);
+    if (this.downK > 0) this.wreck(Phaser.Math.Easing.Cubic.InOut(this.downK), t, !!pose.downed, pose.flash > 0);
+  }
+
+  /**
+   * The downed wreck (owner: it sits there powered down until it is revived), `k` of the way there: it sinks at the
+   * knees, bends forward at the waist, head and arms hanging, its lights dim and sputtering; the jets are out. Applied
+   * over the standing pose, so getting back up is the same slump played backwards.
+   */
+  private wreck(k: number, t: number, down: boolean, flashing: boolean): void {
+    const f = this.facing ?? 'side';
+    const px = this.pelvis.x;
+    const py = HIP_Y - 2;
+    const upper: (Img | Ctr)[] = [this.torso, this.head, this.pack, this.padN, this.padF, this.armN.root, this.armF.root];
+    const sink = WRECK_SINK * k;
+    for (const j of this.jets) j.setVisible(false);
+    if (f === 'side') {
+      // Local +x is forward (the rig is mirrored facing left): it folds the way it faces.
+      const th = WRECK_LEAN * k;
+      const c = Math.cos(th);
+      const sn = Math.sin(th);
+      for (const o of upper) {
+        const dx = o.x - px;
+        const dy = o.y - py;
+        o.setPosition(px + dx * c - dy * sn, py + dx * sn + dy * c + sink);
+        o.rotation += th;
+      }
+      this.head.rotation += 0.3 * k;
+      for (const a of [this.armN, this.armF]) {
+        a.root.rotation = Phaser.Math.Linear(a.root.rotation, -th - 0.05, k);
+        a.joint.rotation = Phaser.Math.Linear(a.joint.rotation, 0.1, k);
+      }
+      // Knees forward, shins back: a crouch the hips sink into.
+      ([[this.legN, -0.95, 1.85], [this.legF, -0.75, 1.5]] as const).forEach(([l, thigh, shin]) => {
+        l.root.rotation = Phaser.Math.Linear(l.root.rotation, thigh, k);
+        l.joint.rotation = Phaser.Math.Linear(l.joint.rotation, shin, k);
+        l.root.y += sink;
+      });
+      this.pelvis.y += sink;
+    } else {
+      const front = f === 'front';
+      const th = 0.6 * k;
+      const deep = sink * 1.4;
+      for (const o of upper) {
+        const h = py - o.y;
+        o.y = py - h * Math.cos(th) + h * Math.sin(th) * (front ? 0.3 : 0.08) + deep;
+      }
+      // Slumped to one side, the head lolling further.
+      const tilt = 0.2 * k;
+      const ct = Math.cos(tilt);
+      const st = Math.sin(tilt);
+      for (const o of upper) {
+        const dx = o.x - px;
+        const dy = o.y - (py + deep);
+        o.setPosition(px + dx * ct - dy * st, py + deep + dx * st + dy * ct);
+        o.rotation += tilt;
+      }
+      this.torso.scaleY *= 1 - 0.24 * k;
+      this.pack.scaleY *= 1 - (front ? 0.15 : 0.08) * k;
+      if (front) this.head.y += 5 * k;
+      else this.head.y += 7 * k;
+      this.head.rotation += 0.3 * k;
+      for (const a of [this.armN, this.armF]) {
+        a.root.rotation = Phaser.Math.Linear(a.root.rotation, 0, k);
+        a.joint.rotation = Phaser.Math.Linear(a.joint.rotation, 0, k);
+        a.root.scaleY *= 1 - 0.12 * k;
+      }
+      // Knees bend towards (or away from) the camera: the thighs look shorter, the legs splay a little.
+      [this.legF, this.legN].forEach((l, i) => {
+        l.a.scaleY *= 1 - 0.62 * k;
+        l.joint.y = CADET_LIMBS.thigh * l.a.scaleY;
+        l.root.x += (i === 0 ? -3.5 : 3.5) * k;
+        l.root.y += deep;
+      });
+      this.pelvis.y += deep;
+      if (!front && k > 0.35) {
+        this.root.sendToBack(this.head);
+        this.root.sendToBack(this.shadow);
+      }
+    }
+    this.crack.setPosition(this.head.x, this.head.y).setRotation(this.head.rotation);
+    // Lights dim (the hit that downed it still flashes first); while it's down they sputter now and then.
+    if (flashing) return;
+    const sputter = down && Math.sin(t * 23) + Math.sin(t * 7.3 + 1) > 1.75 ? 0.35 : 0;
+    const dark = Phaser.Math.Clamp(WRECK_DARK * k - sputter, 0, 1);
+    const v = Math.round(255 - dark * 155);
+    const tint = Phaser.Display.Color.GetColor(v, v, Math.min(255, v + 20));
+    for (const i of this.imgs) {
+      if (this.jets.includes(i) || i === this.shadow) continue;
+      i.setTint(tint);
+      i.setTintMode(Phaser.TintModes.MULTIPLY);
+    }
   }
 
   /**
@@ -442,6 +548,21 @@ export class CadetRig {
     const t = pose.deadT;
     const dt = Phaser.Math.Clamp(t - this.lastDeadT, 0, 0.05);
     this.lastDeadT = t;
+    if (t < 0.5 && !this.broken && this.fromWreck) {
+      // From the wreck: the same jolt, over the slumped pose.
+      if (!this.deathBase) this.captureBase();
+      this.resetToBase();
+      const j = Math.min(1, t / 0.5);
+      this.root.x += (Math.random() - 0.5) * 6 * j;
+      this.root.y += -Math.sin(j * Math.PI) * 6;
+      this.armN.root.rotation += Math.sin(t * 45) * 0.7;
+      this.armF.root.rotation += -Math.sin(t * 41 + 1) * 0.7;
+      this.legN.root.rotation += Math.sin(t * 38) * 0.2;
+      this.head.rotation += Math.sin(t * 33) * 0.18;
+      this.crack.setVisible(t > 0.18 && this.facing !== 'back').setRotation(this.head.rotation);
+      fill(this.imgs, t < 0.08 ? 0xffffff : Math.floor(t * 22) % 2 ? 0xff4a5a : 0xffffff);
+      return;
+    }
     if (t < 0.5 && !this.broken) {
       const j = Math.min(1, t / 0.5);
       this.root.x += (Math.random() - 0.5) * 6 * j;
@@ -505,7 +626,7 @@ export class CadetRig {
     if (!this.deathBase) this.captureBase();
     this.resetToBase();
     const f = this.facing ?? 'side';
-    const k = Phaser.Math.Easing.Cubic.InOut(Phaser.Math.Clamp((t - 0.25) / 1.05, 0, 1));
+    const k = Phaser.Math.Easing.Cubic.InOut(Phaser.Math.Clamp((t - 0.25) / 1.05, 0, 1)) * (this.fromWreck ? 0.35 : 1);
     for (const j of this.jets) j.setVisible(false);
     this.crack.setVisible(false);
     const px = this.pelvis.x;
@@ -565,7 +686,9 @@ export class CadetRig {
     this.crack.setPosition(this.head.x, this.head.y).setRotation(this.head.rotation);
     // Lights die down: a stutter of flickers, then a slow fade to dark.
     const flick = t < 0.7 && Math.sin(t * 70) > 0.25 ? 0.4 : 0;
-    const dark = Phaser.Math.Clamp(Phaser.Math.Clamp((t - 0.15) / 1.2, 0, 1) - flick, 0, 1);
+    let dark = Phaser.Math.Clamp(Phaser.Math.Clamp((t - 0.15) / 1.2, 0, 1) - flick, 0, 1);
+    // From the wreck the lights were dim already: they only go down from there.
+    if (this.fromWreck) dark = WRECK_DARK + (1 - WRECK_DARK) * Phaser.Math.Clamp((t - 0.1) / 1.1, 0, 1) - flick * 0.3;
     const v = Math.round(255 - dark * 155);
     const tint = Phaser.Display.Color.GetColor(v, v, Math.min(255, v + 20));
     for (const i of this.imgs) {

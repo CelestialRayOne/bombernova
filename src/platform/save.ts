@@ -2,7 +2,7 @@
 // localStorage in a browser. Every load goes through sanitizeProgress, so a corrupt or hand-edited save can never
 // crash the game.
 import { sanitizeModes } from '../core/modes';
-import { defaultKeys, defaultProgress, frontier, SAVE_VERSION } from '../core/progress';
+import { defaultKeys, defaultKeys2, defaultProgress, frontier, SAVE_VERSION } from '../core/progress';
 import { BASIC, CATEGORY_MAX } from '../core/progress';
 import {
   BASIC_UPGRADES, CATEGORIES, LEVEL_COUNT, type Progress, SPECIAL_CATEGORY, SPECIAL_IDS, type SpecialId,
@@ -68,6 +68,14 @@ export function sanitizeProgress(raw: unknown): Progress {
         if (Array.isArray(v) && v.every((k) => typeof k === 'string' && k.length < 32) && v.length <= 3) keys[action] = v as string[];
       }
       out.settings.keys = keys;
+    }
+    if (isRecord(s.keys2)) {
+      const keys = defaultKeys2();
+      for (const action of Object.keys(keys)) {
+        const v = s.keys2[action];
+        if (Array.isArray(v) && v.every((k) => typeof k === 'string' && k.length < 32) && v.length <= 3) keys[action] = v as string[];
+      }
+      out.settings.keys2 = keys;
     }
   }
   return out;

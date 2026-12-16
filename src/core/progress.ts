@@ -62,6 +62,24 @@ export function defaultKeys(): Record<string, string[]> {
   };
 }
 
+/**
+ * Player 2's keys on a shared keyboard (owner: at most two players on one keyboard, a set each). Choice: the arrows,
+ * Enter / Numpad 0 to bomb, Right Shift / Numpad 1 for the special, Right Ctrl / Numpad 2 for the ability, Backspace /
+ * Numpad . to pause; player 1 then keeps WASD, Space, Q, E and Esc (a key in player 2's set is player 2's).
+ */
+export function defaultKeys2(): Record<string, string[]> {
+  return {
+    up: ['ArrowUp'],
+    down: ['ArrowDown'],
+    left: ['ArrowLeft'],
+    right: ['ArrowRight'],
+    bomb: ['Enter', 'Numpad0'],
+    special: ['ShiftRight', 'Numpad1'],
+    ability: ['ControlRight', 'Numpad2'],
+    pause: ['Backspace', 'NumpadDecimal'],
+  };
+}
+
 export function defaultProgress(): Progress {
   return {
     version: SAVE_VERSION,
@@ -72,7 +90,7 @@ export function defaultProgress(): Progress {
     owned: [],
     equipped: { bomb: null, move: null, flame: null, util: null },
     seen: [],
-    settings: { sfx: 0.8, music: 0.55, keys: defaultKeys(), stick: 1, shake: true },
+    settings: { sfx: 0.8, music: 0.55, keys: defaultKeys(), keys2: defaultKeys2(), stick: 1, shake: true },
     cleared: [],
     found: [],
     deaths: 0,

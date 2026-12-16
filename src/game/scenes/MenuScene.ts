@@ -146,12 +146,12 @@ export class MenuScene extends Phaser.Scene {
             },
             {
               id: 'couch', title: 'SAME SCREEN', accent: UI.gold,
-              desc: 'Play together on this PC, one controller each.',
+              desc: 'Play together on this PC: a controller each, or two on the keyboard.',
               art: (c, x, y, w, h) => {
                 V.cadet(this, c, x - w * 0.18, y + h * 0.42, h * 0.78, { dir: 1, run: true });
-                V.cadet(this, c, x + w * 0.18, y + h * 0.42, h * 0.78, { dir: 1, run: true, phase: 0.45 });
+                V.cadet(this, c, x + w * 0.18, y + h * 0.42, h * 0.78, { dir: 1, run: true, phase: 0.45, prefix: 'cadet1' });
               },
-              soon: 'COMING SOON',
+              go: () => this.go('Lobby', { mode: 'coop' }),
             },
           ],
         };

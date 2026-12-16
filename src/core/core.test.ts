@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { addBomb, breakBrick, explode, GOLDEN_BOSS_MULT, playerLayBomb } from './bombs';
-import { damageRobot, deathKindOf, killRobot, knockPlayer, SCRAP_BURST, scrapTier } from './combat';
+import { damagePlayer, damageRobot, deathKindOf, killPlayer, killRobot, knockPlayer, nearestPlayer, SCRAP_BURST, scrapTier } from './combat';
+import { BLEED_OUT, REVIVE_AIR, REVIVE_HP, REVIVE_SAFE, REVIVE_TIME } from './coop';
 import { trainSpeed, waterTank } from './gen';
 import { asteroidKnockRadius, asteroidSize } from './hazards';
 import { updateAttacks } from './boss';
 import { damageBoss } from './boss';
-import { dangerMap, HOOK_RANGE, LASER_RANGE, makeRobot } from './robots';
+import { dangerMap, HOOK_RANGE, inView, LASER_RANGE, makeRobot } from './robots';
 import { aiSmarts, isBossLevel, levelInfo, levelType, TYPE_INTRO } from './levels';
 import { moveAlong, moveAxis, PLAYER_R, robotBlocked } from './physics';
 import { BASIC, CATEGORY_MAX, defaultProgress, frontier, lastOpenLevel, loadoutOf, pickHiddenUpgrade, SPECIAL_NUMBERS, toggleCheat } from './progress';
 import { Rng } from './rng';
-import { addPlayer, BURN_DEATH_TIME, createLevel, DEATH_TIME, step } from './sim';
+import { addPlayer, BURN_DEATH_TIME, coopScale, createLevel, DEATH_TIME, refreshLoadouts, step } from './sim';
 import { BASIC_UPGRADES, CATEGORIES, DX, DY, LEVEL_COUNT, ROWS, SPECIAL_IDS, SPECIAL_TYPES, Tile, type Dir, type Loadout } from './types';
 import { NO_INPUT, type Input, type World } from './world';
 
@@ -1805,5 +1806,166 @@ describe('several cadets in one level (game modes, milestone 1)', () => {
     expect(q2.dead).toBe(true);
     for (let i = 0; i < 400 && v.status === 'play'; i++) step(v, [NO_INPUT, NO_INPUT]);
     expect(v.status).toBe('lost');
+  });
+});
+
+describe('downed cadets and co-op (game modes, milestone 4)', () => {
+  const open = (mode: World['mode'] = 'coop') => {
+    const w = createLevel(1, loadoutOf(defaultProgress()));
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    w.robots = [];
+    w.hazards.pads = [];
+    w.viewX0 = 0;
+    w.viewX1 = w.W;
+    w.mode = mode;
+    w.player.x = 3;
+    w.player.y = 5;
+    return w;
+  };
+  const idle = (w: World, s: number) => {
+    for (let i = 0; i < Math.round(s * 60); i++) step(w, w.players.map(() => NO_INPUT));
+  };
+
+  it('at 0 HP a cadet goes down while a teammate is up: nothing hurts it, robots leave it, it bleeds out after 10 s', () => {
+    const w = open();
+    const p2 = addPlayer(w, loadoutOf(defaultProgress()), 12, 5);
+    damagePlayer(w, 9999, 'a test robot', 'kinetic');
+    expect(w.player.dead).toBe(true);
+    expect(w.player.downed).toBe(true);
+    expect(w.events.some((e) => e.e === 'playerDown' && e.pid === 0)).toBe(true);
+    expect(w.events.some((e) => e.e === 'playerDie')).toBe(false);
+    // Robots go for the cadet that is still up.
+    expect(nearestPlayer(w, 4, 5)).toBe(p2);
+    w.events.length = 0;
+    idle(w, BLEED_OUT - 0.5);
+    expect(w.player.downed).toBe(true);
+    expect(w.player.deadT).toBe(0);
+    idle(w, 1);
+    expect(w.player.downed).toBe(false);
+    expect(w.player.dead).toBe(true);
+    const die = w.events.find((e) => e.e === 'playerDie');
+    expect(die && die.e === 'playerDie' && die.fromWreck && die.kind === 'kinetic' && die.cause === 'a test robot').toBeTruthy();
+    // One cadet still up: the level goes on.
+    idle(w, 5);
+    expect(w.status).toBe('play');
+  });
+
+  it('a teammate standing by for 5 s brings it back with 40% HP; walking away drains the revive and runs the bleed-out', () => {
+    const w = open();
+    const p2 = addPlayer(w, loadoutOf(defaultProgress()), 4, 5);
+    killPlayer(w, 'a test', 'shutdown');
+    expect(w.player.downed).toBe(true);
+    idle(w, 3);
+    expect(w.player.revive).toBeCloseTo(3, 1);
+    // The bleed-out waits while someone is reviving.
+    expect(w.player.bleed).toBeCloseTo(BLEED_OUT, 5);
+    p2.x = 12;
+    idle(w, 1);
+    expect(w.player.revive).toBeCloseTo(2, 1);
+    expect(w.player.bleed).toBeCloseTo(BLEED_OUT - 1, 1);
+    p2.x = 4;
+    idle(w, REVIVE_TIME - 2 + 0.1);
+    expect(w.player.dead).toBe(false);
+    expect(w.player.downed).toBe(false);
+    expect(w.player.hp).toBe(Math.round(w.player.maxHp * REVIVE_HP));
+    expect(w.events.some((e) => e.e === 'playerRevive')).toBe(true);
+    // A moment of safety, then hits count again.
+    damagePlayer(w, 5, 'a test');
+    expect(w.player.hp).toBe(Math.round(w.player.maxHp * REVIVE_HP));
+    idle(w, REVIVE_SAFE + 0.1);
+    damagePlayer(w, 5, 'a test');
+    expect(w.player.hp).toBe(Math.round(w.player.maxHp * REVIVE_HP) - 5);
+  });
+
+  it('the level is lost when everyone is down: the last one down sets every wreck off', () => {
+    const w = open();
+    const p2 = addPlayer(w, loadoutOf(defaultProgress()), 12, 5);
+    killPlayer(w, 'a test', 'burn');
+    expect(w.player.downed).toBe(true);
+    w.events.length = 0;
+    killPlayer(w, 'a train', 'kinetic', p2);
+    expect(p2.downed).toBeFalsy();
+    step(w, [NO_INPUT, NO_INPUT]);
+    expect(w.player.downed).toBe(false);
+    expect(w.events.filter((e) => e.e === 'playerDie').length).toBe(2);
+    idle(w, BURN_DEATH_TIME + 0.5);
+    expect(w.status).toBe('lost');
+  });
+
+  it('in Survival a downed cadet never bleeds out; alone, or in the campaign, a cadet dies at once', () => {
+    const w = open('survival');
+    addPlayer(w, loadoutOf(defaultProgress()), 12, 5);
+    killPlayer(w, 'a test');
+    idle(w, 30);
+    expect(w.player.downed).toBe(true);
+    const solo = open('coop');
+    killPlayer(solo, 'a test');
+    expect(solo.player.downed).toBeFalsy();
+    const campaign = open('campaign');
+    addPlayer(campaign, loadoutOf(defaultProgress()), 12, 5);
+    killPlayer(campaign, 'a test');
+    expect(campaign.player.downed).toBeFalsy();
+  });
+
+  it('a cadet that drowned comes back with some air; one inside a wall comes back beside it', () => {
+    let level = 50;
+    while (levelType(level) !== 'water' || isBossLevel(level)) level++;
+    const w = createLevel(level, loadoutOf(defaultProgress()));
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    w.robots = [];
+    w.hazards.water!.pockets = [];
+    w.mode = 'coop';
+    w.player.x = 3;
+    w.player.y = 5;
+    const p2 = addPlayer(w, loadoutOf(defaultProgress()), 4, 5);
+    const water = w.hazards.water!;
+    water.left = 0.01;
+    idle(w, 0.1);
+    expect(w.player.downed).toBe(true);
+    w.tiles[5 * w.W + 3] = Tile.Hard;
+    idle(w, REVIVE_TIME + 0.1);
+    expect(w.player.dead).toBe(false);
+    expect(water.left).toBeGreaterThanOrEqual(water.total * REVIVE_AIR - 0.2);
+    expect(w.tiles[Math.round(w.player.y) * w.W + Math.round(w.player.x)]).toBe(Tile.Floor);
+    void p2;
+  });
+
+  it('robots and bosses get +50% HP per extra cadet; a found upgrade reaches every cadet at once', () => {
+    const w = createLevel(1, loadoutOf(defaultProgress()));
+    const hp0 = w.robots[0]!.maxHp;
+    addPlayer(w, { ...w.load, specials: { ...w.load.specials }, cat: { ...w.load.cat } });
+    coopScale(w);
+    expect(w.robots[0]!.maxHp).toBe(Math.round(hp0 * 1.5));
+    expect(makeRobot(w, 'walker', 3, 3, false).maxHp).toBe(Math.round(Math.round(20 * w.info.hpScale) * 1.5));
+    const prog = defaultProgress();
+    prog.basic.bombs++;
+    prog.basic.hp++;
+    const before = w.players.map((p) => p.maxHp);
+    refreshLoadouts(w, loadoutOf(prog));
+    expect(w.load).toBe(w.player.load);
+    for (const [i, p] of w.players.entries()) {
+      expect(p.load.bombs).toBe(loadoutOf(prog).bombs);
+      expect(p.maxHp).toBe(before[i]! + loadoutOf(prog).maxHp - loadoutOf(defaultProgress()).maxHp);
+    }
+  });
+
+  it('a teammate standing on a bomb a cadet lays can walk off it', () => {
+    const w = open();
+    const p2 = addPlayer(w, loadoutOf(defaultProgress()), 3, 5);
+    step(w, [{ ...NO_INPUT, bomb: true }, NO_INPUT]);
+    expect(w.bombs.length).toBe(1);
+    expect(p2.passBombs.has(w.bombs[0]!.id)).toBe(true);
+    for (let i = 0; i < 40; i++) step(w, [NO_INPUT, { ...NO_INPUT, dir: 1, mx: 1, my: 0 }]);
+    expect(p2.x).toBeGreaterThan(4);
+  });
+
+  it('split views: a robot in the part of the level between the two halves stays asleep', () => {
+    const w = createLevel(1, loadoutOf(defaultProgress()));
+    w.viewX0 = 0;
+    w.viewX1 = w.W;
+    w.viewSpans = [[0, 8], [30, 38]];
+    expect(inView(w, 5, 7)).toBe(true);
+    expect(inView(w, 18, 20)).toBe(false);
+    expect(inView(w, 37, 40)).toBe(true);
   });
 });

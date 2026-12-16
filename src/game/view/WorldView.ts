@@ -1,10 +1,12 @@
 // Draws a World: static arena sprites built once, dynamic entities synced every frame, plus effects.
 import Phaser from 'phaser';
-import { SCRAP_BURST } from '../../core/combat';
+import { nearestPlayer, SCRAP_BURST } from '../../core/combat';
+import { BLEED_OUT, REVIVE_TIME } from '../../core/coop';
 import { SPECIAL_NUMBERS } from '../../core/progress';
 import { DX, DY, Tile } from '../../core/types';
-import type { Bomb, Explosion, GameEvent, Pickup, Projectile, Robot, Telegraph, World } from '../../core/world';
+import type { Bomb, Explosion, GameEvent, Pickup, Player, Projectile, Robot, Telegraph, World } from '../../core/world';
 import { BELT_FRAMES, CRATE_VARIANTS, FLAME_FRAMES, FLOOR_VARIANTS, WALL_VARIANTS } from '../art/textures';
+import { CADET_COLORS, cadetPrefix } from '../art/cadet';
 import { ASTEROID_TAIL } from '../art/fx';
 import { CRATE_RISE } from '../art/tiles';
 import { PAD_COLORS } from '../art/themes';
@@ -78,11 +80,14 @@ export class WorldView {
   private bossFloor: Phaser.GameObjects.Graphics | null = null;
   private pickupIcons = new Map<number, Img>();
   /** Life bar over the cadet's head (owner): only when hurt, see-through, solid and flashing on a hit. */
-  private headBar: Phaser.GameObjects.Graphics | null = null;
-  /** Wall Passer time left: a draining ring beside the cadet (owner: instead of text). */
-  private ghostTimer: Phaser.GameObjects.Graphics | null = null;
-  private headHp = -1;
-  private headHitT = 0;
+  /** Every cadet's rig (cadets[0] is `cadet`), by player id, and their own head bar, wall-passer timer and tag. */
+  readonly cadets: CadetRig[] = [];
+  private readonly heads: {
+    bar: Phaser.GameObjects.Graphics | null; ghost: Phaser.GameObjects.Graphics | null; hp: number; hitT: number; tag: Phaser.GameObjects.Text | null;
+    down: Phaser.GameObjects.Graphics | null; sparkT: number;
+  }[] = [];
+  /** Each player's suit (an index into CADET_COLORS), by player id. */
+  private readonly colors: readonly number[];
   private bossMarks: Phaser.GameObjects.Graphics | null = null;
   private bossGone = false;
   private sparks: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -95,7 +100,7 @@ export class WorldView {
   private beltT = 0;
   shakeEnabled = true;
 
-  constructor(scene: Phaser.Scene, w: World) {
+  constructor(scene: Phaser.Scene, w: World, colors?: readonly number[]) {
     this.scene = scene;
     this.w = w;
     this.widthPx = w.W * T;
@@ -277,8 +282,11 @@ export class WorldView {
       }).setDepth(9001);
     }
 
-    this.cadet = new CadetRig(scene);
+    this.colors = colors ?? w.players.map((p) => p.id);
+    this.cadet = new CadetRig(scene, cadetPrefix(this.colors[0] ?? 0));
     this.cadet.base = 1.18;
+    this.cadets.push(this.cadet);
+    for (const p of w.players.slice(1)) this.addCadet(p.id);
     if (w.boss) this.boss = new BossRig(scene, w.boss);
 
     this.sparks = scene.add.particles(0, 0, 'dot', {
@@ -377,9 +385,10 @@ export class WorldView {
     }
   }
 
-  /** Feet position of the player in world px. */
-  playerPx(): { x: number; y: number } {
-    return { x: wx(this.w.player.x), y: wy(this.w.player.y) + FEET };
+  /** Feet position of a cadet in world px (the first one unless given). */
+  playerPx(id = 0): { x: number; y: number } {
+    const p = this.w.players[id] ?? this.w.player;
+    return { x: wx(p.x), y: wy(p.y) + FEET };
   }
 
   handle(ev: GameEvent): void {
@@ -429,6 +438,19 @@ export class WorldView {
       case 'playerHurt':
         this.floatText(wx(ev.x), wy(ev.y) - 110, `-${ev.dmg}`, CSS.red, 26);
         this.shake(0.008, 160);
+        break;
+      case 'playerDown': {
+        const p = this.w.players[ev.pid];
+        if (p) {
+          this.floatText(wx(p.x), wy(p.y) - 120, 'DOWN!', CSS.red, 28);
+          this.sparks.explode(10, wx(p.x), wy(p.y) - 30);
+        }
+        break;
+      }
+      case 'playerRevive':
+        this.ring(wx(ev.x), wy(ev.y), 0x3ee8ff, 90);
+        this.floatText(wx(ev.x), wy(ev.y) - 120, 'REVIVED!', CSS.cyan, 28);
+        this.sparks.explode(12, wx(ev.x), wy(ev.y) - 30);
         break;
       case 'gold':
         this.floatText(wx(ev.x), wy(ev.y) - 40, `+${ev.amount}`, CSS.gold, 24);
@@ -507,9 +529,11 @@ export class WorldView {
         this.ring(wx(ev.x), wy(ev.y), 0xff3fa4, 60);
         this.sparks.explode(8, wx(ev.x), wy(ev.y));
         break;
-      case 'ghost':
-        this.ring(wx(this.w.player.x), wy(this.w.player.y), 0x9ff4ff, 70);
+      case 'ghost': {
+        const p = this.w.players[ev.pid ?? 0] ?? this.w.player;
+        this.ring(wx(p.x), wy(p.y), 0x9ff4ff, 70);
         break;
+      }
       case 'kick':
         this.sparks.explode(5, wx(ev.x), wy(ev.y));
         break;
@@ -576,7 +600,8 @@ export class WorldView {
 
   shake(intensity: number, duration: number): void {
     if (!this.shakeEnabled) return;
-    this.scene.cameras.main.shake(duration, intensity);
+    // Every view of a split screen shakes.
+    for (const c of this.scene.cameras.cameras) if (c.visible) c.shake(duration, intensity);
   }
 
   update(dt: number): void {
@@ -878,8 +903,9 @@ export class WorldView {
       const x = wx(r.x);
       const y = wy(r.y) + FEET;
       rig.root.setPosition(x, y).setDepth(row(r.y) - 12 + (r.y % 1) * 0);
-      const pdx = w.player.x - r.x;
-      const pdy = w.player.y - r.y;
+      const near = nearestPlayer(w, r.x, r.y);
+      const pdx = near.x - r.x;
+      const pdy = near.y - r.y;
       const len = Math.hypot(pdx, pdy) || 1;
       const inBrick = w.tiles[Math.round(r.y) * w.W + Math.round(r.x)] === Tile.Soft;
       rig.update(r, time, inBrick, { x: pdx / len, y: pdy / len });
@@ -1030,23 +1056,80 @@ export class WorldView {
     g.fillRoundedRect(x - bw / 2, y - 102, bw * (r.hp / r.maxHp), 6, 3);
   }
 
-  private syncPlayer(time: number): void {
-    const p = this.w.player;
-    const { x, y } = this.playerPx();
-    this.cadet.root.setPosition(x, y).setDepth(row(p.y) - 11);
-    this.cadet.update({
-      dir: p.facing, moving: p.moving, anim: p.anim, kick: p.kickT, flash: p.flash, ghost: p.ghostT > 0, dead: p.dead, deadT: p.deadT, deathKind: p.deathKind,
-      won: p.won, wonT: p.wonT, time,
-    });
-    if (p.won && p.wonT < 0.05) this.ring(x, y - 40, 0x7ff6ff, 120);
-    this.syncHeadBar(x, y, time);
-    this.syncGhostTimer(x, y, time);
+  /** A rig for another cadet (co-op, Battle, Survival), in its player's suit. */
+  private addCadet(id: number): void {
+    const rig = new CadetRig(this.scene, cadetPrefix(this.colors[id] ?? id));
+    rig.base = 1.18;
+    this.cadets[id] = rig;
   }
 
-  private syncGhostTimer(x: number, y: number, time: number): void {
-    const p = this.w.player;
-    if (!this.ghostTimer) this.ghostTimer = this.scene.add.graphics().setDepth(9600);
-    const g = this.ghostTimer.clear();
+  private syncPlayer(time: number): void {
+    const many = this.w.players.length > 1;
+    for (const p of this.w.players) {
+      if (!this.cadets[p.id]) this.addCadet(p.id);
+      const rig = this.cadets[p.id]!;
+      const { x, y } = this.playerPx(p.id);
+      rig.root.setPosition(x, y).setDepth(row(p.y) - 11);
+      const downed = p.downed === true;
+      rig.update({
+        dir: p.facing, moving: p.moving, anim: p.anim, kick: p.kickT, flash: p.flash, ghost: p.ghostT > 0, dead: p.dead && !downed, deadT: p.deadT,
+        deathKind: p.deathKind, won: p.won, wonT: p.wonT, time, downed,
+      });
+      if (p.won && p.wonT < 0.05) this.ring(x, y - 40, 0x7ff6ff, 120);
+      const h = (this.heads[p.id] ??= { bar: null, ghost: null, hp: -1, hitT: 0, tag: null, down: null, sparkT: 0 });
+      this.syncHeadBar(x, y, time, p, h);
+      this.syncGhostTimer(x, y, time, p, h);
+      this.syncDowned(x, y, time, p, h);
+      // With several cadets, each has its player's tag over its head in its suit's colour.
+      if (many) {
+        if (!h.tag) {
+          const col = CADET_COLORS[this.colors[p.id] ?? p.id]!.plate;
+          h.tag = this.scene.add.text(0, 0, `P${p.id + 1}`, { fontFamily: FONT_UI, fontSize: '44px', fontStyle: 'bold', color: `rgb(${col[0]},${col[1]},${col[2]})`, stroke: '#060a1c', strokeThickness: 6 })
+            .setOrigin(0.5, 1).setDepth(9601);
+        }
+        h.tag.setPosition(x, downed ? y - 216 : y - 196).setVisible((!p.dead || downed) && !p.won);
+      }
+    }
+  }
+
+  /**
+   * Over a downed cadet: a medic cross in a ring that fills cyan as a teammate revives it, inside a red ring that runs
+   * down to the bleed-out (campaign; Survival has none). Now and then a spark jumps off the wreck.
+   */
+  private syncDowned(x: number, y: number, time: number, p: Player, h: { down: Phaser.GameObjects.Graphics | null; sparkT: number }): void {
+    if (!h.down) h.down = this.scene.add.graphics().setDepth(9600);
+    const g = h.down.clear();
+    if (!p.downed) return;
+    const cx = x;
+    const cy = y - 158;
+    const R = 40;
+    const bleed = Number.isFinite(p.bleed ?? Infinity) ? Math.max(0, (p.bleed ?? 0) / BLEED_OUT) : null;
+    const rev = Math.min(1, (p.revive ?? 0) / REVIVE_TIME);
+    // The last 3 seconds blink.
+    const urgent = bleed !== null && (p.bleed ?? 0) < 3 && rev === 0 && Math.floor(time * 8) % 2 === 0;
+    g.fillStyle(0x060a1c, 0.8).fillCircle(cx, cy, R + 10);
+    if (bleed !== null) {
+      g.lineStyle(8, 0x3a0c14, 0.9).strokeCircle(cx, cy, R + 4);
+      g.lineStyle(8, urgent ? 0xffffff : 0xff3a4a, 1);
+      g.beginPath().arc(cx, cy, R + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * bleed, false).strokePath();
+    }
+    if (rev > 0) {
+      g.fillStyle(0x3ee8ff, 0.9);
+      g.slice(cx, cy, R - 2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * rev, false).fillPath();
+    }
+    const pulse = rev > 0 ? 1 : 0.75 + Math.sin(time * 5) * 0.25;
+    g.fillStyle(rev > 0 ? 0xffffff : 0x7ff6ff, pulse);
+    g.fillRect(cx - 7, cy - 22, 14, 44).fillRect(cx - 22, cy - 7, 44, 14);
+    h.sparkT -= 1 / 60;
+    if (h.sparkT <= 0) {
+      h.sparkT = 0.5 + Math.random() * 1.4;
+      this.sparks.explode(2 + Math.floor(Math.random() * 3), x + (Math.random() - 0.5) * 30, y - 40 - Math.random() * 30);
+    }
+  }
+
+  private syncGhostTimer(x: number, y: number, time: number, p: Player, h: { ghost: Phaser.GameObjects.Graphics | null }): void {
+    if (!h.ghost) h.ghost = this.scene.add.graphics().setDepth(9600);
+    const g = h.ghost.clear();
     if (p.ghostT <= 0 || p.dead) return;
     const frac = Math.min(1, p.ghostT / SPECIAL_NUMBERS.wallpassDuration);
     // The last second blinks.
@@ -1060,15 +1143,14 @@ export class WorldView {
     g.slice(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac, false).fillPath();
   }
 
-  private syncHeadBar(x: number, y: number, time: number): void {
-    const p = this.w.player;
-    if (!this.headBar) this.headBar = this.scene.add.graphics();
-    const g = this.headBar.clear();
-    if (this.headHp >= 0 && p.hp < this.headHp) this.headHitT = 0.9;
-    this.headHp = p.hp;
-    this.headHitT = Math.max(0, this.headHitT - 1 / 60);
+  private syncHeadBar(x: number, y: number, time: number, p: Player, h: { bar: Phaser.GameObjects.Graphics | null; hp: number; hitT: number }): void {
+    if (!h.bar) h.bar = this.scene.add.graphics();
+    const g = h.bar.clear();
+    if (h.hp >= 0 && p.hp < h.hp) h.hitT = 0.9;
+    h.hp = p.hp;
+    h.hitT = Math.max(0, h.hitT - 1 / 60);
     if (p.dead || p.won || p.hp >= p.maxHp) return;
-    const hit = this.headHitT;
+    const hit = h.hitT;
     const flash = hit > 0 && Math.floor(time * 16) % 2 === 0;
     const alpha = hit > 0 ? 1 : 0.42;
     const bw = 76;

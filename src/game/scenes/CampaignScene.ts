@@ -21,6 +21,8 @@ export class CampaignScene extends Phaser.Scene {
   create(): void {
     const c = ctx();
     c.music('musicMenu');
+    // Back at the campaign screen, a same-screen co-op session is over (it went on through levels, map and shop).
+    c.party = null;
     const rebuild = () => this.scene.restart();
     this.scale.on('resize', rebuild);
     this.events.once('shutdown', () => this.scale.off('resize', rebuild));

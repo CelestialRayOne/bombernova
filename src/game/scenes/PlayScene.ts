@@ -1,23 +1,28 @@
 // The level: runs the simulation at a fixed step, draws it, plays sounds, and settles results.
 import Phaser from 'phaser';
-import { BASIC, completionGold, deathPenalty, frontier, grantSpecial, loadoutOf, pickHiddenUpgrade, pickRareUpgrade } from '../../core/progress';
+import { BASIC, completionGold, deathPenalty, defaultKeys2, frontier, grantSpecial, loadoutOf, pickHiddenUpgrade, pickRareUpgrade } from '../../core/progress';
 
 /** Chance a level's portal is cursed (owner: 10%, rolled at every level start). */
 const CURSE_CHANCE = 0.1;
-import { createLevel, enemiesCleared, step } from '../../core/sim';
+import { addPlayer, coopScale, createLevel, enemiesCleared, refreshLoadouts, step } from '../../core/sim';
 import { type BasicUpgrade, LEVEL_COUNT, type LevelType, STEP } from '../../core/types';
-import type { GameEvent, World } from '../../core/world';
+import type { GameEvent, Player, World } from '../../core/world';
 import type { LoopHandle, MusicId, SfxId } from '../../platform';
 import { registerTheme } from '../art/textures';
 import { CSS, T, TEMP_SPEED } from '../config';
 import { PlayerInput } from '../input';
+import type { LocalPlayer } from '../party';
+import { padsPressing } from '../pad';
 import { ctx } from '../services';
 import { BASIC_NAMES } from '../strings';
+import { SplitCam } from '../view/splitCam';
 import { WorldView, wx } from '../view/WorldView';
 import { HudScene } from './HudScene';
 
 export interface PlayData {
   level: number;
+  /** Local co-op (owner): everyone at this PC, two or more; none = one player on every device. */
+  players?: LocalPlayer[];
 }
 
 export interface LevelResult {
@@ -52,7 +57,14 @@ export class PlayScene extends Phaser.Scene {
   static readonly KEY = 'Play';
   world!: World;
   view!: WorldView;
+  /** Player 1's input (the touch controls drive it too). */
   input2!: PlayerInput;
+  /** Every local player's input, by player id. */
+  inputs: PlayerInput[] = [];
+  /** Local co-op: who plays (null: one player). */
+  locals: LocalPlayer[] | null = null;
+  /** Same-screen views (local co-op only; one player keeps the single camera). */
+  split: SplitCam | null = null;
   level = 1;
   paused = false;
   private acc = 0;
@@ -81,6 +93,10 @@ export class PlayScene extends Phaser.Scene {
 
   init(data: PlayData): void {
     this.level = Phaser.Math.Clamp(Math.floor(data.level ?? 1), 1, LEVEL_COUNT);
+    // Same screen: the players given, else the co-op party still playing the campaign together.
+    const party = data.players ?? ctx().party;
+    this.locals = party && party.length > 1 ? party.map((l) => ({ ...l })) : null;
+    this.lostPad = null;
     this.paused = false;
     this.acc = 0;
     this.settled = false;
@@ -102,11 +118,18 @@ export class PlayScene extends Phaser.Scene {
     const load = loadoutOf(prog);
     if (TEMP_SPEED !== null) load.speed = TEMP_SPEED;
     this.world = createLevel(this.level, load);
+    if (this.locals) {
+      // Local co-op: everyone plays with this save's gear (choice: one PC, one save), and the robots get tougher.
+      this.world.mode = 'coop';
+      for (let i = 1; i < this.locals.length; i++) addPlayer(this.world, { ...load, specials: { ...load.specials }, cat: { ...load.cat } });
+      coopScale(this.world);
+    }
     // Easter egg (owner): about 1 level in 10, rolled fresh every time the level starts (not tied to the level),
     // the portal is cursed, boss levels included (owner). ?curse=1 forces it for testing.
     const forceCurse = c.debug && new URLSearchParams(location.search).get('curse') === '1';
     if (forceCurse || Math.random() < CURSE_CHANCE) {
-      const hp = Math.round(20 * this.world.info.hpScale) * 10; // 10 regular (walker) robots' worth
+      // 10 regular (walker) robots' worth, co-op's extra robot HP included (choice).
+      const hp = Math.round(20 * this.world.info.hpScale * (this.world.hpMult ?? 1)) * 10;
       this.world.curse = { hp, maxHp: hp, warned: false, broken: false, spawnLeft: 0, spawnT: 0, rewarded: false };
     }
     // A boss whose special you already own drops extra scraps instead (owner).
@@ -120,16 +143,21 @@ export class PlayScene extends Phaser.Scene {
     // Backdrop (parallax sky behind the arena).
     const sky = this.add.tileSprite(0, 0, 4096, 2048, `sky_${this.world.info.type}`).setOrigin(0.5).setScrollFactor(0.15).setDepth(-100);
     sky.setPosition(this.scale.width / 2, this.scale.height / 2);
-    this.view = new WorldView(this, this.world);
+    this.view = new WorldView(this, this.world, this.locals?.map((l) => l.color));
+    this.split = this.locals ? new SplitCam(this, this.view, this.locals.length, T) : null;
     this.view.shakeEnabled = prog.settings.shake;
-    this.input2 = new PlayerInput(prog.settings.keys);
-    // Asleep while the Gear Shop is open: the pause key does nothing.
-    this.input2.onPause = () => {
-      if (this.scene.isActive()) this.togglePause();
-    };
+    this.inputs = this.locals ? this.locals.map((l) => this.inputFor(l)) : [new PlayerInput(prog.settings.keys)];
+    this.input2 = this.inputs[0]!;
+    // Asleep while the Gear Shop is open: the pause key does nothing. Anyone's pause key pauses.
+    for (const inp of this.inputs) {
+      inp.onPause = () => {
+        if (this.scene.isActive()) this.togglePause();
+      };
+    }
     this.layoutCamera();
     this.camX = this.targetCamX(true);
     this.applyCamera();
+    if (this.split) this.applySplit(0, true);
     this.scale.on('resize', this.onResize, this);
     this.events.once('shutdown', () => this.cleanup());
 
@@ -158,6 +186,19 @@ export class PlayScene extends Phaser.Scene {
     this.scene.bringToTop(HudScene.KEY);
   }
 
+  /**
+   * A local player's input: their controller, or their key set (owner: two sets on one keyboard; a key in player 2's
+   * set is player 2's when both play on the keyboard).
+   */
+  private inputFor(l: LocalPlayer): PlayerInput {
+    const s = ctx().progress.settings;
+    const keys2 = s.keys2 ?? defaultKeys2();
+    if (l.device.kind === 'pad') return new PlayerInput(null, { pad: l.device.index });
+    if (l.device.set === 2) return new PlayerInput(keys2, { pad: null });
+    const shared = (this.locals ?? []).some((o) => o.device.kind === 'keys' && o.device.set === 2);
+    return new PlayerInput(s.keys, { pad: null, ...(shared ? { exclude: new Set(Object.values(keys2).flat()) } : {}) });
+  }
+
   private onResize(): void {
     this.layoutCamera();
   }
@@ -166,6 +207,10 @@ export class PlayScene extends Phaser.Scene {
     const cam = this.cameras.main;
     const { width, height } = this.scale;
     this.hudHeight = Math.round(Math.max(44, Math.min(72, height * 0.085)));
+    if (this.split) {
+      this.split.layout(this.hudHeight);
+      return;
+    }
     cam.setViewport(0, this.hudHeight, width, height - this.hudHeight);
     cam.setZoom((height - this.hudHeight) / this.view.heightPx);
   }
@@ -197,57 +242,154 @@ export class PlayScene extends Phaser.Scene {
     const next = force ?? !this.paused;
     if (next === this.paused) return;
     this.paused = next;
-    this.input2.enabled = !next;
-    if (next) this.input2.clear();
+    for (const inp of this.inputs) {
+      inp.enabled = !next;
+      if (next) inp.clear();
+    }
     (this.scene.get(HudScene.KEY) as HudScene | null)?.showPause(next);
   }
 
   /** Pause without the menu (intro cards). */
   hold(on: boolean): void {
     this.paused = on;
-    this.input2.enabled = !on;
-    if (on) this.input2.clear();
+    for (const inp of this.inputs) {
+      inp.enabled = !on;
+      if (on) inp.clear();
+    }
   }
 
   override update(_time: number, deltaMs: number): void {
     const dt = Math.min(0.1, deltaMs / 1000);
-    if (!this.paused && !this.settled) {
+    // A player's controller unplugged: everything waits for it (owner).
+    const waiting = this.lostPad !== null;
+    if (!this.paused && !this.settled && !waiting) {
       this.acc += dt;
       let steps = 0;
       while (this.acc >= STEP && steps < 6) {
         this.acc -= STEP;
         steps++;
-        step(this.world, this.input2.consume());
+        step(this.world, this.inputs.map((i) => i.consume()));
         for (const ev of this.world.events) this.onEvent(ev);
         this.world.events.length = 0;
         // Save the outcome the instant it happens (owner: entering the portal counts as won, even if you quit
         // during the victory animation).
-        if (!this.committed && (this.world.player.won || this.world.player.dead)) this.commitResult();
+        const ps = this.world.players;
+        if (!this.committed && (ps.some((q) => q.won) || ps.every((q) => q.dead))) this.commitResult();
         if (this.world.status !== 'play') break;
       }
       if (this.world.status !== 'play') this.settle();
     }
-    this.view.update(this.paused ? 0 : dt);
-    this.camX += (this.targetCamX() - this.camX) * Math.min(1, dt * 7);
-    this.applyCamera();
+    this.view.update(this.paused || waiting ? 0 : dt);
+    if (this.split) this.applySplit(dt);
+    else {
+      this.camX += (this.targetCamX() - this.camX) * Math.min(1, dt * 7);
+      this.applyCamera();
+    }
     this.ambient(dt);
+    this.watchPads();
+  }
+
+  /**
+   * Same screen: the views follow the cadets (gone ones, dead or through the portal, no longer count; a downed one
+   * still does), and robots wake in whatever any view shows.
+   */
+  private applySplit(dt: number, snap = false): void {
+    const s = this.split;
+    if (!s) return;
+    s.update(this.world.players.map((p) => ((p.dead && !p.downed) || p.won ? null : wx(p.x))), dt, snap);
+    const spans = s.spans().map(([a, b]): [number, number] => [a / T - 0.5, b / T - 0.5]);
+    this.world.viewSpans = spans;
+    this.world.viewX0 = Math.min(...spans.map((v) => v[0]));
+    this.world.viewX1 = Math.max(...spans.map((v) => v[1]));
+    this.camX = s.middle();
+  }
+
+  /**
+   * A player's controller unplugged (owner: it pauses until that controller, or any free one, presses A). The new
+   * controller then belongs to that player.
+   */
+  private lostPad: number | null = null;
+  private watchPads(): void {
+    if (!this.locals || this.settled || this.committed) return;
+    const pads = padsPressing();
+    if (this.lostPad === null) {
+      const i = this.locals.findIndex((l) => l.device.kind === 'pad' && !pads.some((p) => p.index === (l.device as { index: number }).index));
+      if (i < 0) return;
+      this.lostPad = i;
+      for (const inp of this.inputs) inp.clear();
+      (this.scene.get(HudScene.KEY) as HudScene | null)?.padLost(i, this.locals[i]!.color);
+      return;
+    }
+    const owned = new Set(this.locals.flatMap((l, k) => (l.device.kind === 'pad' && k !== this.lostPad ? [l.device.index] : [])));
+    const pick = pads.find((p) => p.a && !owned.has(p.index));
+    if (!pick) return;
+    const i = this.lostPad;
+    this.lostPad = null;
+    this.locals[i] = { ...this.locals[i]!, device: { kind: 'pad', index: pick.index } };
+    this.inputs[i]?.destroy();
+    const inp = this.inputFor(this.locals[i]!);
+    inp.onPause = () => {
+      if (this.scene.isActive()) this.togglePause();
+    };
+    this.inputs[i] = inp;
+    if (i === 0) this.input2 = inp;
+    if (this.paused) inp.enabled = false;
+    (this.scene.get(HudScene.KEY) as HudScene | null)?.padLost(null, 0);
+  }
+
+  /** The cadet still up that is nearest by `dist` (the first cadet when nobody is). */
+  private closest(dist: (p: Player) => number): Player {
+    let best = this.world.player;
+    let bd = Infinity;
+    for (const p of this.world.players) {
+      if (p.dead || p.won) continue;
+      const d = dist(p);
+      if (d < bd) {
+        bd = d;
+        best = p;
+      }
+    }
+    return best;
+  }
+
+  /** Keys were rebound in Settings: every keyboard player picks up their set again (and who owns which key). */
+  refreshKeys(): void {
+    if (!this.locals) {
+      this.input2.setKeys(ctx().progress.settings.keys);
+      return;
+    }
+    this.locals.forEach((l, i) => {
+      if (l.device.kind !== 'keys') return;
+      this.inputs[i]?.destroy();
+      const inp = this.inputFor(l);
+      inp.onPause = () => {
+        if (this.scene.isActive()) this.togglePause();
+      };
+      inp.enabled = !this.paused;
+      this.inputs[i] = inp;
+      if (i === 0) this.input2 = inp;
+    });
+  }
+
+  /** How far a point is from the nearest cadet still up (sounds are heard from there). */
+  private ear(dist: (p: Player) => number): number {
+    return dist(this.closest(dist));
   }
 
   private ambient(dt: number): void {
     const w = this.world;
     if (this.beamLoop) {
       // Hum louder near beams.
-      const p = w.player;
       let near = 0;
       for (const b of w.hazards.beams) {
-        const d = b.y0 === b.y1 ? Math.abs(p.y - b.y0) + Math.max(0, Math.min(b.x0, b.x1) - p.x, p.x - Math.max(b.x0, b.x1)) : Math.abs(p.x - b.x0) + Math.max(0, Math.min(b.y0, b.y1) - p.y, p.y - Math.max(b.y0, b.y1));
+        const d = this.ear((p) => (b.y0 === b.y1 ? Math.abs(p.y - b.y0) + Math.max(0, Math.min(b.x0, b.x1) - p.x, p.x - Math.max(b.x0, b.x1)) : Math.abs(p.x - b.x0) + Math.max(0, Math.min(b.y0, b.y1) - p.y, p.y - Math.max(b.y0, b.y1))));
         near = Math.max(near, 1 - Math.min(1, d / 5));
       }
       this.beamLoop.setVolume(this.paused ? 0 : near * HAZARD_MAX);
     }
     if (this.beltLoop) {
       let d = Infinity;
-      for (const [x, y] of this.beltCells) d = Math.min(d, Math.hypot(x - w.player.x, y - w.player.y));
+      for (const [x, y] of this.beltCells) d = Math.min(d, this.ear((p) => Math.hypot(x - p.x, y - p.y)));
       this.beltLoop.setVolume(this.paused ? 0 : falloff(d) * 0.6 * HAZARD_MAX);
     }
     if (this.trainLoop) {
@@ -257,8 +399,7 @@ export class PlayScene extends Phaser.Scene {
         if (t.warn > 0) continue;
         const x0 = t.x - 0.5;
         const x1 = t.x + t.length - 0.5;
-        const dx = Math.max(0, x0 - w.player.x, w.player.x - x1);
-        d = Math.min(d, Math.hypot(dx, t.row - w.player.y));
+        d = Math.min(d, this.ear((p) => Math.hypot(Math.max(0, x0 - p.x, p.x - x1), t.row - p.y)));
       }
       this.trainLoop.setVolume(this.paused ? 0 : falloff(d, 10) * HAZARD_MAX);
     }
@@ -267,7 +408,7 @@ export class PlayScene extends Phaser.Scene {
 
   /** A sound from a point in the arena: only heard nearby, louder as the cadet gets closer. */
   private sfxAt(id: SfxId, vol: number, x: number, y: number, range = 8): { stop(): void } | null {
-    const k = falloff(Math.hypot(x - this.world.player.x, y - this.world.player.y), range);
+    const k = falloff(this.ear((p) => Math.hypot(x - p.x, y - p.y)), range);
     return k > 0.02 ? this.sfx(id, vol * k, x) : null;
   }
 
@@ -277,7 +418,8 @@ export class PlayScene extends Phaser.Scene {
   }
 
   private sfx(id: SfxId, vol = 1, x?: number, rate?: number): { stop(): void } | null {
-    const pan = x === undefined ? undefined : Phaser.Math.Clamp((wx(x) - this.camX) / (this.viewWidth() / 2), -1, 1) * 0.6;
+    const half = this.split ? this.split.span()[1] / 2 - this.split.span()[0] / 2 : this.viewWidth() / 2;
+    const pan = x === undefined ? undefined : Phaser.Math.Clamp((wx(x) - this.camX) / Math.max(1, half), -1, 1) * 0.6;
     return ctx().sfx(id, { vol, ...(pan === undefined ? {} : { pan }), ...(rate === undefined ? {} : { rate }) });
   }
 
@@ -338,7 +480,16 @@ export class PlayScene extends Phaser.Scene {
         break;
       case 'playerDie':
         this.deathSound(ev.kind);
-        ctx().music(null);
+        // The music stops when nobody is left playing.
+        if (!this.world.players.some((q) => !q.dead)) ctx().music(null);
+        break;
+      case 'playerDown':
+        // Down, not out (co-op): the hit, then it powers down.
+        ctx().sfx('playerDeathShutdown', { vol: 0.6, rate: 1.15 });
+        break;
+      case 'playerRevive':
+        this.sfx('powerup', 0.9, ev.x);
+        this.sfx('portalReveal', 0.5, ev.x);
         break;
       case 'kick':
         this.sfx('kick', 1, ev.x);
@@ -415,13 +566,13 @@ export class PlayScene extends Phaser.Scene {
       case 'curseWarn':
         // Owner: a warning that something bad will happen, without saying what.
         this.sfx('bossRoar', 0.55);
-        this.cameras.main.shake(500, 0.006);
+        for (const cam of this.cameras.cameras) cam.shake(500, 0.006);
         (this.scene.get(HudScene.KEY) as HudScene | null)?.toastPublic('THE PORTAL IS CLOSE TO BEING DESTROYED...', CSS.red);
         break;
       case 'curseBreak':
         this.sfx('bossRoar');
         this.sfx('explodeBig');
-        this.cameras.main.shake(900, 0.012);
+        for (const cam of this.cameras.cameras) cam.shake(900, 0.012);
         (this.scene.get(HudScene.KEY) as HudScene | null)?.toastPublic('SOMETHING IS COMING THROUGH!', CSS.red);
         break;
       case 'voidSpawn':
@@ -446,9 +597,9 @@ export class PlayScene extends Phaser.Scene {
       case 'quantum':
         if (ev.solid) {
           const q = this.world.hazards.quantum;
-          const p = this.world.player;
+          const W = this.world.W;
           let d = Infinity;
-          if (q) for (let i = 0; i < q.group.length; i++) if (q.group[i] === ev.group) d = Math.min(d, Math.hypot((i % this.world.W) - p.x, Math.floor(i / this.world.W) - p.y));
+          if (q) for (let i = 0; i < q.group.length; i++) if (q.group[i] === ev.group) d = Math.min(d, this.ear((p) => Math.hypot((i % W) - p.x, Math.floor(i / W) - p.y)));
           this.sfx('quantum', 0.7 * HAZARD_MAX * falloff(d));
         }
         break;
@@ -464,7 +615,7 @@ export class PlayScene extends Phaser.Scene {
         else this.sfx('explode', 0.5, ev.x);
         break;
       case 'trainWarn':
-        this.sfxAt('trainWarn', 0.8 * HAZARD_MAX, this.world.player.x, ev.row, 10);
+        this.sfxAt('trainWarn', 0.8 * HAZARD_MAX, this.closest((p) => Math.abs(p.y - ev.row)).x, ev.row, 10);
         break;
       case 'trainGo':
         break;
@@ -527,7 +678,7 @@ export class PlayScene extends Phaser.Scene {
     const c = ctx();
     const p = c.progress;
     const w = this.world;
-    const won = w.player.won;
+    const won = w.players.some((q) => q.won);
     const firstClear = won && !p.cleared.includes(this.level);
     let bonus = 0;
     let penalty = 0;
@@ -553,7 +704,7 @@ export class PlayScene extends Phaser.Scene {
     c.commit();
     c.inPlay = false;
     const result: LevelResult = {
-      won, level: this.level, gold: w.roundGold, bonus, penalty, cause: w.player.deathCause, reward, kills: w.kills,
+      won, level: this.level, gold: w.roundGold, bonus, penalty, cause: (w.players.find((q) => q.dead) ?? w.player).deathCause, reward, kills: w.kills,
       time: w.time, firstClear,
     };
     this.result = result;
@@ -585,7 +736,7 @@ export class PlayScene extends Phaser.Scene {
 
   restart(level = this.level): void {
     this.scene.stop(HudScene.KEY);
-    this.scene.restart({ level });
+    this.scene.restart({ level, ...(this.locals ? { players: this.locals } : {}) });
   }
 
   /**
@@ -603,12 +754,10 @@ export class PlayScene extends Phaser.Scene {
     if (id) {
       p.basic[id]++;
       if (!bonus) this.foundUpgrade = id;
-      const before = w.load.maxHp;
-      w.load = { ...loadoutOf(p), specials: w.load.specials, cat: w.load.cat };
-      if (TEMP_SPEED !== null) w.load.speed = TEMP_SPEED;
-      const gain = w.load.maxHp - before;
-      w.player.maxHp += gain;
-      w.player.hp += gain;
+      // Every cadet gets it (owner), at once.
+      const fresh = loadoutOf(p);
+      if (TEMP_SPEED !== null) fresh.speed = TEMP_SPEED;
+      refreshLoadouts(w, fresh);
       hud?.upgradeToast(`+1 ${BASIC_NAMES[id].toUpperCase()}!`, id);
     } else {
       const gold = 100 + this.level * 12;
@@ -631,7 +780,8 @@ export class PlayScene extends Phaser.Scene {
   }
 
   private cleanup(): void {
-    this.input2?.destroy();
+    for (const inp of this.inputs) inp.destroy();
+    this.inputs = [];
     for (const l of this.loops) l.stop();
     this.loops = [];
     this.scale.off('resize', this.onResize, this);

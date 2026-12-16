@@ -567,3 +567,129 @@ test.describe('desktop browser', () => {
     expect(errors).toEqual([]);
   });
 });
+
+/** Two fake controllers (pads 0 and 1), driven through `window.__pads`. */
+async function fakePads(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const pad = (index: number) => ({
+      id: `Test controller ${index}`, index, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })),
+    });
+    const pads = [pad(0), pad(1)];
+    (window as unknown as { __pads: typeof pads }).__pads = pads;
+    navigator.getGamepads = () => pads as unknown as Gamepad[];
+  });
+}
+async function tapA(page: Page, i: number): Promise<void> {
+  const set = (on: boolean) => page.evaluate(([i, on]) => {
+    (window as unknown as { __pads: { buttons: { pressed: boolean; value: number }[] }[] }).__pads[i as number]!.buttons[0] = { pressed: on as boolean, value: on ? 1 : 0 };
+  }, [i, on] as const);
+  await set(true);
+  await page.waitForTimeout(120);
+  await set(false);
+  await page.waitForTimeout(300);
+}
+
+type Coop = {
+  coop(level: number, devices: string[]): void;
+  hurt(pid: number, dmg: number): void;
+};
+
+test.describe('same screen (game modes, owner)', () => {
+  test('the lobby: a key set and a controller join, both ready up, and the co-op level starts with two cadets', async ({ page }) => {
+    await fakePads(page);
+    await boot(page);
+    await page.evaluate(() => {
+      const g = window.__game.game as unknown as { scene: { stop(k: string): void; start(k: string, d?: object): void } };
+      g.scene.stop('Title');
+      g.scene.start('Menu', { menu: 'coop' });
+    });
+    await active(page, 'Menu');
+    await page.waitForTimeout(700);
+    await clickLabel(page, 'Menu', 'SAME SCREEN');
+    await active(page, 'Lobby');
+    await page.waitForTimeout(500);
+    const seats = () => page.evaluate(() => (window.__game.game.scene.getScene('Lobby') as unknown as { seats: { device: { kind: string }; ready: boolean }[] }).seats);
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(300);
+    await tapA(page, 1);
+    expect((await seats()).map((s) => s.device.kind)).toEqual(['keys', 'pad']);
+    // B leaves, A joins again.
+    const setB = (on: boolean) => page.evaluate((on) => {
+      (window as unknown as { __pads: { buttons: { pressed: boolean; value: number }[] }[] }).__pads[1]!.buttons[1] = { pressed: on, value: on ? 1 : 0 };
+    }, on);
+    await setB(true);
+    await page.waitForTimeout(120);
+    await setB(false);
+    await page.waitForTimeout(300);
+    expect((await seats()).length).toBe(1);
+    await tapA(page, 1);
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(300);
+    await tapA(page, 1);
+    expect((await seats()).every((s) => s.ready)).toBe(true);
+    await active(page, 'Play');
+    await page.waitForFunction(() => (window.__game.world() as unknown as { players?: unknown[] } | undefined)?.players?.length === 2, null, { timeout: 15_000 });
+    expect(await page.evaluate(() => (window.__game.world() as unknown as { mode: string }).mode)).toBe('coop');
+    expect(errors).toEqual([]);
+  });
+
+  test('co-op: each player has their own keys, the screen splits and joins, and a downed cadet is revived by a teammate', async ({ page }) => {
+    await boot(page, '?debug=1&nointro=1');
+    // A wide level (50 columns), its teleport pads taken out below.
+    await page.evaluate(() => (window.__game as unknown as Coop).coop(75, ['keys1', 'keys2']));
+    await page.waitForFunction(() => ((window.__game.world() as unknown as { players?: unknown[] } | undefined)?.players?.length ?? 0) === 2, null, { timeout: 15_000 });
+    await page.waitForTimeout(800);
+    // An open floor and no robots, so nothing gets in the way.
+    await page.evaluate(() => {
+      const w = (window.__game.world() as unknown as { W: number; H: number; tiles: Uint8Array; robots: unknown[]; hazards: { pads: unknown[] }; players: { x: number; y: number }[] });
+      w.robots = [];
+      w.hazards.pads = [];
+      for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = 0;
+      w.players[0]!.x = 3;
+      w.players[0]!.y = 5;
+      w.players[1]!.x = 3;
+      w.players[1]!.y = 9;
+    });
+    const at = () => page.evaluate(() => (window.__game.world() as unknown as { players: { x: number; y: number }[] }).players.map((p) => ({ x: p.x, y: p.y })));
+    // Player 2's arrows move only player 2; player 1's D moves only player 1.
+    let a = await at();
+    await page.keyboard.down('ArrowRight');
+    await page.waitForTimeout(450);
+    await page.keyboard.up('ArrowRight');
+    let b = await at();
+    expect(b[1]!.x - a[1]!.x).toBeGreaterThan(0.5);
+    expect(Math.abs(b[0]!.x - a[0]!.x)).toBeLessThan(0.05);
+    a = b;
+    await page.keyboard.down('KeyD');
+    await page.waitForTimeout(450);
+    await page.keyboard.up('KeyD');
+    b = await at();
+    expect(b[0]!.x - a[0]!.x).toBeGreaterThan(0.5);
+    expect(Math.abs(b[1]!.x - a[1]!.x)).toBeLessThan(0.3);
+    // Far apart, the screen splits in two; back together, it is whole again.
+    const mode = () => page.evaluate(() => (window.__game.game.scene.getScene('Play') as unknown as { split: { mode: string } }).split.mode);
+    await page.evaluate(() => { (window.__game.world() as unknown as { players: { x: number }[] }).players[1]!.x = 44; });
+    await page.waitForTimeout(1200);
+    expect(await mode()).toBe('two');
+    expect(await page.evaluate(() => (window.__game.world() as unknown as { viewSpans: unknown[] }).viewSpans.length)).toBe(2);
+    await page.evaluate(() => { (window.__game.world() as unknown as { players: { x: number }[] }).players[1]!.x = 6; });
+    await page.waitForTimeout(2500);
+    expect(await mode()).toBe('one');
+    // Player 1 goes down; player 2 stands by them for 5 seconds and brings them back.
+    await page.evaluate(() => (window.__game as unknown as Coop).hurt(0, 99999));
+    let ps = await page.evaluate(() => (window.__game.world() as unknown as { players: { dead: boolean; downed?: boolean; hp: number }[] }).players);
+    expect(ps[0]!.downed).toBe(true);
+    await page.evaluate(() => {
+      const w = window.__game.world() as unknown as { players: { x: number; y: number }[] };
+      w.players[1]!.x = Math.round(w.players[0]!.x) + 1;
+      w.players[1]!.y = Math.round(w.players[0]!.y);
+    });
+    await page.waitForTimeout(5800);
+    ps = await page.evaluate(() => (window.__game.world() as unknown as { players: { dead: boolean; downed?: boolean; hp: number }[] }).players);
+    expect(ps[0]!.dead).toBe(false);
+    expect(ps[0]!.downed).toBe(false);
+    expect(ps[0]!.hp).toBeGreaterThan(0);
+    expect(errors).toEqual([]);
+  });
+});

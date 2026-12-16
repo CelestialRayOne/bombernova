@@ -4,7 +4,7 @@ import { BOSSES } from '../../core/levels';
 import { ROBOT_KINDS, SPECIAL_TYPES, type LevelType } from '../../core/types';
 import { T, WALL_RISE } from '../config';
 import { bossParts } from './bosses';
-import { CADET_BLUE, CADET_VOID, cadetParts, type PartSpec } from './cadet';
+import { CADET_BLUE, CADET_COLORS, CADET_VOID, cadetParts, cadetPrefix, type PartSpec } from './cadet';
 import * as FX from './fx';
 import { ICON, ICONS, type IconId } from './icons';
 import { LEVEL_ART, paintLevelArt } from './levelArt';
@@ -77,7 +77,7 @@ export function registerTitleBackdrop(scene: Phaser.Scene, w: number, h: number,
 }
 
 export function registerShared(scene: Phaser.Scene): void {
-  addParts(scene, cadetParts('cadet', CADET_BLUE));
+  CADET_COLORS.forEach((c, i) => addParts(scene, cadetParts(cadetPrefix(i), c)));
   addParts(scene, cadetParts('voidcadet', CADET_VOID));
   for (const k of ROBOT_KINDS) addParts(scene, robotParts(k));
   for (const b of BOSSES) addParts(scene, bossParts(b.kind));

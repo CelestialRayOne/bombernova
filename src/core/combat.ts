@@ -1,4 +1,5 @@
 // Damage, deaths and drops.
+import { canGoDown, goDown } from './coop';
 import { aiSmarts } from './levels';
 import { brickGold, robotGold, SPECIAL_NUMBERS } from './progress';
 import { isSoft, isWall } from './physics';
@@ -40,7 +41,7 @@ export function nearestPlayer(w: World, x: number, y: number): Player {
 
 /** Hurts a cadet (`p`, the first one unless given). */
 export function damagePlayer(w: World, dmg: number, cause: string, kind?: DeathKind, p: Player = w.player): void {
-  if (p.dead || p.won || dmg <= 0) return;
+  if (p.dead || p.won || dmg <= 0 || (p.safeT ?? 0) > 0) return;
   const d = Math.max(1, Math.round(dmg));
   p.hp -= d;
   p.flash = 0.25;
@@ -57,6 +58,11 @@ export function killPlayer(w: World, cause: string, kind: DeathKind = deathKindO
   p.deathKind = kind;
   p.kbLeft = 0;
   p.ghostT = 0;
+  // Co-op and Survival: down, not out, while a teammate is still up (owner).
+  if (canGoDown(w, p)) {
+    goDown(w, p);
+    return;
+  }
   w.events.push({ e: 'playerDie', cause, kind, pid: p.id });
 }
 
