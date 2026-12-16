@@ -127,6 +127,8 @@ if (flags.debug || import.meta.env.DEV) {
     win: () => play()?.debugWin(),
     progress: () => ctx().progress,
     give: (gold: number) => { ctx().progress.gold += gold; ctx().commit(); },
+    /** The track playing and the audio's sample rate (tests). */
+    audio: () => audio.state(),
     /** Rig classes, for animation contact sheets (scripts/sheet.mjs). */
     rigs: { CadetRig, RobotRig },
   };

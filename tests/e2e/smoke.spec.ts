@@ -13,6 +13,7 @@ type G = {
   win(): void;
   progress(): { gold: number; unlocked: number; cleared: number[]; basic: Record<string, number>; owned: string[]; cat: Record<string, number>; cheat?: unknown };
   give(gold: number): void;
+  audio(): { music: string | null; rate: number };
 };
 declare global {
   interface Window {
@@ -538,16 +539,31 @@ test.describe('desktop browser', () => {
     expect(errors).toEqual([]);
   });
 
-  test('every level type and a boss boot and run without errors', async ({ page }) => {
+  test('every level type and a boss boot and run without errors, each with its own music (owner)', async ({ page }) => {
     test.setTimeout(180_000);
     await boot(page);
-    for (const level of [13, 22, 31, 43, 52, 61, 73, 82, 91, 10, 150]) {
+    // A key press lets the audio start (browsers wait for a gesture).
+    await page.keyboard.press('Shift');
+    const track: Record<string, string> = {
+      regular: 'musicLevel', ice: 'musicIce', conveyor: 'musicConveyor', teleport: 'musicTeleport', quantum: 'musicQuantum',
+      laser: 'musicLaser', water: 'musicWater', asteroid: 'musicAsteroid', train: 'musicTrain', toxic: 'musicToxic',
+    };
+    const seen = new Set<string>();
+    // Later levels of several types and bosses, then the level that introduces each type (so all ten are heard).
+    for (const level of [13, 22, 31, 43, 52, 61, 73, 82, 91, 10, 150, 1, 12, 14, 16, 18, 24, 26, 28]) {
       await page.evaluate((l) => window.__game.play(l), level);
       await page.waitForFunction((l) => window.__game.world()?.info.level === l, level, { timeout: 15_000 });
-      await page.waitForTimeout(2500);
-      const w = await page.evaluate(() => ({ status: window.__game.world()!.status, type: window.__game.world()!.info.type }));
+      const type = await page.evaluate(() => window.__game.world()!.info.type);
+      // Its track decodes and starts (boss levels too: their level music plays until the boss shows up).
+      await page.waitForFunction((want) => window.__game.audio().music === want, track[type]!, { timeout: 15_000 });
+      seen.add(type);
+      await page.waitForTimeout(1500);
+      const w = await page.evaluate(() => ({ status: window.__game.world()!.status }));
       expect(['play', 'lost', 'won'], `level ${level}`).toContain(w.status);
     }
+    expect(seen.size).toBe(10);
+    // The audio runs at the music's own rate, so no track is resampled while it plays.
+    expect(await page.evaluate(() => window.__game.audio().rate)).toBe(44100);
     expect(errors).toEqual([]);
   });
 });

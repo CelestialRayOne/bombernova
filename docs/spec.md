@@ -528,6 +528,19 @@ levels, pricier than basic upgrades **(owner)**.
   charger's rev is cut the instant the dash starts, then a dash sound **(owner)**. A splitter plays its split sound
   once per robot spawned, in quick succession **(owner)**. Each boss fight plays one of three boss tracks at random
   **(owner)**. The conveyor belt is very quiet and positional **(owner)**.
+- Level music by type **(owner, 2026-12-16)**: Space Station levels keep `musicLevel`; every special type has its
+  own track, picked from the musicPool set: ice #1 "Synth ambient theme" (Projecteur), conveyor #28 "The Gears of
+  Progress" (section31), teleport #7 "Synth Wave by Alex" (Pro Sensory), quantum #6 "Cyberpunk Moonlight Sonata"
+  (Joth), laser #13 "Space City" (MintoDog), water #9 "Underwater Theme" (CleytonKauffman), asteroid #20 "Long Road"
+  (oglsdl), train #19 "Midnight Drive" (congusbongus), toxic #16 "Night Prowler" (section31). Cleaned up, all as loud
+  as each other and as `musicLevel` **(owner: the same intensity)**: choice: integrated loudness (ITU-R BS.1770-4),
+  -16 LUFS for level music; the menu and the three boss tracks sit about 1 LU louder, the boss tracks matched to each
+  other (musicBoss3 used to be 4 LU louder). They loop seamlessly **(owner)**; choice: on their own bar grid, an intro
+  plays once and the rest loops (src/assets/music/loops.json), made by `scripts/audio/level_music.py`. The old shared
+  special-level track (musicLevel2) is retired. Choice: the game's audio runs at 44.1 kHz, the rate of every music
+  file, so no track is resampled while it plays (on a 48 kHz device that smeared the last fraction of a millisecond
+  right at the loop point); the browser converts the mix for the device. The main menu song is still to pick from the
+  pool **(owner)**. The picker's musicLoops set has each track's join (8 s either side) to listen to.
 - Asteroids and the Meteor Caller's meteors hit the ground with the Golden Flame's blast sound **(owner,
   2026-12-16)** (asteroids positional, out to 12 tiles). An Echo Bomb's second burst plays the bomb's blast softer and
   a little higher (choice).

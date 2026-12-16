@@ -23,5 +23,6 @@ export const CANDIDATE_SFX = {
 } as const;
 
 export const CANDIDATE_MUSIC = {
-  musicPool: 'Music pool: 50 CC0 darksynth / cyberpunk / synthwave tracks for a new main menu song and one track per level type',
+  musicPool: 'Music pool: 50 CC0 darksynth / cyberpunk / synthwave tracks. Nine are in the game as the level-type tracks (owner, 2026-12-16); the new main menu song is still to pick',
+  musicLoops: 'The level-type tracks where they loop: the last 8 s of each loop, then the 8 s after the join. Nothing to pick: listen for a bump (the first four are the least certain)',
 } as const;

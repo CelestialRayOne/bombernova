@@ -55,8 +55,18 @@ export const SFX = {
 
 export const MUSIC = {
   musicMenu: 'Main menu and workshop music: synthwave loop at a constant level',
-  musicLevel: 'Level music: synthwave loop, a little quieter than the others',
-  musicLevel2: 'Second level music, used on special levels: synthwave loop',
+  musicLevel: 'Level music (Space Station levels): synthwave loop, a little quieter than the others',
+  // One track per special level type (owner, 2026-12-16: picked from the musicPool set), as loud as musicLevel,
+  // looping seamlessly (an intro plays once: src/assets/music/loops.json, made by scripts/audio/level_music.py).
+  musicIce: 'Ice level music',
+  musicConveyor: 'Conveyor level music',
+  musicTeleport: 'Teleport level music',
+  musicQuantum: 'Quantum level music',
+  musicLaser: 'Laser level music',
+  musicWater: 'Water level music',
+  musicAsteroid: 'Asteroid level music',
+  musicTrain: 'Train level music',
+  musicToxic: 'Toxic level music',
   musicBoss: 'Boss level music (one of three, random per fight): dramatic synthwave',
   musicBoss2: 'Boss level music, second option',
   musicBoss3: 'Boss level music, third option',

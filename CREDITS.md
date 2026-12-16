@@ -1,14 +1,18 @@
 # Credits
 
-Sound effects and music in Bombernova are recordings from [Freesound](https://freesound.org), all released under
-**CC0 1.0 (public domain)**. Credit is given anyway. Sound effects are trimmed, faded, normalised and converted to mono
-22 kHz WAV; music is the Freesound HQ MP3 preview, unchanged.
+Sound effects and music in Bombernova are recordings from [Freesound](https://freesound.org) and
+[OpenGameArt](https://opengameart.org), all released under **CC0 1.0 (public domain)**. Credit is given anyway. Sound
+effects are trimmed, faded, normalised and converted to mono 22 kHz WAV; music is the Freesound HQ MP3 preview, unchanged.
+The level-type tracks (`musicIce` to `musicToxic`, picked from the musicPool set) are cleaned up, cut to loop
+seamlessly (an intro plays once), loudness-matched to `musicLevel` and re-encoded as gapless 192 kbps MP3
+(`scripts/audio/level_music.py`).
 
 Edited further by hand (dev/sfx-candidates numbers in src/assets/chosen.json): `bossDeath-1.wav` is two recordings
 mixed together (both credited); `beamHum-1.wav` keeps only the hum's harmonics (background static removed) as a seamless
 loop; `teleport-1.wav` is the author's dry upload of the picked sound (no reverb); the music files are re-cut to
 seamless loops (fade-in / fade-out removed), loudness-matched (`musicBoss3.mp3` also peak-limited) and re-encoded as gapless 160 kbps MP3;
-`musicBoss2.mp3` and `musicBoss3.mp3` come from the musicBoss candidate set; `footstep-3.wav` is from an earlier candidate
+`musicBoss2.mp3` and `musicBoss3.mp3` come from the musicBoss candidate set (redone on 2026-12-16 at 44.1 kHz and 192 kbps,
+matched to `musicBoss.mp3`'s loudness, `scripts/audio/level_music.py`); `footstep-3.wav` is from an earlier candidate
 set ("old#6"); `conveyor-1.wav` is 3.5 dB quieter than the other clips; the three `playerDeath` clips are levelled to the
 same loudness and played together; `bombPlace-3.wav` is turned down to sit a little under the other two; `explode-2.wav` is cut
 to the length of `explode-1.wav`. `playerDeathCrash-2.wav` mixes two recordings (both credited); `playerDeathShutdown-2.wav`
@@ -78,7 +82,6 @@ Only the table below is kept between runs.
 | `oxygenAlarm` | `sfx/oxygenAlarm-1.wav` | [Beep warning](https://freesound.org/people/SamsterBirdies/sounds/467882/) | SamsterBirdies | CC0 |
 | `bubbles` | `sfx/bubbles-1.wav` | [Bubbles](https://freesound.org/people/hotpin7/sounds/840042/) | hotpin7 | CC0 |
 | `asteroidWarn` | `sfx/asteroidWarn-1.wav` | [Falling Bomb.wav](https://freesound.org/people/Daleonfire/sounds/506313/) | Daleonfire | CC0 |
-| `asteroidImpact` | `sfx/asteroidImpact-1.wav` | [tom 1960 1a long](https://freesound.org/people/Logicogonist/sounds/799230/) | Logicogonist | CC0 |
 | `trainWarn` | `sfx/trainWarn-1.wav` | [Train Horn 57 (Pitch Change).mp3](https://freesound.org/people/FunWithSound/sounds/591857/) | FunWithSound | CC0 |
 | `trainPass` | `sfx/trainPass-1.wav` | [Train Passing By 11 Fast Smooth Quiet Aerodynamic.mp3](https://freesound.org/people/FunWithSound/sounds/591880/) | FunWithSound | CC0 |
 | `toxic` | `sfx/toxic-1.wav` | [Acid Bubbling.wav](https://freesound.org/people/spookymodem/sounds/202094/) | spookymodem | CC0 |
@@ -98,7 +101,15 @@ Only the table below is kept between runs.
 | `footstep` | `sfx/footstep-3.wav` | [FootstepsOnMetal-07.wav](https://freesound.org/people/elgronbo/sounds/144103/) | elgronbo | CC0 |
 | `musicMenu` | `music/musicMenu.mp3` | [Synthwave.wav](https://freesound.org/people/Wax_vibe/sounds/550337/) | Wax_vibe | CC0 |
 | `musicLevel` | `music/musicLevel.mp3` | [Circuit Synthwave Alt](https://freesound.org/people/Doctor_Dreamchip/sounds/460358/) | Doctor_Dreamchip | CC0 |
-| `musicLevel2` | `music/musicLevel2.mp3` | [Afterglow Synthwave Theme](https://freesound.org/people/Projecteur/sounds/745947/) | Projecteur | CC0 |
+| `musicIce` | `music/musicIce.mp3` | [Synth ambient theme](https://freesound.org/people/Projecteur/sounds/745933/) | Projecteur | CC0 |
+| `musicConveyor` | `music/musicConveyor.mp3` | [The Gears of Progress](https://opengameart.org/content/the-gears-of-progress) | section31 | CC0 |
+| `musicTeleport` | `music/musicTeleport.mp3` | [Synth Wave by Alex](https://opengameart.org/content/synth-wave-by-alex) | Pro Sensory | CC0 |
+| `musicQuantum` | `music/musicQuantum.mp3` | [Cyberpunk Moonlight Sonata](https://opengameart.org/content/cyberpunk-moonlight-sonata) | Joth | CC0 |
+| `musicLaser` | `music/musicLaser.mp3` | [Space City](https://opengameart.org/content/space-city) | MintoDog | CC0 |
+| `musicWater` | `music/musicWater.mp3` | [Underwater Theme](https://opengameart.org/content/underwater-theme) | CleytonKauffman | CC0 |
+| `musicAsteroid` | `music/musicAsteroid.mp3` | [Long Road](https://opengameart.org/content/long-road) | oglsdl | CC0 |
+| `musicTrain` | `music/musicTrain.mp3` | [Midnight Drive](https://opengameart.org/content/midnight-drive) | congusbongus | CC0 |
+| `musicToxic` | `music/musicToxic.mp3` | [Night Prowler](https://opengameart.org/content/night-prowler) | section31 | CC0 |
 | `musicBoss` | `music/musicBoss.mp3` | [Darksynth Theme](https://freesound.org/people/Projecteur/sounds/745926/) | Projecteur | CC0 |
 | `musicBoss2` | `music/musicBoss2.mp3` | [New York Cyberpunk - Synth Analogue Drums Bass Dance Retro Atmo Ambience Pad Drone Cinematic Action Music Surround.wav](https://freesound.org/people/szegvari/sounds/611305/) | szegvari | CC0 |
 | `musicBoss3` | `music/musicBoss3.mp3` | [epic game music by kris klavenes 3 mins.mp3](https://freesound.org/people/klavo1985/sounds/395435/) | klavo1985 | CC0 |

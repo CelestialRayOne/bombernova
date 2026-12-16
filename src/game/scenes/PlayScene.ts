@@ -5,9 +5,9 @@ import { BASIC, completionGold, deathPenalty, frontier, grantSpecial, loadoutOf,
 /** Chance a level's portal is cursed (owner: 10%, rolled at every level start). */
 const CURSE_CHANCE = 0.1;
 import { createLevel, enemiesCleared, step } from '../../core/sim';
-import { type BasicUpgrade, LEVEL_COUNT, STEP } from '../../core/types';
+import { type BasicUpgrade, LEVEL_COUNT, type LevelType, STEP } from '../../core/types';
 import type { GameEvent, World } from '../../core/world';
-import type { LoopHandle, SfxId } from '../../platform';
+import type { LoopHandle, MusicId, SfxId } from '../../platform';
 import { registerTheme } from '../art/textures';
 import { CSS, T, TEMP_SPEED } from '../config';
 import { PlayerInput } from '../input';
@@ -35,6 +35,11 @@ export interface LevelResult {
 
 /** Special-level hazard sounds peak at 70% of their old loudness (owner). */
 const HAZARD_MAX = 0.7;
+/** Each level type's track (owner, 2026-12-16: one per special type; Space Station levels keep musicLevel). */
+const LEVEL_MUSIC: Readonly<Record<LevelType, MusicId>> = {
+  regular: 'musicLevel', ice: 'musicIce', conveyor: 'musicConveyor', teleport: 'musicTeleport', quantum: 'musicQuantum',
+  laser: 'musicLaser', water: 'musicWater', asteroid: 'musicAsteroid', train: 'musicTrain', toxic: 'musicToxic',
+};
 
 /** 1 within ~1.5 tiles, fading to silence at `range` tiles. */
 function falloff(d: number, range = 8): number {
@@ -131,11 +136,11 @@ export class PlayScene extends Phaser.Scene {
     // Music and ambience.
     const info = this.world.info;
     // Boss levels play the level music until the boss comes on screen (owner), then the boss track.
-    c.music(info.type === 'regular' ? 'musicLevel' : 'musicLevel2');
+    c.music(LEVEL_MUSIC[info.type]);
     // Back from the Gear Shop with the level kept (owner): its music again.
     this.events.on('wake', () => {
       const b = this.world.boss;
-      ctx().music(b && b.awake && !b.dead ? Phaser.Utils.Array.GetRandom(['musicBoss', 'musicBoss2', 'musicBoss3'] as const) : info.type === 'regular' ? 'musicLevel' : 'musicLevel2');
+      ctx().music(b && b.awake && !b.dead ? Phaser.Utils.Array.GetRandom(['musicBoss', 'musicBoss2', 'musicBoss3'] as const) : LEVEL_MUSIC[info.type]);
     });
     // Hazard ambience is positional (owner): silent far away, louder as you approach, at most 70% of the old level.
     const belt = this.world.hazards.belt;

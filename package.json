@@ -29,7 +29,7 @@
   },
   "size-limit": [
     { "name": "JS (gzip)", "path": "dist/**/*.js", "limit": "700 kB" },
-    { "name": "Game files (raw)", "path": "dist/**/*", "limit": "20 MB", "gzip": false, "brotli": false }
+    { "name": "Game files (raw)", "path": "dist/**/*", "limit": "64 MB", "gzip": false, "brotli": false }
   ],
   "dependencies": {
     "steamworks-ffi-node": "0.12.0"

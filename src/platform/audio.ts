@@ -27,6 +27,8 @@ export interface AudioService {
   music(id: MusicId | null): void;
   /** Pause everything (hidden window); resume restores. */
   suspend(on: boolean): void;
+  /** For the tests: the track playing now and the audio's sample rate (0 until audio is unlocked). */
+  state(): { music: MusicId | null; rate: number };
 }
 
 const SFX_FILES = import.meta.glob('../assets/sfx/*.wav', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
@@ -47,6 +49,12 @@ function filesById<T extends string>(files: Record<string, string>, ids: readonl
 
 const SFX_URLS = filesById(SFX_FILES, SFX_IDS, /\/([A-Za-z0-9]+)-\d+\.wav$/);
 const MUSIC_URLS = filesById(MUSIC_FILES, MUSIC_IDS, /\/([A-Za-z0-9]+)\.mp3$/);
+/**
+ * Where a track's loop starts (seconds): the part before it is an intro that plays once, then the rest loops to the
+ * end of the file (scripts/audio/level_music.py writes it). Tracks not listed loop whole.
+ */
+const LOOP_FILES = import.meta.glob('../assets/music/loops.json', { import: 'default', eager: true }) as Record<string, Record<string, number>>;
+const MUSIC_LOOP_START: Partial<Record<MusicId, number>> = Object.values(LOOP_FILES)[0] ?? {};
 
 /** Base mix levels per sound (recordings are normalised; this balances them). */
 const LEVEL: Partial<Record<SfxId, number>> = {
@@ -112,8 +120,10 @@ export function webAudio(): AudioService {
   async function ensureMusic(id: MusicId): Promise<AudioBuffer | null> {
     const have = musicBuffers.get(id);
     if (have) return have;
-    // Boss tracks 2 and 3 fall back to the first one until they are installed.
-    const url = MUSIC_URLS.get(id)?.[0] ?? (id.startsWith('musicBoss') ? MUSIC_URLS.get('musicBoss')?.[0] : undefined);
+    // A track that isn't installed falls back to its kind's first one (boss tracks to musicBoss, any other level track
+    // to musicLevel), so a level never keeps the menu music playing.
+    const fallback = id.startsWith('musicBoss') ? 'musicBoss' : id === 'musicMenu' ? null : 'musicLevel';
+    const url = MUSIC_URLS.get(id)?.[0] ?? (fallback ? MUSIC_URLS.get(fallback)?.[0] : undefined);
     if (!url) return null;
     const b = await decode(url);
     if (b) musicBuffers.set(id, b);
@@ -137,6 +147,11 @@ export function webAudio(): AudioService {
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.loop = true;
+    const from = MUSIC_LOOP_START[id] ?? 0;
+    if (from > 0 && from < buf.duration - 1) {
+      src.loopStart = from;
+      src.loopEnd = buf.duration;
+    }
     const gain = ctx.createGain();
     gain.gain.value = 0;
     gain.gain.setTargetAtTime(1, t, 0.5);
@@ -152,7 +167,14 @@ export function webAudio(): AudioService {
           const AC = (globalThis as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }).AudioContext ??
             (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
           if (!AC) return;
-          ctx = new AC();
+          // At the music's own rate (all 44.1 kHz): decoding never resamples it, which on a 48 kHz device would smear
+          // the last fraction of a millisecond of each track, right where it loops. The browser converts the finished
+          // mix to the device's rate instead (one continuous stream, no seams).
+          try {
+            ctx = new AC({ sampleRate: 44100 });
+          } catch {
+            ctx = new AC();
+          }
           master = ctx.createGain();
           master.gain.value = 0;
           sfxBus = ctx.createGain();
@@ -282,6 +304,9 @@ export function webAudio(): AudioService {
         else void ctx.resume().catch(() => {});
       }
     },
+    state() {
+      return { music: currentMusic?.id ?? null, rate: ctx?.sampleRate ?? 0 };
+    },
   };
 }
 
@@ -295,6 +320,7 @@ export function nullAudio(): AudioService {
     play: () => null,
     loop: () => ({ setVolume() {}, stop() {} }),
     music() {},
+    state: () => ({ music: null, rate: 0 }),
     suspend() {},
   };
 }

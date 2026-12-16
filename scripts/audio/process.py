@@ -78,8 +78,8 @@ if not what or what & {'music', 'musicBoss'}:
         # musicLevel: musicLevel2 #2 "Circuit Synthwave Alt": three 30.968 s cycles then a quiet outro and fade-out;
         # the three cycles (0-92.903 s) loop on the beat grid.
         ('musicLevel', '02', 0.0, 3 * 30.96775, TARGET - 1.5),
-        # musicLevel2: musicLevel2 #10 "Afterglow": 16 bars at 105 BPM (36.571 s), then a fade-out tail.
-        ('musicLevel2', '10', 0.0, 64 * 0.5714286, TARGET),
+        # (musicLevel2, the special levels' shared track, was retired on 2026-12-16: every special level type has its
+        # own track now, made by scripts/audio/level_music.py.)
     ]
     jobs = [('musicLevel2', *j, 0.03, False) for j in jobs] if not what or 'music' in what else []
     jobs += [
