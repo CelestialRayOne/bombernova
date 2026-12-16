@@ -6,7 +6,9 @@
 // SFX: dev/sfx-raw/<id>/<fsid>.mp3 -> <outDir>/<id>/NN.wav (NN = 01.., harvest order): mono, 22050 Hz, 16-bit,
 //   leading silence trimmed, cut to the id's `cap` (else maxDur) seconds, quiet tail trimmed, tail faded, peak 0.9.
 //   Ids with `loop: true` are made seamless instead (the end is crossfaded into the start, no fade-out).
-// Music (ids in MUSIC of src/platform/soundIds.ts): the HQ mp3 is copied as is to <outDir>/<id>/NN.mp3.
+// Music (ids in MUSIC of src/platform/soundIds.ts): the HQ mp3 is copied as is to <outDir>/<id>/NN.mp3. Candidate-only
+//   music sets (CANDIDATE_MUSIC of dev/candidateSfx.ts) are music too; one put together by hand from several sources
+//   (not in the config, e.g. musicPool) is only listed in the index from its <outDir>/<id>/meta.json, never rebuilt.
 // Each id gets <outDir>/<id>/meta.json; <outDir>/index.json lists every id for dev/preview.ts.
 // Decoding goes through Playwright's Chromium (no ffmpeg).
 import { chromium } from '@playwright/test';
@@ -21,7 +23,8 @@ const only = process.env.ONLY ? new Set(process.env.ONLY.split(',')) : null;
 
 // Sound ids and descriptions straight from the game's list (read only).
 const idsSrc = fs.readFileSync('src/platform/soundIds.ts', 'utf8');
-// Candidate-only sets (alternatives for a game sound, not game ids): dev/candidateSfx.ts, listed with the SFX.
+// Candidate-only sets (alternatives for a game sound, not game ids): dev/candidateSfx.ts, listed with the SFX (or the
+// music, for CANDIDATE_MUSIC).
 const candSrc = fs.existsSync('dev/candidateSfx.ts') ? fs.readFileSync('dev/candidateSfx.ts', 'utf8') : '';
 function block(name, src = idsSrc) {
   const m = new RegExp(`export const ${name} = \\{([\\s\\S]*?)\\} as const`).exec(src);
@@ -30,7 +33,7 @@ function block(name, src = idsSrc) {
   return out;
 }
 const SFX = { ...block('SFX'), ...block('CANDIDATE_SFX', candSrc) };
-const MUSIC = block('MUSIC');
+const MUSIC = { ...block('MUSIC'), ...block('CANDIDATE_MUSIC', candSrc) };
 
 /** HTML entities left in titles by older harvests. */
 const unent = (s) => String(s ?? '').replace(/&#x([0-9a-f]+);/gi, (_, x) => String.fromCodePoint(parseInt(x, 16)))

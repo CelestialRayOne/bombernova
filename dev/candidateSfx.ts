@@ -1,6 +1,7 @@
 // Candidate-only sound sets for the dev preview: alternatives for a game sound, auditioned at /dev/preview.html.
 // They are not game ids (src/platform/soundIds.ts), so the game never sees them. scripts/prep-sfx.mjs reads this file
 // (like soundIds.ts) for the descriptions; a pick is installed into the target game id with scripts/use-sfx.mjs.
+// CANDIDATE_MUSIC sets are music (files kept as they are, listed with the game's music); they have no target id yet.
 
 /** The game id each candidate set is meant for. */
 export const CANDIDATE_TARGET = {
@@ -19,4 +20,8 @@ export const CANDIDATE_SFX = {
   deathShortCircuit: 'Cadet dies (alternative): electrical sparks, short circuit burst, electric zap',
   deathSting: 'Cadet dies (alternative): dramatic game-over / defeat sting, dark impact with a tail',
   deathBurn: 'Cadet burnt by its own bomb: charred, then crumbles to ash (installs as playerDeathBurn; #1 installed)',
+} as const;
+
+export const CANDIDATE_MUSIC = {
+  musicPool: 'Music pool: 50 CC0 darksynth / cyberpunk / synthwave tracks for a new main menu song and one track per level type',
 } as const;

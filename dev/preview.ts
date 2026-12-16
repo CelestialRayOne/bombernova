@@ -2,17 +2,20 @@
 // dev/sfx-candidates (scripts/harvest-sfx.mjs + scripts/prep-sfx.mjs), the installed choice from
 // src/assets/chosen.json, and the command that installs a candidate (scripts/use-sound.mjs).
 // dev/sfx-candidates/pending.json lists ids whose set is new and still needs a pick ("NEW" badge); a candidate carried
-// over from an earlier set has `kept` ("KEPT (was #10)").
-import { MUSIC, SFX as GAME_SFX } from '../src/platform/soundIds';
-import { CANDIDATE_SFX, CANDIDATE_TARGET } from './candidateSfx';
+// over from an earlier set has `kept` ("KEPT (was #10)"), one with a `note` shows it as a label (e.g. the mood).
+import { MUSIC as GAME_MUSIC, SFX as GAME_SFX } from '../src/platform/soundIds';
+import { CANDIDATE_MUSIC, CANDIDATE_SFX, CANDIDATE_TARGET } from './candidateSfx';
 
 // Owner: the picker only lists what still needs a pick (the sets in pending.json); /dev/preview.html?all shows every
 // sound, installed ones included.
 const SHOW_ALL = new URLSearchParams(location.search).has('all');
 
-// Game ids plus the candidate-only sets of dev/candidateSfx.ts (alternatives for a game sound).
+// Game ids plus the candidate-only sets of dev/candidateSfx.ts (alternatives for a game sound; music to audition).
 const SFX: Record<string, string> = { ...GAME_SFX, ...CANDIDATE_SFX };
+const MUSIC: Record<string, string> = { ...GAME_MUSIC, ...CANDIDATE_MUSIC };
 const target = (id: string): string | undefined => (CANDIDATE_TARGET as Record<string, string>)[id];
+/** Where a candidate comes from (meta.json `source`; older sets are all Freesound), for its link. */
+const SOURCES: Record<string, string> = { freesound: 'Freesound', opengameart: 'OpenGameArt', fma: 'FMA', itch: 'itch.io' };
 
 interface Candidate {
   n: number;
@@ -25,6 +28,8 @@ interface Candidate {
   duration: number;
   origDuration: number;
   kept?: string;
+  note?: string;
+  source?: string;
 }
 interface Entry { desc: string; loop: boolean; candidates: Candidate[] }
 interface Index { sfx: Record<string, Entry>; music: Record<string, Entry> }
@@ -167,15 +172,17 @@ function playInstalled(id: string): void {
 function command(id: string): string {
   const own = (chosen[id] ?? []).filter((x): x is number => typeof x === 'number');
   const ns = picked.get(id) ?? (own.length ? own : [focusN.get(id) ?? 1]);
-  // A candidate-only set installs into its game id (levelled to peak 0.9).
+  // A candidate-only set installs into its game id (levelled to peak 0.9). A candidate music set has no game id yet:
+  // the copied text names the pick ("musicPool#12", as chosen.json records a track taken from another set).
   const to = target(id);
   if (to) return `node scripts/use-sfx.mjs ${to} 0.9 ${ns.map((n) => `${id}:${n}`).join(' ')}`;
+  if (id in CANDIDATE_MUSIC) return `${id}#${ns[0]}`;
   return `node scripts/use-sound.mjs ${id} ${ns.join(' ')}`;
 }
 
 function renderSound(id: string): HTMLElement {
   const e = entry(id);
-  const desc = SFX[id] ?? (MUSIC as Record<string, string>)[id] ?? '';
+  const desc = SFX[id] ?? MUSIC[id] ?? '';
   const sec = document.createElement('section');
   sec.className = 'sound';
   sec.id = `s-${id}`;
@@ -199,11 +206,11 @@ function renderSound(id: string): HTMLElement {
       <tr class="cand" data-id="${id}" data-n="${c.n}">
         <td class="play"><button class="pb" data-act="play" aria-label="Play ${c.n}">${ICON_PLAY}</button></td>
         <td class="num">${pad(c.n)}</td>
-        <td class="title"><span class="t" title="${esc(c.title)}">${c.kept ? `<span class="pill kept">${esc(c.kept)}</span>` : ''}${esc(c.title)}<span class="pill inst" hidden>INSTALLED</span></span>
+        <td class="title"><span class="t" title="${esc(c.title)}">${c.kept ? `<span class="pill kept">${esc(c.kept)}</span>` : ''}${c.note ? `<span class="pill note">${esc(c.note)}</span>` : ''}${esc(c.title)}<span class="pill inst" hidden>INSTALLED</span></span>
           <span class="tags">${esc(c.tags.slice(0, 8).join(' · '))}</span><div class="prog"></div></td>
         <td class="author" title="${esc(c.author)}">${esc(c.author)}</td>
         <td class="dur" title="${c.origDuration && Math.abs(c.origDuration - c.duration) > 0.05 ? `original ${fmtDur(c.origDuration)}` : ''}">${fmtDur(c.duration)}</td>
-        <td class="link"><a href="${esc(c.page)}" target="_blank" rel="noopener">&#8599; <span>Freesound</span></a></td>
+        <td class="link"><a href="${esc(c.page)}" target="_blank" rel="noopener">&#8599; <span>${esc(SOURCES[c.source ?? 'freesound'] ?? c.source ?? '')}</span></a></td>
       </tr>`).join('');
     sec.append(t);
   }
@@ -335,7 +342,7 @@ function applyFilter(): void {
     const sec = document.getElementById(`s-${id}`);
     if (!sec) continue;
     const e = entry(id);
-    const hay = [id, e?.desc ?? '', id in pending ? 'new pending' : '', ...(e?.candidates ?? []).flatMap((c) => [c.title, c.author, c.kept ?? '', ...c.tags])].join(' ').toLowerCase();
+    const hay = [id, e?.desc ?? '', id in pending ? 'new pending' : '', ...(e?.candidates ?? []).flatMap((c) => [c.title, c.author, c.kept ?? '', c.note ?? '', ...c.tags])].join(' ').toLowerCase();
     sec.hidden = !!q && !hay.includes(q);
   }
   for (const h of main.querySelectorAll<HTMLElement>('h2')) {
