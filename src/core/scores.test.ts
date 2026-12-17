@@ -4,7 +4,7 @@ import { addScore, BOARD_SIZE, BOARD_TYPES, boardKey, boardOf, type Boards, over
 import { SPECIAL_TYPES } from './types';
 
 const run = (score: number, over: Partial<ScoreEntry> = {}): ScoreEntry => ({
-  score, time: 60 + score / 1000, kills: Math.round(score / 100), escalating: false, players: 1, date: '2026-12-17', ...over,
+  score, time: 60 + score / 1000, kills: Math.round(score / 100), escalating: false, difficulty: 'normal', players: 1, date: '2026-12-17', ...over,
 });
 
 describe('Survival scoreboards (owner, 2026-12-17)', () => {

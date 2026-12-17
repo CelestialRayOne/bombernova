@@ -18,11 +18,12 @@ import { WALL_BASIC, WALL_SPECIAL } from './powers';
 import { PLAYER_BASE } from './progress';
 import { computeField, makeRobot } from './robots';
 import { Rng } from './rng';
+import { BASIC } from './progress';
 import {
-  PORTAL_EVERY, PORTALS_MAX, PORTALS_START, robotCap, spawnInterval, SURVIVAL_BRICKS, survivalLevel, survivalPace, wallDeck,
-  wallSpecials,
+  CAMPAIGN_TOP, OVERDRIVE_AFTER, PORTAL_EVERY, PORTALS_MAX, PORTALS_START, robotCap, spawnInterval, SURVIVAL_BRICKS,
+  type SurvivalDifficulty, survivalLevel, survivalMix, survivalPace, survivalScales, wallDeck, wallSpecials,
 } from './survivalRules';
-import { type LevelInfo, type LevelType, type Loadout, type RobotKind, SPECIAL_IDS, Tile } from './types';
+import { BASIC_UPGRADES, type LevelInfo, type LevelType, type Loadout, type RobotKind, SPECIAL_IDS, Tile } from './types';
 import type { SurvivalState, World } from './world';
 
 export interface SurvivalSpec {
@@ -31,6 +32,8 @@ export interface SurvivalSpec {
   /** Cadets (1 to 4). */
   players: number;
   seed: number;
+  /** Easy, Normal or Hard (owner, 2026-12-17; Normal when not given). */
+  difficulty?: SurvivalDifficulty;
 }
 
 /** Everyone starts as the campaign's base cadet (choice: the same for every run, so times can be compared). */
@@ -97,11 +100,12 @@ export function createSurvival(spec: SurvivalSpec): World {
   }
   const st: SurvivalState = {
     portals: [], portalT: PORTAL_EVERY, level: 1, hazardFrom: layout, drops: 0, dry: 0, score: 0,
-    peak: spec.escalating && type !== 'regular' ? SURVIVAL_PEAK : Infinity,
+    peak: spec.escalating && type !== 'regular' ? SURVIVAL_PEAK : Infinity, difficulty: spec.difficulty ?? 'normal',
+    overdriveFrom: CAMPAIGN_TOP + OVERDRIVE_AFTER,
   };
   w.survival = st;
   for (let k = 0; k < PORTALS_START; k++) openPortal(w, rng.next());
-  hideInBricks(w, spec.players, rng);
+  hideInBricks(w, spec.players, rng, st.difficulty);
   setHazardLevel(w, layout);
   computeField(w, w.field, false);
   computeField(w, w.fieldGhost, true);
@@ -199,7 +203,7 @@ export function startEscape(w: World, sx: number, sy: number, bricks: boolean): 
  * What the bricks hide (owner, 2026-12-17): the basic power-ups of wallDeck and one special of each kind, each in a
  * brick of its own picked at random.
  */
-function hideInBricks(w: World, players: number, rng: Rng): void {
+function hideInBricks(w: World, players: number, rng: Rng, difficulty: SurvivalDifficulty): void {
   const bricks: number[] = [];
   for (let i = 0; i < w.tiles.length; i++) if (w.tiles[i] === Tile.Soft) bricks.push(i);
   const at = rng.shuffle(bricks);
@@ -208,7 +212,7 @@ function hideInBricks(w: World, players: number, rng: Rng): void {
     w.hidden[at[k]!] = WALL_SPECIAL + SPECIAL_IDS.indexOf(s);
   });
   const basic = at.slice(specials.length);
-  const deck = rng.shuffle(wallDeck(players, () => rng.next())).slice(0, basic.length);
+  const deck = rng.shuffle(wallDeck(players, () => rng.next(), difficulty)).slice(0, basic.length);
   for (let k = 0; k < deck.length; k++) w.hidden[basic[k]!] = WALL_BASIC;
   w.survival!.deck = deck;
 }
@@ -257,15 +261,15 @@ export function openPortal(w: World, roll = w.rng.next()): boolean {
 export function updateSurvival(w: World, dt: number): void {
   const st = w.survival;
   if (!st) return;
-  st.level = survivalLevel(w.time);
+  st.level = survivalLevel(w.time, st.difficulty);
   const lv = Math.floor(st.level);
+  // Every cadet has topped out all its upgrades: overdrive starts now, if it hadn't (survivalRules.ts).
+  if (lv < st.overdriveFrom && w.players.every((p) => BASIC_UPGRADES.every((u) => (p.ups?.[u] ?? 0) >= BASIC[u].max))) st.overdriveFrom = lv;
   // The robots that come out now are like the campaign's level `lv`: its kinds, toughness, speed and wits (aiSmarts
-  // reads the level); past the campaign's end they keep growing on the same curves (owner: they never stop).
+  // reads the level); past the campaign's end they keep growing on the same curves (owner: they never stop), void bots
+  // join them, and in overdrive they grow faster still.
   if (lv !== w.info.level) {
-    w.info = {
-      ...w.info, level: lv, mix: levelInfo(Math.min(lv, 150)).mix, hpScale: 1 + (lv - 1) * 0.07, dmgScale: 1 + (lv - 1) * 0.03,
-      speedScale: Math.min(1.9, 1 + (lv - 1) * 0.005),
-    };
+    w.info = { ...w.info, level: lv, mix: survivalMix(lv, levelInfo(Math.min(lv, CAMPAIGN_TOP)).mix), ...survivalScales(lv, st.overdriveFrom) };
   }
   if (Number.isFinite(st.peak)) escalate(w, st.hazardFrom, w.time / st.peak);
   st.portalT -= dt;

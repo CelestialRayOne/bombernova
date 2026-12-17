@@ -3,11 +3,21 @@
 import { BASIC } from './progress';
 import { BASIC_UPGRADES, type BasicUpgrade, CATEGORIES, type RobotKind, SPECIAL_CATEGORY, SPECIAL_IDS, type SpecialId } from './types';
 
+/** How hard a run is (owner, 2026-12-17): how fast the robots grow, and how many power-ups the bricks hide. */
+export type SurvivalDifficulty = 'easy' | 'normal' | 'hard';
+export const SURVIVAL_DIFFICULTIES: readonly SurvivalDifficulty[] = ['easy', 'normal', 'hard'];
+
 /**
- * Seconds for the robots to grow one campaign level (owner, 2026-12-17: 8, so 800 s is like level 100; it was 5, and
- * they grew too strong too fast for the few power-ups you have by then).
+ * Seconds for the robots to grow one campaign level, by difficulty (owner, 2026-12-17): Easy 10, Normal 8 (it was 5,
+ * and they grew too strong too fast for the few power-ups you have by then; 800 s is like level 100), Hard 6.
  */
-export const SECONDS_PER_LEVEL = 8;
+export const LEVEL_SECONDS: Readonly<Record<SurvivalDifficulty, number>> = { easy: 10, normal: 8, hard: 6 };
+/** Normal's (the default). */
+export const SECONDS_PER_LEVEL = LEVEL_SECONDS.normal;
+/** The basic power-ups the bricks hide, against Normal's (owner, 2026-12-17: Easy 50% more, Hard 50% fewer). */
+export const WALL_POWER: Readonly<Record<SurvivalDifficulty, number>> = { easy: 1.5, normal: 1, hard: 0.5 };
+/** The score, against Normal's (choice, 2026-12-17: half on Easy, half again on Hard). */
+export const DIFFICULTY_SCORE: Readonly<Record<SurvivalDifficulty, number>> = { easy: 0.5, normal: 1, hard: 1.5 };
 /**
  * The clock the portals keep to (choice, 2026-12-17): how often they send a robot out and how many may be out at once
  * still grow as they did with a level every 5 s, so robots growing stronger more slowly doesn't also slow the start.
@@ -51,8 +61,8 @@ export const WALL_SHARE = 0.125;
  * player as with the robots' drops (owner); the leftover fractions go to the kinds nearest their next one, ties at
  * random. Alone: 5 damage, 5 HP, one each of range, speed and bombs and one more of those three (14, 12.7%).
  */
-export function wallDeck(players: number, rnd: () => number): BasicUpgrade[] {
-  const more = 1 + 0.5 * (Math.max(1, players) - 1);
+export function wallDeck(players: number, rnd: () => number, difficulty: SurvivalDifficulty = 'normal'): BasicUpgrade[] {
+  const more = (1 + 0.5 * (Math.max(1, players) - 1)) * WALL_POWER[difficulty];
   const want = BASIC_UPGRADES.map((u) => ({ n: (more * WALL_SHARE * BASIC[u].max) / DROP_LEVELS[u], tie: rnd() }));
   const counts = want.map((x) => Math.floor(x.n + 1e-9));
   let left = Math.round(want.reduce((a, x) => a + x.n, 0)) - counts.reduce((a, b) => a + b, 0);
@@ -61,17 +71,60 @@ export function wallDeck(players: number, rnd: () => number): BasicUpgrade[] {
   return BASIC_UPGRADES.flatMap((u, k) => Array.from({ length: counts[k]! }, () => u));
 }
 
+/** Specials that never turn up in Survival (owner, 2026-12-17: no Wall Passer there at all). */
+export const SURVIVAL_NO_SPECIALS: readonly SpecialId[] = ['wallpass'];
+/** The specials Survival hands out. */
+export const SURVIVAL_SPECIALS: readonly SpecialId[] = SPECIAL_IDS.filter((s) => !SURVIVAL_NO_SPECIALS.includes(s));
+
 /** The specials hidden in a Survival arena's bricks (owner, 2026-12-17): one of each kind, which one at random. */
 export function wallSpecials(rnd: () => number): SpecialId[] {
   return CATEGORIES.map((c) => {
-    const of = SPECIAL_IDS.filter((s) => SPECIAL_CATEGORY[s] === c);
+    const of = SURVIVAL_SPECIALS.filter((s) => SPECIAL_CATEGORY[s] === c);
     return of[Math.min(of.length - 1, Math.floor(rnd() * of.length))]!;
   });
 }
 
 /** The robots' campaign level after `t` seconds. */
-export function survivalLevel(t: number): number {
-  return 1 + t / SECONDS_PER_LEVEL;
+export function survivalLevel(t: number, difficulty: SurvivalDifficulty = 'normal'): number {
+  return 1 + t / LEVEL_SECONDS[difficulty];
+}
+
+/** The campaign's top level: past it the robots have no campaign version left to grow into. */
+export const CAMPAIGN_TOP = 150;
+/**
+ * Overdrive (owner, 2026-12-17: once the robots have peaked they must get ever faster, tougher and harder hitting,
+ * and lasting past an hour close to impossible, however good you are): from this many levels past the campaign's
+ * top ("slightly after"), or from the moment every cadet has topped out all its upgrades if that comes first (choice:
+ * the owner found the time after that far too easy), each level more makes them this much tougher and harder hitting,
+ * on top of the campaign's own growth, and faster without end.
+ */
+export const OVERDRIVE_AFTER = 10;
+export const OVERDRIVE_HP = 1.005;
+export const OVERDRIVE_DAMAGE = 1.004;
+export const OVERDRIVE_SPEED = 0.003;
+
+/**
+ * The robots' stats at level `lv` (Survival): the campaign's curves, never capped (speed was held at 1.9 times: owner,
+ * 2026-12-17, no cap), and past the start of overdrive (`from`, a level) its extra growth.
+ */
+export function survivalScales(lv: number, from: number): { hpScale: number; dmgScale: number; speedScale: number } {
+  const o = Math.max(0, lv - from);
+  return {
+    hpScale: (1 + (lv - 1) * 0.07) * OVERDRIVE_HP ** o,
+    dmgScale: (1 + (lv - 1) * 0.03) * OVERDRIVE_DAMAGE ** o,
+    speedScale: 1 + (lv - 1) * 0.005 + o * OVERDRIVE_SPEED,
+  };
+}
+
+/**
+ * The robot kinds that come out at level `lv`: the campaign's mix (level 150's past it) and, once the robots are past
+ * the campaign's top, void bots too (owner, 2026-12-17), from a few to as many as any other kind 50 levels on.
+ */
+export function survivalMix(lv: number, campaignMix: Partial<Record<RobotKind, number>>): Partial<Record<RobotKind, number>> {
+  if (lv <= CAMPAIGN_TOP) return campaignMix;
+  const ws = Object.values(campaignMix) as number[];
+  const avg = ws.reduce((a, b) => a + b, 0) / Math.max(1, ws.length);
+  return { ...campaignMix, void: avg * Math.min(1, 0.2 + (lv - CAMPAIGN_TOP) / 50) };
 }
 
 /** The portals' pace after `t` seconds (PACE_SECONDS): what spawnInterval and robotCap go by. */
@@ -104,7 +157,7 @@ export const ESCALATING_SCORE = 1.5;
  * so it shows how far someone got): its points times the level the robots have grown to by then (a walker is worth
  * 10 at the start and 760 at ten minutes), half again with Escalating hazards.
  */
-export function robotPoints(kind: RobotKind, level: number, escalating: boolean): number {
-  return Math.round(ROBOT_POINTS[kind] * Math.max(1, Math.floor(level)) * (escalating ? ESCALATING_SCORE : 1));
+export function robotPoints(kind: RobotKind, level: number, escalating: boolean, difficulty: SurvivalDifficulty = 'normal'): number {
+  return Math.round(ROBOT_POINTS[kind] * Math.max(1, Math.floor(level)) * (escalating ? ESCALATING_SCORE : 1) * DIFFICULTY_SCORE[difficulty]);
 }
 

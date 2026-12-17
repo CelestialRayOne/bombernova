@@ -7,6 +7,7 @@ const CURSE_CHANCE = 0.1;
 import { createBattle } from '../../core/battle';
 import { survivalKey } from '../../core/modes';
 import { addScore, boardOf } from '../../core/scores';
+import type { SurvivalDifficulty } from '../../core/survivalRules';
 import { createSurvival } from '../../core/survival';
 import { addPlayer, coopScale, createLevel, enemiesCleared, refreshLoadouts, step } from '../../core/sim';
 import { type BasicUpgrade, LEVEL_COUNT, type LevelType, STEP } from '../../core/types';
@@ -47,6 +48,7 @@ export interface SurvivalResult {
   drops: number;
   type: LevelType;
   escalating: boolean;
+  difficulty: SurvivalDifficulty;
   coop: boolean;
   score: number;
   /** The best score on this level type's board now (this one, if it is the best). */
@@ -161,7 +163,9 @@ export class PlayScene extends Phaser.Scene {
     if (this.match) this.createBattle();
     else if (this.run) {
       const r = this.run;
-      this.world = createSurvival({ type: r.type, escalating: r.setup.hazards === 'escalating', players: this.locals?.length ?? 1, seed: r.seed });
+      this.world = createSurvival({
+        type: r.type, escalating: r.setup.hazards === 'escalating', players: this.locals?.length ?? 1, seed: r.seed, difficulty: r.setup.difficulty,
+      });
     } else this.createCampaign();
     const m = this.match;
     registerTheme(this, this.world.info.type);
@@ -888,13 +892,14 @@ export class PlayScene extends Phaser.Scene {
     const score = w.survival?.score ?? 0;
     const escalating = Number.isFinite(w.survival?.peak ?? Infinity);
     const boards = (s.scores ??= {});
+    const difficulty = w.survival?.difficulty ?? 'normal';
     const ranks = addScore(boards, type, {
-      score, time: Math.round(time * 10) / 10, kills: w.kills, escalating, players: w.players.length, date: dayOf(new Date()),
+      score, time: Math.round(time * 10) / 10, kills: w.kills, escalating, difficulty, players: w.players.length, date: dayOf(new Date()),
     });
     c.commit();
     c.music('musicMenu');
     (this.scene.get(HudScene.KEY) as HudScene | null)?.showSurvival({
-      time, best: Math.max(best, time), newBest, kills: w.kills, drops: w.survival?.drops ?? 0, type, escalating, coop, score,
+      time, best: Math.max(best, time), newBest, kills: w.kills, drops: w.survival?.drops ?? 0, type, escalating, difficulty, coop, score,
       top: Math.max(score, boardOf(boards, type, coop)[0]?.score ?? 0), ...ranks,
     });
   }

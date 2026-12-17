@@ -9,9 +9,11 @@ import { generate, waterTank } from './gen';
 import { step } from './sim';
 import { createSurvival, openPortal, START_ESCAPE, startEscape, survivalArena, survivalLoadout, type SurvivalSpec } from './survival';
 import {
-  DROP_LEVELS, DRY_MAX, ESCALATING_SCORE, PACE_SECONDS, PORTAL_EVERY, PORTALS_START, robotCap, ROBOT_POINTS, robotPoints, SECONDS_PER_LEVEL,
-  spawnInterval, survivalLevel, survivalPace, wallDeck, wallSpecials,
+  CAMPAIGN_TOP, DIFFICULTY_SCORE, DROP_LEVELS, DRY_MAX, ESCALATING_SCORE, LEVEL_SECONDS, OVERDRIVE_AFTER, PACE_SECONDS, PORTAL_EVERY,
+  PORTALS_START, robotCap, ROBOT_POINTS, robotPoints, SECONDS_PER_LEVEL, spawnInterval, SURVIVAL_SPECIALS, survivalLevel, survivalMix,
+  survivalPace, survivalScales, wallDeck, wallSpecials,
 } from './survivalRules';
+import { levelInfo } from './levels';
 import { makeRobot, ROBOT_DEFS } from './robots';
 import { Rng } from './rng';
 import { BASIC_UPGRADES, CATEGORIES, hasSpecial, ROWS, SPECIAL_CATEGORY, SPECIAL_IDS, Tile } from './types';
@@ -119,6 +121,111 @@ describe('Survival (game modes, milestone 6)', () => {
     killRobot(e, r);
     expect(e.survival!.score).toBe(Math.round(10 * 20 * ESCALATING_SCORE));
     expect(robotPoints('walker', 20, false)).toBe(200);
+  });
+
+  it("difficulty (owner, 2026-12-17): Easy a level every 10 s and half again the bricks' power-ups, Hard every 6 s and half of them", () => {
+    expect(LEVEL_SECONDS).toEqual({ easy: 10, normal: 8, hard: 6 });
+    const level = (difficulty: 'easy' | 'normal' | 'hard') => {
+      const w = createSurvival(spec({ difficulty }));
+      untouchable(w);
+      w.time = 299;
+      run(w, 1.05);
+      return Math.floor(w.survival!.level);
+    };
+    expect([level('easy'), level('normal'), level('hard')]).toEqual([31, 38, 51]);
+    // The bricks' basic power-ups, alone: 21, 14 and 7.
+    const deck = (difficulty: 'easy' | 'normal' | 'hard') => createSurvival(spec({ difficulty, seed: 3 })).survival!.deck!.length;
+    expect([deck('easy'), deck('normal'), deck('hard')]).toEqual([21, 14, 7]);
+    expect(wallDeck(1, () => 0.5, 'easy').length).toBe(21);
+    // Scores: half on Easy, half again on Hard.
+    expect(robotPoints('walker', 10, false, 'easy')).toBe(Math.round(100 * DIFFICULTY_SCORE.easy));
+    expect(robotPoints('walker', 10, true, 'hard')).toBe(Math.round(100 * ESCALATING_SCORE * DIFFICULTY_SCORE.hard));
+    const h = createSurvival(spec({ difficulty: 'hard' }));
+    h.survival!.level = 10;
+    const r = makeRobot(h, 'walker', 5, 5, false);
+    h.robots.push(r);
+    killRobot(h, r);
+    expect(h.survival!.score).toBe(150);
+  });
+
+  it('no Wall Passer in Survival at all (owner, 2026-12-17): not in the bricks, not from robots', () => {
+    expect(SURVIVAL_SPECIALS).not.toContain('wallpass');
+    expect(SURVIVAL_SPECIALS.length).toBe(SPECIAL_IDS.length - 1);
+    let k = 0;
+    for (let i = 0; i < 400; i++) expect(wallSpecials(() => ((k = (k * 9301 + 49297) % 233280), k / 233280))).not.toContain('wallpass');
+    // Every drop a special: never Wall Passer either.
+    const w = createSurvival(spec({ seed: 6 }));
+    untouchable(w);
+    const seen = new Set<string>();
+    for (let i = 0; i < 600; i++) {
+      const r = makeRobot(w, 'walker', 5, 5, false);
+      w.robots.push(r);
+      const before = w.pickups.length;
+      killRobot(w, r);
+      for (const pk of w.pickups.slice(before)) if (pk.power && !pk.power.startsWith('up_')) seen.add(pk.power);
+      w.pickups.length = 0;
+    }
+    expect(seen.size).toBeGreaterThan(3);
+    expect(seen.has('wallpass')).toBe(false);
+  });
+
+  it("past the campaign's top the void bots come too (owner, 2026-12-17), from a few to as many as any other kind", () => {
+    const mix = levelInfo(CAMPAIGN_TOP).mix;
+    expect(survivalMix(CAMPAIGN_TOP, mix).void).toBeUndefined();
+    const avg = Object.values(mix).reduce((a, b) => a + b, 0) / Object.values(mix).length;
+    expect(survivalMix(CAMPAIGN_TOP + 1, mix).void).toBeCloseTo(avg * 0.22);
+    expect(survivalMix(CAMPAIGN_TOP + 80, mix).void).toBeCloseTo(avg);
+    const w = createSurvival(spec());
+    untouchable(w);
+    w.time = (CAMPAIGN_TOP + 60) * SECONDS_PER_LEVEL;
+    for (let i = 0; i < 40 && !w.robots.some((r) => r.kind === 'void'); i++) {
+      run(w, 2);
+      for (const r of w.robots) if (r.kind !== 'void') killRobot(w, r);
+    }
+    expect(w.robots.some((r) => r.kind === 'void')).toBe(true);
+    // Before it, none.
+    const e = createSurvival(spec());
+    untouchable(e);
+    e.time = (CAMPAIGN_TOP - 20) * SECONDS_PER_LEVEL;
+    for (let i = 0; i < 20; i++) {
+      run(e, 2);
+      expect(e.robots.some((r) => r.kind === 'void')).toBe(false);
+      for (const r of e.robots) killRobot(e, r);
+    }
+  });
+
+  it("overdrive (owner, 2026-12-17): just past the campaign's top, or once everyone has topped out, ever faster, tougher, harder hitting", () => {
+    // The campaign's curves, speed no longer held at 1.9 times.
+    const at = (lv: number, from = CAMPAIGN_TOP + OVERDRIVE_AFTER) => survivalScales(lv, from);
+    expect(at(100)).toEqual({ hpScale: 1 + 99 * 0.07, dmgScale: 1 + 99 * 0.03, speedScale: 1 + 99 * 0.005 });
+    expect(at(400).speedScale).toBeGreaterThan(3);
+    expect(at(600).speedScale).toBeGreaterThan(at(400).speedScale + 0.9);
+    // Past its start, each level makes them tougher and harder hitting than the campaign's line alone, more and more.
+    expect(at(450).hpScale / (1 + 449 * 0.07)).toBeGreaterThan(4);
+    expect(at(450).dmgScale / (1 + 449 * 0.03)).toBeGreaterThan(3);
+    expect(at(161).hpScale).toBeGreaterThan(1 + 160 * 0.07);
+    // A walker on Normal: two maxed bombs at 20 minutes, about 15 at 50, past 25 at an hour; and it one-shots a maxed
+    // cadet by then.
+    const walker = (min: number) => 20 * survivalScales(Math.floor(survivalLevel(min * 60)), 69).hpScale;
+    const maxed = PLAYER_BASE.damage + PER_LEVEL.damage * BASIC.damage.max;
+    expect(walker(20) / maxed).toBeLessThan(2.5);
+    expect(walker(50) / maxed).toBeGreaterThan(12);
+    expect(walker(60) / maxed).toBeGreaterThan(24);
+    expect(10 * survivalScales(Math.floor(survivalLevel(3600)), 69).dmgScale).toBeGreaterThan(PLAYER_BASE.hp + PER_LEVEL.hp * BASIC.hp.max);
+    // Everyone topped out: overdrive starts there and then.
+    const w = createSurvival(spec());
+    untouchable(w);
+    expect(w.survival!.overdriveFrom).toBe(CAMPAIGN_TOP + OVERDRIVE_AFTER);
+    w.time = 60 * SECONDS_PER_LEVEL;
+    run(w, 0.1);
+    expect(w.survival!.overdriveFrom).toBe(CAMPAIGN_TOP + OVERDRIVE_AFTER);
+    w.player.ups = Object.fromEntries(BASIC_UPGRADES.map((u) => [u, BASIC[u].max])) as typeof w.player.ups;
+    run(w, 0.1);
+    expect(w.survival!.overdriveFrom).toBe(61);
+    w.time = 200 * SECONDS_PER_LEVEL;
+    run(w, 0.1);
+    expect(w.info.hpScale).toBeCloseTo(survivalScales(Math.floor(w.survival!.level), 61).hpScale);
+    expect(w.info.speedScale).toBeGreaterThan(1.9);
   });
 
   it('water: air bubbles every 7-9 columns and the tank of the first water levels with air, Classic too (owner: there were none)', () => {

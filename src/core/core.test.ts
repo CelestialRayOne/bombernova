@@ -1132,6 +1132,23 @@ describe('round: hook, charger overrun, scrap piles (owner)', () => {
     w.viewX1 = w.W;
     return w;
   };
+  it("a charger's dash hits whoever is in its way however fast it goes (Survival's robots never stop speeding up)", () => {
+    const w = createLevel(1, baseLoad());
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    w.robots = [];
+    w.info = { ...w.info, speedScale: 10 };
+    const r = makeRobot(w, 'charger', 5, 5, false);
+    w.robots = [r];
+    Object.assign(r, { state: 'dash', dir: 1, dashLeft: 8, dashHit: false, tx: 6, ty: 5 });
+    // 100 tiles/s: well over a tile and a half in a step, past the cadet standing between two of them.
+    w.player.x = 5.9;
+    w.player.y = 5;
+    const hp = w.player.hp;
+    step(w, NO_INPUT);
+    expect(r.x).toBeGreaterThan(6.4);
+    expect(w.player.hp).toBeLessThan(hp);
+  });
+
   it('past level 20 a yellow walker lined up with you hooks you and reels you in', () => {
     const w = open(41);
     w.robots = [makeRobot(w, 'walker', 12, 5, false)];

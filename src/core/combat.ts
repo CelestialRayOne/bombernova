@@ -4,8 +4,8 @@ import { aiSmarts } from './levels';
 import { BASIC, brickGold, robotGold, SPECIAL_NUMBERS } from './progress';
 import { isSoft, isWall } from './physics';
 import { type PowerId, SCATTER_DELAY } from './powers';
-import { DROP_CHANCE, DRY_MAX, robotPoints, SPECIAL_DROP } from './survivalRules';
-import { BASIC_UPGRADES, type BasicUpgrade, hasSpecial, SPECIAL_IDS } from './types';
+import { DROP_CHANCE, DRY_MAX, robotPoints, SPECIAL_DROP, SURVIVAL_SPECIALS } from './survivalRules';
+import { BASIC_UPGRADES, type BasicUpgrade, hasSpecial } from './types';
 import type { Dir } from './types';
 import type { DeathKind, Pickup, Player, Robot, World } from './world';
 
@@ -157,7 +157,7 @@ export function killRobot(w: World, r: Robot): void {
   // Survival: no scraps; now and then a power-up instead (owner). And its points for the score.
   if (w.survival) {
     const st = w.survival;
-    const points = robotPoints(r.kind, st.level, Number.isFinite(st.peak));
+    const points = robotPoints(r.kind, st.level, Number.isFinite(st.peak), st.difficulty);
     st.score += points;
     w.events.push({ e: 'score', points, x: r.x, y: r.y });
     survivalDrop(w, cx, cy);
@@ -236,7 +236,8 @@ const DROP_WEIGHTS: Readonly<Record<BasicUpgrade, number>> = { damage: 0.32, hp:
  * everyone has topped out). Null once nobody can grow any more and no special came up.
  */
 function rollDrop(w: World): PowerId | null {
-  if (w.rng.chance(SPECIAL_DROP)) return SPECIAL_IDS[w.rng.int(0, SPECIAL_IDS.length - 1)]!;
+  // Any special Survival hands out (no Wall Passer: owner, 2026-12-17).
+  if (w.rng.chance(SPECIAL_DROP)) return SURVIVAL_SPECIALS[w.rng.int(0, SURVIVAL_SPECIALS.length - 1)]!;
   const open = BASIC_UPGRADES.filter((u) => w.players.some((p) => (p.ups?.[u] ?? 0) < BASIC[u].max));
   if (!open.length) return null;
   return `up_${w.rng.weighted(open, open.map((u) => DROP_WEIGHTS[u]))}`;

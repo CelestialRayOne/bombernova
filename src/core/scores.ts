@@ -1,5 +1,6 @@
 // Survival's scoreboards (owner, 2026-12-17): one for every level type, the plain arena too, and one of all of them,
 // the ten best scores each; solo and co-op apart (owner, 2026-12-16: so are the leaderboards). Kept with the save.
+import { SURVIVAL_DIFFICULTIES, type SurvivalDifficulty } from './survivalRules';
 import { SPECIAL_TYPES, type LevelType } from './types';
 
 /** One run on a scoreboard. */
@@ -10,6 +11,8 @@ export interface ScoreEntry {
   /** Robots destroyed. */
   kills: number;
   escalating: boolean;
+  /** Easy, Normal or Hard (owner, 2026-12-17; a score from before them was Normal). */
+  difficulty: SurvivalDifficulty;
   players: number;
   /** The day it was played (YYYY-MM-DD). */
   date: string;
@@ -66,7 +69,8 @@ export function addScore(boards: Boards, type: LevelType, e: ScoreEntry): { type
 }
 
 function sameEntry(a: ScoreEntry, b: ScoreEntry): boolean {
-  return a.score === b.score && a.time === b.time && a.kills === b.kills && a.date === b.date && a.escalating === b.escalating && a.players === b.players;
+  return a.score === b.score && a.time === b.time && a.kills === b.kills && a.date === b.date && a.escalating === b.escalating &&
+    a.players === b.players && a.difficulty === b.difficulty;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -94,7 +98,8 @@ export function sanitizeBoards(raw: unknown): Boards {
         const who = Math.max(1, Math.round(players));
         // A solo board holds solo runs, a co-op one co-op runs.
         if ((who > 1) !== coop) continue;
-        clean.push({ score: Math.round(score), time, kills: Math.round(kills), escalating: q.escalating === true, players: who, date });
+        const difficulty = SURVIVAL_DIFFICULTIES.includes(q.difficulty as SurvivalDifficulty) ? (q.difficulty as SurvivalDifficulty) : 'normal';
+        clean.push({ score: Math.round(score), time, kills: Math.round(kills), escalating: q.escalating === true, difficulty, players: who, date });
       }
       clean.sort((a, b) => b.score - a.score);
       if (clean.length) out[key] = clean.slice(0, BOARD_SIZE);

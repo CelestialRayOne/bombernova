@@ -401,8 +401,9 @@ levels, pricier than basic upgrades **(owner)**.
     at most 50% of the flame's damage per second **(owner)**; choice: 15% a second with no upgrade, +7% per level.
     Upgrades raise the damage **(owner)**. It never hurts the player **(owner, 2026-12-16; it used to)**, and it
     doesn't provoke: a robot burning in it doesn't start hunting you, a phantom doesn't rush at you **(owner)**. It looks
-    like an actual fire **(owner)**: choice: three flame tongues flickering up from scorched floor on each cell, a
-    warm glow, embers rising and a wisp of smoke; it flares up and dies down at the end.
+    like an actual fire **(owner)**, the cells just slightly on fire, very slightly **(owner, 2026-12-17: it was too
+    much in the way)**: choice: a light scorch, a faint warm glow and four little flames licking low along the floor of
+    each cell (on the floor, under everyone), now and then a spark; it flares up and dies down at the end.
 - **Utility** **(owner)**
   - Kick: walk into a bomb to kick it. A kicked bomb stops when it reaches a robot (owner: nerf; it used to
     explode). A bomb with a wall, brick, bomb or robot right behind it can't be kicked: no kick, no sound **(owner)**.
@@ -707,7 +708,10 @@ Battle (built 2026-12-16; choices on the owner's rules):
   equally likely. What a brick holds is settled as it breaks: no special one until 30% of the arena's bricks are
   broken, and each special one turns up once a round at most **(owner, 2026-12-17)** (choice: the curse counts as one
   too). Power-ups stack **(owner, 2026-12-17)**: a cadet keeps every special it picks up, Line Bombs, Remote Control and
-  Echo Bombs at once (a line of remote bombs that echo), each working as at its level 2 of 5. A cadet who goes down has
+  Echo Bombs at once (a line of remote bombs that echo), each at its full power, level 5 of 5 **(owner, 2026-12-17; it
+  was 2)**: Line Bombs lay every bomb you have, Piercing goes through 6 bricks, 60% of bombs are golden with Golden
+  Flame, Wall Passer keeps full speed in a brick, remote bombs wait 8 s (bots with Golden Flame plan every bomb as
+  golden, flames to the walls: they can't know which will be). A cadet who goes down has
   its power-ups scatter over the arena 3 s later, as in Atomic Bomberman **(owner, 2026-12-17)**: choice: everything
   it picked up that did something (a basic one taken at its top doesn't count, the curse never does), each flying in
   0.8 s from where it went down to an open cell picked at random (no bomb, power-up, cadet, flame, falling steel or
@@ -790,6 +794,21 @@ Survival (built 2026-12-16; choices on the owner's rules):
   move). The robots that come out are the campaign's level 1 + t / 8 s **(owner, 2026-12-17: one level every 8 s, it
   was 5; they grew too strong too fast for the few power-ups you have by then)**: its kinds, HP, damage, speed and wits;
   past level 150 they keep growing on the same curves (speed tops out at 1.9 times).
+- Difficulty **(owner, 2026-12-17)**: Easy, Normal or Hard on the setup (Normal by default). Easy: the robots grow a
+  level every 10 s and the bricks hide 50% more basic power-ups; Normal: 8 s, as above; Hard: 6 s and 50% fewer (the
+  specials in the bricks stay one of each kind). Choice: Easy scores half, Hard half again; the setup describes each in
+  words (owner, 2026-12-16: it gives no numbers on how the robots grow).
+- No Wall Passer in Survival at all **(owner, 2026-12-17)**: neither the bricks nor the robots hand it out.
+- Past the campaign's top (level 150) **(owner, 2026-12-17)**: void bots come out too, a few at first, as many as any
+  other kind 50 levels on; and the robots keep getting faster, without end (their speed was held at 1.9 times).
+  Overdrive **(owner: once they have peaked they must get ever faster, tougher and harder hitting; it got trivial for a
+  very long time after maxing out; lasting past an hour should be close to impossible, however good you are)**: from
+  10 levels past the campaign's top, or from the moment every cadet has topped out all its upgrades if that comes
+  first (choice), each level more makes them 0.5% tougher and 0.4% harder hitting on top of the campaign's own growth,
+  compounding, and 0.003 times faster. Choice, on Normal for a cadet who tops out at 8 minutes (level 61): a walker
+  takes 2 maxed bombs at 20 minutes, 4 at 30, 8 at 40, 15 at 50 (by then one of its hits takes a maxed cadet's whole
+  HP) and 25 at an hour, when it is 4.4 times as fast as at the start; Easy at an hour is about Normal at 47 minutes,
+  Hard at 40 minutes about Normal at 52. A charger's dash hits whoever is in its way however fast it goes.
 - Water, Classic and Escalating alike, is the first version with air bubbles: level 50's 60 s tank, a bubble every 7-9
   columns (choice, 2026-12-17; the owner ran out of air with none in sight: the arena was made like level 1, which has
   none), the oxygen bar under the top bar. No teleport room sealed off behind steel (the robots never follow anyone
@@ -823,7 +842,7 @@ Survival (built 2026-12-16; choices on the owner's rules):
 - Scoreboards **(owner, 2026-12-17)**: one for every level type, the plain arena too, and one of them all, the ten best
   scores each; solo and co-op apart (owner, 2026-12-16, for the leaderboards: kept here too). Each line: the score,
   the level type (on the board of them all), Classic or Escalating, how long it lasted, robots destroyed, players
-  (co-op) and the day. SCOREBOARDS on the setup (BOARD and PLAYERS to pick), SCORES on the card; the setup shows the
+  (co-op), the difficulty and the day. SCOREBOARDS on the setup (BOARD and PLAYERS to pick), SCORES on the card; the setup shows the
   high score for the level type picked. Kept with the save; Steam leaderboards can carry the same boards later.
 - The run ends when everyone is down (a downed cadet never bleeds out). The card: the SCORE, NEW HIGH SCORE! (or the
   board's best), where it came on its level type's board and on the board of them all (#3 ON WATER LEVEL · #7 OF ALL),

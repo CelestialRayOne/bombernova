@@ -94,8 +94,12 @@ export const BATTLE_BASE = { range: 3, speed: 3, bombs: 1 } as const;
 export const POWER_MAX = { bombs: 8, range: 10, speed: 6 } as const;
 /** Speed per speed-up (choice: six of them to the top). */
 export const SPEED_STEP = 0.5;
-/** Specials found in Battle work as if upgraded twice (choice: their level 2 of 5). */
-export const BATTLE_SPECIAL_LEVEL = 2;
+/**
+ * Specials found in Battle work at their full power (owner, 2026-12-17: their level 5 of 5; it was 2): Line Bombs lay
+ * every bomb you have, Piercing goes through 6 bricks, Golden Flame turns 60% of bombs golden, Wall Passer keeps full
+ * speed in a brick, Remote Control's bombs wait their longest.
+ */
+export const BATTLE_SPECIAL_LEVEL = 5;
 
 export function battleLoadout(): Loadout {
   return {

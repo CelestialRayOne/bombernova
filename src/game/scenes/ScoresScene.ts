@@ -2,6 +2,7 @@
 // ten best of them all, solo and co-op apart. Reached from the Survival setup and from a run's result card.
 import Phaser from 'phaser';
 import { BOARD_TYPES, boardOf, type OverallEntry, overallBoard, type ScoreEntry } from '../../core/scores';
+import type { SurvivalDifficulty } from '../../core/survivalRules';
 import type { LevelType } from '../../core/types';
 import { CSS, UI } from '../config';
 import { NavLayer } from '../nav';
@@ -17,6 +18,9 @@ export function boardName(t: LevelType | 'all'): string {
   if (t === 'regular') return 'PLAIN ARENA';
   return TYPE_NAMES[t].toUpperCase();
 }
+
+/** A difficulty's name (owner, 2026-12-17: Easy, Normal, Hard). */
+export const DIFFICULTY_NAMES: Readonly<Record<SurvivalDifficulty, string>> = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
 
 export interface ScoresData {
   /** The board to open on (default: all of them). */
@@ -86,15 +90,16 @@ export class ScoresScene extends Phaser.Scene {
       cols.push({ key, label, x: last ? last.x + last.w : x0 + 22, w: share * (w - 44) });
     };
     // (How many played only shows on the co-op boards: a solo one is always one.)
-    const k = all ? 0.9 : 1.1;
-    add('rank', '#', 0.06);
-    add('score', 'SCORE', 0.17 * k);
-    if (all) add('type', 'LEVEL TYPE', 0.2);
-    add('hazards', 'HAZARDS', 0.16 * k);
-    add('time', 'LASTED', 0.11 * k);
-    add('kills', 'ROBOTS', 0.11 * k);
-    if (this.coop) add('players', 'PLAYERS', 0.1 * k);
-    add('date', 'DATE', 0.14);
+    const k = all ? 0.86 : 1.06;
+    add('rank', '#', 0.05);
+    add('score', 'SCORE', 0.15 * k);
+    if (all) add('type', 'LEVEL TYPE', 0.19);
+    add('hazards', 'HAZARDS', 0.14 * k);
+    add('difficulty', 'DIFFICULTY', 0.13 * k);
+    add('time', 'LASTED', 0.1 * k);
+    add('kills', 'ROBOTS', 0.1 * k);
+    if (this.coop) add('players', 'PLAYERS', 0.09 * k);
+    add('date', 'DATE', 0.13);
     const hy = y0 + 22;
     for (const col of cols) cont.add(text(this, col.x, hy, col.label, 13, CSS.dim, { title: true }).setOrigin(0, 0.5));
     if (!rows.length) {
@@ -114,6 +119,7 @@ export class ScoresScene extends Phaser.Scene {
         score: formatScore(e.score),
         type: boardName(type),
         hazards: type === 'regular' ? '-' : e.escalating ? 'ESCALATING' : 'CLASSIC',
+        difficulty: DIFFICULTY_NAMES[e.difficulty].toUpperCase(),
         time: clockOf(e.time),
         kills: `${e.kills}`,
         players: `${e.players}`,

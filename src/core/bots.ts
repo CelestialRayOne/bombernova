@@ -255,9 +255,12 @@ function bombOf(w: World, q: Player, i: number, delay = 0): Planned {
     : undefined;
   const early = track ? trackHazard(w, track) : hazardFuse(w, i % w.W, Math.floor(i / w.W));
   if (early >= delay && early < t) t = early;
+  // With Golden Flame it may well be golden (60% of them at its full power in Battle: owner), flames to the walls: a
+  // bomb not laid yet counts as one.
   const out: Planned = {
     x: i % w.W, y: Math.floor(i / w.W), t,
-    range: q.curse === 'tiny' ? 2 : lo.range, pierce: hasSpecial(lo, 'pierce') ? SPECIAL_NUMBERS.pierce(lo.cat.flame) : 0, side: q.id,
+    range: hasSpecial(lo, 'golden') ? w.W : q.curse === 'tiny' ? 2 : lo.range,
+    pierce: hasSpecial(lo, 'pierce') ? SPECIAL_NUMBERS.pierce(lo.cat.flame) : 0, side: q.id,
     echo: hasSpecial(lo, 'echo'), ...(track && track.length > 1 ? { track } : {}),
   };
   placeAt(w, out);

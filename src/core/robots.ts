@@ -683,12 +683,12 @@ export function updateRobots(w: World, dt: number): void {
         if (Math.abs(r.x - tx) < 1e-6) r.x = tx;
         if (Math.abs(r.y - ty) < 1e-6) r.y = ty;
         dist -= step;
-      }
-      // Runs over whoever is in its way.
-      const run = w.players.find((q) => !q.dead && !q.won && Math.hypot(q.x - r.x, q.y - r.y) < 0.65);
-      if (!r.dashHit && run) {
-        r.dashHit = true;
-        damagePlayer(w, Math.round(r.melee * 2.5), 'a charger bot', undefined, run);
+        // Runs over whoever is in its way, every cell of the way (a fast one covers several in a step).
+        const run = w.players.find((q) => !q.dead && !q.won && Math.hypot(q.x - r.x, q.y - r.y) < 0.65);
+        if (!r.dashHit && run) {
+          r.dashHit = true;
+          damagePlayer(w, Math.round(r.melee * 2.5), 'a charger bot', undefined, run);
+        }
       }
       if (r.state !== 'dash') {
         r.tx = Math.round(r.x);

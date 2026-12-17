@@ -4,7 +4,7 @@
 import Phaser from 'phaser';
 import { ARENA_TYPES, type ArenaType, HAZARDS, MAX_COOP_PLAYERS, SURVIVAL_COLS, SURVIVAL_PEAK } from '../../core/modes';
 import { BOARD_TYPES, boardOf } from '../../core/scores';
-import { ESCALATING_SCORE } from '../../core/survivalRules';
+import { DIFFICULTY_SCORE, ESCALATING_SCORE, SURVIVAL_DIFFICULTIES, type SurvivalDifficulty } from '../../core/survivalRules';
 import { type LevelType, ROWS } from '../../core/types';
 import { CSS, UI } from '../config';
 import { NavLayer } from '../nav';
@@ -21,6 +21,13 @@ export function arenaName(t: ArenaType): string {
   if (t === 'random') return 'RANDOM';
   return TYPE_NAMES[t as LevelType].replace(/ Level$/, '').toUpperCase();
 }
+
+/** What each difficulty means, in words (owner, 2026-12-16: the setup gives no numbers on how the robots grow). */
+const DIFFICULTY_TEXT: Readonly<Record<SurvivalDifficulty, string>> = {
+  easy: `Easy: the robots grow stronger more slowly, and the bricks hide more power-ups. Scores x${DIFFICULTY_SCORE.easy}.`,
+  normal: 'Normal: the robots grow at the pace Survival was made for.',
+  hard: `Hard: the robots grow stronger faster, and the bricks hide fewer power-ups. Scores x${DIFFICULTY_SCORE.hard}.`,
+};
 
 const HOW = [
   'Robots pour out of portals, and keep coming.',
@@ -63,15 +70,21 @@ export class SurvivalSetupScene extends Phaser.Scene {
     const g = this.add.graphics();
     drawPanel(g, x0, py, wA, ph, UI.gold, 18, UI.panel, 0.92);
     text(this, x0 + 18, py + 14, `ARENA · ${SURVIVAL_COLS} x ${ROWS}`, 15, CSS.cyan, { title: true });
-    const artS = Math.min(150, ph * 0.36);
+    const artS = Math.min(96, ph * 0.22);
     const ax = x0 + wA / 2;
     const ay = py + 56 + artS / 2;
     const pic = this.add.image(ax, ay, 'lt_regular').setScale(artS / 96);
     const q = text(this, ax, ay, '?', artS * 0.6, CSS.ink, { title: true }).setOrigin(0.5);
     const rowW = wA - 28;
-    const rowY = ay + artS / 2 + 16;
-    const desc = text(this, x0 + 18, rowY + 112, '', 14, CSS.dim, { style: { wordWrap: { width: wA - 36 } } });
-    const hazards = selector(this, x0 + 14, rowY + 54, rowW, 44, 'HAZARDS', ['CLASSIC', 'ESCALATING'], HAZARDS.indexOf(s.hazards), (i) => {
+    const rowY = ay + artS / 2 + 12;
+    const desc = text(this, x0 + 18, rowY + 152, '', 14, CSS.dim, { style: { wordWrap: { width: wA - 36 } } });
+    // Easy, Normal or Hard (owner, 2026-12-17), without the numbers (owner, 2026-12-16: the setup doesn't give them).
+    selector(this, x0 + 14, rowY + 100, rowW, 44, 'DIFFICULTY', SURVIVAL_DIFFICULTIES.map((d) => d.toUpperCase()), SURVIVAL_DIFFICULTIES.indexOf(s.difficulty), (i) => {
+      s.difficulty = SURVIVAL_DIFFICULTIES[i]!;
+      c.commit();
+      show();
+    }, { id: 'difficulty', valueW: rowW * 0.55 });
+    const hazards = selector(this, x0 + 14, rowY + 50, rowW, 44, 'HAZARDS', ['CLASSIC', 'ESCALATING'], HAZARDS.indexOf(s.hazards), (i) => {
       s.hazards = HAZARDS[i]!;
       c.commit();
       show();
@@ -80,11 +93,11 @@ export class SurvivalSetupScene extends Phaser.Scene {
       pic.setTexture(s.arena === 'random' ? 'lt_regular' : `lt_${s.arena}`).setAlpha(s.arena === 'random' ? 0.35 : 1);
       q.setVisible(s.arena === 'random');
       hazards.setEnabled(s.arena !== 'regular');
-      desc.setText(s.arena === 'regular'
+      desc.setText(`${s.arena === 'regular'
         ? 'A plain arena: bricks, steel and robots.'
         : s.hazards === 'classic'
           ? 'The level type at its simplest all game.'
-          : `The level type grows with the robots, up to the hardest campaign version after ${SURVIVAL_PEAK} seconds.`);
+          : `The level type grows with the robots, up to the hardest campaign version after ${SURVIVAL_PEAK} seconds.`}\n${DIFFICULTY_TEXT[s.difficulty]}`);
     };
     const typeSel = selector(this, x0 + 14, rowY, rowW, 44, 'LEVEL TYPE', ARENA_TYPES.map(arenaName), ARENA_TYPES.indexOf(s.arena), (i) => {
       s.arena = ARENA_TYPES[i] as ArenaType;

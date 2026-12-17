@@ -1,6 +1,7 @@
 // Battle and Survival setups (owner, 2026-12-15): what players choose before a match, kept with the save. The
 // modes' rules come later; these are the settings their menus offer.
 import { type Boards, sanitizeBoards } from './scores';
+import { SURVIVAL_DIFFICULTIES, type SurvivalDifficulty } from './survivalRules';
 import { type LevelType, SPECIAL_TYPES } from './types';
 
 /** Players in one Battle (owner: 8). */
@@ -69,6 +70,8 @@ export interface SurvivalSetup {
   arena: ArenaType;
   /** Classic or Escalating (owner, 2026-12-16), Escalating peaking at SURVIVAL_PEAK. */
   hazards: Hazards;
+  /** Easy, Normal or Hard (owner, 2026-12-17): survivalRules.ts. */
+  difficulty: SurvivalDifficulty;
   /** Longest runs on this PC, in seconds, by level type and solo or co-op (`${type}:solo`, `${type}:coop`). */
   best?: Record<string, number>;
   /** The scoreboards (owner, 2026-12-17): the ten best scores of every level type, solo and co-op apart (scores.ts). */
@@ -107,7 +110,7 @@ export function defaultBattle(): BattleSetup {
 
 export function defaultModes(): ModeSettings {
   // Survival is about everything getting harder: its hazards escalate unless you choose otherwise (choice).
-  return { battle: defaultBattle(), survival: { arena: 'regular', hazards: 'escalating' } };
+  return { battle: defaultBattle(), survival: { arena: 'regular', hazards: 'escalating', difficulty: 'normal' } };
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -145,6 +148,7 @@ export function sanitizeModes(raw: unknown): ModeSettings {
   if (isRecord(s)) {
     out.survival.arena = oneOf(s.arena, ARENA_TYPES, out.survival.arena);
     out.survival.hazards = oneOf(s.hazards, HAZARDS, out.survival.hazards);
+    out.survival.difficulty = oneOf(s.difficulty, SURVIVAL_DIFFICULTIES, out.survival.difficulty);
     if (isRecord(s.best)) {
       const best: Record<string, number> = {};
       for (const [k, v] of Object.entries(s.best)) {

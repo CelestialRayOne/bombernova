@@ -18,8 +18,8 @@ import { CADET_COLORS, PLAYER_TINTS } from '../art/cadet';
 import { hex, toInt } from '../art/paint';
 import { bar, button, clockOf, dimmer, drawPanel, formatGold, formatScore, text } from '../ui';
 import { boardOf } from '../../core/scores';
-import { ESCALATING_SCORE } from '../../core/survivalRules';
-import { boardName, type ScoresData } from './ScoresScene';
+import { DIFFICULTY_SCORE, ESCALATING_SCORE } from '../../core/survivalRules';
+import { boardName, DIFFICULTY_NAMES, type ScoresData } from './ScoresScene';
 import { RobotRig } from '../view/rigs';
 import type { LevelResult, PlayScene, SurvivalResult } from './PlayScene';
 
@@ -844,7 +844,7 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
     const cont = this.add.container(0, 0).setDepth(500);
     const title = text(this, width / 2, height * 0.38, 'SURVIVE!', 64, CSS.gold, { title: true }).setOrigin(0.5).setScale(0.5);
     const high = boardOf(ctx().progress.modes.survival.scores ?? {}, run.type, this.play.world.players.length > 1)[0]?.score;
-    const sub = `${run.type === 'regular' ? 'PLAIN ARENA' : TYPE_NAMES[run.type].toUpperCase()}${run.type !== 'regular' ? ` (${run.setup.hazards.toUpperCase()})` : ''}${high ? `  ·  HIGH SCORE ${formatScore(high)}` : ''}`;
+    const sub = `${run.type === 'regular' ? 'PLAIN ARENA' : TYPE_NAMES[run.type].toUpperCase()}${run.type !== 'regular' ? ` (${run.setup.hazards.toUpperCase()})` : ''}  ·  ${run.setup.difficulty.toUpperCase()}${high ? `  ·  HIGH SCORE ${formatScore(high)}` : ''}`;
     const subT = text(this, width / 2, height * 0.38 + 56, sub, 20, CSS.cyan, { title: true }).setOrigin(0.5).setAlpha(0);
     cont.add([title, subT]);
     this.tweens.add({ targets: title, scale: 1, duration: 380, ease: 'Back.easeOut' });
@@ -894,7 +894,9 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
     const ranks = [r.typeRank ? `#${r.typeRank} ON ${board}` : '', r.overallRank ? `#${r.overallRank} OF ALL` : ''].filter(Boolean).join('   ·   ');
     cont.add(text(this, width / 2, py + 164, ranks || 'NOT IN THE TOP 10 THIS TIME', 16, ranks ? CSS.cyan : CSS.mute, { title: true }).setOrigin(0.5));
     cont.add(text(this, width / 2, py + 204, `Lasted ${clockOf(r.time)}${r.newBest ? ' (your longest)' : ''}   ·   Robots destroyed: ${r.kills}   ·   Power-ups: ${r.drops}`, 16, CSS.dim).setOrigin(0.5));
-    const kind = r.type === 'regular' ? 'Plain arena' : `${TYPE_NAMES[r.type]}, ${r.escalating ? `Escalating (scores x${ESCALATING_SCORE})` : 'Classic'}`;
+    // What it was played on, and what that does to the score.
+    const bonus = [r.escalating ? ESCALATING_SCORE : 1, DIFFICULTY_SCORE[r.difficulty]].reduce((a, b) => a * b, 1);
+    const kind = `${r.type === 'regular' ? 'Plain arena' : `${TYPE_NAMES[r.type]}, ${r.escalating ? 'Escalating' : 'Classic'}`}, ${DIFFICULTY_NAMES[r.difficulty]}${bonus !== 1 ? `  (scores x${bonus})` : ''}`;
     cont.add(text(this, width / 2, py + 230, kind, 15, CSS.mute).setOrigin(0.5));
     const by = py + ph - 50;
     const bw = Math.min(140, (pw - 70) / 4);

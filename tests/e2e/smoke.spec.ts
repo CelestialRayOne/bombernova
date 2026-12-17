@@ -857,6 +857,16 @@ test.describe('survival (game modes, owner)', () => {
     });
     await active(page, 'SurvivalSetup');
     await page.waitForTimeout(500);
+    // Easy, Normal or Hard (owner, 2026-12-17), Normal to start with.
+    const setupTexts = await page.evaluate(() => {
+      type Obj = { type?: string; text?: string; list?: Obj[] };
+      const out: string[] = [];
+      const walk = (l: Obj[]) => l.forEach((o) => { if (o.type === 'Text' && o.text) out.push(o.text); if (o.list) walk(o.list); });
+      walk(window.__game.game.scene.getScene('SurvivalSetup').children.list as Obj[]);
+      return out;
+    });
+    expect(setupTexts).toContain('DIFFICULTY');
+    expect(setupTexts).toContain('NORMAL');
     await clickLabel(page, 'SurvivalSetup', 'START SURVIVAL');
     await active(page, 'Play');
     type SW = { mode: string; status: string; time: number; robots: { awake: boolean }[]; survival: { portals: unknown[] }; info: { type: string } };
@@ -927,6 +937,7 @@ test.describe('survival (game modes, owner)', () => {
     expect(board).toContain('WATER LEVEL');
     expect(board).toContain('12,345');
     expect(board).toContain('CLASSIC');
+    expect(board).toContain('NORMAL');
     expect(errors).toEqual([]);
   });
 });

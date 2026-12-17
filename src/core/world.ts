@@ -2,6 +2,7 @@
 import type { BotLevel } from './modes';
 import type { CurseKind, PowerId } from './powers';
 import type { Rng } from './rng';
+import type { SurvivalDifficulty } from './survivalRules';
 import type { BossKind, Dir, LevelInfo, Loadout, RobotKind, Tile, BasicUpgrade } from './types';
 
 export type BombKind = 'normal' | 'remote' | 'boss';
@@ -413,6 +414,10 @@ export interface SurvivalState {
   deck?: BasicUpgrade[];
   /** The run's score (owner, 2026-12-17): robots destroyed, each worth more the further the run has got (robotPoints). */
   score: number;
+  /** Easy, Normal or Hard (owner, 2026-12-17). */
+  difficulty: SurvivalDifficulty;
+  /** The level the robots' overdrive starts from (survivalRules.ts): set once every cadet has topped out, if first. */
+  overdriveFrom: number;
 }
 
 /** A Battle bot's state between decisions (bots.ts). */

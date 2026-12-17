@@ -4,7 +4,8 @@ import { breakBrick, explode } from './bombs';
 import { botInput, burnTimes } from './bots';
 import { HARDEST_LEVEL } from './escalate';
 import { BATTLE_COLS, BATTLE_PEAK, BATTLE_ROWS, SUDDEN_DEATH_AT } from './modes';
-import { applyPower, BATTLE_BASE, CURSE_TIME, curse, POWER_CODE, POWER_HIDDEN, POWER_LIST, SPECIAL_POWERS, SPECIAL_UNLOCK, SPEED_STEP } from './powers';
+import { applyPower, BATTLE_BASE, battleLoadout, CURSE_TIME, curse, POWER_CODE, POWER_HIDDEN, POWER_LIST, SPECIAL_POWERS, SPECIAL_UNLOCK, SPEED_STEP } from './powers';
+import { SPECIAL_NUMBERS } from './progress';
 import { killPlayer } from './combat';
 import { step } from './sim';
 import { waterTank } from './gen';
@@ -138,15 +139,19 @@ describe('Battle (game modes, milestone 5)', () => {
     step(w, inputs(press));
     step(w, inputs(NO_INPUT));
     step(w, inputs(press));
-    // Line Bombs at Battle's level 2: 70% of 4 bombs, rounded: 3 in a line, all of them remote bombs.
+    // Line Bombs at full power (owner, 2026-12-17: Battle's specials are at their level 5): all 4 bombs in a line,
+    // all of them remote bombs.
+    expect(battleLoadout().cat).toEqual({ bomb: 5, move: 5, flame: 5, util: 5 });
     const mine = w.bombs.filter((b) => b.by === p.id);
-    expect(mine.length).toBe(3);
+    expect(mine.length).toBe(4);
     expect(mine.every((b) => b.kind === 'remote')).toBe(true);
+    // Remote Control at its longest fuse.
+    expect(Math.max(...mine.map((b) => b.maxFuse))).toBe(SPECIAL_NUMBERS.remoteFuse(5));
     step(w, inputs({ ...NO_INPUT, specialDown: true }));
     step(w, inputs(NO_INPUT));
     expect(w.bombs.filter((b) => b.by === p.id).length).toBe(0);
     // And every blast echoes.
-    expect(w.echoes.length).toBe(3);
+    expect(w.echoes.length).toBe(4);
   });
 
   it('specials: none until 30% of the bricks are broken, then each turns up once a round at most (owner, 2026-12-17)', () => {
@@ -462,6 +467,34 @@ describe('Battle (game modes, milestone 5)', () => {
     expect(burnTimes(qa)[8 * qa.W + 12]).toBeCloseTo(1.5, 1);
     qa.bombs = [bomb(qa, 10, 8, 0, { fuse: 0.1, range: 4 })];
     expect(burnTimes(qa)[8 * qa.W + 12]).toBe(Infinity);
+  });
+
+  it("a bot with Golden Flame plans for its bomb being golden (60% of them at full power): flames to the walls", () => {
+    // A long open corridor, steel all round, a brick at its end: plain flames (two out) it can get away from down the
+    // corridor, a golden blast burns all of it.
+    const laid = (golden: boolean) => {
+      const w = createBattle(spec({ seats: [{ bot: null, team: 0 }, { bot: 'hard', team: 0 }] }));
+      for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Hard;
+      for (let x = 8; x < 28; x++) w.tiles[5 * w.W + x] = Tile.Floor;
+      w.tiles[5 * w.W + 28] = Tile.Soft;
+      // The person sits walled off where nobody can get at it: the brick is all there is to do.
+      w.tiles[12 * w.W + 2] = Tile.Floor;
+      Object.assign(w.players[0]!, { x: 2, y: 12, safeT: 1e9 });
+      const b = w.players[1]!;
+      b.x = 26;
+      b.y = 5;
+      if (golden) b.load.extra = ['golden'];
+      let n = 0;
+      for (let i = 0; i < 60 * 5 && !b.dead; i++) {
+        step(w, []);
+        for (const e of w.events) if (e.e === 'bomb') n++;
+        w.events.length = 0;
+      }
+      expect(b.dead).toBe(false);
+      return n;
+    };
+    expect(laid(false)).toBeGreaterThan(0);
+    expect(laid(true)).toBe(0);
   });
 
   it('bots keep off teleport pads (owner, 2026-12-17: one stepped on unawares threw them about), and rounds end', () => {
