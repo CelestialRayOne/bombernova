@@ -41,7 +41,7 @@ function pickType(setup: BattleSetup, rnd: number): LevelType {
 
 /**
  * The suits of a match's seats (every slot that isn't empty, in slot order): each slot's own colour, but the suit you
- * bought in the Boutique for yours (slot 1, YOU) before anyone else's (owner, 2026-12-17; suitColors).
+ * bought in Cosmetics for yours (slot 1, YOU) before anyone else's (owner, 2026-12-17; suitColors).
  */
 export function battleColors(setup: BattleSetup, worn: number | null): number[] {
   const slots = setup.slots.map((s, i) => ({ s, i })).filter(({ s }) => s.kind !== 'empty');
@@ -50,8 +50,8 @@ export function battleColors(setup: BattleSetup, worn: number | null): number[] 
 
 /**
  * A new match from the setup: every seat that isn't empty, in slot order. `people`: the devices of the people in it,
- * in the order of the people's slots (none: one person, who plays on everything). `worn`: the suit you wear from the
- * Boutique (null: the usual colours).
+ * in the order of the people's slots (none: one person, who plays on everything). `worn`: the suit you wear from
+ * Cosmetics (null: the usual colours).
  */
 export function newMatch(setup: BattleSetup, people: PlayDevice[] | null, seed = Math.floor(Math.random() * 1e9), worn: number | null = null): BattleMatch {
   const seats: MatchSeat[] = [];

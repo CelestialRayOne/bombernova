@@ -92,16 +92,24 @@ describe('save: the desktop app keeps it in a file (through the bridge)', () => 
   });
 });
 
-describe('save: the Boutique (owner, 2026-12-17)', () => {
-  it('looks bought and worn are kept; a save from before the Boutique gets the usual looks', () => {
+describe('save: Cosmetics (owner, 2026-12-17)', () => {
+  it('looks bought and worn are kept; a save from before Cosmetics gets the usual looks', () => {
     const p = defaultProgress();
     p.gold = 1e9;
     expect(buySkin(p, 'cadet:7') && buySkin(p, 'bomb:white')).toBe(true);
-    p.skins.goldBomb = false;
+    p.skins.goldOverBomb = true;
     expect(sanitizeProgress(JSON.parse(JSON.stringify(p))).skins).toEqual(p.skins);
     const old = JSON.parse(JSON.stringify(defaultProgress()));
     delete old.skins;
     expect(sanitizeProgress(old).skins).toEqual(defaultProgress().skins);
+  });
+
+  it('a save from the first build with looks keeps its looks, with the Golden Flame switches off (owner)', () => {
+    const raw = JSON.parse(JSON.stringify(defaultProgress()));
+    raw.skins = { owned: ['cadet:2', 'bomb:blue'], cadet: 2, flame: 'fire', bomb: 'blue', goldFlame: true, goldBomb: true };
+    expect(sanitizeProgress(raw).skins).toEqual({
+      owned: ['cadet:2', 'bomb:blue'], cadet: 2, flame: 'fire', bomb: 'blue', goldOverFlame: false, goldOverBomb: false,
+    });
   });
 });
 

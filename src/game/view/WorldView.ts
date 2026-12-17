@@ -97,7 +97,7 @@ export class WorldView {
   }[] = [];
   /** Each player's suit (an index into CADET_COLORS), by player id. */
   private readonly colors: readonly number[];
-  /** Each cadet's Boutique flames and bombs (none: the usual). */
+  /** Each cadet's flames and bombs from Cosmetics (none: the usual). */
   private readonly looks: readonly (Look | null)[];
   private bossMarks: Phaser.GameObjects.Graphics | null = null;
   private bossGone = false;
@@ -842,11 +842,11 @@ export class WorldView {
       seen.add(b.id);
       let v = this.bombs.get(b.id);
       if (!v) {
-        // A golden bomb is golden from the moment it's laid (owner), remote bombs included; a Boutique colour too,
-        // unless its cadet keeps the colour over the gold (owner: the gold wins by default).
+        // A golden bomb is golden from the moment it's laid (owner), remote bombs included; a bomb colour from
+        // Cosmetics only if its cadet lets the gold win (owner, 2026-12-17: the colour wins by default).
         const lk = b.owner === 'player' ? this.looks[b.by ?? 0] : null;
         const skin = lk && lk.bomb !== 'black' ? lk.bomb : null;
-        const gold = b.golden && !(skin && !lk!.goldBomb);
+        const gold = b.golden && !(skin && !lk!.goldOverBomb);
         const key = b.kind === 'boss' ? 'bomb_boss' : b.kind === 'remote' ? (gold ? 'bomb_golden_remote' : skin ? `bomb_remote_${skin}` : 'bomb_remote')
           : gold ? 'bomb_golden' : skin ? `bomb_normal_${skin}` : 'bomb_normal';
         const img = this.scene.add.image(0, 0, key);
@@ -952,11 +952,12 @@ export class WorldView {
   }
 
   private makeFlame(ex: Explosion): FlameView {
-    // An echo is blue whatever bomb it echoes, golden ones too (owner). A Boutique colour is the cadet's own fire, and
-    // gold over it with the Golden Flame unless the cadet keeps its colour (owner: the gold wins by default).
+    // An echo is blue whatever bomb it echoes, golden ones too (owner). A flame colour from Cosmetics is the cadet's
+    // own fire, gold with the Golden Flame only if the cadet lets the gold win (owner, 2026-12-17: the colour wins by
+    // default).
     const lk = ex.owner === 'player' ? this.looks[ex.by ?? 0] : null;
     const skin: FlameColor = lk?.flame && lk.flame !== 'fire' ? lk.flame : 'fire';
-    const col: FlameColor = ex.owner === 'boss' ? 'boss' : ex.echo ? 'echo' : ex.golden && (skin === 'fire' || lk!.goldFlame) ? 'gold' : skin;
+    const col: FlameColor = ex.owner === 'boss' ? 'boss' : ex.echo ? 'echo' : ex.golden && (skin === 'fire' || lk!.goldOverFlame) ? 'gold' : skin;
     // The flames shoot out quicker than they used to (owner): 12 ms a cell, and however long an arm is (a golden
     // bomb's runs to the walls) it is all alight within 0.15 s, well inside the 0.45 s the flames burn.
     const reach = ex.cells.reduce((m, c) => Math.max(m, c.dist), 1);

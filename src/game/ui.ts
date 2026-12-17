@@ -323,23 +323,8 @@ export function bar(g: Phaser.GameObjects.Graphics, x: number, y: number, w: num
   }
 }
 
-/** m:ss (h:mm:ss past an hour). */
-export function clockOf(seconds: number): string {
-  const t = Math.max(0, Math.floor(seconds));
-  const h = Math.floor(t / 3600);
-  const m = Math.floor((t % 3600) / 60);
-  const s = String(t % 60).padStart(2, '0');
-  return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
-}
-
-export function formatGold(n: number): string {
-  // Millions and billions without the trailing zeros (2.7M, 12M, 270M: the Boutique's prices).
-  const trim = (s: string) => s.replace(/\.0+$|(\.\d*[1-9])0+$/, '$1');
-  if (n >= 1e9) return `${trim((n / 1e9).toFixed(n >= 1e11 ? 0 : n >= 1e10 ? 1 : 2))}B`;
-  if (n >= 1e6) return `${trim((n / 1e6).toFixed(n >= 1e8 ? 0 : n >= 1e7 ? 1 : 2))}M`;
-  if (n >= 1e4) return `${(n / 1e3).toFixed(n >= 1e5 ? 0 : 1)}K`;
-  return String(Math.round(n));
-}
+// The number formats live apart from Phaser so they can be tested (src/game/format.ts).
+export { clockOf, formatGold } from './format';
 
 /** Background used by menus: animated starfield plus a neon horizon grid. */
 export function menuBackdrop(scene: Phaser.Scene): Phaser.GameObjects.Container {

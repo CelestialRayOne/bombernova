@@ -159,9 +159,9 @@ export class PlayScene extends Phaser.Scene {
     // Backdrop (parallax sky behind the arena).
     const sky = this.add.tileSprite(0, 0, 4096, 2048, `sky_${this.world.info.type}`).setOrigin(0.5).setScrollFactor(m ? 0 : 0.15).setDepth(-100);
     sky.setPosition(this.scale.width / 2, this.scale.height / 2);
-    // Suits: Battle's seats, the same-screen party, or alone the one you wear from the Boutique (owner, 2026-12-17).
+    // Suits: Battle's seats, the same-screen party, or alone the one you wear from Cosmetics (owner, 2026-12-17).
     this.colors = m ? m.seats.map((s) => s.color) : this.locals ? this.locals.map((l) => l.color) : [prog.skins.cadet];
-    // Your Boutique flames and bombs, on your cadet (the first person's: the save is theirs).
+    // Your flames and bombs from Cosmetics, on your cadet (the first person's: the save is theirs).
     const mine = m ? Math.max(0, m.seats.findIndex((s) => !s.bot)) : 0;
     const looks = this.colors.map((_, i) => (i === mine ? lookOf(prog) : null));
     this.view = m

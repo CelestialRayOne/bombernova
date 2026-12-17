@@ -416,27 +416,35 @@ levels, pricier than basic upgrades **(owner)**.
     (choice: 20% with no upgrade yet).
   - Regeneration: very slow healing over time **(owner)**, 0.4% of max HP per second plus 0.2% per level.
 
-## Boutique (owner, 2026-12-17)
+## Cosmetics (owner, 2026-12-17)
 
-- A shop of looks on the main menu, above CREDITS **(owner)**. The owner's working name was Skin Shop; choice: called
-  the BOUTIQUE. Looks change nothing in play (choice: said under the title). For now only looks bought with scraps,
-  at prices meant to be out of reach **(owner)**; looks for real money come later **(owner)**.
+- A shop of looks on the main menu, above CREDITS **(owner)**, called COSMETICS **(owner; first the Skin Shop, then
+  the Boutique)**. Looks change nothing in play (choice: said under the title). For now only looks bought with scraps,
+  at prices meant to be out of reach **(owner)**; looks for real money come later **(owner)**. Later, if possible, the
+  looks go on Steam for players to trade **(owner)**, so nothing hands them out, not even the testing cheat **(owner)**.
+  Note for then: trading lives in Steam's Inventory Service (the Workshop is for what players make), and Steam takes
+  item grants only from Valve's own systems (purchases, playtime drops, exchanges) or a trusted server of ours, not
+  from the game itself, so scraps kept in a save on the player's PC can't back a tradeable look on their own.
 - Three kinds, a tab each (CADET, FLAMES, BOMBS; LB / RB or Q / E), no submenus **(owner)**: the cadet's suit, any of
   the game's eight colours (blue is everyone's) in the order yellow, red, orange, green, purple, pink, white, each
   dearer than the last, white the dearest **(owner)**; flames red, blue, purple, black **(owner)**, beside the usual
   ones; bombs blue, red, orange, white **(owner)**, beside the usual black **(owner)**. Choice: blue flames a deep
   royal blue (the echo's are cyan); black flames burn dark inside a violet rim, so they show on every floor.
-- Prices **(owner)**: the cheapest of each kind costs what farming all 150 levels ten times brings in, rising
-  exponentially to 1,000 times (the owner's example: the black flame). One farm (every scrap of all 150 levels on a
-  replay) is 267,870 scraps; prices round to two figures. Choice: every kind tops out at 1,000 farms, so the seven
-  suits climb in smaller steps (x2.15) than the four flames and bombs (x4.64). Suits: 2.7M, 5.8M, 12M, 27M, 58M, 120M,
-  270M; flames and bombs: 2.7M, 12M, 58M, 270M. A test checks the farm figure against the economy.
+- Prices **(owner)**: the cheapest of each kind costs what ten replays of level 150, the hardest level, bring in
+  **(owner, 2026-12-17: level 150 itself, not all 150 levels)**, rising exponentially to 1,000 replays (the owner's
+  example: the black flame). One replay of level 150, picking up every scrap, is 7,692 scraps (bricks and robots at
+  replay pay, the final boss's shower, half the clear bonus); prices round to two figures. Choice: every kind tops out
+  at 1,000 replays, so the seven suits climb in smaller steps (x2.15) than the four flames and bombs (x4.64). Suits:
+  77K, 170K, 360K, 770K, 1.7M, 3.6M, 7.7M; flames and bombs: 77K, 360K, 1.7M, 7.7M. A test checks the replay figure
+  against the economy.
 - Each card shows the look alive (the cadet standing, a blast burning, a bomb fizzing), its name and WEARING, OWNED or
   its price (red when you can't afford it). Choosing a look you own wears it; one you don't asks first (BUY ... ?, the
   price in full and what you would have left: CANCEL or BUY) and is worn at once; not enough scraps says by how much.
   Wear any look you own at will **(owner)**.
-- Golden Flame over your colour **(owner: you choose; it wins by default)**: on the BOMBS tab, whether the special
-  still turns your bombs gold; choice: the same switch for flames on the FLAMES tab. Echoes stay blue (owner's rule).
+- Golden Flame over your colour **(owner: you choose; off by default, the colour you wear comes first, for bombs and
+  flames alike)**: on the BOMBS tab, whether the special still turns your bombs gold; choice: the same switch for
+  flames on the FLAMES tab. With the usual flames and the black bomb the gold always shows. Echoes stay blue (owner's
+  rule). Saves from the first build with looks, whose switches were on by default, start with them off.
 - Your suit in a match **(owner)**: you wear it, and anyone who would have had that colour takes another: everyone
   else keeps their place's colour unless someone wears it, then takes the first colour nobody has, in the usual order.
   Two players who bought and wear the same colour both keep it (online, later); on this PC the save is player 1's, so
@@ -502,7 +510,7 @@ levels, pricier than basic upgrades **(owner)**.
 
 ## Menus and onboarding
 
-- Main menu **(owner, 2026-12-15)**: PLAY, SETTINGS, BOUTIQUE **(owner, 2026-12-17: above CREDITS)**, CREDITS, QUIT
+- Main menu **(owner, 2026-12-15)**: PLAY, SETTINGS, COSMETICS **(owner, 2026-12-17: above CREDITS)**, CREDITS, QUIT
   (QUIT only in the desktop app). PLAY leads to
   CAMPAIGN, BATTLE and SURVIVAL **(owner)**: big cards with living pictures (choice). CAMPAIGN has SINGLE PLAYER
   (CONTINUE · LEVEL N, LEVEL MAP), CO-OP and the GEAR SHOP, which only the campaign uses **(owner)**. BATTLE and
@@ -537,7 +545,8 @@ levels, pricier than basic upgrades **(owner)**.
   viewer like the title logo **(owner)**.
 - Title screen **(owner: the first thing players see, make it interesting)**. A real place, not the space grid
   **(owner, 2026-12-16)**, facing the screen but turned a little to the left, in a futuristic-ish world. The blue
-  cadet (choice, 2026-12-17: in the suit you wear from the Boutique, with your bomb colour) stands leaning against a
+  cadet (choice, 2026-12-17, approved by the owner: in the suit you wear from Cosmetics, with your bomb colour) stands
+  leaning against a
   pillar, his legs crossed a little, a cool pose **(owner, 2026-12-16: standing, not
   sitting)**. His hand is held out a little with the bomb in it, the way you'd show off a jewel **(owner: in his hand,
   not under it)**. Its fuse burns down; just before it goes off he throws it into the far distance behind him, a
@@ -561,15 +570,16 @@ levels, pricier than basic upgrades **(owner)**.
   boom a moment after the flash, with a faint rumble). Logo and menu on the left, the same gap between all the
   buttons **(owner)**; the logo drops in the first time and then stays still, PLAY doesn't pulse and there's no bomb
   beside the logo **(owner, 2026-12-16)**. Every menu button has the same colour, the blue of SETTINGS and CREDITS,
-  and on each screen the same size **(owner, 2026-12-17)**: PLAY, SETTINGS, BOUTIQUE, CREDITS and QUIT on the main menu; the
+  and on each screen the same size **(owner, 2026-12-17)**: PLAY, SETTINGS, COSMETICS, CREDITS and QUIT on the main menu; the
   cards; the Campaign screen's four; the Gear Shop's BACK and PLAY; the setups', the lobby's and the cards' buttons.
   Grey only for a tab not picked or something out of reach (choice); nothing pulses (choice: CONTINUE and PLAY LEVEL
   did). The antenna and pillar lights blink, a floor vent steams, stars twinkle.
   No subtitle **(owner)**. Other menus keep the starfield and grid for now (choice).
 - Testing cheat **(owner, 2026-12-16)**: typing MAXOUT on the main menu opens every level and maxes every upgrade
-  and special (all 12 owned, every category at level 5, an empty slot gets its category's first special), and lends
-  every look in the Boutique (choice, 2026-12-17). Choice:
-  typed again, it puts the save back as it was before (settings and mode setups chosen since are kept); the progress
+  and special (all 12 owned, every category at level 5, an empty slot gets its category's first special). It lends
+  no looks from Cosmetics **(owner, 2026-12-17: they are to be traded on Steam)**. Choice:
+  typed again, it puts the save back as it was before (settings and mode setups chosen since are kept; a look bought
+  while it was on goes too, its scraps paid back); the progress
   strip says CHEAT ON while it's on. It works in every build for now; before the release, decide whether it stays
   (and that it switches off achievements).
 

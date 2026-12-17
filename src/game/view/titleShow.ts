@@ -614,7 +614,7 @@ export class TitleShow {
   private readonly patrols = new Map<number, Patrol>();
   private lastT = -1;
 
-  /** `art`: the hero's suit and bomb (registerTitleArt: the Boutique looks worn). */
+  /** `art`: the hero's suit and bomb (registerTitleArt: the looks worn from Cosmetics). */
   constructor(
     private readonly scene: Phaser.Scene, private readonly L: ShowLayout, private readonly sfx: (id: SfxId, vol: number, rate?: number) => void,
     art: { prefix: string; bomb: string } = { prefix: 'hero', bomb: 'hero_bomb' },

@@ -1,6 +1,6 @@
-// Title and main menu (owner, 2026-12-15: PLAY, SETTINGS, CREDITS, QUIT; 2026-12-17: the BOUTIQUE above CREDITS). The
+// Title and main menu (owner, 2026-12-15: PLAY, SETTINGS, CREDITS, QUIT; 2026-12-17: COSMETICS above CREDITS). The
 // world (owner, 2026-12-16): no space grid but a real place, a rooftop of a futuristic outpost at dusk. The cadet (in
-// the suit you wear from the Boutique, blue by default) stands leaning on a pillar, ankles
+// the suit you wear from Cosmetics, blue by default) stands leaning on a pillar, ankles
 // crossed, a bomb digistructing on his palm; its fuse burns down and he tosses it back over his shoulder into the
 // valley, where it goes off in a nuclear blast among a patrol of robots (src/game/view/titleShow.ts). The logo drops
 // in with its lit bomb and the menu slides in on the left. Typing the testing cheat here (src/game/cheat.ts) opens
@@ -86,8 +86,8 @@ export class TitleScene extends Phaser.Scene {
         this.scene.pause();
         this.scene.get('Settings').events.once('closed', () => this.scene.resume());
       }],
-      // The Boutique (owner, 2026-12-17: above CREDITS): looks for your cadet, bought with scraps.
-      ['BOUTIQUE', () => this.scene.start('Boutique')],
+      // Cosmetics (owner, 2026-12-17: above CREDITS): looks for your cadet, bought with scraps.
+      ['COSMETICS', () => this.scene.start('Cosmetics')],
       ['CREDITS', () => this.scene.start('Credits')],
     ];
     // The desktop app can close itself; a browser tab can't.

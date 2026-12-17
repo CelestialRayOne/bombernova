@@ -71,7 +71,7 @@ export class LobbyScene extends Phaser.Scene {
 
   /**
    * Each seat's suit: co-op by seat; Battle by the setup slot it stands for. The first player wears the suit bought in
-   * the Boutique, and whoever would have had that colour takes another (owner, 2026-12-17).
+   * Cosmetics, and whoever would have had that colour takes another (owner, 2026-12-17).
    */
   private colorOf(i: number): number {
     const p = ctx().progress;

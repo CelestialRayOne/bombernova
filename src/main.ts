@@ -7,8 +7,8 @@ import { CHEAT_CODE, cheatWatcher } from './game/cheat';
 import { attachNav } from './game/nav';
 import { BattleSetupScene } from './game/scenes/BattleSetupScene';
 import { BootScene } from './game/scenes/BootScene';
-import { BoutiqueScene } from './game/scenes/BoutiqueScene';
 import { CampaignScene } from './game/scenes/CampaignScene';
+import { CosmeticsScene } from './game/scenes/CosmeticsScene';
 import { CreditsScene } from './game/scenes/CreditsScene';
 import { HudScene } from './game/scenes/HudScene';
 import { MapScene } from './game/scenes/MapScene';
@@ -86,7 +86,7 @@ const game = new Phaser.Game({
   },
   scene: [
     BootScene, TitleScene, MenuScene, CampaignScene, BattleSetupScene, SurvivalSetupScene, LobbyScene, CreditsScene, MapScene,
-    WorkshopScene, BoutiqueScene, PlayScene, HudScene, SettingsScene,
+    WorkshopScene, CosmeticsScene, PlayScene, HudScene, SettingsScene,
   ],
 });
 

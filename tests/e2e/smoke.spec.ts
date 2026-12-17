@@ -13,7 +13,7 @@ type G = {
   win(): void;
   progress(): {
     gold: number; unlocked: number; cleared: number[]; basic: Record<string, number>; owned: string[]; cat: Record<string, number>; cheat?: unknown;
-    skins: { owned: string[]; cadet: number; flame: string; bomb: string; goldFlame: boolean; goldBomb: boolean };
+    skins: { owned: string[]; cadet: number; flame: string; bomb: string; goldOverFlame: boolean; goldOverBomb: boolean };
   };
   give(gold: number): void;
   audio(): { music: string | null; rate: number };
@@ -482,9 +482,10 @@ test.describe('desktop browser', () => {
     await page.waitForFunction(() => !!window.__game.progress().cheat);
     const on = await page.evaluate(() => {
       const p = window.__game.progress();
-      return { owned: p.owned.length, range: p.basic.range, cat: p.cat.bomb };
+      return { owned: p.owned.length, range: p.basic.range, cat: p.cat.bomb, looks: p.skins.owned.length };
     });
-    expect(on).toEqual({ owned: 12, range: 10, cat: 5 });
+    // No looks from Cosmetics, though (owner, 2026-12-17: they are to be traded on Steam).
+    expect(on).toEqual({ owned: 12, range: 10, cat: 5, looks: 0 });
     // The last sector's levels open from the map (149: boss stops carry the boss instead of a number).
     type Scn = { scene: { start(k: string, d?: object): void } };
     await page.evaluate(() => (window.__game.game.scene.getScene('Title') as unknown as Scn).scene.start('Map', { page: 5 }));
@@ -519,11 +520,11 @@ test.describe('desktop browser', () => {
     expect(errors).toEqual([]);
   });
 
-  test('every new screen opens without errors (Play, Campaign, co-op, Battle and Survival setups, credits, Boutique, settings)', async ({ page }) => {
+  test('every new screen opens without errors (Play, Campaign, co-op, Battle and Survival setups, credits, Cosmetics, settings)', async ({ page }) => {
     await boot(page);
     for (const [key, data] of [
       ['Menu', { menu: 'play' }], ['Campaign', {}], ['Menu', { menu: 'coop' }], ['Menu', { menu: 'battle' }], ['BattleSetup', {}],
-      ['Menu', { menu: 'survival' }], ['SurvivalSetup', {}], ['Credits', {}], ['Boutique', { tab: 'flame' }], ['Boutique', { tab: 'bomb' }],
+      ['Menu', { menu: 'survival' }], ['SurvivalSetup', {}], ['Credits', {}], ['Cosmetics', { tab: 'flame' }], ['Cosmetics', { tab: 'bomb' }],
       ['Title', {}],
     ] as const) {
       await page.evaluate(([k, d]) => {
@@ -768,50 +769,64 @@ test.describe('battle (game modes, owner)', () => {
   });
 });
 
-test.describe('boutique (owner, 2026-12-17)', () => {
+test.describe('cosmetics (owner, 2026-12-17)', () => {
   test('from the main menu: too dear says so; with the scraps a card asks, BUY takes them and you wear it; your look is kept', async ({ page }) => {
     await boot(page);
-    await clickLabel(page, 'Title', 'BOUTIQUE');
-    await active(page, 'Boutique');
+    await clickLabel(page, 'Title', 'COSMETICS');
+    await active(page, 'Cosmetics');
     await page.waitForTimeout(400);
+    // The cheapest suit costs ten replays of level 150 (owner), shown short.
+    await clickLabel(page, 'Cosmetics', '77K');
+    await page.waitForTimeout(300);
     // Not enough scraps: nothing happens but a line saying so.
-    await clickLabel(page, 'Boutique', 'YELLOW');
+    await clickLabel(page, 'Cosmetics', 'YELLOW');
     await page.waitForTimeout(300);
     expect(await page.evaluate(() => window.__game.progress().skins.owned)).toEqual([]);
     // With them: a card first (CANCEL leaves it), then BUY.
-    await page.evaluate(() => window.__game.give(3_000_000));
-    await clickLabel(page, 'Boutique', 'YELLOW');
+    await page.evaluate(() => window.__game.give(100_000));
+    await clickLabel(page, 'Cosmetics', 'YELLOW');
     await page.waitForTimeout(400);
-    await clickLabel(page, 'Boutique', 'CANCEL');
+    await clickLabel(page, 'Cosmetics', 'CANCEL');
     await page.waitForTimeout(300);
-    expect(await page.evaluate(() => window.__game.progress().gold)).toBe(3_000_000);
-    await clickLabel(page, 'Boutique', 'YELLOW');
+    expect(await page.evaluate(() => window.__game.progress().gold)).toBe(100_000);
+    await clickLabel(page, 'Cosmetics', 'YELLOW');
     await page.waitForTimeout(400);
-    await clickLabel(page, 'Boutique', 'BUY');
+    await clickLabel(page, 'Cosmetics', 'BUY');
     await page.waitForTimeout(500);
     let p = await page.evaluate(() => window.__game.progress());
     expect(p.skins.owned).toEqual(['cadet:1']);
     expect(p.skins.cadet).toBe(1);
-    expect(p.gold).toBe(300_000);
+    expect(p.gold).toBe(23_000);
     // Blue again, and back to yellow: owned, so no card and no charge.
-    await clickLabel(page, 'Boutique', 'BLUE');
+    await clickLabel(page, 'Cosmetics', 'BLUE');
     await page.waitForTimeout(400);
     expect(await page.evaluate(() => window.__game.progress().skins.cadet)).toBe(0);
-    await clickLabel(page, 'Boutique', 'YELLOW');
+    await clickLabel(page, 'Cosmetics', 'YELLOW');
     await page.waitForTimeout(400);
     expect(await page.evaluate(() => window.__game.progress().skins.cadet)).toBe(1);
-    // Keys: E to the next tab (flames), and the Golden Flame switch there.
+    // Keys: E to the next tab (flames), and the Golden Flame switch there: off by default (owner), on when chosen.
     await page.keyboard.press('KeyE');
     await page.waitForTimeout(500);
-    expect(await page.evaluate(() => (window.__game.game.scene.getScene('Boutique') as unknown as { tab: string }).tab)).toBe('flame');
-    await clickLabel(page, 'Boutique', 'ON');
+    expect(await page.evaluate(() => (window.__game.game.scene.getScene('Cosmetics') as unknown as { tab: string }).tab)).toBe('flame');
+    await clickLabel(page, 'Cosmetics', 'OFF');
     await page.waitForTimeout(300);
-    expect(await page.evaluate(() => window.__game.progress().skins.goldFlame)).toBe(false);
+    expect(await page.evaluate(() => window.__game.progress().skins.goldOverFlame)).toBe(true);
+    // The bombs' switch is its own, and still off.
+    await page.keyboard.press('KeyE');
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => (window.__game.game.scene.getScene('Cosmetics') as unknown as { tab: string }).tab)).toBe('bomb');
+    const shown = await page.evaluate(() => {
+      type Obj = { type?: string; text?: string; list?: Obj[] };
+      const all = (list: Obj[]): string[] => list.flatMap((o) => [...(o.type === 'Text' && o.text ? [o.text] : []), ...(o.list ? all(o.list) : [])]);
+      return all(window.__game.game.scene.getScene('Cosmetics').children.list as Obj[]);
+    });
+    expect(shown).toContain('OFF');
+    expect(shown).not.toContain('ON');
     // Saved: after a reload the suit is still yours, and the main menu's cadet wears it.
     await page.reload();
     await page.waitForFunction(() => !!window.__game && window.__game.game.scene.isActive('Title'), null, { timeout: 30_000 });
     p = await page.evaluate(() => window.__game.progress());
-    expect(p.skins).toMatchObject({ owned: ['cadet:1'], cadet: 1, goldFlame: false });
+    expect(p.skins).toMatchObject({ owned: ['cadet:1'], cadet: 1, goldOverFlame: true, goldOverBomb: false });
     expect(await page.evaluate(() => (window.__game.game as unknown as { textures: { exists(k: string): boolean } }).textures.exists('hero1_head_front'))).toBe(true);
     expect(errors).toEqual([]);
   });

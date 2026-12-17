@@ -1,7 +1,8 @@
-// The Boutique (owner, 2026-12-17; the owner's working name was Skin Shop): looks for your cadet, sold for scraps at
+// Cosmetics (owner, 2026-12-17; first the Skin Shop, then the Boutique): looks for your cadet, sold for scraps at
 // prices meant to be out of reach. Three tabs: the cadet's suit colour, its flames and its bombs; LB/RB (Q/E) switch.
 // A look you own is worn by choosing it; one you don't is bought after a confirmation (and worn at once). The flame
-// and bomb tabs also choose whether the Golden Flame special still turns them gold (owner: yes by default).
+// and bomb tabs also choose whether the Golden Flame special still turns them gold (owner: no by default, your colour
+// comes first).
 import Phaser from 'phaser';
 import {
   buySkin, ownsSkin, type SkinCategory, type SkinItem, skinsOf, wearSkin, wornSkin, type BombSkin, type FlameSkin,
@@ -30,11 +31,11 @@ function itemColor(it: SkinItem): number {
   return ({ black: 0x5d6a9a, blue: 0x3a7cf4, red: 0xe03a4c, orange: 0xff8a3a, white: 0xf2f5fb } as Record<BombSkin, number>)[it.value as BombSkin];
 }
 
-/** The texture of a bomb in a Boutique colour. */
+/** The texture of a bomb in a colour from Cosmetics. */
 const bombKey = (b: BombSkin) => (b === 'black' ? 'bomb_normal' : `bomb_normal_${b}`);
 
-export class BoutiqueScene extends Phaser.Scene {
-  static readonly KEY = 'Boutique';
+export class CosmeticsScene extends Phaser.Scene {
+  static readonly KEY = 'Cosmetics';
   private tab: SkinCategory = 'cadet';
   /** The card to come back to after the screen is rebuilt. */
   private focusId: string | null = null;
@@ -42,7 +43,7 @@ export class BoutiqueScene extends Phaser.Scene {
   private note: Phaser.GameObjects.Text | null = null;
 
   constructor() {
-    super(BoutiqueScene.KEY);
+    super(CosmeticsScene.KEY);
   }
 
   init(data: { tab?: SkinCategory; focus?: string | null }): void {
@@ -83,7 +84,7 @@ export class BoutiqueScene extends Phaser.Scene {
       },
     });
     const titleY = compact ? 28 : 40;
-    text(this, width / 2, titleY, 'BOUTIQUE', compact ? 32 : 42, CSS.gold, { title: true }).setOrigin(0.5);
+    text(this, width / 2, titleY, 'COSMETICS', compact ? 32 : 42, CSS.gold, { title: true }).setOrigin(0.5);
     if (!compact) text(this, width / 2, 80, 'Looks for your cadet, paid in scraps. They change nothing in play.', 15, CSS.dim).setOrigin(0.5);
     // Your scraps, top right.
     const gx = width - (compact ? 24 : 36);
@@ -250,7 +251,7 @@ export class BoutiqueScene extends Phaser.Scene {
     layer.initial(cancel.nav);
   }
 
-  /** Golden Flame over your colour or not (owner: over it by default), for this tab's kind. */
+  /** Golden Flame over your colour or not (owner: not by default, your colour comes first), for this tab's kind. */
   private goldSwitch(y: number, h: number): void {
     const c = ctx();
     const s = c.progress.skins;
@@ -259,10 +260,10 @@ export class BoutiqueScene extends Phaser.Scene {
     const flame = this.tab === 'flame';
     const w = Math.min(compact ? 360 : 470, width - (compact ? 230 : 320));
     const x = width - (compact ? 20 : 40) - w;
-    const on = flame ? s.goldFlame : s.goldBomb;
+    const on = flame ? s.goldOverFlame : s.goldOverBomb;
     selector(this, x, y - h / 2, w, h, compact ? 'GOLDEN FLAME WINS' : 'GOLDEN FLAME OVER MY COLOUR', ['ON', 'OFF'], on ? 0 : 1, (i) => {
-      if (flame) s.goldFlame = i === 0;
-      else s.goldBomb = i === 0;
+      if (flame) s.goldOverFlame = i === 0;
+      else s.goldOverBomb = i === 0;
       c.commit();
     }, { id: `gold:${this.tab}`, valueW: compact ? 90 : 110, size: compact ? 14 : 16, accent: UI.gold });
     if (!compact) {

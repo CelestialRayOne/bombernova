@@ -1,6 +1,8 @@
-// The Boutique (owner, 2026-12-17): looks for your cadet bought with scraps, at prices meant to be out of reach, and
-// worn at will. Three kinds for now: the cadet's suit colour (the game's own eight, blue being everyone's), the colour
-// of its flames and the colour of its bombs. Looks change nothing in play. Real-money looks come later.
+// Cosmetics (owner, 2026-12-17; the screen was first called the Boutique): looks for your cadet bought with scraps, at
+// prices meant to be out of reach, and worn at will. Three kinds for now: the cadet's suit colour (the game's own
+// eight, blue being everyone's), the colour of its flames and the colour of its bombs. Looks change nothing in play.
+// Real-money looks come later, and the owner means to put looks on Steam for players to trade (if possible): so
+// nothing hands them out for free, not even the testing cheat (owner).
 import type { Progress } from './types';
 
 export type SkinCategory = 'cadet' | 'flame' | 'bomb';
@@ -22,21 +24,24 @@ export interface Skins {
   cadet: number;
   flame: FlameSkin;
   bomb: BombSkin;
-  /** The Golden Flame special turns your flames / bombs gold over the colour worn (owner: yes by default). */
-  goldFlame: boolean;
-  goldBomb: boolean;
+  /**
+   * The Golden Flame special turns your flames / bombs gold over the colour worn (owner, 2026-12-17: no by default,
+   * your colour comes first). With the usual flames and the black bomb the gold shows whatever these say.
+   */
+  goldOverFlame: boolean;
+  goldOverBomb: boolean;
 }
 
 export function defaultSkins(): Skins {
-  return { owned: [], cadet: 0, flame: 'fire', bomb: 'black', goldFlame: true, goldBomb: true };
+  return { owned: [], cadet: 0, flame: 'fire', bomb: 'black', goldOverFlame: false, goldOverBomb: false };
 }
 
 /**
- * Scraps from one more run through all 150 campaign levels once they are all cleared, picking up every scrap: every
- * scrap brick and robot at replay pay (half), every boss (its replay shower), every clear bonus (half). Worked out
- * from the level generator and the economy; src/core/skins.test.ts checks it still is.
+ * Scraps from one replay of level 150, the hardest level (owner, 2026-12-17: prices count replays of level 150 itself),
+ * picking up every scrap: every scrap brick and robot at replay pay (half), the final boss's shower (half), the clear
+ * bonus (half). Worked out from the level generator and the economy; src/core/skins.test.ts checks it still is.
  */
-export const CAMPAIGN_FARM = 267_870;
+export const LEVEL_150_FARM = 7_692;
 
 /** Rounds to two significant figures (2,678,700 -> 2,700,000). */
 function round2(n: number): number {
@@ -45,12 +50,12 @@ function round2(n: number): number {
 }
 
 /**
- * Prices (owner): the cheapest of each kind costs what farming all 150 levels ten times brings in, every one after it
- * more than the one before, rising exponentially up to farming them 1,000 times (the owner's example: the black flame).
- * Choice: every kind ends at 1,000 farms, so the suit colours (seven of them) climb in smaller steps.
+ * Prices (owner): the cheapest of each kind costs what ten replays of level 150 bring in, every one after it more than
+ * the one before, rising exponentially up to 1,000 replays (the owner's example: the black flame). Choice: every kind
+ * ends at 1,000 replays, so the suit colours (seven of them) climb in smaller steps.
  */
 export function skinPrice(k: number, n: number): number {
-  return round2(CAMPAIGN_FARM * 10 * 100 ** (k / (n - 1)));
+  return round2(LEVEL_150_FARM * 10 * 100 ** (k / (n - 1)));
 }
 
 export interface SkinItem {
@@ -69,7 +74,7 @@ const SUIT_NAMES = ['BLUE', 'YELLOW', 'RED', 'ORANGE', 'GREEN', 'PURPLE', 'WHITE
 const FLAME_NAMES: Record<FlameSkin, string> = { fire: 'STANDARD', red: 'RED', blue: 'BLUE', purple: 'PURPLE', black: 'BLACK' };
 const BOMB_NAMES: Record<BombSkin, string> = { black: 'BLACK', blue: 'BLUE', red: 'RED', orange: 'ORANGE', white: 'WHITE' };
 
-/** Everything in the Boutique, by kind, the free look first and then cheapest to dearest. */
+/** Everything in Cosmetics, by kind, the free look first and then cheapest to dearest. */
 export const SKINS: readonly SkinItem[] = [
   { id: 'cadet:0', cat: 'cadet', name: SUIT_NAMES[0], price: 0, value: 0 },
   ...SUIT_ORDER.map((c, k): SkinItem => ({ id: `cadet:${c}`, cat: 'cadet', name: SUIT_NAMES[c]!, price: skinPrice(k, SUIT_ORDER.length), value: c })),
@@ -117,7 +122,11 @@ export function buySkin(p: Progress, id: string): boolean {
   return true;
 }
 
-/** A save's looks made safe: only items that exist, worn only if owned, the gold switches on unless turned off. */
+/**
+ * A save's looks made safe: only items that exist, worn only if owned, the gold switches off unless turned on. The
+ * first build with looks (2026-12-17) kept the switches as goldFlame / goldBomb, on by default; those are left behind,
+ * so every save starts with them off (owner).
+ */
 export function sanitizeSkins(raw: unknown): Skins {
   const out = defaultSkins();
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return out;
@@ -127,8 +136,8 @@ export function sanitizeSkins(raw: unknown): Skins {
   if (typeof r.cadet === 'number' && has(`cadet:${r.cadet}`)) out.cadet = r.cadet;
   if (typeof r.flame === 'string' && has(`flame:${r.flame}`)) out.flame = r.flame as FlameSkin;
   if (typeof r.bomb === 'string' && has(`bomb:${r.bomb}`)) out.bomb = r.bomb as BombSkin;
-  if (typeof r.goldFlame === 'boolean') out.goldFlame = r.goldFlame;
-  if (typeof r.goldBomb === 'boolean') out.goldBomb = r.goldBomb;
+  if (typeof r.goldOverFlame === 'boolean') out.goldOverFlame = r.goldOverFlame;
+  if (typeof r.goldOverBomb === 'boolean') out.goldOverBomb = r.goldOverBomb;
   return out;
 }
 
@@ -169,11 +178,11 @@ export function suitColors(base: readonly number[], worn: readonly (number | nul
 export interface Look {
   flame: FlameSkin;
   bomb: BombSkin;
-  goldFlame: boolean;
-  goldBomb: boolean;
+  goldOverFlame: boolean;
+  goldOverBomb: boolean;
 }
 
 export function lookOf(p: Progress): Look {
   const s = p.skins;
-  return { flame: s.flame, bomb: s.bomb, goldFlame: s.goldFlame, goldBomb: s.goldBomb };
+  return { flame: s.flame, bomb: s.bomb, goldOverFlame: s.goldOverFlame, goldOverBomb: s.goldOverBomb };
 }

@@ -1,6 +1,6 @@
 // Upgrades, specials, economy and the derived loadout.
 import { defaultModes } from './modes';
-import { defaultSkins, SKINS } from './skins';
+import { defaultSkins } from './skins';
 import {
   AREA_SCALE, type BasicUpgrade, BASIC_UPGRADES, type Category, CATEGORIES, LEVEL_COUNT, type Loadout, type Progress,
   SPECIAL_CATEGORY, SPECIAL_IDS, type SpecialId,
@@ -296,7 +296,9 @@ export function equip(p: Progress, s: SpecialId | null, c: Category): void {
 
 /**
  * The testing cheat (owner, 2026-12-16): every level opens and every upgrade and special is maxed. Typed again, it puts
- * the save back as it was before (settings and mode setups chosen since are kept). Returns whether it is on now.
+ * the save back as it was before (settings and mode setups chosen since are kept). Returns whether it is on now. It
+ * lends no looks (owner, 2026-12-17: Cosmetics are to be traded on Steam), and putting the save back undoes any look
+ * bought while it was on, the scraps paid coming back with it.
  */
 export function toggleCheat(p: Progress): boolean {
   if (p.cheat) {
@@ -312,8 +314,6 @@ export function toggleCheat(p: Progress): boolean {
   for (const c of CATEGORIES) p.cat[c] = CATEGORY_MAX;
   p.owned = [...SPECIAL_IDS];
   for (const c of CATEGORIES) p.equipped[c] ??= SPECIAL_IDS.find((s) => SPECIAL_CATEGORY[s] === c) ?? null;
-  // Every look in the Boutique too, to try on (the save's own come back with it).
-  p.skins.owned = SKINS.filter((s) => s.price > 0).map((s) => s.id);
   return true;
 }
 

@@ -45,7 +45,7 @@ export function robot(scene: Phaser.Scene, cont: Ctr, kind: RobotKind, x: number
   return rig;
 }
 
-/** A bomb with a fizzing spark, pulsing like one about to go (`key`: its texture, a Boutique colour). */
+/** A bomb with a fizzing spark, pulsing like one about to go (`key`: its texture, a colour from Cosmetics). */
 export function bomb(scene: Phaser.Scene, cont: Ctr, x: number, y: number, size: number, key = 'bomb_normal'): void {
   const b = scene.add.image(x, y, key).setScale(size / 96);
   const spark = scene.add.image(x + size * 0.18, y - size * 0.42, 'spark').setBlendMode(Phaser.BlendModes.ADD);

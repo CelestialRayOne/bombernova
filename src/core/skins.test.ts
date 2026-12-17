@@ -2,37 +2,36 @@ import { describe, expect, it } from 'vitest';
 import { bossGold, brickGold, completionGold, defaultProgress, loadoutOf, robotGold, toggleCheat } from './progress';
 import { createLevel } from './sim';
 import {
-  buySkin, CAMPAIGN_FARM, ownsSkin, sanitizeSkins, SKINS, skinsOf, suitColors, wearSkin, wornSkin, wornSuit,
+  buySkin, LEVEL_150_FARM, ownsSkin, sanitizeSkins, SKINS, skinsOf, suitColors, wearSkin, wornSkin, wornSuit,
 } from './skins';
 import { LEVEL_COUNT } from './types';
 
-describe('the Boutique (owner, 2026-12-17)', () => {
-  it('CAMPAIGN_FARM is what all 150 levels pay on a replay, picking up every scrap', () => {
-    // Replays: bricks and robots at half pay, a boss's replay shower, half the clear bonus (src/game/scenes/PlayScene.ts,
-    // src/core/combat.ts, src/core/boss.ts). Bricks average 1.036x their base (jackpots), robots 1.025x.
-    let farm = 0;
-    const load = loadoutOf(defaultProgress());
-    for (let l = 1; l <= LEVEL_COUNT; l++) {
-      const w = createLevel(l, load);
-      let bricks = 0;
-      for (let i = 0; i < w.hidden.length; i++) if (w.hidden[i] === 1) bricks++;
-      const brick = bricks * brickGold(l) * 1.036;
-      const robots = w.robots.reduce((a, r) => a + robotGold(l, r.kind) * 1.025, 0);
-      const boss = w.info.boss ? bossGold(l, w.info.bossIndex) * (w.info.reward ? 2.5 : 1) : 0;
-      farm += (brick + robots + boss) * 0.5 + completionGold(l, false) * 0.5;
-    }
+describe('Cosmetics (owner, 2026-12-17)', () => {
+  it('LEVEL_150_FARM is what one replay of level 150, the hardest level, pays, picking up every scrap', () => {
+    // A replay: bricks and robots at half pay, the boss's shower at half (the final boss has no special to give, so no
+    // extra), half the clear bonus (src/game/scenes/PlayScene.ts, src/core/combat.ts, src/core/boss.ts). Bricks
+    // average 1.036x their base (jackpots), robots 1.025x.
+    const l = LEVEL_COUNT;
+    expect(l).toBe(150);
+    const w = createLevel(l, loadoutOf(defaultProgress()));
+    let bricks = 0;
+    for (let i = 0; i < w.hidden.length; i++) if (w.hidden[i] === 1) bricks++;
+    const brick = bricks * brickGold(l) * 1.036;
+    const robots = w.robots.reduce((a, r) => a + robotGold(l, r.kind) * 1.025, 0);
+    const boss = w.info.boss ? bossGold(l, w.info.bossIndex) * (w.info.reward ? 2.5 : 1) : 0;
+    const farm = (brick + robots + boss) * 0.5 + completionGold(l, false) * 0.5;
     // Kept within 2% (prices round to two figures anyway): if the economy moves, the prices move with it.
-    expect(Math.abs(farm - CAMPAIGN_FARM) / CAMPAIGN_FARM).toBeLessThan(0.02);
-  }, 60_000);
+    expect(Math.abs(farm - LEVEL_150_FARM) / LEVEL_150_FARM).toBeLessThan(0.02);
+  });
 
-  it('prices: the cheapest of each kind is 10 farms of all 150 levels, rising exponentially to 1,000 farms (owner)', () => {
+  it('prices: the cheapest of each kind is 10 replays of level 150, rising exponentially to 1,000 replays (owner)', () => {
     for (const cat of ['cadet', 'flame', 'bomb'] as const) {
       const items = skinsOf(cat);
       // The free look first (blue suit, the usual flames, the black bomb), then the ones for sale.
       expect(items[0]!.price).toBe(0);
       const sale = items.slice(1).map((s) => s.price);
-      expect(sale[0]! / (CAMPAIGN_FARM * 10)).toBeCloseTo(1, 1);
-      expect(sale[sale.length - 1]! / (CAMPAIGN_FARM * 1000)).toBeCloseTo(1, 1);
+      expect(sale[0]! / (LEVEL_150_FARM * 10)).toBeCloseTo(1, 1);
+      expect(sale[sale.length - 1]! / (LEVEL_150_FARM * 1000)).toBeCloseTo(1, 1);
       // Every one dearer than the last, by about the same factor each time.
       const ratios = sale.slice(1).map((p, k) => p / sale[k]!);
       for (const r of ratios) expect(r / ratios[0]!).toBeGreaterThan(0.85);
@@ -43,7 +42,10 @@ describe('the Boutique (owner, 2026-12-17)', () => {
     expect(skinsOf('cadet').map((s) => s.name)).toEqual(['BLUE', 'YELLOW', 'RED', 'ORANGE', 'GREEN', 'PURPLE', 'PINK', 'WHITE']);
     expect(skinsOf('flame').map((s) => s.value)).toEqual(['fire', 'red', 'blue', 'purple', 'black']);
     expect(skinsOf('bomb').map((s) => s.value)).toEqual(['black', 'blue', 'red', 'orange', 'white']);
-    expect(skinsOf('flame').find((s) => s.value === 'black')!.price).toBe(270_000_000);
+    // In figures (two significant ones).
+    expect(skinsOf('cadet').map((s) => s.price)).toEqual([0, 77_000, 170_000, 360_000, 770_000, 1_700_000, 3_600_000, 7_700_000]);
+    expect(skinsOf('flame').map((s) => s.price)).toEqual([0, 77_000, 360_000, 1_700_000, 7_700_000]);
+    expect(skinsOf('bomb').map((s) => s.price)).toEqual([0, 77_000, 360_000, 1_700_000, 7_700_000]);
   });
 
   it('buying takes the scraps and puts the look on; you can only wear what you own; not enough scraps, no sale', () => {
@@ -64,8 +66,8 @@ describe('the Boutique (owner, 2026-12-17)', () => {
     expect(wearSkin(p, 'flame:fire')).toBe(true);
     expect(p.skins.flame).toBe('fire');
     expect(wearSkin(p, 'flame:red')).toBe(true);
-    // The gold switches: on by default (owner).
-    expect(p.skins.goldFlame && p.skins.goldBomb).toBe(true);
+    // The Golden Flame switches: off by default, the colour you wear comes first (owner).
+    expect(p.skins.goldOverFlame || p.skins.goldOverBomb).toBe(false);
   });
 
   it('looks saved come back; anything not bought, unknown or broken is dropped, and nothing breaks', () => {
@@ -73,21 +75,34 @@ describe('the Boutique (owner, 2026-12-17)', () => {
     p.gold = 1e9;
     buySkin(p, 'cadet:7');
     buySkin(p, 'bomb:white');
-    p.skins.goldBomb = false;
+    p.skins.goldOverBomb = true;
     expect(sanitizeSkins(JSON.parse(JSON.stringify(p.skins)))).toEqual(p.skins);
-    expect(sanitizeSkins({ owned: ['cadet:3', 'hat:1', 5, 'cadet:0'], cadet: 4, flame: 'black', bomb: 'blue', goldFlame: 'no' }))
-      .toEqual({ owned: ['cadet:3'], cadet: 0, flame: 'fire', bomb: 'black', goldFlame: true, goldBomb: true });
+    expect(sanitizeSkins({ owned: ['cadet:3', 'hat:1', 5, 'cadet:0'], cadet: 4, flame: 'black', bomb: 'blue', goldOverFlame: 'yes' }))
+      .toEqual({ owned: ['cadet:3'], cadet: 0, flame: 'fire', bomb: 'black', goldOverFlame: false, goldOverBomb: false });
     expect(sanitizeSkins({ owned: ['cadet:3'], cadet: 3 }).cadet).toBe(3);
-    // A save from before the Boutique.
+    // A save from before Cosmetics.
     expect(sanitizeSkins(undefined)).toEqual(defaultProgress().skins);
+    // A save from the first build with looks, whose switches were on by default: they come back off (owner).
+    const first = sanitizeSkins({ owned: ['flame:red'], cadet: 0, flame: 'red', bomb: 'black', goldFlame: true, goldBomb: true });
+    expect(first).toMatchObject({ flame: 'red', goldOverFlame: false, goldOverBomb: false });
   });
 
-  it('the testing cheat lends every look and gives them back when it goes off', () => {
+  it('the testing cheat lends no looks (owner: they are to be traded on Steam); what it lets you buy goes with it', () => {
     const p = defaultProgress();
+    p.gold = 100_000;
+    expect(buySkin(p, 'cadet:1')).toBe(true);
     toggleCheat(p);
-    expect(SKINS.every((s) => ownsSkin(p, s.id))).toBe(true);
+    // Only what was bought: nothing else to wear.
+    expect(p.skins.owned).toEqual(['cadet:1']);
+    expect(SKINS.filter((s) => s.price > 0 && ownsSkin(p, s.id)).map((s) => s.id)).toEqual(['cadet:1']);
+    expect(wearSkin(p, 'flame:black')).toBe(false);
+    // Bought while it's on: undone when it goes off, the scraps paid back (the save from before comes back whole).
+    p.gold = 500_000;
+    expect(buySkin(p, 'flame:red')).toBe(true);
+    expect(p.gold).toBe(423_000);
     toggleCheat(p);
-    expect(p.skins.owned).toEqual([]);
+    expect(p.skins).toMatchObject({ owned: ['cadet:1'], cadet: 1, flame: 'fire' });
+    expect(p.gold).toBe(100_000 - 77_000);
   });
 
   it('suits (owner): yours first; whoever would have had it takes the first free colour; two wearing one both keep it', () => {

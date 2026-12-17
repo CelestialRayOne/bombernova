@@ -7,7 +7,7 @@ const INK = 'rgba(6,8,22,0.95)';
 
 // ---- Bombs ----
 
-/** The Boutique's bomb colours (owner, 2026-12-17): the shell of a normal bomb, and of a remote one (a shade lighter). */
+/** Bomb colours from Cosmetics (owner, 2026-12-17): the shell of a normal bomb, and of a remote one (a shade lighter). */
 export const BOMB_SHELLS: Record<'blue' | 'red' | 'orange' | 'white', [RGB, RGB]> = {
   blue: [hex('#1f5fe0'), hex('#3a7cf4')],
   red: [hex('#c81e32'), hex('#e03a4c')],
@@ -86,8 +86,8 @@ export const FLAME: Record<FlameColor, [RGB, RGB, RGB]> = {
   boss: [hex('#a0109a'), hex('#ff3fa4'), hex('#ffd6f0')],
   // Echo Bombs' second burst (choice): the same flame as cold blue plasma, so it reads as the echo.
   echo: [hex('#1f6bff'), hex('#4fc8ff'), hex('#e8fbff')],
-  // The Boutique's flames (owner, 2026-12-17). Blue is a deep royal blue, apart from the echo's cyan; black burns
-  // dark inside a violet rim, so it still shows on any floor.
+  // Flame colours from Cosmetics (owner, 2026-12-17). Blue is a deep royal blue, apart from the echo's cyan; black
+  // burns dark inside a violet rim, so it still shows on any floor.
   red: [hex('#c0101e'), hex('#ff2e3e'), hex('#ffd8d4')],
   blue: [hex('#1c2ee0'), hex('#4a64ff'), hex('#dfe6ff')],
   purple: [hex('#6a16d0'), hex('#a456ff'), hex('#f2e2ff')],

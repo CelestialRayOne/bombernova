@@ -93,7 +93,7 @@ export interface Progress {
   deaths: number;
   /** The Battle and Survival setups last chosen. */
   modes: ModeSettings;
-  /** The Boutique: looks bought and worn (src/core/skins.ts). */
+  /** Cosmetics: looks bought and worn (src/core/skins.ts). */
   skins: Skins;
   /** The testing cheat is on (owner): the save as it was before, to put back when it is typed again. */
   cheat?: Progress;

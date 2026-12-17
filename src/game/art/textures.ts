@@ -45,7 +45,7 @@ export const HERO_SCALE = 4;
 
 /**
  * Art the main menu needs, each painted once: the hero cadet's parts in the suit worn (owner, 2026-12-17: the
- * Boutique colour you wear), a big bomb in the bomb colour worn, its digistruct wireframe and the rooftop props.
+ * colour you wear from Cosmetics), a big bomb in the bomb colour worn, its digistruct wireframe and the rooftop props.
  * Returns the hero's texture prefix and the bomb's key.
  */
 export function registerTitleArt(scene: Phaser.Scene, suit = 0, bomb: BombSkin = 'black'): { prefix: string; bomb: string } {
@@ -103,7 +103,7 @@ export function registerShared(scene: Phaser.Scene): void {
   for (const b of BOSSES) addParts(scene, bossParts(b.kind));
 
   for (const kind of ['normal', 'golden', 'remote', 'golden_remote', 'boss'] as const) add(scene, `bomb_${kind}`, T, T, (c) => FX.paintBomb(c, kind));
-  // The Boutique's bomb colours: bomb_normal_<colour>, bomb_remote_<colour>.
+  // The bomb colours from Cosmetics: bomb_normal_<colour>, bomb_remote_<colour>.
   for (const [skin, [shell, remote]] of Object.entries(FX.BOMB_SHELLS)) {
     add(scene, `bomb_normal_${skin}`, T, T, (c) => FX.paintBomb(c, 'normal', shell));
     add(scene, `bomb_remote_${skin}`, T, T, (c) => FX.paintBomb(c, 'remote', remote));

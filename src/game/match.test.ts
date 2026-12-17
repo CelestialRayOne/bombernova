@@ -3,7 +3,7 @@ import { defaultBattle } from '../core/modes';
 import { battleColors, newMatch } from './match';
 
 describe('Battle matches: suits (owner, 2026-12-17)', () => {
-  it('your Boutique suit comes before the setup slot whose colour it is; that seat takes the first colour free', () => {
+  it('the suit you bought comes before the setup slot whose colour it is; that seat takes the first colour free', () => {
     const b = defaultBattle();
     expect(battleColors(b, null)).toEqual([0, 1, 2, 3]);
     // Red worn: the bot in slot 3 (red) takes blue.
