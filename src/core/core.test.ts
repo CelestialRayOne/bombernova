@@ -12,7 +12,7 @@ import { moveAlong, moveAxis, PLAYER_R, robotBlocked } from './physics';
 import { BASIC, CATEGORY_MAX, defaultProgress, frontier, lastOpenLevel, loadoutOf, pickHiddenUpgrade, SPECIAL_NUMBERS, toggleCheat } from './progress';
 import { Rng } from './rng';
 import { addPlayer, BURN_DEATH_TIME, coopScale, createLevel, DEATH_TIME, refreshLoadouts, step } from './sim';
-import { BASIC_UPGRADES, CATEGORIES, DX, DY, LEVEL_COUNT, ROWS, SPECIAL_IDS, SPECIAL_TYPES, Tile, type Dir, type Loadout } from './types';
+import { BASIC_UPGRADES, CATEGORIES, DX, DY, hasSpecial, LEVEL_COUNT, ROWS, SPECIAL_IDS, SPECIAL_TYPES, Tile, type Dir, type Loadout } from './types';
 import { NO_INPUT, type Input, type World } from './world';
 
 const baseLoad = (): Loadout => loadoutOf(defaultProgress());
@@ -175,6 +175,41 @@ describe('movement', () => {
     const m = { x: 1, y: 1 };
     moveAxis(m, 'x', 0.3, 0.8, (x, y) => bomb.has(`${x},${y}`));
     expect(m.x).toBeCloseTo(1.3);
+  });
+  it('beside bricks a cadet without Wall Passer moves freely, off the middle of its tile too (owner, 2026-12-17: it ran on the spot)', () => {
+    const w = createLevel(1, baseLoad());
+    w.robots = [];
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    // Bricks all down column 4, on the cadet's left; the cell above it is free.
+    for (let y = 1; y < w.H - 1; y++) w.tiles[y * w.W + 4] = Tile.Soft;
+    const p = w.player;
+    expect(hasSpecial(p.load, 'wallpass')).toBe(false);
+    p.x = 5;
+    p.y = 8;
+    const press = (mx: number, my: number, frames: number) => {
+      const dir = mx || my ? ((my < 0 ? 0 : my > 0 ? 2 : mx > 0 ? 1 : 3) as Dir) : null;
+      for (let i = 0; i < frames; i++) step(w, { dir, mx, my, bomb: false, specialDown: false, specialHeld: false, specialUp: false });
+    };
+    // Up and left at once, the bricks on the left: it goes up at full speed (it was snapped back every other step).
+    press(-1, -1, 30);
+    expect(8 - p.y).toBeGreaterThan(0.45 * p.load.speed);
+    // Off the middle (against the bricks) and going straight down: never pulled back to the middle of its tile.
+    p.x = 4.9;
+    p.y = 4.2;
+    let last = p.y;
+    for (let i = 0; i < 20; i++) {
+      press(0, 1, 1);
+      expect(p.y).toBeGreaterThan(last);
+      expect(p.x).toBeCloseTo(4.9);
+      last = p.y;
+    }
+    // One whose box really is in a brick (a boss's crate landed on it, or it lost Wall Passer in one) is put out of it.
+    p.x = 5;
+    p.y = 8;
+    w.tiles[8 * w.W + 5] = Tile.Soft;
+    w.tiles[8 * w.W + 6] = Tile.Floor;
+    press(0, 0, 1);
+    expect(w.tiles[Math.round(p.y) * w.W + Math.round(p.x)]).toBe(Tile.Floor);
   });
 });
 
@@ -1225,6 +1260,41 @@ describe('round: air bubbles, big asteroids, black ice, deaths, scrap bursts (ow
     w.player.y = pockets[0]!.y;
     for (let i = 0; i < 60; i++) step(w, NO_INPUT);
     expect(w.hazards.water!.left).toBeGreaterThan(20);
+  });
+
+  it("one OXYGEN LOW warning on a tank's way down, at a quarter, and another only after a refill past it (owner, 2026-12-17: far too many)", () => {
+    const w = open(firstOf('water'));
+    const water = w.hazards.water!;
+    const p2 = addPlayer(w, loadoutOf(defaultProgress()), 3, 3);
+    const pocket = water.pockets![0]!;
+    const away = (p: typeof p2) => {
+      p.x = pocket.x > 6 ? 2 : w.W - 3;
+      p.y = 2;
+    };
+    away(w.player);
+    away(p2);
+    const lows: number[] = [];
+    const runFor = (sec: number) => {
+      for (let i = 0; i < Math.round(sec * 60); i++) {
+        step(w, [NO_INPUT, NO_INPUT]);
+        for (const e of w.events) if (e.e === 'oxygenLow') lows.push(e.pid);
+        w.events.length = 0;
+      }
+    };
+    // From a third of the tank down to almost nothing: one each, the second cadet's too.
+    water.left = water.total * 0.33;
+    p2.oxygen = water.total * 0.33;
+    runFor(water.total * 0.3);
+    expect(lows.sort()).toEqual([0, 1]);
+    // Topped up past a quarter in a bubble, then away again: one more as it runs down past a quarter.
+    w.player.x = pocket.x;
+    w.player.y = pocket.y;
+    runFor(1.5);
+    expect(water.left).toBeGreaterThan(water.total * 0.4);
+    away(w.player);
+    p2.oxygen = water.total;
+    runFor(water.total * 0.35);
+    expect(lows.sort()).toEqual([0, 0, 1]);
   });
 
   it('later asteroid levels: 2x2 and 3x3 rocks, rarer than 1x1', () => {

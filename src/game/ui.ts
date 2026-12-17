@@ -324,7 +324,7 @@ export function bar(g: Phaser.GameObjects.Graphics, x: number, y: number, w: num
 }
 
 // The number formats live apart from Phaser so they can be tested (src/game/format.ts).
-export { clockOf, formatGold } from './format';
+export { clockOf, dayOf, formatGold, formatScore } from './format';
 
 /** Background used by menus: animated starfield plus a neon horizon grid. */
 export function menuBackdrop(scene: Phaser.Scene): Phaser.GameObjects.Container {

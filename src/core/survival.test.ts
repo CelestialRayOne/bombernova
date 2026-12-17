@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { breakBrick } from './bombs';
+import { addBomb, breakBrick, explode, GOLDEN_BOSS_MULT } from './bombs';
 import { damagePlayer, killRobot } from './combat';
 import { HARDEST_LEVEL } from './escalate';
 import { SURVIVAL_COLS, SURVIVAL_PEAK, survivalKey } from './modes';
 import { applyPower, WALL_BASIC, WALL_SPECIAL } from './powers';
 import { BASIC, PER_LEVEL, PLAYER_BASE } from './progress';
-import { generate } from './gen';
+import { generate, waterTank } from './gen';
 import { step } from './sim';
 import { createSurvival, openPortal, START_ESCAPE, startEscape, survivalArena, survivalLoadout, type SurvivalSpec } from './survival';
 import {
-  DROP_LEVELS, DRY_MAX, PORTAL_EVERY, PORTALS_START, robotCap, SECONDS_PER_LEVEL, survivalLevel, wallDeck, wallSpecials,
+  DROP_LEVELS, DRY_MAX, ESCALATING_SCORE, PACE_SECONDS, PORTAL_EVERY, PORTALS_START, robotCap, ROBOT_POINTS, robotPoints, SECONDS_PER_LEVEL,
+  spawnInterval, survivalLevel, survivalPace, wallDeck, wallSpecials,
 } from './survivalRules';
+import { makeRobot, ROBOT_DEFS } from './robots';
 import { Rng } from './rng';
 import { BASIC_UPGRADES, CATEGORIES, hasSpecial, ROWS, SPECIAL_CATEGORY, SPECIAL_IDS, Tile } from './types';
 import { NO_INPUT, type World } from './world';
@@ -40,7 +42,7 @@ describe('Survival (game modes, milestone 6)', () => {
     for (const q of w.survival!.portals) for (const p of w.players) expect(Math.abs(q.x - p.x) + Math.abs(q.y - p.y)).toBeGreaterThanOrEqual(12);
   });
 
-  it('robots come out of the portals hunting, up to a cap; the robots grow a campaign level every 5 s and more portals open', () => {
+  it('robots come out of the portals hunting, up to a cap; the robots grow a campaign level every 8 s (owner) and more portals open', () => {
     const w = createSurvival(spec());
     untouchable(w);
     run(w, 6);
@@ -52,18 +54,134 @@ describe('Survival (game modes, milestone 6)', () => {
     }
     run(w, PORTAL_EVERY);
     expect(w.survival!.portals.length).toBe(PORTALS_START + 1);
-    expect(w.robots.filter((r) => r.state !== 'dying').length).toBeLessThanOrEqual(robotCap(w.survival!.level, 1));
-    expect(survivalLevel(500)).toBeCloseTo(1 + 500 / SECONDS_PER_LEVEL);
+    expect(w.robots.filter((r) => r.state !== 'dying').length).toBeLessThanOrEqual(robotCap(survivalPace(w.time), 1));
+    expect(SECONDS_PER_LEVEL).toBe(8);
+    expect(survivalLevel(800)).toBeCloseTo(101);
     // Later on, the robots that come out are tougher, and of more kinds.
     const late = createSurvival(spec());
     untouchable(late);
-    late.time = 400;
+    late.time = 600;
     run(late, 30);
     const fresh = late.robots.filter((r) => r.kind === 'walker');
     expect(fresh.length).toBeGreaterThan(0);
     expect(Math.max(...fresh.map((r) => r.maxHp))).toBeGreaterThan(20 * 5);
     expect(new Set(late.robots.map((r) => r.kind)).size).toBeGreaterThan(2);
   });
+
+  it('the portals keep their pace: as many robots out and as often as with a level every 5 s (choice: the start no slower)', () => {
+    expect(PACE_SECONDS).toBe(5);
+    const w = createSurvival(spec());
+    untouchable(w);
+    w.time = 300;
+    run(w, 0.05);
+    // At 300 s the robots are level 38 but the portals' pace 61: room for 16 out at once, not 12.
+    expect(Math.floor(w.survival!.level)).toBe(38);
+    expect(robotCap(survivalPace(w.time), 1)).toBe(16);
+    expect(robotCap(w.survival!.level, 1)).toBe(12);
+    w.robots = [];
+    for (let k = 0; k < 13; k++) {
+      const r = makeRobot(w, 'walker', 2 + k, 1, false);
+      r.awake = false;
+      w.robots.push(r);
+    }
+    for (const q of w.survival!.portals) q.next = 0;
+    run(w, 0.05);
+    expect(w.robots.length).toBeGreaterThan(13);
+    // And a robot every so often from each portal at that pace.
+    const next = Math.max(...w.survival!.portals.map((q) => q.next));
+    expect(next).toBeLessThanOrEqual(spawnInterval(survivalPace(300)) * 1.2 + 0.01);
+  });
+
+  it('every robot destroyed scores its points times the level the robots are at, half again with Escalating hazards (owner)', () => {
+    // A robot's points: half its kind's base HP.
+    for (const k of Object.keys(ROBOT_POINTS) as (keyof typeof ROBOT_POINTS)[]) expect(ROBOT_POINTS[k]).toBe(ROBOT_DEFS[k].hp / 2);
+    const w = createSurvival(spec());
+    untouchable(w);
+    const st = w.survival!;
+    expect(st.score).toBe(0);
+    const kill = (kind: 'walker' | 'hunter', level: number) => {
+      st.level = level;
+      const r = makeRobot(w, kind, 5, 5, false);
+      w.robots.push(r);
+      w.events.length = 0;
+      killRobot(w, r);
+      return w.events.find((e) => e.e === 'score');
+    };
+    expect(kill('walker', 1)).toMatchObject({ points: 10 });
+    expect(kill('walker', 37.9)).toMatchObject({ points: 370 });
+    expect(kill('hunter', 76)).toMatchObject({ points: 16 * 76 });
+    expect(st.score).toBe(10 + 370 + 16 * 76);
+    // Escalating hazards: half again (the plain arena has none to escalate).
+    const e = createSurvival(spec({ type: 'ice', escalating: true }));
+    e.survival!.level = 20;
+    const r = makeRobot(e, 'walker', 5, 5, false);
+    e.robots.push(r);
+    killRobot(e, r);
+    expect(e.survival!.score).toBe(Math.round(10 * 20 * ESCALATING_SCORE));
+    expect(robotPoints('walker', 20, false)).toBe(200);
+  });
+
+  it('water: air bubbles every 7-9 columns and the tank of the first water levels with air, Classic too (owner: there were none)', () => {
+    for (const escalating of [false, true]) {
+      for (const seed of [1, 2, 3, 4]) {
+        const w = createSurvival(spec({ type: 'water', escalating, seed }));
+        // Made like the layout's level, but the robots start at level 1.
+        expect(w.info.level).toBe(1);
+        const water = w.hazards.water!;
+        expect(water.total).toBe(waterTank(50, w.W));
+        const xs = (water.pockets ?? []).map((a) => a.x).sort((a, b) => a - b);
+        expect(xs.length, `${escalating} ${seed}`).toBeGreaterThanOrEqual(4);
+        // None far from the next (a bubble is 2 wide: 9 apart at most, give or take the 2x2 sitting on a wall's side).
+        for (let k = 1; k < xs.length; k++) expect(xs[k]! - xs[k - 1]!).toBeLessThanOrEqual(11);
+        expect(xs[0]!).toBeLessThanOrEqual(8);
+        expect(w.W - 1 - xs[xs.length - 1]!).toBeLessThanOrEqual(9);
+      }
+    }
+    // Classic keeps that tank all run.
+    const c = createSurvival(spec({ type: 'water', seed: 5 }));
+    untouchable(c);
+    c.time = 700;
+    run(c, 0.1);
+    expect(c.hazards.water!.total).toBe(waterTank(50, c.W));
+  });
+
+  it('teleport: no room sealed off behind steel with only a pad in (the robots never follow anyone through one)', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const w = createSurvival(spec({ type: 'teleport', seed }));
+      // Every open cell can be walked to from every other (bricks can be blasted; pads left out).
+      const open = (i: number) => w.tiles[i] !== Tile.Hard && w.tiles[i] !== Tile.Border && w.tiles[i] !== Tile.Emitter;
+      const first = w.tiles.findIndex((_, i) => open(i));
+      const seen = new Set([first]);
+      const q = [first];
+      while (q.length) {
+        const c = q.pop()!;
+        for (const n of [c + 1, c - 1, c + w.W, c - w.W]) if (!seen.has(n) && open(n)) {
+          seen.add(n);
+          q.push(n);
+        }
+      }
+      const all = w.tiles.reduce((k, _, i) => k + (open(i) ? 1 : 0), 0);
+      expect(seen.size, `seed ${seed}`).toBe(all);
+      expect(w.hazards.pads.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('Golden Flame in Survival deals double damage, no longer destroying robots outright (owner); the campaign keeps the one-shot', () => {
+    const w = createSurvival(spec());
+    untouchable(w);
+    const st = w.survival!;
+    st.level = 60;
+    const r = makeRobot(w, 'hunter', 10, 5, false);
+    r.hp = r.maxHp = 10_000;
+    w.robots = [r];
+    for (const c of [[9, 5], [10, 5], [11, 5]] as const) w.tiles[c[1] * w.W + c[0]] = Tile.Floor;
+    const b = addBomb(w, 9, 5, 'normal', { owner: 'player', range: 3, damage: 40, golden: true });
+    explode(w, b);
+    run(w, 0.05);
+    expect(r.state).not.toBe('dying');
+    expect(r.hp).toBe(10_000 - 40 * GOLDEN_BOSS_MULT);
+  });
+
 
   it('destroyed robots drop power-ups (never scraps): half the time alone, never three in a row without, more with friends', () => {
     const drops = (players: number) => {
@@ -192,7 +310,7 @@ describe('Survival (game modes, milestone 6)', () => {
     expect(left).toBeGreaterThan(4);
     expect(right).toBeGreaterThan(4);
     // Runs whose start, its two cells each way cleared, still had no way out: the bricks in the way are gone too.
-    for (const [type, seed] of [['conveyor', 106], ['teleport', 74], ['quantum', 61], ['laser', 55], ['water', 45]] as const) {
+    for (const [type, seed] of [['conveyor', 106], ['quantum', 61], ['laser', 55], ['train', 21]] as const) {
       const w = createSurvival(spec({ type, seed }));
       const way = startEscape(w, w.player.x, w.player.y, false);
       expect(way, `${type} ${seed}`).not.toBeNull();

@@ -6,6 +6,7 @@ import { BASIC, completionGold, deathPenalty, defaultKeys2, frontier, grantSpeci
 const CURSE_CHANCE = 0.1;
 import { createBattle } from '../../core/battle';
 import { survivalKey } from '../../core/modes';
+import { addScore, boardOf } from '../../core/scores';
 import { createSurvival } from '../../core/survival';
 import { addPlayer, coopScale, createLevel, enemiesCleared, refreshLoadouts, step } from '../../core/sim';
 import { type BasicUpgrade, LEVEL_COUNT, type LevelType, STEP } from '../../core/types';
@@ -20,6 +21,7 @@ import type { LocalPlayer } from '../party';
 import { lookOf, wornSuit } from '../../core/skins';
 import { TEAM_CSS } from './BattleSetupScene';
 import { padsPressing } from '../pad';
+import { dayOf } from '../format';
 import { ctx } from '../services';
 import { BASIC_NAMES } from '../strings';
 import { SplitCam } from '../view/splitCam';
@@ -44,6 +46,14 @@ export interface SurvivalResult {
   kills: number;
   drops: number;
   type: LevelType;
+  escalating: boolean;
+  coop: boolean;
+  score: number;
+  /** The best score on this level type's board now (this one, if it is the best). */
+  top: number;
+  /** Where it came on its level type's board and on the board of every type (null: not in the ten best). */
+  typeRank: number | null;
+  overallRank: number | null;
 }
 
 export interface LevelResult {
@@ -604,7 +614,8 @@ export class PlayScene extends Phaser.Scene {
         break;
       }
       case 'oxygenRefill':
-        this.sfx('bubbles', 0.9);
+        // A person's tank (a bot breathing in Battle makes no sound).
+        if (!this.world.players[ev.pid]?.bot) this.sfx('bubbles', 0.9);
         break;
       case 'hookAim': {
         const r = this.robotAt(ev.id);
@@ -728,7 +739,7 @@ export class PlayScene extends Phaser.Scene {
         this.sfx('slime', 0.4);
         break;
       case 'oxygenLow':
-        this.sfx('oxygenAlarm', 0.8 * HAZARD_MAX);
+        if (!this.world.players[ev.pid]?.bot) this.sfx('oxygenAlarm', 0.8 * HAZARD_MAX);
         break;
       case 'bossWake':
         // One of three boss tracks, at random each fight (owner).
@@ -858,23 +869,33 @@ export class PlayScene extends Phaser.Scene {
     this.scene.restart({ level, ...(this.locals ? { players: this.locals } : {}) });
   }
 
-  /** Survival: everyone is out. The time is kept if it's the best on this PC (per level type, solo or co-op). */
+  /**
+   * Survival: everyone is out. The time is kept if it's the best on this PC (per level type, solo or co-op), and the
+   * score goes on the level type's scoreboard if it is one of the ten best there (owner, 2026-12-17: scores.ts).
+   */
   private survivalOver(): void {
     const c = ctx();
     const w = this.world;
     const s = c.progress.modes.survival;
-    const key = survivalKey(this.run!.type, w.players.length);
+    const type = this.run!.type;
+    const coop = w.players.length > 1;
+    const key = survivalKey(type, w.players.length);
     const best = s.best?.[key] ?? 0;
     // The time the last cadet went out (not counting its death playing out).
     const time = Math.max(...w.players.map((p) => w.time - p.deadT));
     const newBest = time > best;
-    if (newBest) {
-      s.best = { ...(s.best ?? {}), [key]: Math.round(time * 10) / 10 };
-      c.commit();
-    }
+    if (newBest) s.best = { ...(s.best ?? {}), [key]: Math.round(time * 10) / 10 };
+    const score = w.survival?.score ?? 0;
+    const escalating = Number.isFinite(w.survival?.peak ?? Infinity);
+    const boards = (s.scores ??= {});
+    const ranks = addScore(boards, type, {
+      score, time: Math.round(time * 10) / 10, kills: w.kills, escalating, players: w.players.length, date: dayOf(new Date()),
+    });
+    c.commit();
     c.music('musicMenu');
     (this.scene.get(HudScene.KEY) as HudScene | null)?.showSurvival({
-      time, best: Math.max(best, time), newBest, kills: w.kills, drops: w.survival?.drops ?? 0, type: this.run!.type,
+      time, best: Math.max(best, time), newBest, kills: w.kills, drops: w.survival?.drops ?? 0, type, escalating, coop, score,
+      top: Math.max(score, boardOf(boards, type, coop)[0]?.score ?? 0), ...ranks,
     });
   }
 

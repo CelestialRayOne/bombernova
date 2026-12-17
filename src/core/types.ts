@@ -141,4 +141,9 @@ export interface LevelInfo {
   seed: number;
   /** Special unlocked by this level's boss, if any. */
   reward: SpecialId | null;
+  /**
+   * A Battle or Survival arena (choice): no room sealed off behind steel with only a teleport pad in, since neither the
+   * bots nor the robots follow anyone through a pad: whoever went in could never be got at.
+   */
+  arena?: boolean;
 }

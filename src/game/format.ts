@@ -1,4 +1,4 @@
-// How numbers read on screen: times and scraps. Kept free of Phaser so they can be tested (src/game/format.test.ts);
+// How numbers read on screen: times, scraps and scores. Kept free of Phaser so they can be tested (src/game/format.test.ts);
 // src/game/ui.ts passes them on.
 
 /** m:ss (h:mm:ss past an hour). */
@@ -22,4 +22,15 @@ export function formatGold(n: number): string {
   if (n >= 999.5e3) return `${short(n / 1e6)}M`;
   if (n >= 1e4) return `${short(n / 1e3)}K`;
   return String(Math.round(n));
+}
+
+/** A score in full, the thousands set apart with commas (123,456): the same on every PC, whatever its language. */
+export function formatScore(n: number): string {
+  const s = String(Math.max(0, Math.round(n)));
+  return s.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+/** Today's date, as the scoreboards keep it (YYYY-MM-DD, local time). */
+export function dayOf(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }

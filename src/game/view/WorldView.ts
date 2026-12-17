@@ -2,6 +2,7 @@
 import Phaser from 'phaser';
 import { nearestPlayer, SCRAP_BURST } from '../../core/combat';
 import { BLEED_OUT, REVIVE_TIME } from '../../core/coop';
+import { inAirAt, oxygenOf } from '../../core/hazards';
 import { CURSE_NAMES, isUpgradePower, type PowerId } from '../../core/powers';
 import { SPECIAL_NUMBERS, SPECIALS } from '../../core/progress';
 import type { Look } from '../../core/skins';
@@ -15,6 +16,7 @@ import { PAD_COLORS } from '../art/themes';
 import { toInt } from '../art/paint';
 import { panelKey, PANEL, type PowerArt } from '../art/powerIcons';
 import { CSS, FONT_UI, T, WALL_RISE } from '../config';
+import { formatScore } from '../format';
 import { BossRig, CadetRig, RobotRig } from './rigs';
 
 type Img = Phaser.GameObjects.Image;
@@ -93,7 +95,7 @@ export class WorldView {
   private readonly heads: {
     bar: Phaser.GameObjects.Graphics | null; hp: number; hitT: number; tag: Phaser.GameObjects.Text | null;
     down: Phaser.GameObjects.Graphics | null; sparkT: number;
-    skull: Phaser.GameObjects.Image | null; ring: Phaser.GameObjects.Graphics | null;
+    skull: Phaser.GameObjects.Image | null; ring: Phaser.GameObjects.Graphics | null; air?: Phaser.GameObjects.Graphics;
   }[] = [];
   /** Each player's suit (an index into CADET_COLORS), by player id. */
   private readonly colors: readonly number[];
@@ -507,6 +509,10 @@ export class WorldView {
         this.floatText(wx(ev.x), wy(ev.y) - 120, 'REVIVED!', CSS.cyan, 28);
         this.sparks.explode(12, wx(ev.x), wy(ev.y) - 30);
         break;
+      case 'score':
+        // Survival: what the robot was worth (owner, 2026-12-17), over its wreck, big enough to read on a wide arena.
+        this.scorePop(wx(ev.x), wy(ev.y) - 150, `+${formatScore(ev.points)}`);
+        break;
       case 'gold':
         this.floatText(wx(ev.x), wy(ev.y) - 40, `+${ev.amount}`, CSS.gold, 24);
         this.sparks.explode(6, wx(ev.x), wy(ev.y));
@@ -645,6 +651,16 @@ export class WorldView {
   ring(x: number, y: number, color: number, size = 90): void {
     const r = this.scene.add.image(x, y, 'ring').setTint(color).setDepth(9350).setScale(0.2).setBlendMode(Phaser.BlendModes.ADD);
     this.scene.tweens.add({ targets: r, scale: size / 64, alpha: 0, duration: 450, onComplete: () => r.destroy() });
+  }
+
+  /** Points scored, floating up off a wreck: held a moment before they fade. */
+  private scorePop(x: number, y: number, s: string): void {
+    const t = this.scene.add.text(x, y, s, {
+      fontFamily: FONT_UI, fontSize: '54px', fontStyle: 'bold', color: CSS.gold, stroke: '#060a1c', strokeThickness: 9,
+    }).setOrigin(0.5).setDepth(9800).setScale(0.6);
+    this.scene.tweens.add({ targets: t, scale: 1, duration: 180, ease: 'Back.easeOut' });
+    this.scene.tweens.add({ targets: t, y: y - 80, duration: 1200, ease: 'Cubic.easeOut' });
+    this.scene.tweens.add({ targets: t, alpha: 0, delay: 700, duration: 500, onComplete: () => t.destroy() });
   }
 
   floatText(x: number, y: number, s: string, color: string, size: number): void {
@@ -1231,6 +1247,7 @@ export class WorldView {
       this.syncHeadBar(x, y, time, p, h);
       this.syncDowned(x, y, time, p, h);
       this.syncBattleMarks(x, y, time, p, h);
+      this.syncAirPointer(x, y, time, p, h);
       // With several cadets, each has its player's tag over its head in its suit's colour.
       if (many) {
         if (!h.tag) {
@@ -1242,6 +1259,49 @@ export class WorldView {
         h.tag.setPosition(x, Math.max(T * 0.72, downed ? y - 216 : y - 196)).setVisible((!p.dead || downed) && !p.won);
       }
     }
+  }
+
+  /**
+   * Water: a person's cadet down to half its air gets an arrow by it pointing at the nearest air bubble (choice,
+   * 2026-12-17: the owner ran out of air with none in sight, and on a wide arena it may well be off the screen); red
+   * below a quarter. Bots find their own way.
+   */
+  private syncAirPointer(x: number, y: number, time: number, p: Player, h: { air?: Phaser.GameObjects.Graphics }): void {
+    const water = this.w.hazards.water;
+    const pockets = water?.pockets ?? [];
+    const f = water ? oxygenOf(this.w, p) / water.total : 1;
+    const show = !!water && pockets.length > 0 && !p.bot && !p.dead && !p.won && f < 0.5 && !inAirAt(this.w, Math.round(p.x), Math.round(p.y));
+    if (!show) {
+      h.air?.setVisible(false);
+      return;
+    }
+    h.air ??= this.scene.add.graphics().setDepth(9603);
+    let best = pockets[0]!;
+    let bd = Infinity;
+    for (const a of pockets) {
+      const d = Math.hypot(a.x + (a.w - 1) / 2 - p.x, a.y + (a.h - 1) / 2 - p.y);
+      if (d < bd) {
+        bd = d;
+        best = a;
+      }
+    }
+    const ang = Math.atan2(best.y + (best.h - 1) / 2 - p.y, best.x + (best.w - 1) / 2 - p.x);
+    const cx = x;
+    const cy = y - 70;
+    // A dart (a long arrowhead with a notch at its back), so it can only be read one way.
+    const r = 108 + Math.sin(time * 6) * 7;
+    const at = (d: number, off = 0) => ({ x: cx + Math.cos(ang + off) * d, y: cy + Math.sin(ang + off) * d });
+    const tip = at(r + 78);
+    const notch = at(r + 22);
+    const a = at(r, 0.26);
+    const b = at(r, -0.26);
+    const color = f < 0.25 ? 0xff5a6a : 0x7ff6ff;
+    const g = h.air.clear().setVisible(true);
+    const dart = [tip, a, notch, b].map((q) => new Phaser.Math.Vector2(q.x, q.y));
+    g.lineStyle(10, 0x060a1c, 0.75).strokePoints(dart, true, true);
+    g.fillStyle(color, 0.85 + Math.sin(time * 6) * 0.15);
+    g.fillTriangle(tip.x, tip.y, a.x, a.y, notch.x, notch.y);
+    g.fillTriangle(tip.x, tip.y, notch.x, notch.y, b.x, b.y);
   }
 
   /** Battle: the team ring at a cadet's feet, and the curse's skull bobbing over its head. */

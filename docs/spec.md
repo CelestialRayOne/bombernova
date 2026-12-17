@@ -381,7 +381,9 @@ levels, pricier than basic upgrades **(owner)**.
   - Wall passer **(owner, 2026-12-17)**: always on, no button and no cooldown: you walk through bricks whenever you
     like, slowed inside them to 25/40/55/70/85/100% of your speed at category levels 0-5. Inside a brick the cadet
     is drawn see-through, with a faint ring and a soft phasing sound as it slips in. A cadet that loses it inside one
-    (a new movement special in Survival) is pushed to the nearest free tile.
+    (a new movement special in Survival) is pushed to the nearest free tile: only one whose box really is in a brick
+    (fixed 2026-12-17, owner: running on the spot by walls; it tested the cells next to the cadet's own whenever it
+    was the least bit off the middle, and snapped every cadet beside a brick back to the middle of its tile).
   - Slime skates: you leave a slime trail that lasts 1.5 s and slows robots by 30%, plus 8% per level **(owner)**;
     bosses are 50% resistant to it: half the slowdown **(owner, 2026-12-17)**. Its look **(owner, 2026-12-17: one
     continuous path, not a puddle per cell)**: a ribbon of see-through green goo along the way the cadet went, a darker
@@ -392,8 +394,8 @@ levels, pricier than basic upgrades **(owner)**.
     too low)** (choice: 10% with no upgrade yet), rolled when it's laid and drawn golden from
     that moment **(owner)**, remote bombs included (a golden remote bomb keeps its timer display and antenna). Golden
     flames have infinite range until a hard wall (they still stop at the first soft brick), destroy any robot in one
-    hit, even one that was hit a moment ago, and deal bosses double damage **(owner)**; they hurt the cadet no more
-    than usual (choice).
+    hit, even one that was hit a moment ago, and deal bosses double damage **(owner)**; in Survival they deal robots
+    double damage instead of destroying them **(owner, 2026-12-17)**; they hurt the cadet no more than usual (choice).
   - Piercing flame: flames pass through 1 soft brick, plus 1 per level, destroying each one **(owner)**.
   - Lingering flame: flame tiles keep burning for 2 s **(owner, 2026-12-16; it was 1.5)** and deal damage over time,
     at most 50% of the flame's damage per second **(owner)**; choice: 15% a second with no upgrade, +7% per level.
@@ -484,7 +486,11 @@ levels, pricier than basic upgrades **(owner)**.
 - **Water**: an oxygen bar that runs out; when it's empty the player dies **(owner)**. It lasts longer on wider
   maps **(owner)**. From level 50 it runs out much faster and air bubbles refill it, so you have to reach them
   **(owner)**. Choice: the tank lasts 60 s at level 50, down to 35 s at level 150; a 2x2 bubble every 10-13 columns,
-  always reachable, refilling an empty tank in under 3 s.
+  always reachable, refilling an empty tank in under 3 s. One OXYGEN LOW warning (and its alarm) as a tank runs down
+  past a quarter, and another only once it has been refilled past that **(owner, 2026-12-17: there were far too many,
+  one a second at the end, piling up)**; with bubbles about, it says FIND AN AIR BUBBLE, and a cadet below half its
+  air has an arrow by it pointing at the nearest one (choice: on a wide level it may be off the screen). Every cadet
+  breathes from its own tank: the bar shows the person shortest of air (named when several play).
 - **Asteroid**: impacts on floor tiles only (never on walls or bricks), announced by a flashing circle **(owner)**.
   Rarer, but close to the player **(owner)**. Choice: one every 4-6.5 s; half on the player's tile, the rest within
   2 tiles.
@@ -687,8 +693,13 @@ Co-op on one screen (built 2026-12-16):
 
 Battle (built 2026-12-16; choices on the owner's rules):
 - The arena is made like a campaign level 31 columns wide, laid out as the level type's simplest version (no gates
-  across it), a little busier with bricks (72%); with Escalating water it has the air bubbles from the start, since
-  its tank keeps shrinking. Cadets start in the corners, then the middle of each edge; each start spot and the two
+  across it), a little busier with bricks (72%). Water, Classic and Escalating alike, is the first version with air
+  bubbles (level 50's 60 s tank; choice, 2026-12-17: a round has no end, so the tank needs somewhere to refill), with a
+  bubble every 7-9 columns (choice: they are fought over; two to an arena got bots drowned), and the oxygen bar under
+  the top bar for the people playing, every cadet's own tank a thin strip on its seat. No room sealed off behind steel
+  with only a teleport pad in (choice: nobody else could get at whoever went in); no pad on or beside a start (it moves
+  to open floor away from every start), and a laser beam running through a start's cells goes, all of it (its
+  emitters become steel). Cadets start in the corners, then the middle of each edge; each start spot and the two
   cells beside it are clear and safe. A new arena every round; RANDOM picks a new type every round.
 - Everyone starts with one bomb, flames two tiles out and the campaign's base speed; power-ups take you to 8 bombs,
   flames 9 out and double speed (+0.5 a speed-up). Of the basic power-ups, bombs and flames are 40% each, speed 20%.
@@ -738,7 +749,23 @@ Battle (built 2026-12-16; choices on the owner's rules):
   moves only to get out of the way, by a way out worked out with where each bomb will drop (one comes back the moment
   its blast starts) and ending where none falls; Hard runs after someone to pass any other curse on. They hold fire
   when a teammate is in the blast. Boxed in with no way out, they go to where the fire comes last and keep to it. All
-  of it runs from the world's own random numbers, so online peers will see the same bots. Measured over bot-only
+  of it runs from the world's own random numbers, so online peers will see the same bots.
+- Every level type (owner, 2026-12-17: look at each one carefully): bots see a bomb on the move where it will be,
+  riding a belt or kicked, cell by cell (it goes off where it is by then, rides into flames still burning and goes off
+  there, and is in the way of the cells it gets to); a meteor landing on a bomb, a train running over one (the next
+  train on every track is known well before it shows), a quantum wall coming back on one or a laser beam it lies in
+  set it off sooner; a quantum wall gone by the time a bomb goes off lets its flames by; a meteor's shockwave that
+  would throw them into fire or deadly floor counts as fire. They never stay on a belt (it carries them off), and lay a
+  bomb only standing still in a step that keeps them on their cell. On ice they steer their slide (pressing against it
+  to brake in time), count a cell reached once lined up for the next step, allow for getting going and turning, keep
+  further from fire and want more to spare. They keep off teleport pads (one stepped on unawares threw them somewhere
+  they hadn't looked). In water they go for air once what is left is twice the way to a bubble plus 40% of a tank,
+  keep to the same bubble while dodging, prefer one no opponent is waiting by, blast their way to one through bricks
+  in time, and stay in it until nearly full; stuck for a way, they wait rather than wander off. Measured 2026-12-17
+  over bot-only rounds of 240 s, four Hard bots, 5 seeds a type, Classic and Escalating: no own-bomb deaths on ice,
+  belts or teleport arenas (16 of 16 deaths were their own on ice before), none to pads, drowning 0 in Classic water
+  and 1 in 24 bots at the hardest Escalating water; what is left is mostly a way out cut off by someone else's bomb.
+- Measured over bot-only
   rounds (2026-12-17): alone, 0 own-bomb deaths in 180 two-minute rounds (60 per level) and 0 in 40 openings of four
   Hard bots; four at a time, over 240 rounds of every mix, each own-bomb death replayed with the others frozen from
   the moment the bomb was laid: none happen (every one was someone else's doing). With sudden death on, Hard against
@@ -757,10 +784,16 @@ Survival (built 2026-12-16; choices on the owner's rules):
   4 steps, the bricks on the way out too: about 1 run in 150). Everyone starts as the campaign's base cadet (no Gear
   Shop upgrades), so every run's time means the same. No scraps for the campaign.
 - Two portals open at the start, at least 12 cells from the cadets; another every 75 s, up to 6. Each sends out a
-  robot every 7 s at first, every 2.5 s from level 90; at most 6 robots are out at once, one more every 6 levels and
-  a quarter more for each extra player. Out of a portal, robots come looking for you (always on the move). The robots
-  that come out are the campaign's level 1 + t / 5 s: its kinds, HP, damage, speed and wits; past level 150 they keep
-  growing on the same curves (speed tops out at 1.9 times).
+  robot every 7 s at first, every 2.5 s from pace 90; at most 6 robots are out at once, one more every 6 of pace and
+  a quarter more for each extra player; the pace is 1 + t / 5 s (choice, 2026-12-17: it kept the clock it had, so the
+  robots growing more slowly doesn't also slow the start). Out of a portal, robots come looking for you (always on the
+  move). The robots that come out are the campaign's level 1 + t / 8 s **(owner, 2026-12-17: one level every 8 s, it
+  was 5; they grew too strong too fast for the few power-ups you have by then)**: its kinds, HP, damage, speed and wits;
+  past level 150 they keep growing on the same curves (speed tops out at 1.9 times).
+- Water, Classic and Escalating alike, is the first version with air bubbles: level 50's 60 s tank, a bubble every 7-9
+  columns (choice, 2026-12-17; the owner ran out of air with none in sight: the arena was made like level 1, which has
+  none), the oxygen bar under the top bar. No teleport room sealed off behind steel (the robots never follow anyone
+  through a pad: it would be a place to sit out the run).
 - Half the destroyed robots drop a power-up, and never three in a row go without one (choice, 2026-12-17: it was
   30%, and the owner killed ten robots for nothing). Each extra player brings 50% more **(owner)**: with three or
   more every robot drops one, with four now and then two. A drop is a campaign upgrade some cadet can still grow
@@ -782,10 +815,23 @@ Survival (built 2026-12-16; choices on the owner's rules):
   as in Battle **(owner, 2026-12-17)**: every one picked up is kept, several of a kind at once (Remote Control, Line
   Bombs and Echo Bombs together). The first of a kind starts at the bottom; each one after it of that kind, another or
   the same again, raises the kind a level, up to 5 (choice).
-- The run ends when everyone is down (a downed cadet never bleeds out). The card: YOU LASTED m:ss, the best time on
-  this PC for the level type, solo and co-op apart (NEW BEST!), robots destroyed and power-ups; AGAIN, SETUP or MAIN
-  MENU. The HUD shows the time in the middle and the robots destroyed. Pause: RESTART, SETTINGS, SURVIVAL SETUP, QUIT.
-  Escalating hazards grow from the type's first campaign level to level 149's version by 500 s.
+- A score **(owner, 2026-12-17: robots destroyed and power-ups were not enough; robots should give more and more, so it
+  shows how far someone got)**: every robot destroyed scores its points times the level the robots have reached (choice:
+  half its kind's base HP: a walker or a laser bot 10, a hunter 16, a charger 14, a phantom 12, a kicker 15, a mini 5;
+  so a walker is worth 10 at the start and 760 at ten minutes), half again with Escalating hazards (choice: they make
+  lasting harder). The points float up off the wreck; the top bar shows the score right of the robots destroyed.
+- Scoreboards **(owner, 2026-12-17)**: one for every level type, the plain arena too, and one of them all, the ten best
+  scores each; solo and co-op apart (owner, 2026-12-16, for the leaderboards: kept here too). Each line: the score,
+  the level type (on the board of them all), Classic or Escalating, how long it lasted, robots destroyed, players
+  (co-op) and the day. SCOREBOARDS on the setup (BOARD and PLAYERS to pick), SCORES on the card; the setup shows the
+  high score for the level type picked. Kept with the save; Steam leaderboards can carry the same boards later.
+- The run ends when everyone is down (a downed cadet never bleeds out). The card: the SCORE, NEW HIGH SCORE! (or the
+  board's best), where it came on its level type's board and on the board of them all (#3 ON WATER LEVEL · #7 OF ALL),
+  how long it lasted (the longest time is still kept per level type, solo and co-op apart), robots destroyed and
+  power-ups; AGAIN, SCORES, SETUP or MAIN MENU. The HUD shows the time in the middle, the robots destroyed and the
+  score. Pause: RESTART, SETTINGS, SURVIVAL SETUP, QUIT. Escalating hazards grow from the type's first campaign level
+  to level 149's version by 500 s. A level type with none is called the PLAIN ARENA in Survival and Battle (choice,
+  2026-12-17: CLASSIC ARENA read like the Classic hazards).
 
 - Online play: Steam lobbies (friends join from the friends list, by invite, or with a lobby code: all three, owner),
   random players through Quick Match, and Steam's relayed peer-to-peer networking. When the host leaves, the next
@@ -835,7 +881,7 @@ Survival (built 2026-12-16; choices on the owner's rules):
   level type.
 - Survival: choose the level type **(owner)** (choice: RANDOM too); last as long as you can. Robots come out of
   portals; over time more robot types, more base stats, better AI and more portals **(owner)**, about one campaign
-  level stronger every 5 seconds (500 s feels like level 100) **(owner)**, gradually; the setup screen doesn't give
+  level stronger every 8 seconds (800 s feels like level 100) **(owner, 2026-12-17; it was 5)**, gradually; the setup screen doesn't give
   these numbers **(owner, 2026-12-16)**. Robots drop the power-ups: the
   campaign upgrades plus rare specials, balanced so players grow about as fast as the robots until they reach their
   peak (about the 8-minute mark), while the robots never stop growing **(owner)**. Player HP and flame damage apply

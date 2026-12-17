@@ -14,7 +14,10 @@ export const CHAIN_DELAY = 0.1;
 export const CURSE_BOTS = 40;
 /** Seconds a cursed portal ignores blasts after its warning (owner: a grace period). */
 export const CURSE_GRACE = 1.5;
-/** Golden Flame against bosses (owner: double damage; robots are destroyed outright). */
+/**
+ * Golden Flame's double damage (owner): against bosses, and against robots in Survival (owner, 2026-12-17: there it no
+ * longer destroys them outright, as it does in the campaign).
+ */
 export const GOLDEN_BOSS_MULT = 2;
 /** Kicked bombs move at this fraction of their speed through toxic sludge (owner: 50% slower). */
 export const TOXIC_BOMB_SLOW = 0.5;
@@ -154,6 +157,58 @@ function cellBlockedForBomb(w: World, x: number, y: number, self: Bomb): boolean
   return false;
 }
 
+/** How a bomb is sliding: what slideBomb reads and changes (the bots run it ahead too, to see where a bomb ends up). */
+export interface Slide {
+  slideDir: Dir | null;
+  slideSpeed: number;
+  kicked: boolean;
+  kickDir?: Dir;
+  kickSpeed?: number;
+}
+
+/**
+ * A sliding bomb at a cell centre: the way it goes on, changing `s`. A belt turns it; a kicked one keeps its kick's
+ * way and speed, the belt's added or taken off, or is turned with the belt when it crosses one (owner). False when it
+ * comes to rest there (off the belts and not kicked).
+ */
+export function slideTurn(w: World, s: Slide, cx: number, cy: number): boolean {
+  const belt = w.hazards.belt;
+  const bd = belt ? (belt.dirs[cy * w.W + cx] ?? -1) : -1;
+  if (!s.kicked) {
+    if (bd < 0) {
+      s.slideDir = null;
+      return false;
+    }
+    s.slideDir = bd as Dir;
+  } else if (s.kickDir !== undefined) {
+    // A kicked bomb on a belt (owner): the belt's direction wins, its speed adds to the kick's (or eats it).
+    const k = s.kickSpeed ?? s.slideSpeed;
+    if (bd < 0 || !belt) {
+      s.slideDir = s.kickDir;
+      s.slideSpeed = k;
+    } else if (bd === s.kickDir) {
+      s.slideSpeed = k + belt.speed;
+    } else if (bd === (s.kickDir + 2) % 4) {
+      const net = k - belt.speed;
+      if (net > 0.5) {
+        s.slideDir = s.kickDir;
+        s.slideSpeed = net;
+      } else {
+        // The belt wins: it just rides along from here.
+        s.kicked = false;
+        s.slideDir = bd as Dir;
+        s.slideSpeed = belt.speed;
+      }
+    } else {
+      // Across a belt: turned with it, keeping all of the kick's speed (owner).
+      s.slideDir = bd as Dir;
+      s.kickDir = bd as Dir;
+      s.slideSpeed = belt.speed + k;
+    }
+  }
+  return true;
+}
+
 /** Bomb motion: kicks and belts. */
 function slideBomb(w: World, b: Bomb, dt: number): void {
   if (b.slideDir === null) {
@@ -184,40 +239,7 @@ function slideBomb(w: World, b: Bomb, dt: number): void {
     const atCentre = Math.abs(b.x - cx) < 1e-6 && Math.abs(b.y - cy) < 1e-6;
     if (atCentre) {
       // Re-evaluate at each cell centre.
-      const belt = w.hazards.belt;
-      const bd = belt ? (belt.dirs[cy * w.W + cx] ?? -1) : -1;
-      if (!b.kicked) {
-        if (bd < 0) {
-          b.slideDir = null;
-          break;
-        }
-        b.slideDir = bd as Dir;
-      } else if (b.kickDir !== undefined) {
-        // A kicked bomb on a belt (owner): the belt's direction wins, its speed adds to the kick's (or eats it).
-        const k = b.kickSpeed ?? b.slideSpeed;
-        if (bd < 0 || !belt) {
-          b.slideDir = b.kickDir;
-          b.slideSpeed = k;
-        } else if (bd === b.kickDir) {
-          b.slideSpeed = k + belt.speed;
-        } else if (bd === (b.kickDir + 2) % 4) {
-          const net = k - belt.speed;
-          if (net > 0.5) {
-            b.slideDir = b.kickDir;
-            b.slideSpeed = net;
-          } else {
-            // The belt wins: it just rides along from here.
-            b.kicked = false;
-            b.slideDir = bd as Dir;
-            b.slideSpeed = belt.speed;
-          }
-        } else {
-          // Across a belt: turned with it, keeping all of the kick's speed (owner).
-          b.slideDir = bd as Dir;
-          b.kickDir = bd as Dir;
-          b.slideSpeed = belt.speed + k;
-        }
-      }
+      if (!slideTurn(w, b, cx, cy)) break;
       const sd = b.slideDir as Dir;
       const nx = cx + DX[sd]!;
       const ny = cy + DY[sd]!;
@@ -469,11 +491,12 @@ function applyFlames(w: World, ex: Explosion): void {
     if (r.state === 'dying' || ex.hit.has(r.id)) continue;
     if (onCell(Math.round(r.x), Math.round(r.y))) {
       ex.hit.add(r.id);
-      // Golden Flame (owner): destroys any robot in one hit, even one that was hit a moment ago. An echo lands inside
-      // the robot's 0.45 s of invulnerability by design (owner: 0.3 s after the blast, and it must hurt), so it ignores
-      // it too.
-      if (ex.golden || ex.echo) r.hurtAt = undefined;
-      damageRobot(w, r, ex.golden ? Math.max(ex.damage, r.hp) : ex.damage);
+      // Golden Flame (owner): destroys any robot in one hit, even one that was hit a moment ago; in Survival it deals
+      // double damage instead (owner, 2026-12-17). An echo lands inside the robot's 0.45 s of invulnerability by design
+      // (owner: 0.3 s after the blast, and it must hurt), so it ignores it too.
+      const oneShot = ex.golden && w.mode !== 'survival';
+      if (oneShot || ex.echo) r.hurtAt = undefined;
+      damageRobot(w, r, oneShot ? Math.max(ex.damage, r.hp) : ex.golden ? ex.damage * GOLDEN_BOSS_MULT : ex.damage);
       if (r.kind === 'phantom') r.boostT = 0.5;
     }
   }

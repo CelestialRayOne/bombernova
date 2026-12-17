@@ -1,10 +1,18 @@
 // Survival's numbers (owner, 2026-12-15/16/17; choices marked), shared by the robots' drops (combat.ts), the
 // power-ups (powers.ts) and the mode itself (survival.ts).
 import { BASIC } from './progress';
-import { BASIC_UPGRADES, type BasicUpgrade, CATEGORIES, SPECIAL_CATEGORY, SPECIAL_IDS, type SpecialId } from './types';
+import { BASIC_UPGRADES, type BasicUpgrade, CATEGORIES, type RobotKind, SPECIAL_CATEGORY, SPECIAL_IDS, type SpecialId } from './types';
 
-/** Seconds for the robots to grow one campaign level (owner: about 5, so 500 s is like level 100). */
-export const SECONDS_PER_LEVEL = 5;
+/**
+ * Seconds for the robots to grow one campaign level (owner, 2026-12-17: 8, so 800 s is like level 100; it was 5, and
+ * they grew too strong too fast for the few power-ups you have by then).
+ */
+export const SECONDS_PER_LEVEL = 8;
+/**
+ * The clock the portals keep to (choice, 2026-12-17): how often they send a robot out and how many may be out at once
+ * still grow as they did with a level every 5 s, so robots growing stronger more slowly doesn't also slow the start.
+ */
+export const PACE_SECONDS = 5;
 /** Portals open at the start, the most there can be, and how often another one opens (choice). */
 export const PORTALS_START = 2;
 export const PORTALS_MAX = 6;
@@ -66,13 +74,37 @@ export function survivalLevel(t: number): number {
   return 1 + t / SECONDS_PER_LEVEL;
 }
 
-/** A new robot every this many seconds from each portal at level `lv` (choice: 7 s at first, 2.5 s from level 90). */
+/** The portals' pace after `t` seconds (PACE_SECONDS): what spawnInterval and robotCap go by. */
+export function survivalPace(t: number): number {
+  return 1 + t / PACE_SECONDS;
+}
+
+/** A new robot every this many seconds from each portal at pace `lv` (choice: 7 s at first, 2.5 s from pace 90). */
 export function spawnInterval(lv: number): number {
   return Math.max(2.5, 7 - lv * 0.05);
 }
 
-/** The most robots out at once (choice: 6, one more every 6 levels; a quarter more for each extra player). */
+/** The most robots out at once at pace `lv` (choice: 6, one more every 6; a quarter more for each extra player). */
 export function robotCap(lv: number, players: number): number {
   return Math.round((6 + Math.floor(lv / 6)) * (1 + 0.25 * (players - 1)));
+}
+
+/**
+ * Points for a robot destroyed at level 1 (choice: half its kind's base HP, what it takes to destroy one: a walker
+ * 10, a mini 5, a hunter 16).
+ */
+export const ROBOT_POINTS: Readonly<Record<RobotKind, number>> = {
+  walker: 10, laser: 10, hunter: 16, charger: 14, phantom: 12, splitter: 15, mini: 5, void: 30,
+};
+/** Escalating hazards score this much more (choice: they make lasting harder). */
+export const ESCALATING_SCORE = 1.5;
+
+/**
+ * The score for a robot destroyed (owner, 2026-12-17: a real score, robots worth more and more the further a run gets,
+ * so it shows how far someone got): its points times the level the robots have grown to by then (a walker is worth
+ * 10 at the start and 760 at ten minutes), half again with Escalating hazards.
+ */
+export function robotPoints(kind: RobotKind, level: number, escalating: boolean): number {
+  return Math.round(ROBOT_POINTS[kind] * Math.max(1, Math.floor(level)) * (escalating ? ESCALATING_SCORE : 1));
 }
 

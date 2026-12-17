@@ -36,6 +36,19 @@ export function inBrick(w: World, p: Player): boolean {
   return isSoft(w, x, y) || w.collapse.has(y * w.W + x);
 }
 
+/**
+ * The cadet's box overlaps a brick (edges touching don't count): only a cadet that lost Wall Passer inside one, or
+ * one a boss's crate landed on, ever does. (It used to test the cells next to the one it stands in whenever it was
+ * the least bit off its middle, and snapped every cadet beside a brick back to it: running on the spot by walls.)
+ */
+export function overlapsBrick(w: World, p: Player): boolean {
+  const e = 1e-3;
+  for (let y = Math.round(p.y - PLAYER_R + e); y <= Math.round(p.y + PLAYER_R - e); y++) {
+    for (let x = Math.round(p.x - PLAYER_R + e); x <= Math.round(p.x + PLAYER_R - e); x++) if (isSoft(w, x, y)) return true;
+  }
+  return false;
+}
+
 function speedNow(w: World, p: Player): number {
   let s = p.load.speed;
   // Wall Passer (owner, 2026-12-17): slower inside a brick, 25% of your speed up to 100% with its upgrades.
@@ -85,7 +98,7 @@ export function updatePlayer(w: World, inputIn: Input, dt: number, p: Player = w
     p.phasing = inside;
     w.events.push({ e: 'ghost', on: inside, pid: p.id });
   }
-  if (!hasSpecial(p.load, 'wallpass') && (isSoft(w, Math.round(p.x), Math.round(p.y)) || isSoft(w, Math.ceil(p.x - 0.01), Math.ceil(p.y - 0.01)) || isSoft(w, Math.floor(p.x + 0.01), Math.floor(p.y + 0.01)))) {
+  if (!hasSpecial(p.load, 'wallpass') && overlapsBrick(w, p)) {
     const spot = nearestCell(w, Math.round(p.x), Math.round(p.y), (x, y) => !playerBlocked(w, x, y, p));
     if (spot) {
       p.x = spot[0];

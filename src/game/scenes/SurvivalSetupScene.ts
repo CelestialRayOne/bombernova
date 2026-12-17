@@ -3,13 +3,15 @@
 // with friends on this PC (the lobby first). The choices are saved, with the best times.
 import Phaser from 'phaser';
 import { ARENA_TYPES, type ArenaType, HAZARDS, MAX_COOP_PLAYERS, SURVIVAL_COLS, SURVIVAL_PEAK } from '../../core/modes';
+import { BOARD_TYPES, boardOf } from '../../core/scores';
+import { ESCALATING_SCORE } from '../../core/survivalRules';
 import { type LevelType, ROWS } from '../../core/types';
 import { CSS, UI } from '../config';
 import { NavLayer } from '../nav';
 import { header } from '../screens';
 import { ctx } from '../services';
 import { TYPE_NAMES } from '../strings';
-import { button, clockOf, drawPanel, menuBackdrop, text } from '../ui';
+import { button, drawPanel, formatScore, menuBackdrop, text } from '../ui';
 import { selector } from '../widgets';
 import { newRun } from '../match';
 
@@ -26,6 +28,7 @@ const HOW = [
   'Over time come more robot types, smarter robots and more portals.',
   'Destroyed robots drop power-ups. Grab them to keep up, until you can grow no more and they still can.',
   `You have HP, and every flame hurts. Up to ${MAX_COOP_PLAYERS} players: each one more brings 50% more power-ups.`,
+  `Every robot you destroy scores, more the longer you have lasted; Escalating hazards score x${ESCALATING_SCORE}.`,
 ];
 
 export class SurvivalSetupScene extends Phaser.Scene {
@@ -102,21 +105,26 @@ export class SurvivalSetupScene extends Phaser.Scene {
       y += t.height + 10;
     }
 
-    // Alone straight in; with friends on this PC, the lobby first (each joins on their controller or keys).
+    // Alone straight in; with friends on this PC, the lobby first (each joins on their controller or keys); and the
+    // scoreboards (owner, 2026-12-17).
     const sy = Math.min(height - 40, py + ph + 50);
-    button(this, width / 2 - 160, sy, 300, 54, 'START SURVIVAL', () => {
+    const bw = Math.min(300, (Math.min(1080, width - 60) - 40) / 3);
+    button(this, width / 2 - bw - 20, sy, bw, 54, 'START SURVIVAL', () => {
       c.commit();
       this.scene.start('Play', { level: 1, survival: newRun(s, null) });
     }, { navId: 'start' });
-    button(this, width / 2 + 160, sy, 300, 54, 'WITH FRIENDS', () => {
+    button(this, width / 2, sy, bw, 54, 'WITH FRIENDS', () => {
       c.commit();
       this.scene.start('Lobby', { mode: 'survival' });
     }, { navId: 'friends' });
-    const best = Object.entries(s.best ?? {}).filter(([k]) => s.arena === 'random' || k.startsWith(`${s.arena}:`));
-    if (best.length) {
-      const top = Math.max(...best.map(([, v]) => v));
-      text(this, width / 2, sy - 44, `BEST HERE: ${clockOf(top)}`, 15, CSS.gold, { title: true }).setOrigin(0.5);
-    }
+    button(this, width / 2 + bw + 20, sy, bw, 54, 'SCOREBOARDS', () => {
+      c.commit();
+      this.scene.start('Scores', { type: s.arena === 'random' ? 'all' : s.arena });
+    }, { navId: 'scores' });
+    // The best score alone on this level type (every type: RANDOM).
+    const types = s.arena === 'random' ? BOARD_TYPES : [s.arena];
+    const high = Math.max(0, ...types.map((t) => boardOf(s.scores ?? {}, t, false)[0]?.score ?? 0));
+    if (high > 0) text(this, width / 2, sy - 44, `HIGH SCORE HERE: ${formatScore(high)}`, 15, CSS.gold, { title: true }).setOrigin(0.5);
     layer.initial(typeSel.nav);
   }
 }

@@ -11,7 +11,7 @@ import { breakBrick } from './bombs';
 import { escalate, hazardStart, setHazardLevel } from './escalate';
 import { generate, newPlayer } from './gen';
 import { initHazards } from './hazards';
-import { levelInfo, TYPE_INTRO } from './levels';
+import { levelInfo, typeIntensity } from './levels';
 import { SURVIVAL_COLS, SURVIVAL_PEAK } from './modes';
 import { nearestCell } from './physics';
 import { WALL_BASIC, WALL_SPECIAL } from './powers';
@@ -19,7 +19,8 @@ import { PLAYER_BASE } from './progress';
 import { computeField, makeRobot } from './robots';
 import { Rng } from './rng';
 import {
-  PORTAL_EVERY, PORTALS_MAX, PORTALS_START, robotCap, spawnInterval, SURVIVAL_BRICKS, survivalLevel, wallDeck, wallSpecials,
+  PORTAL_EVERY, PORTALS_MAX, PORTALS_START, robotCap, spawnInterval, SURVIVAL_BRICKS, survivalLevel, survivalPace, wallDeck,
+  wallSpecials,
 } from './survivalRules';
 import { type LevelInfo, type LevelType, type Loadout, type RobotKind, SPECIAL_IDS, Tile } from './types';
 import type { SurvivalState, World } from './world';
@@ -40,18 +41,26 @@ export function survivalLoadout(): Loadout {
   };
 }
 
-/** The campaign layout a Survival arena is made like: the type's simplest (choice: no gates across it). */
+/**
+ * The campaign layout a Survival arena is made like: the type's simplest (choice: no gates across it), Classic and
+ * Escalating alike; water's has air bubbles (hazardStart).
+ */
 function survivalLayout(spec: SurvivalSpec): number {
-  // Escalating water starts from its first version with air, since its tank keeps shrinking.
-  return spec.type === 'regular' ? 1 : spec.escalating ? hazardStart(spec.type) : TYPE_INTRO[spec.type];
+  return spec.type === 'regular' ? 1 : hazardStart(spec.type);
 }
 
-/** What the arena is generated from, before Survival thins its bricks out (exported for the tests). */
+/**
+ * What the arena is generated from, before Survival thins its bricks out (exported for the tests): the layout level's
+ * own features (it was made as level 1's, which left water with no air bubbles at all), no sealed room, and no robots
+ * yet (they start at level 1: createSurvival).
+ */
 export function survivalArena(spec: SurvivalSpec): LevelInfo {
-  const base = levelInfo(survivalLayout(spec));
+  const layout = survivalLayout(spec);
+  const base = levelInfo(layout);
   return {
-    ...base, level: 1, type: spec.type, width: SURVIVAL_COLS, robots: 0, boss: null, bossIndex: 0, newRobot: null, reward: null,
-    introducesType: false, seed: spec.seed, hpScale: 1, dmgScale: 1, speedScale: 1, intensity: base.intensity, mix: levelInfo(1).mix,
+    ...base, level: layout, type: spec.type, width: SURVIVAL_COLS, robots: 0, boss: null, bossIndex: 0, newRobot: null, reward: null,
+    introducesType: false, seed: spec.seed, hpScale: 1, dmgScale: 1, speedScale: 1, intensity: typeIntensity(layout, spec.type),
+    mix: levelInfo(1).mix, arena: true,
   };
 }
 
@@ -59,6 +68,8 @@ export function createSurvival(spec: SurvivalSpec): World {
   const type = spec.type;
   const layout = survivalLayout(spec);
   const w = generate(survivalArena(spec), survivalLoadout());
+  // The robots that come out start at level 1 (updateSurvival).
+  w.info = { ...w.info, level: 1 };
   initHazards(w);
   w.mode = 'survival';
   w.robots = [];
@@ -85,7 +96,7 @@ export function createSurvival(spec: SurvivalSpec): World {
     w.players.push(newPlayer(i, survivalLoadout(), spot[0], spot[1], w.W));
   }
   const st: SurvivalState = {
-    portals: [], portalT: PORTAL_EVERY, level: 1, hazardFrom: layout, drops: 0, dry: 0,
+    portals: [], portalT: PORTAL_EVERY, level: 1, hazardFrom: layout, drops: 0, dry: 0, score: 0,
     peak: spec.escalating && type !== 'regular' ? SURVIVAL_PEAK : Infinity,
   };
   w.survival = st;
@@ -262,11 +273,13 @@ export function updateSurvival(w: World, dt: number): void {
     st.portalT = PORTAL_EVERY;
     openPortal(w);
   }
-  let room = robotCap(st.level, w.players.length) - w.robots.filter((r) => r.state !== 'dying').length;
+  // How many come out and how often keeps to the portals' own clock (survivalPace).
+  const pace = survivalPace(w.time);
+  let room = robotCap(pace, w.players.length) - w.robots.filter((r) => r.state !== 'dying').length;
   for (const q of st.portals) {
     q.next -= dt;
     if (q.next > 0 || room <= 0) continue;
-    q.next = spawnInterval(st.level) * w.rng.range(0.8, 1.2);
+    q.next = spawnInterval(pace) * w.rng.range(0.8, 1.2);
     const kinds = Object.keys(w.info.mix) as RobotKind[];
     const weights = kinds.map((k) => w.info.mix[k] ?? 0);
     let roll = w.rng.next() * weights.reduce((a, b) => a + b, 0);

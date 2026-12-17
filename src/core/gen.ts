@@ -644,7 +644,7 @@ export function generate(info: LevelInfo, load: Loadout): World {
         return;
       }
     };
-    if (!info.boss && !rifts.length) tryPocket();
+    if (!info.boss && !rifts.length && !info.arena) tryPocket();
   }
 
   if (info.type === 'toxic') {
@@ -726,11 +726,14 @@ export function generate(info: LevelInfo, load: Loadout): World {
     const tank = waterTank(info.level, W);
     hz.water = { total: tank, left: tank };
     // Air bubbles (owner, later levels): the tank runs out much sooner, so you have to reach these to breathe.
-    // Choice: a 2x2 bubble every 10-13 columns, from level 50; each on open floor you can walk to.
+    // Choice: a 2x2 bubble every 10-13 columns, from level 50; each on open floor you can walk to. A Battle or
+    // Survival arena has one every 7-9 columns (choice, 2026-12-17: a round or a run never ends, and everyone in it
+    // needs them: two in a Battle arena were fought over to the death).
     if (info.level >= 50) {
       const seen = reachFromStart();
       const pockets: { x: number; y: number; w: number; h: number }[] = [];
-      for (let x = 8 + rng.int(0, 3); x < (info.boss ? bossArenaX : W) - 4; x += rng.int(10, 13)) {
+      const gap = (): number => (info.arena ? rng.int(7, 9) : rng.int(10, 13));
+      for (let x = (info.arena ? 3 : 8) + rng.int(0, 3); x < (info.boss ? bossArenaX : W) - (info.arena ? 3 : 4); x += gap()) {
         const cand: number[] = [];
         for (let y = 1; y < H - 2; y++) {
           for (let dx = 0; dx < 3; dx++) {

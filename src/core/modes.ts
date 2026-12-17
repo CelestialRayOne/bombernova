@@ -1,5 +1,6 @@
 // Battle and Survival setups (owner, 2026-12-15): what players choose before a match, kept with the save. The
 // modes' rules come later; these are the settings their menus offer.
+import { type Boards, sanitizeBoards } from './scores';
 import { type LevelType, SPECIAL_TYPES } from './types';
 
 /** Players in one Battle (owner: 8). */
@@ -70,6 +71,8 @@ export interface SurvivalSetup {
   hazards: Hazards;
   /** Longest runs on this PC, in seconds, by level type and solo or co-op (`${type}:solo`, `${type}:coop`). */
   best?: Record<string, number>;
+  /** The scoreboards (owner, 2026-12-17): the ten best scores of every level type, solo and co-op apart (scores.ts). */
+  scores?: Boards;
 }
 
 /** Where a Survival run's time is kept: per level type, solo and co-op apart (owner: the leaderboards are). */
@@ -150,6 +153,7 @@ export function sanitizeModes(raw: unknown): ModeSettings {
       }
       out.survival.best = best;
     }
+    if (isRecord(s.scores)) out.survival.scores = sanitizeBoards(s.scores);
   }
   return out;
 }

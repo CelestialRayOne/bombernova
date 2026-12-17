@@ -352,6 +352,8 @@ export interface Player {
   toxicTick: number;
   /** Oxygen left on water levels, for every cadet but the first (whose tank is hazards.water.left, in the HUD). */
   oxygen?: number;
+  /** When its tank's refill sound last played (once every 1.2 s at most, while an air bubble fills it). */
+  airT?: number;
   /** Teleport pad we arrived on (disarmed until we step off). */
   padLock: number;
   regenAcc: number;
@@ -409,6 +411,8 @@ export interface SurvivalState {
   dry?: number;
   /** The basic power-ups still hidden in the bricks, by kind (wallDeck; each one's kind is settled as it breaks). */
   deck?: BasicUpgrade[];
+  /** The run's score (owner, 2026-12-17): robots destroyed, each worth more the further the run has got (robotPoints). */
+  score: number;
 }
 
 /** A Battle bot's state between decisions (bots.ts). */
@@ -419,13 +423,15 @@ export interface BotBrain {
   /** Cells (indices) still to walk through, nearest first. */
   path: number[];
   /** What it is doing. */
-  goal: 'flee' | 'power' | 'brick' | 'hunt' | 'wander' | 'idle';
+  goal: 'flee' | 'power' | 'brick' | 'hunt' | 'wander' | 'idle' | 'air';
   /** Lay a bomb on arrival at the end of the path. */
   layAtEnd: boolean;
   /** Just laid a bomb: move off it before anything else. */
   fled: boolean;
   /** Its way out leads nowhere it could stay, only to where the fire comes last (it keeps to it, no running to and fro). */
   hiding?: boolean;
+  /** Water: the air bubble cell it is making for (kept while it gets out of the way of a blast on the way). */
+  airAt?: number;
   /** Where it stood last step, and how long it has been trying to move without getting anywhere (stuck: it thinks again). */
   lx?: number;
   ly?: number;
@@ -503,7 +509,7 @@ export interface Hazards {
   /** cells covered by beams (1 = beam) */
   beamCells: Uint8Array | null;
   /** pockets: air bubbles (owner, later levels) where oxygen refills; each a rectangle of cells. */
-  water: { total: number; left: number; refillT?: number; pockets?: { x: number; y: number; w: number; h: number }[] } | null;
+  water: { total: number; left: number; pockets?: { x: number; y: number; w: number; h: number }[] } | null;
   /** Black ice (owner, later ice levels): 1 = no control, you slide straight across. */
   blackIce?: Uint8Array | null;
   asteroids: { next: number; interval: number } | null;
@@ -577,14 +583,15 @@ export type GameEvent =
   | { e: 'win' }
   | { e: 'step' }
   | { e: 'toxic' }
-  | { e: 'oxygenRefill' }
+  | { e: 'oxygenRefill'; pid: number }
   | { e: 'hookAim'; id: number }
   | { e: 'hookFire'; id: number }
   | { e: 'hooked'; id: number }
   | { e: 'slime' }
   | { e: 'knock'; power: number; pid?: number }
-  | { e: 'oxygenLow' }
-  | { e: 'summon'; x: number; y: number };
+  | { e: 'oxygenLow'; pid: number }
+  | { e: 'summon'; x: number; y: number }
+  | { e: 'score'; points: number; x: number; y: number };
 
 export interface Curse {
   hp: number;

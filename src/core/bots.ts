@@ -11,12 +11,13 @@
 // bombs they are dropping and run after someone to pass it on. Everything comes from the world and its random
 // numbers, so every peer of an online match gets the same bot moves.
 import { SD_INTERVAL, SD_WARN } from './battle';
-import { blastSide, CHAIN_DELAY, FLAME_LIFE, FUSE, loadOf } from './bombs';
-import { isWall } from './physics';
+import { blastSide, CHAIN_DELAY, FLAME_LIFE, FUSE, loadOf, type Slide, slideTurn, TOXIC_BOMB_SLOW } from './bombs';
+import { inAirAt, oxygenOf, quantumOnIn, quantumSolidIn } from './hazards';
+import { isWall, lineOfSight } from './physics';
 import { TOXIC_SLOW } from './player';
 import { SPECIAL_NUMBERS } from './progress';
 import { type Bomb, type BotBrain, type Input, NO_INPUT, type Player, type World } from './world';
-import { DX, DY, type Dir, hasSpecial, Tile } from './types';
+import { DX, DY, type Dir, hasSpecial, STEP, Tile } from './types';
 
 type Level = BotBrain['level'];
 
@@ -30,6 +31,16 @@ const LOOK = { easy: 8, normal: 12, hard: 20 } as const;
 const MARGIN = { easy: 0.12, normal: 0.15, hard: 0.2 } as const;
 /** Spare time it wants on its way out of a bomb it lays (s). */
 const SPARE = { easy: 0.3, normal: 0.4, hard: 0.5 } as const;
+/**
+ * On ice, more of both (choice, 2026-12-17: bots slid into flames): a slide can't be stopped dead, so it keeps further
+ * from fire, in time, and wants more to spare on its way out of a bomb.
+ */
+const ICE_MARGIN = 0.25;
+const ICE_SPARE = 0.35;
+/** The spare time it keeps between being on a cell and a flame there (s), by its level and the floor. */
+function marginOf(w: World, p: Player): number {
+  return MARGIN[p.bot?.level ?? 'normal'] + (onIce(w, p) ? ICE_MARGIN : 0);
+}
 /** Burns remembered per cell (a cell can burn more than once in the time ahead). */
 const K = 4;
 
@@ -46,17 +57,27 @@ export interface Burns {
   remote: Uint8Array;
   /** When the blasts to come break each brick (so later flames get through once it has crumbled). */
   broken: Map<number, number>;
+  /** Cells it can cross but not stay on: a belt carries anyone standing on it away (choice). */
+  noStay: Uint8Array;
+  /** When a bomb on the move (riding a belt, kicked) will be on each cell, in the way: [from, to] seconds from now. */
+  busy: Map<number, [number, number][]>;
 }
 
 function burnsNew(n: number): Burns {
   return {
     s: new Float32Array(n * K).fill(Infinity), e: new Float32Array(n * K).fill(Infinity), first: new Float32Array(n).fill(Infinity),
-    remote: new Uint8Array(n), broken: new Map(),
+    remote: new Uint8Array(n), broken: new Map(), noStay: new Uint8Array(n), busy: new Map(),
   };
 }
 
 function burnsCopy(b: Burns): Burns {
-  return { s: b.s.slice(), e: b.e.slice(), first: b.first.slice(), remote: b.remote.slice(), broken: new Map(b.broken) };
+  return { s: b.s.slice(), e: b.e.slice(), first: b.first.slice(), remote: b.remote.slice(), broken: new Map(b.broken), noStay: b.noStay, busy: b.busy };
+}
+
+/** Is a bomb on the move on cell i, in the way, while something is there from ta to tb? */
+function busyWhile(b: Burns, i: number, ta: number, tb: number): boolean {
+  for (const [s, e] of b.busy.get(i) ?? []) if (s < tb + 0.1 && e > ta - 0.1) return true;
+  return false;
 }
 
 /** Cell i burns from s to e. Overlapping stretches merge; with no slot free the latest-starting one gives way. */
@@ -114,8 +135,8 @@ const STEEL_SPARE = 3;
  * fall counts once it is less than STEEL_SPARE away, or before `calm` (s from now): it moves on before then, and
  * waiting only for cells the steel never reaches would leave it nowhere to stand in the last of the round.
  */
-function stayable(b: Burns, i: number, t: number, m: number, calm = 0): boolean {
-  if (b.remote[i]) return false;
+function stayable(b: Burns, i: number, t: number, m: number, calm = 0, drift = true): boolean {
+  if (b.remote[i] || (drift && b.noStay[i])) return false;
   const o = i * K;
   for (let k = 0; k < K; k++) {
     const s = b.s[o + k]!;
@@ -153,29 +174,192 @@ interface Planned {
   echo: boolean;
   /** Someone else's remote bomb: it may go off any time (Burns.remote). */
   remote?: boolean;
+  /**
+   * A bomb on the move (kicked, riding a belt): the cells it gets to and when (s from now), from where it is. It goes
+   * off wherever it is by then: (x, y) is that cell once burnsFor has worked out when.
+   */
+  track?: { c: number; t: number }[];
 }
 
-function plannedOf(w: World, b: Bomb, viewer?: Player): Planned {
+/** The cell a planned bomb is on at time t (s from now): along its track when it is on the move. */
+function cellAt(w: World, b: Planned, t: number): number {
+  const tr = b.track;
+  if (!tr) return b.y * w.W + b.x;
+  let c = tr[0]!.c;
+  for (const e of tr) {
+    if (e.t > t) break;
+    c = e.c;
+  }
+  return c;
+}
+
+/**
+ * When planned bomb b gets into the flames of a blast burning `cells` from t0 on (as long as flames last): where it
+ * is when the blast comes, or a cell its track takes it into while they burn. Infinity: it never does.
+ */
+function intoFlames(w: World, b: Planned, cells: ReadonlySet<number>, t0: number): number {
+  if (cells.has(cellAt(w, b, t0))) return t0;
+  for (const e of b.track ?? []) if (e.t > t0 && e.t < t0 + FLAME_LIFE && cells.has(e.c)) return e.t;
+  return Infinity;
+}
+
+/** Moves a planned bomb to where it is when it goes off (its track's cell at t). */
+function placeAt(w: World, b: Planned): void {
+  const c = cellAt(w, b, b.t);
+  b.x = c % w.W;
+  b.y = Math.floor(c / w.W);
+}
+
+/** The first moment a hazard sets off a bomb on its way along a track (s from now; Infinity: none does). */
+function trackHazard(w: World, track: { c: number; t: number }[]): number {
+  for (let k = 0; k < track.length; k++) {
+    const { c, t } = track[k]!;
+    const h = hazardFuse(w, c % w.W, Math.floor(c / w.W));
+    if (h >= t && h < (track[k + 1]?.t ?? Infinity)) return h;
+  }
+  return Infinity;
+}
+
+function plannedOf(w: World, b: Bomb, viewer?: Player, now = false): Planned {
   const mine = b.owner === 'player';
   const lo = loadOf(w, mine ? (b.by ?? 0) : undefined);
   const pierce = mine && hasSpecial(lo, 'pierce') ? SPECIAL_NUMBERS.pierce(lo.cat.flame) : 0;
   // Someone else's remote bomb may go off any moment they like (marked on the cells it reaches: see Burns.remote),
   // and at the latest when its own fuse runs out.
   const theirs = b.kind === 'remote' && (b.by ?? -1) !== viewer?.id;
-  return {
-    x: Math.round(b.x), y: Math.round(b.y), t: b.fuse, range: b.golden ? w.W : b.range, pierce,
+  // Where it goes off: as far as a kick or a belt has taken it by then (owner, 2026-12-17: bots were caught by their
+  // own bombs riding a belt after them), and sooner if a hazard sets it off first.
+  // `now`: as if it went off this moment (its cadet setting its remote bombs off), where it is.
+  let t = now ? 0 : b.fuse;
+  const here = Math.round(b.y) * w.W + Math.round(b.x);
+  const moving = !now && (b.slideDir !== null || onBelt(w, here));
+  const track = moving ? slideTrack(w, b.x, b.y, b, Math.min(t, 6), b) : undefined;
+  t = Math.min(t, track ? trackHazard(w, track) : hazardFuse(w, here % w.W, Math.floor(here / w.W)));
+  const out: Planned = {
+    x: here % w.W, y: Math.floor(here / w.W), t, range: b.golden ? w.W : b.range, pierce,
     side: blastSide(b.owner, b.by), echo: mine && hasSpecial(lo, 'echo'), ...(theirs ? { remote: true } : {}),
+    ...(track && track.length > 1 ? { track } : {}),
   };
+  placeAt(w, out);
+  return out;
 }
 
-/** The bomb a cadet would lay on cell i, `delay` seconds from now. */
+/** The bomb a cadet would lay on cell i, `delay` seconds from now: where a belt takes it, what sets it off sooner. */
 function bombOf(w: World, q: Player, i: number, delay = 0): Planned {
   const lo = q.load;
-  return {
-    x: i % w.W, y: Math.floor(i / w.W), t: (hasSpecial(lo, 'remote') ? SPECIAL_NUMBERS.remoteFuse(lo.cat.bomb) : FUSE) + delay,
+  const fuse = hasSpecial(lo, 'remote') ? SPECIAL_NUMBERS.remoteFuse(lo.cat.bomb) : FUSE;
+  let t = fuse + delay;
+  // On a belt it rides off from the moment it is laid.
+  const track = onBelt(w, i)
+    ? slideTrack(w, i % w.W, Math.floor(i / w.W), { slideDir: null, slideSpeed: 0, kicked: false }, Math.min(fuse, 6)).map((e) => ({ c: e.c, t: e.t + delay }))
+    : undefined;
+  const early = track ? trackHazard(w, track) : hazardFuse(w, i % w.W, Math.floor(i / w.W));
+  if (early >= delay && early < t) t = early;
+  const out: Planned = {
+    x: i % w.W, y: Math.floor(i / w.W), t,
     range: q.curse === 'tiny' ? 2 : lo.range, pierce: hasSpecial(lo, 'pierce') ? SPECIAL_NUMBERS.pierce(lo.cat.flame) : 0, side: q.id,
-    echo: hasSpecial(lo, 'echo'),
+    echo: hasSpecial(lo, 'echo'), ...(track && track.length > 1 ? { track } : {}),
   };
+  placeAt(w, out);
+  return out;
+}
+
+const onBelt = (w: World, i: number) => (w.hazards.belt?.dirs[i] ?? -1) >= 0;
+
+/**
+ * Where a bomb on the move goes in the next `tMax` seconds: sliding from a kick or riding a belt (bombs.ts slideBomb
+ * run ahead) until steel, a brick or another bomb stops it (cadets move on, so they don't count). The cells it gets
+ * to, each with when it does (it counts as on a cell from half way there), where it is first.
+ */
+function slideTrack(w: World, x: number, y: number, s: Slide, tMax: number, self?: Bomb): { c: number; t: number }[] {
+  const st: Slide = {
+    slideDir: s.slideDir, slideSpeed: s.slideSpeed, kicked: s.kicked,
+    ...(s.kickDir !== undefined ? { kickDir: s.kickDir } : {}), ...(s.kickSpeed !== undefined ? { kickSpeed: s.kickSpeed } : {}),
+  };
+  const stops = (cx: number, cy: number) => isWall(w, cx, cy) || w.tiles[cy * w.W + cx] === Tile.Soft ||
+    w.bombs.some((q) => q !== self && Math.round(q.x) === cx && Math.round(q.y) === cy);
+  let bx = x;
+  let by = y;
+  const out = [{ c: Math.round(by) * w.W + Math.round(bx), t: 0 }];
+  if (st.slideDir === null) {
+    // A still bomb on a belt starts riding it, when the cell ahead lets it.
+    const cx = Math.round(bx);
+    const cy = Math.round(by);
+    const belt = w.hazards.belt;
+    const d = belt ? (belt.dirs[cy * w.W + cx] ?? -1) : -1;
+    if (!belt || d < 0 || stops(cx + DX[d]!, cy + DY[d]!)) return out;
+    st.slideDir = d as Dir;
+    st.slideSpeed = belt.speed;
+  }
+  let t = 0;
+  for (let guard = 0; guard < 80 && t < tMax && st.slideDir !== null; guard++) {
+    const cx = Math.round(bx);
+    const cy = Math.round(by);
+    if (Math.abs(bx - cx) < 1e-6 && Math.abs(by - cy) < 1e-6) {
+      if (!slideTurn(w, st, cx, cy)) break;
+      const d = st.slideDir as Dir;
+      if (stops(cx + DX[d]!, cy + DY[d]!)) break;
+    }
+    const d = st.slideDir as Dir;
+    const tx = DX[d] !== 0 ? (DX[d]! > 0 ? Math.floor(bx + 1e-6) + 1 : Math.ceil(bx - 1e-6) - 1) : bx;
+    const ty = DY[d] !== 0 ? (DY[d]! > 0 ? Math.floor(by + 1e-6) + 1 : Math.ceil(by - 1e-6) - 1) : by;
+    const slow = st.kicked && (w.hazards.toxic?.[cy * w.W + cx] === 1 || w.hazards.puddles.some((pp) => pp.x === cx && pp.y === cy)) ? TOXIC_BOMB_SLOW : 1;
+    const v = Math.max(0.05, st.slideSpeed * slow);
+    // Over the half-way line into the next cell, if it isn't past it already.
+    const to = Math.round(ty) * w.W + Math.round(tx);
+    if (to !== cy * w.W + cx) {
+      const half = DX[d] !== 0 ? Math.abs(cx + DX[d]! * 0.5 - bx) : Math.abs(cy + DY[d]! * 0.5 - by);
+      if (t + half / v <= tMax) out.push({ c: to, t: t + half / v });
+    }
+    const need = Math.abs(tx - bx) + Math.abs(ty - by);
+    t += need / v;
+    bx = tx;
+    by = ty;
+  }
+  return out;
+}
+
+/**
+ * When a hazard sets off a bomb lying on cell (x, y), seconds from now (Infinity: none will): a meteor landing on it,
+ * a train running over it, a quantum wall coming back on it, a laser beam it lies in (hazards.ts, boss.ts).
+ */
+function hazardFuse(w: World, x: number, y: number): number {
+  const i = y * w.W + x;
+  let t = Infinity;
+  for (const tg of w.telegraphs) {
+    if ((tg.style === 'asteroid' || tg.style === 'meteor') && !tg.fired && tg.cells.some((c) => c.x === x && c.y === y)) t = Math.min(t, Math.max(0, tg.t));
+  }
+  for (const tr of trainsAhead(w)) {
+    // It runs right to left; its front reaches the bomb's cell when it is one short of its middle.
+    if (tr.row !== y || tr.x + tr.length < x) continue;
+    t = Math.min(t, Math.max(0, tr.warn) + Math.max(0, tr.x - x - 1) / tr.speed);
+  }
+  if (w.tiles[i] === Tile.Quantum) t = Math.min(t, quantumOnIn(w, i));
+  if (w.hazards.beamCells?.[i]) t = 0;
+  return t;
+}
+
+/**
+ * The trains to come: the ones on their way or waiting to go, and on every other track the next one, whose time is
+ * known well before it shows (hazards.ts: it waits 3 s, then sets off), as long as the longest one can be (choice).
+ */
+function trainsAhead(w: World): { row: number; x: number; length: number; speed: number; warn: number }[] {
+  const tr = w.hazards.trains;
+  if (!tr) return [];
+  const out: { row: number; x: number; length: number; speed: number; warn: number }[] = [...tr.list];
+  for (const track of tr.tracks) {
+    if (tr.list.some((t) => t.row === track.row) || track.next > 8) continue;
+    out.push({ row: track.row, x: w.W + 0.5, length: 7, speed: tr.speed, warn: Math.max(0, track.next) });
+  }
+  return out;
+}
+
+/** Steel or a solid quantum wall at (x, y) `t` seconds from now (a quantum wall that will be off lets flames by). */
+function wallIn(w: World, x: number, y: number, t: number): boolean {
+  if (x < 0 || y < 0 || x >= w.W || y >= w.H) return true;
+  const i = y * w.W + x;
+  if (w.tiles[i] === Tile.Quantum && w.hazards.quantum) return quantumSolidIn(w, i, t);
+  return isWall(w, x, y);
 }
 
 /**
@@ -230,7 +414,7 @@ function reachTimed(w: World, b: Planned, brokenAt: Map<number, number>, echo = 
     for (let k = 1; k < b.range; k++) {
       const x = b.x + DX[d]! * k;
       const y = b.y + DY[d]! * k;
-      if (isWall(w, x, y)) break;
+      if (wallIn(w, x, y, t)) break;
       const i = y * w.W + x;
       // Crumbling now (or broken by a blast before this one): absorbs flames while it crumbles, open after (and a
       // blast in the very steps it goes is taken to get through: the brick goes first in a step).
@@ -260,27 +444,38 @@ function reachTimed(w: World, b: Planned, brokenAt: Map<number, number>, echo = 
 export function burnsFor(w: World, viewer?: Player, extra: readonly Planned[] = [], detonate = false): Burns {
   const out = burnsNew(w.W * w.H);
   // `detonate`: as if the viewer set its remote bombs off now.
-  const list: Planned[] = [...w.bombs.map((b) => {
-    const pl = plannedOf(w, b, viewer);
-    if (detonate && b.kind === 'remote' && viewer && (b.by ?? -1) === viewer.id) pl.t = 0;
-    return pl;
-  }), ...extra.map((e) => ({ ...e }))];
-  const cells = list.map((b) => reach(w, b.x, b.y, b.range, b.pierce, b.side));
-  // Chains: a bomb a blast reaches goes off a moment later.
+  const list: Planned[] = [...w.bombs.map((b) => plannedOf(w, b, viewer, detonate && b.kind === 'remote' && !!viewer && (b.by ?? -1) === viewer.id)),
+    ...extra.map((e) => ({ ...e }))];
+  // A bomb on the move rides into flames still burning: it goes off a moment later, there.
+  for (const b of list) {
+    if (!b.track) continue;
+    for (const e of b.track) {
+      if (e.t >= b.t) break;
+      if (w.explosions.some((x) => x.t > e.t && x.cells.some((c) => c.y * w.W + c.x === e.c))) {
+        b.t = Math.min(b.t, e.t + CHAIN_DELAY);
+        break;
+      }
+    }
+    placeAt(w, b);
+  }
+  // Chains: a bomb a blast reaches goes off a moment later (one on the move: where it is when the blast comes, or
+  // when it rides into the flames while they burn).
+  let cells = list.map((b) => reach(w, b.x, b.y, b.range, b.pierce, b.side));
   for (let pass = 0; pass < list.length; pass++) {
     let changed = false;
     list.forEach((a, ai) => {
-      for (const c of cells[ai]!) {
-        list.forEach((b, bi) => {
-          if (bi === ai || b.y * w.W + b.x !== c) return;
-          if (b.t > a.t + CHAIN_DELAY) {
-            b.t = a.t + CHAIN_DELAY;
-            changed = true;
-          }
-        });
-      }
+      const hit = new Set(cells[ai]!);
+      list.forEach((b, bi) => {
+        if (bi === ai) return;
+        const at = intoFlames(w, b, hit, a.t) + CHAIN_DELAY;
+        if (at >= b.t) return;
+        b.t = at;
+        changed = true;
+      });
     });
     if (!changed) break;
+    for (const b of list) if (b.track) placeAt(w, b);
+    cells = list.map((b) => reach(w, b.x, b.y, b.range, b.pierce, b.side));
   }
   // In the order they go off: each blast's flames, knowing the bricks the ones before it broke.
   const brokenAt = out.broken;
@@ -322,7 +517,7 @@ export function burnsFor(w: World, viewer?: Player, extra: readonly Planned[] = 
       t += SD_INTERVAL;
     }
   }
-  for (const tr of w.hazards.trains?.list ?? []) {
+  for (const tr of trainsAhead(w)) {
     // The train runs right to left: over a cell from when its head is one short of it until its tail is one past.
     const go = Math.max(0, tr.warn);
     for (let x = 1; x < w.W - 1; x++) {
@@ -331,7 +526,60 @@ export function burnsFor(w: World, viewer?: Player, extra: readonly Planned[] = 
       if (z > 0) addBurn(out, tr.row * w.W + x, Math.max(0, a), z);
     }
   }
+  const belt = w.hazards.belt;
+  if (belt) for (let i = 0; i < belt.dirs.length; i++) if (belt.dirs[i]! >= 0) out.noStay[i] = 1;
+  // Bombs on the move are in the way of the cells they get to, while they are on them (until they go off).
+  for (const b of list) {
+    if (!b.track) continue;
+    b.track.forEach((e, k) => {
+      if (e.t >= b.t) return;
+      const until = Math.min(b.t, b.track![k + 1]?.t ?? b.t);
+      const at = out.busy.get(e.c) ?? [];
+      at.push([e.t, until]);
+      out.busy.set(e.c, at);
+    });
+  }
+  shoveBurns(w, out, viewer);
   return out;
+}
+
+/**
+ * A meteor's shockwave (hazards.ts): it throws cadets back, further the closer they are, unless a wall or brick
+ * stands in between. A cell it would throw one from into fire or deadly floor counts as burning as it lands (owner,
+ * 2026-12-17: bots were thrown into their own flames).
+ */
+function shoveBurns(w: World, out: Burns, viewer?: Player): void {
+  for (const tg of w.telegraphs) {
+    if (tg.style !== 'asteroid' || !tg.knockback || tg.fired || !tg.cells.length) continue;
+    const cx = tg.cells.reduce((a, c) => a + c.x, 0) / tg.cells.length;
+    const cy = tg.cells.reduce((a, c) => a + c.y, 0) / tg.cells.length;
+    const R = tg.kbRadius ?? 1.8;
+    const D = tg.kbDist ?? 2;
+    const cut = viewer && hasSpecial(viewer.load, 'magnet') ? 1 - SPECIAL_NUMBERS.knockbackCut(viewer.load.cat.move) : 1;
+    for (let y = Math.max(1, Math.floor(cy - R)); y <= Math.min(w.H - 2, Math.ceil(cy + R)); y++) {
+      for (let x = Math.max(1, Math.floor(cx - R)); x <= Math.min(w.W - 2, Math.ceil(cx + R)); x++) {
+        const dx = x - cx;
+        const dy = y - cy;
+        const d = Math.hypot(dx, dy);
+        if (d >= R || d < 0.25 || (tg.kbWalls && !lineOfSight(w, cx, cy, x, y, true))) continue;
+        const dist = (0.5 + ((R - d) / R) * (D - 0.5)) * cut;
+        const dir: Dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 1 : 3) : dy > 0 ? 2 : 0;
+        // The cells it is thrown over, until something solid stops it (9 tiles a second: player.ts).
+        let bad = false;
+        for (let k = 1; k <= Math.ceil(dist - 0.1) && !bad; k++) {
+          const nx = x + DX[dir]! * k;
+          const ny = y + DY[dir]! * k;
+          const j = ny * w.W + nx;
+          if (isWall(w, nx, ny) || (w.tiles[j] === Tile.Soft && !(viewer && hasSpecial(viewer.load, 'wallpass'))) ||
+            w.bombs.some((b) => Math.round(b.x) === nx && Math.round(b.y) === ny && !viewer?.passBombs.has(b.id))) break;
+          // Thrown there, it needs a moment to get away again: fire there soon after counts too.
+          const at = tg.t + k / 9;
+          bad = !!(w.hazards.toxic?.[j] || w.hazards.beamCells?.[j]) || burnsWhile(out, j, at - 0.1, at + 1.4, 0.05);
+        }
+        if (bad) addBurn(out, y * w.W + x, Math.max(0, tg.t - 0.1), tg.t + 0.15);
+      }
+    }
+  }
 }
 
 /** When each cell next burns (seconds from now; Infinity: not that anyone can see). */
@@ -358,11 +606,11 @@ function withBomb(w: World, base: Burns, bomb: Planned, viewer?: Player): Burns 
   }
   const hit = new Set(main.burned);
   for (const b of w.bombs) {
-    const i = Math.round(b.y) * w.W + Math.round(b.x);
-    if (!hit.has(i)) continue;
     const pl = plannedOf(w, b, viewer);
-    if (pl.t <= bomb.t + CHAIN_DELAY) continue;
-    pl.t = bomb.t + CHAIN_DELAY;
+    const at = intoFlames(w, pl, hit, bomb.t) + CHAIN_DELAY;
+    if (at >= pl.t) continue;
+    pl.t = at;
+    placeAt(w, pl);
     for (const c of reachTimed(w, pl, out.broken).burned) addBurn(out, c, pl.t, pl.t + FLAME_LIFE);
   }
   return out;
@@ -390,15 +638,74 @@ function pace(p: Player): number {
   return Math.max(0.5, s);
 }
 
-/** Seconds it takes to cross cell i: sludge and, with Wall Passer, bricks slow it; a little slack for turns. */
-function crossTime(w: World, p: Player, i: number, speed: number): number {
-  let t = 1 / speed;
+/** On ice it takes a little longer than its speed says, besides starting and turning (iceLoss): choice. */
+const ICE_SLACK = 1.12;
+
+/**
+ * Seconds it takes to cross cell i, heading `dir` when known: a belt speeds it along and slows it against it
+ * (player.ts; the slower when the way isn't known), sludge and, with Wall Passer, bricks slow it, ice takes longer;
+ * a little slack for turns.
+ */
+function crossTime(w: World, p: Player, i: number, speed: number, dir?: Dir): number {
+  let s = speed;
+  const belt = w.hazards.belt;
+  const bd = belt ? (belt.dirs[i] ?? -1) : -1;
+  if (belt && bd >= 0) {
+    const against = Math.max(speed * 0.35, speed - belt.speed * 0.8);
+    s = dir === undefined || dir === (bd + 2) % 4 ? against : dir === bd ? speed + belt.speed : speed;
+  }
+  let t = 1 / s;
   if (w.hazards.toxic?.[i] === 1) t /= 1 - TOXIC_SLOW;
   if ((w.tiles[i] === Tile.Soft || w.collapse.has(i)) && hasSpecial(p.load, 'wallpass')) t /= SPECIAL_NUMBERS.wallpassSpeed(p.load.cat.move);
+  if (onIce(w, p)) t *= ICE_SLACK;
   return t * 1.06 + 0.01;
 }
 
-/** Cells nothing can stand on or walk through, for this cadet (walls, bricks, bombs it has left, deadly floor). */
+/** It slides on this arena's ice (Magnet skates turn plain ice into floor: player.ts). */
+const onIce = (w: World, p: Player) => !!w.hazards.ice && !hasSpecial(p.load, 'magnet');
+
+/**
+ * On ice, the time a step loses to the slide (choice): getting going from a standstill, turning (stopping one way and
+ * getting going the other), turning right round; nothing going on straight. `inDir`: the way it was going (-1: still).
+ */
+function iceLoss(w: World, p: Player, inDir: number, dir: Dir, speed: number): number {
+  const ice = w.hazards.ice;
+  if (!ice || !onIce(w, p) || inDir === dir) return 0;
+  const k = speed / ice.accel;
+  return inDir < 0 ? k * 0.5 : inDir === (dir + 2) % 4 ? k * 2 : k;
+}
+
+/** The way it is sliding now, on ice (-1: still, or not on ice). */
+function slideDir(w: World, p: Player): number {
+  if (!onIce(w, p) || Math.hypot(p.mvx, p.mvy) < 1) return -1;
+  return Math.abs(p.mvx) >= Math.abs(p.mvy) ? (p.mvx > 0 ? 1 : 3) : p.mvy > 0 ? 2 : 0;
+}
+
+/** The way from cell c to the next cell n. */
+function stepDir(w: World, c: number, n: number): Dir {
+  const dx = (n % w.W) - (c % w.W);
+  const dy = Math.floor(n / w.W) - Math.floor(c / w.W);
+  return dx > 0 ? 1 : dx < 0 ? 3 : dy > 0 ? 2 : 0;
+}
+
+const padCells = new WeakMap<World, { pads: World['hazards']['pads']; at: Map<number, number> }>();
+/** The teleport pad on cell i, if any (its id). */
+function padAt(w: World, i: number): number | undefined {
+  const pads = w.hazards.pads;
+  if (!pads.length) return undefined;
+  let c = padCells.get(w);
+  if (!c || c.pads !== pads) {
+    c = { pads, at: new Map(pads.map((pd) => [pd.y * w.W + pd.x, pd.id])) };
+    padCells.set(w, c);
+  }
+  return c.at.get(i);
+}
+
+/**
+ * Cells nothing can stand on or walk through, for this cadet (walls, bricks, bombs it has left, deadly floor), and
+ * teleport pads but the one it has just come out of (choice, 2026-12-17: one stepped on unawares threw it somewhere
+ * it hadn't looked, and it played teleport arenas badly).
+ */
 function blockedFor(w: World, p: Player, i: number): boolean {
   const t = w.tiles[i];
   if (t === Tile.Border || t === Tile.Hard || t === Tile.Emitter) return true;
@@ -407,6 +714,8 @@ function blockedFor(w: World, p: Player, i: number): boolean {
   if (t === Tile.Soft && !phase) return true;
   if (w.collapse.has(i) && !phase) return true;
   if (w.hazards.toxic?.[i] || w.hazards.beamCells?.[i]) return true;
+  const pad = padAt(w, i);
+  if (pad !== undefined && pad !== p.padLock) return true;
   const x = i % w.W;
   const y = (i - x) / w.W;
   return w.bombs.some((b) => Math.round(b.x) === x && Math.round(b.y) === y && !p.passBombs.has(b.id));
@@ -451,6 +760,9 @@ function bfs(w: World, p: Player, b: Burns, o: SearchOpts, visit: (i: number, st
   const depth = new Int16Array(N);
   const time = new Float32Array(N);
   const spare = new Float32Array(N);
+  // On ice: the way it was going into each cell (its slide where it starts), for what turning costs.
+  const inDir = new Int8Array(N).fill(-1);
+  inDir[start] = o.from === undefined ? slideDir(w, p) : -1;
   prev[start] = start;
   spare[start] = Infinity;
   time[start] = o.t0 ?? 0;
@@ -476,11 +788,13 @@ function bfs(w: World, p: Player, b: Burns, o: SearchOpts, visit: (i: number, st
       if (c === here && o.from === undefined) {
         const along = (p.x - cx) * DX[dir]! + (p.y - cy) * DY[dir]!;
         const across = Math.abs((p.x - cx) * DY[dir]!) + Math.abs((p.y - cy) * DX[dir]!);
-        enter = (Math.max(0, 0.5 - along) + across) * crossTime(w, p, c, speed);
-      } else enter = time[c]! + crossTime(w, p, c, speed) / 2;
-      const half = crossTime(w, p, n, speed) / 2;
+        enter = (Math.max(0, 0.5 - along) + across) * crossTime(w, p, c, speed, dir as Dir);
+      } else enter = time[c]! + crossTime(w, p, c, speed, dir as Dir) / 2;
+      enter += iceLoss(w, p, inDir[c]!, dir as Dir, speed);
+      const half = crossTime(w, p, n, speed, dir as Dir) / 2;
       const leave = enter + 2 * half;
-      if (burnsWhile(b, n, enter, leave, o.margin)) continue;
+      if (burnsWhile(b, n, enter, leave, o.margin) || busyWhile(b, n, enter, leave)) continue;
+      inDir[n] = dir;
       prev[n] = c;
       depth[n] = d + 1;
       time[n] = enter + half;
@@ -510,7 +824,9 @@ function entries(w: World, p: Player, path: readonly number[]): { c: number; t: 
   let c = cellOf(w, p);
   const out = [{ c, t: 0 }];
   let t = 0;
+  let inDir = slideDir(w, p);
   for (const [k, n] of (path[0] === c ? path.slice(1) : path).entries()) {
+    const d = stepDir(w, c, n);
     let enter: number;
     if (k === 0) {
       const cx = c % w.W;
@@ -519,10 +835,12 @@ function entries(w: World, p: Player, path: readonly number[]): { c: number; t: 
       const dy = Math.floor(n / w.W) - cy;
       const along = (p.x - cx) * dx + (p.y - cy) * dy;
       const across = Math.abs((p.x - cx) * dy) + Math.abs((p.y - cy) * dx);
-      enter = (Math.max(0, 0.5 - along) + across) * crossTime(w, p, c, speed);
-    } else enter = t + crossTime(w, p, c, speed) / 2;
+      enter = (Math.max(0, 0.5 - along) + across) * crossTime(w, p, c, speed, d);
+    } else enter = t + crossTime(w, p, c, speed, d) / 2;
+    enter += iceLoss(w, p, inDir, d, speed);
+    inDir = d;
     out.push({ c: n, t: enter });
-    t = enter + crossTime(w, p, n, speed) / 2;
+    t = enter + crossTime(w, p, n, speed, d) / 2;
     c = n;
   }
   return out;
@@ -594,7 +912,7 @@ function curseCells(w: World, p: Player): Set<number> | undefined {
  */
 function escapes(w: World, p: Player, b: Burns, foes: Player[], o: Partial<SearchOpts> = {}, stayOn: Burns = b): Route[] {
   const lv = p.bot?.level ?? 'normal';
-  const margin = o.margin ?? MARGIN[lv];
+  const margin = o.margin ?? marginOf(w, p);
   const max = lv === 'hard' ? 10 : 1;
   const opts: SearchOpts = { limit: 16, margin, ...o };
   let n = 0;
@@ -630,15 +948,17 @@ function escapes(w: World, p: Player, b: Burns, foes: Player[], o: Partial<Searc
  * nor burns it on the way, nor leaves it stuck at the end with no other way out.
  */
 function holds(w: World, p: Player, b: Burns, r: Route, foes: Player[], from: number | undefined, t0 = 0): boolean {
-  const lv = p.bot?.level ?? 'normal';
   const on = new Map<number, number>();
   {
     // When it passes each cell of the way.
     const speed = pace(p);
     let t = t0;
     let c = from ?? cellOf(w, p);
+    let inDir = from === undefined ? slideDir(w, p) : -1;
     for (const n of r.path) {
-      t += (crossTime(w, p, c, speed) + crossTime(w, p, n, speed)) / 2;
+      const d = stepDir(w, c, n);
+      t += (crossTime(w, p, c, speed, d) + crossTime(w, p, n, speed, d)) / 2 + iceLoss(w, p, inDir, d, speed);
+      inDir = d;
       on.set(n, t);
       c = n;
     }
@@ -657,10 +977,10 @@ function holds(w: World, p: Player, b: Burns, r: Route, foes: Player[], from: nu
       if (passed !== undefined && passed < sp.time - 0.1) continue;
       if (passed !== undefined || s === r.end) return false;
       const bb = withBomb(w, b, theirs, p);
-      if (!pathOkFrom(w, p, r.path, bb, MARGIN[lv] * 0.5, from, t0)) return false;
-      if (stayable(bb, r.end, r.time, MARGIN[lv] * 0.5)) continue;
+      if (!pathOkFrom(w, p, r.path, bb, marginOf(w, p) * 0.5, from, t0)) return false;
+      if (stayable(bb, r.end, r.time, marginOf(w, p) * 0.5)) continue;
       // Stuck at the end: is there a way on from there in time?
-      const on2 = search(w, p, bb, (i, _st, t) => stayable(bb, i, t, MARGIN[lv] * 0.5), { from: r.end, t0: r.time, limit: 10, margin: MARGIN[lv] * 0.5, blocked: new Set([s]) });
+      const on2 = search(w, p, bb, (i, _st, t) => stayable(bb, i, t, marginOf(w, p) * 0.5), { from: r.end, t0: r.time, limit: 10, margin: marginOf(w, p) * 0.5, blocked: new Set([s]) });
       if (!on2) return false;
     }
   }
@@ -683,10 +1003,9 @@ function escape(w: World, p: Player, b: Burns, foes: Player[], o: Partial<Search
  * while the blasts around it may open a way out.
  */
 function hide(w: World, p: Player, b: Burns): Route | null {
-  const lv = p.bot?.level ?? 'normal';
   let best = -1;
   let latest = -Infinity;
-  const opts: SearchOpts = { limit: 12, margin: MARGIN[lv] * 0.3 };
+  const opts: SearchOpts = { limit: 12, margin: marginOf(w, p) * 0.3 };
   search(w, p, b, (i, _s, t) => {
     const n = nextBurn(b, i, t);
     if (n > latest) {
@@ -710,11 +1029,12 @@ function canFlee(w: World, p: Player, base: Burns, foes: Player[], at = cellOf(w
   const b = burnsFor(w, p, [mine]);
   const bw = wary === base ? b : waryOf(w, p, b, foes);
   const from = at === cellOf(w, p) ? undefined : at;
-  const ok = (r: Route) => r.time <= mine.t - SPARE[lv] && r.spare >= SPARE[lv] * 0.5;
+  const spare = SPARE[lv] + (onIce(w, p) ? ICE_SPARE : 0);
+  const ok = (r: Route) => r.time <= mine.t - spare && r.spare >= spare * 0.5;
   // Hard: to a cell safe even if every opponent laid a bomb where they stand.
   // Sudden death: somewhere the steel leaves alone until well after its blast.
   const calm = mine.t + FLAME_LIFE + STEEL_SPARE;
-  const all = escapes(w, p, b, foes, { ...(from !== undefined ? { from } : {}), margin: MARGIN[lv], calm }, bw).filter(ok);
+  const all = escapes(w, p, b, foes, { ...(from !== undefined ? { from } : {}), margin: marginOf(w, p), calm }, bw).filter(ok);
   if (lv !== 'hard') return all[0] ?? null;
   return all.find((r) => holds(w, p, b, r, foes, from)) ?? null;
 }
@@ -796,8 +1116,18 @@ export function botInput(w: World, p: Player, dt: number, side: (q: Player) => n
   brain.think -= dt;
   // In danger: get out first, whatever it was doing (Easy notices only when it next thinks). It keeps to its way out
   // while that still works, and looks again every step when it doesn't.
-  const margin = MARGIN[lv];
-  const threatened = !stayable(burns, here, 0, margin * 0.5);
+  const margin = marginOf(w, p);
+  // Knocked back, teleported, or carried off its way (a belt, ice): its way no longer starts where it is, so it works
+  // out a new one.
+  const next = brain.path[0];
+  if (next !== undefined && Math.abs((next % w.W) - (here % w.W)) + Math.abs(Math.floor(next / w.W) - Math.floor(here / w.W)) > 1) {
+    brain.path = [];
+    brain.layAtEnd = false;
+    if (brain.goal !== 'flee') brain.goal = 'idle';
+    brain.think = Math.min(brain.think, 0);
+  }
+  // (Crossing a belt is no danger: only staying on one is.)
+  const threatened = !stayable(burns, here, 0, margin * 0.5, 0, false);
   // Easy notices danger only when it next thinks, unless it is close (no bot is ever caught by its own bombs).
   if (threatened && (lv !== 'easy' || brain.think <= 0 || brain.goal === 'flee' || burns.first[here]! < 1.2)) {
     // (A way that has come to cross the curse, say one its own blast just knocked out of a brick, is worked out again.)
@@ -847,7 +1177,7 @@ export function botInput(w: World, p: Player, dt: number, side: (q: Player) => n
   }
   if (brain.think <= 0 && brain.goal !== 'flee') {
     brain.think = THINK[lv] * w.rng.range(0.8, 1.2);
-    const plan = p.curse === 'drop' ? null : decide(w, p, burns, wary(), foes, side, avoid);
+    const plan = p.curse === 'drop' ? null : breathe(w, p, burns, margin, foes, wary()) ?? decide(w, p, burns, wary(), foes, side, avoid);
     if (plan) {
       brain.path = plan.path;
       brain.goal = plan.goal;
@@ -871,7 +1201,11 @@ export function botInput(w: World, p: Player, dt: number, side: (q: Player) => n
   }
   // Arrived: lay the bomb it came to lay if it can still get away (Easy now and then doesn't check), then it flees.
   // No way out from here after all: it thinks of something else, a moment later.
-  if (!brain.path.length && brain.layAtEnd) {
+  // On ice it first comes to a stop (a bomb laid sliding past would be left behind its way out), and neither there nor
+  // on a belt (it carries anyone standing still) does it lay one in a step that would take it over into the next cell:
+  // the bomb goes down where it is after the step.
+  const sliding = onIce(w, p) && Math.hypot(p.mvx, p.mvy) > 0.6;
+  if (!brain.path.length && brain.layAtEnd && !sliding && staysPut(w, p)) {
     brain.layAtEnd = false;
     brain.goal = 'idle';
     if (canLayHere(w, p)) {
@@ -902,6 +1236,20 @@ export function botInput(w: World, p: Player, dt: number, side: (q: Player) => n
     brain.think = Math.min(brain.think, 0);
   }
   return { ...NO_INPUT, ...mv, bomb, specialDown: special };
+}
+
+/** Still on the same cell after a step standing still (ice keeps it sliding, a belt carries it: player.ts). */
+function staysPut(w: World, p: Player): boolean {
+  let vx = onIce(w, p) ? p.mvx : 0;
+  let vy = onIce(w, p) ? p.mvy : 0;
+  const bd = w.hazards.belt?.dirs[cellOf(w, p)] ?? -1;
+  if (bd >= 0 && !onIce(w, p)) {
+    vx = DX[bd]! * w.hazards.belt!.speed;
+    vy = DY[bd]! * w.hazards.belt!.speed;
+  }
+  const nx = p.x + vx * STEP * 2;
+  const ny = p.y + vy * STEP * 2;
+  return Math.round(nx) === Math.round(p.x) && Math.round(ny) === Math.round(p.y);
 }
 
 /** It can lay a bomb on the cell it stands on now. */
@@ -937,8 +1285,10 @@ function pathOkFrom(w: World, p: Player, path: number[], b: Burns, margin: numbe
   let t = t0;
   // Already over the edge into the way's first cell (not yet at its middle): that cell is where it is now.
   const ahead = from === undefined && path[0] === c ? path.slice(1) : path;
+  let inDir = from === undefined ? slideDir(w, p) : -1;
   for (const [k, n] of ahead.entries()) {
     if (blockedFor(w, p, n)) return false;
+    const d = stepDir(w, c, n);
     let enter: number;
     if (k === 0 && from === undefined) {
       const cx = c % w.W;
@@ -947,15 +1297,128 @@ function pathOkFrom(w: World, p: Player, path: number[], b: Burns, margin: numbe
       const dy = Math.floor(n / w.W) - cy;
       const along = (p.x - cx) * dx + (p.y - cy) * dy;
       const across = Math.abs((p.x - cx) * dy) + Math.abs((p.y - cy) * dx);
-      enter = (Math.max(0, 0.5 - along) + across) * crossTime(w, p, c, speed);
-    } else enter = t + crossTime(w, p, c, speed) / 2;
-    const half = crossTime(w, p, n, speed) / 2;
-    if (burnsWhile(b, n, enter, enter + 2 * half, margin)) return false;
+      enter = (Math.max(0, 0.5 - along) + across) * crossTime(w, p, c, speed, d);
+    } else enter = t + crossTime(w, p, c, speed, d) / 2;
+    enter += iceLoss(w, p, inDir, d, speed);
+    inDir = d;
+    const half = crossTime(w, p, n, speed, d) / 2;
+    if (burnsWhile(b, n, enter, enter + 2 * half, margin) || busyWhile(b, n, enter, enter + 2 * half)) return false;
     t = enter + half;
     c = n;
   }
   return true;
 }
+
+/**
+ * It goes for air once what it has left is down to twice what the way to a bubble takes, plus this share of a full
+ * tank (choice: room for the bombs it may have to get out of the way of on the way there).
+ */
+const AIR_SPARE = 0.4;
+
+/**
+ * Water (owner, 2026-12-17: bots drowned): once its tank is down to about what the way to the nearest air bubble
+ * takes (with time to spare), it goes there, and in one it stays until the tank is nearly full. Null when it has air
+ * enough.
+ */
+function breathe(w: World, p: Player, burns: Burns, margin: number, foes: Player[], wary: Burns): Plan | null {
+  const water = w.hazards.water;
+  if (!water?.pockets?.length) return null;
+  const left = oxygenOf(w, p);
+  const brain = p.bot;
+  if (inAirAt(w, Math.round(p.x), Math.round(p.y))) {
+    if (brain) delete brain.airAt;
+    return left < water.total * 0.92 ? { path: [], goal: 'air', lay: false } : null;
+  }
+  if (left > water.total * 0.8) return null;
+  const spare = Math.max(8, water.total * AIR_SPARE);
+  const isAir = (i: number) => inAirAt(w, i % w.W, Math.floor(i / w.W));
+  // On its way to one (getting out of a blast's way included): the same bubble cell, by whatever way is safe now
+  // (bubbles are where everyone goes, and the bombs with them: switching between bubbles and ways it got to none).
+  const end = brain?.airAt;
+  const same = end !== undefined && isAir(end) ? search(w, p, burns, (i) => i === end, { limit: 60, margin }) : null;
+  if (same) return { path: same.path, goal: 'air', lay: false };
+  // No safe way to it now: it looks again, every bubble.
+  if (brain) delete brain.airAt;
+  // A bubble it can stay in with no opponent by it (one waiting there could trap it); else one it can stay in; else
+  // one it can get to safely for now (if a blast is coming to it, it gets out of the way there and comes back: that
+  // beats going off anywhere else with the air running out).
+  const clear = (i: number) => foes.every((q) => Math.abs(Math.round(q.x) - (i % w.W)) + Math.abs(Math.round(q.y) - Math.floor(i / w.W)) > 2);
+  const air = search(w, p, burns, (i, _s, t) => isAir(i) && clear(i) && stayable(burns, i, t, margin), { limit: 60, margin }) ??
+    search(w, p, burns, (i, _s, t) => isAir(i) && stayable(burns, i, t, margin), { limit: 60, margin }) ??
+    search(w, p, burns, (i) => isAir(i), { limit: 60, margin });
+  if (air) {
+    if (left >= air.time * 2 + spare) return null;
+    if (brain) brain.airAt = air.end;
+    return { path: air.path, goal: 'air', lay: false };
+  }
+  const dig = digToAir(w, p, burns, left, spare, foes, wary);
+  if (dig) return dig;
+  // It needs air and there is no safe way to any for now: it waits for one where it is (rather than going off).
+  return left < spare ? { path: [], goal: 'air', lay: false } : null;
+}
+
+/** A brick in the way to air costs this much more than a step (s): its bomb's fuse, getting clear, the crumbling. */
+const DIG_TIME = 3.2;
+
+/**
+ * Bricks between it and every air bubble (owner, 2026-12-17: an arena's bubbles are mostly walled in by them): the
+ * way there through the fewest steps, bricks and all; once the air left is down to about what digging along it takes,
+ * it blasts the first brick on it, from the cell before it, if it can get clear of its bomb there.
+ */
+function digToAir(w: World, p: Player, burns: Burns, left: number, spare: number, foes: Player[], wary: Burns): Plan | null {
+  if (p.curse === 'nobomb') return null;
+  const N = w.W * w.H;
+  const here = cellOf(w, p);
+  const prev = new Int32Array(N).fill(-1);
+  prev[here] = here;
+  const q = [here];
+  let goal = -1;
+  for (let h = 0; h < q.length && goal < 0; h++) {
+    const c = q[h]!;
+    const cx = c % w.W;
+    const cy = (c - cx) / w.W;
+    for (let d = 0; d < 4; d++) {
+      const n = (cy + DY[d]!) * w.W + cx + DX[d]!;
+      if (prev[n] !== -1 || (w.tiles[n] !== Tile.Soft && blockedFor(w, p, n))) continue;
+      prev[n] = c;
+      if (inAirAt(w, n % w.W, Math.floor(n / w.W))) {
+        goal = n;
+        break;
+      }
+      q.push(n);
+    }
+  }
+  if (goal < 0) return null;
+  const way: number[] = [];
+  for (let k = goal; k !== here; k = prev[k]!) way.unshift(k);
+  const bricks = way.filter((c) => w.tiles[c] === Tile.Soft).length;
+  if (left > ((way.length * 1.06) / pace(p) + bricks * DIG_TIME) * 1.5 + spare) return null;
+  const first = way.findIndex((c) => w.tiles[c] === Tile.Soft);
+  if (first < 0) return null;
+  // Where to blast it from: a cell on the way before it its flames reach it from (the nearest first), one it can get
+  // clear of its bomb from. With no bomb to hand yet, it goes and waits there.
+  const brick = way[first]!;
+  const before = [here, ...way.slice(0, first)].reverse();
+  const reaches = (c: number) => {
+    const bx = brick % w.W;
+    const by = Math.floor(brick / w.W);
+    const cx = c % w.W;
+    const cy = Math.floor(c / w.W);
+    const row = by === cy;
+    if ((!row && bx !== cx) || Math.abs(bx - cx) + Math.abs(by - cy) >= (p.curse === 'tiny' ? 2 : p.load.range)) return false;
+    // A straight run of the way from there to the brick: nothing in between to stop the flames.
+    return before.slice(0, before.indexOf(c)).every((k) => (row ? Math.floor(k / w.W) === cy : k % w.W === cx));
+  };
+  const armed = canLayAny(w, p);
+  const spot = before.filter(reaches).find((c) => !armed || canFlee(w, p, burns, foes, c, wary));
+  if (spot === undefined) return null;
+  if (spot === here) return { path: [], goal: 'brick', lay: true };
+  const go = search(w, p, burns, (i) => i === spot, { limit: 40, margin: marginOf(w, p) });
+  return go ? { path: go.path, goal: 'brick', lay: true } : null;
+}
+
+/** What it sets out to do: a way to walk, why, and whether it lays a bomb at its end. */
+type Plan = { path: number[]; goal: BotBrain['goal']; lay: boolean };
 
 /**
  * What to do next. Hard: a bomb that leaves an opponent no way out, then power-ups, then going after the others
@@ -968,7 +1431,7 @@ function decide(w: World, p: Player, burns: Burns, wary: Burns, foes: Player[], 
   const lv: Level = p.bot!.level;
   const look = LOOK[lv];
   const here = cellOf(w, p);
-  const margin = MARGIN[lv];
+  const margin = marginOf(w, p);
   // Going about its business it keeps off cells someone else's remote bomb reaches (Normal and Hard; fleeing, it may
   // cross them quickly) and off cells next to a cursed cadet.
   const keepOff = new Set<number>(avoid ?? []);
@@ -1088,6 +1551,7 @@ function steer(w: World, p: Player, brain: BotBrain, burns: Burns): Pick<Input, 
   // Close enough to a cell's centre to count as there: within what it moves in a step (or it would stall short of it).
   const dead = Math.max(0.04, speed / 60);
   const near = Math.max(0.08, dead * 1.25);
+  const slides = onIce(w, p);
   while (brain.path.length) {
     const n = brain.path[0]!;
     const nx = n % w.W;
@@ -1096,6 +1560,16 @@ function steer(w: World, p: Player, brain: BotBrain, burns: Burns): Pick<Input, 
       brain.path.shift();
       continue;
     }
+    // On ice it can't stop dead on the middle of every cell on its way: one it is in counts once it is lined up for
+    // the next step (corner sliding takes it round the turn: player.ts).
+    const after = brain.path[1];
+    if (slides && after !== undefined && Math.round(p.x) === nx && Math.round(p.y) === ny) {
+      const d = stepDir(w, n, after);
+      if ((d === 1 || d === 3 ? Math.abs(p.y - ny) : Math.abs(p.x - nx)) < 0.3) {
+        brain.path.shift();
+        continue;
+      }
+    }
     break;
   }
   const n = brain.path[0];
@@ -1103,7 +1577,25 @@ function steer(w: World, p: Player, brain: BotBrain, burns: Burns): Pick<Input, 
   // Nowhere to go: settle on the middle of its own cell.
   const tx = n === undefined ? here % w.W : n % w.W;
   const ty = n === undefined ? Math.floor(here / w.W) : Math.floor(n / w.W);
-  if (n !== undefined && n !== here && brain.goal !== 'flee' && burnsWhile(burns, n, 0, 1.2 / speed, MARGIN[brain.level])) return { dir: null, mx: 0, my: 0 };
+  const ice = onIce(w, p) ? w.hazards.ice : null;
+  // It waits rather than step into a flame about to come (on ice, looking further ahead: it takes a while to stop).
+  const look = 1.2 / speed + (ice ? speed / ice.accel : 0);
+  const wait = n !== undefined && n !== here && brain.goal !== 'flee' && burnsWhile(burns, n, 0, look, marginOf(w, p));
+  if (ice) {
+    // On ice: it steers its slide, and waiting means stopping where it is.
+    const goOn = !wait && n !== undefined && brain.path[1] !== undefined && stepDir(w, n, brain.path[1]) === stepDir(w, here, n) && n !== here;
+    const mv = steerIce(p, wait ? here % w.W : tx, wait ? Math.floor(here / w.W) : ty, goOn, speed, ice);
+    let { mx, my } = mv;
+    if (mx === 0 && my === 0) return { dir: null, mx: 0, my: 0 };
+    let dir: Dir = Math.abs(mx) >= Math.abs(my) && mx !== 0 ? (mx > 0 ? 1 : 3) : (my > 0 ? 2 : 0);
+    if (p.curse === 'reverse') {
+      mx = -mx;
+      my = -my;
+      dir = ((dir + 2) % 4) as Dir;
+    }
+    return { dir, mx, my };
+  }
+  if (wait) return { dir: null, mx: 0, my: 0 };
   const dx = tx - p.x;
   const dy = ty - p.y;
   // Into the next cell along one axis, lined up on the other first: no cutting corners, and never pressing into a
@@ -1123,4 +1615,52 @@ function steer(w: World, p: Player, brain: BotBrain, burns: Burns): Pick<Input, 
     dir = ((dir + 2) % 4) as Dir;
   }
   return { dir, mx, my };
+}
+
+/**
+ * Steering on ice (owner: momentum in any direction): of the nine presses, the one that brings its speed closest to
+ * the speed it wants: towards the middle of cell (tx, ty), slowing in time to stop there unless its way goes straight
+ * on (`goOn`). Pressing against the slide brakes much harder than letting go (player.ts: accel against decel).
+ */
+function steerIce(p: Player, tx: number, ty: number, goOn: boolean, speed: number, ice: { accel: number; decel: number }): { mx: number; my: number } {
+  const brake = ice.accel * 0.7;
+  const dx = tx - p.x;
+  const dy = ty - p.y;
+  const horiz = Math.abs(dx) >= Math.abs(dy);
+  const want = (d: number, along: boolean) => (along && goOn ? Math.sign(d) * speed : Math.sign(d) * Math.min(speed, Math.sqrt(2 * brake * Math.abs(d))));
+  const vx = want(dx, horiz);
+  const vy = want(dy, !horiz);
+  let best = { mx: 0, my: 0 };
+  let cost = Infinity;
+  for (const mx of [-1, 0, 1]) {
+    for (const my of [-1, 0, 1]) {
+      let nvx = p.mvx;
+      let nvy = p.mvy;
+      if (mx || my) {
+        const len = Math.hypot(mx, my);
+        const ddx = (mx / len) * speed - nvx;
+        const ddy = (my / len) * speed - nvy;
+        const dl = Math.hypot(ddx, ddy);
+        const st = ice.accel * STEP;
+        if (dl <= st) {
+          nvx += ddx;
+          nvy += ddy;
+        } else {
+          nvx += (ddx / dl) * st;
+          nvy += (ddy / dl) * st;
+        }
+      } else {
+        const sp = Math.hypot(nvx, nvy);
+        const k = sp > 0 ? Math.max(0, sp - ice.decel * STEP) / sp : 0;
+        nvx *= k;
+        nvy *= k;
+      }
+      const c = (nvx - vx) ** 2 + (nvy - vy) ** 2;
+      if (c < cost - 1e-9) {
+        cost = c;
+        best = { mx, my };
+      }
+    }
+  }
+  return best;
 }

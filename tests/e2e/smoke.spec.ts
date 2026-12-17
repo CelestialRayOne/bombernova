@@ -524,7 +524,7 @@ test.describe('desktop browser', () => {
     await boot(page);
     for (const [key, data] of [
       ['Menu', { menu: 'play' }], ['Campaign', {}], ['Menu', { menu: 'coop' }], ['Menu', { menu: 'battle' }], ['BattleSetup', {}],
-      ['Menu', { menu: 'survival' }], ['SurvivalSetup', {}], ['Credits', {}], ['Cosmetics', { tab: 'flame' }], ['Cosmetics', { tab: 'bomb' }],
+      ['Menu', { menu: 'survival' }], ['SurvivalSetup', {}], ['Scores', {}], ['Scores', { type: 'ice', coop: true }], ['Credits', {}], ['Cosmetics', { tab: 'flame' }], ['Cosmetics', { tab: 'bomb' }],
       ['Title', {}],
     ] as const) {
       await page.evaluate(([k, d]) => {
@@ -875,11 +875,58 @@ test.describe('survival (game modes, owner)', () => {
       walk(window.__game.game.scene.getScene('Hud').children.list as Obj[]);
       return out;
     });
-    expect(card.some((t) => /^YOU LASTED \d+:\d\d$/.test(t))).toBe(true);
+    // The score card (owner, 2026-12-17): the score, and how long it lasted below it.
+    expect(card).toContain('SCORE');
+    expect(card.some((t) => /^Lasted \d+:\d\d/.test(t))).toBe(true);
     const best = await page.evaluate(() => (window.__game.progress() as unknown as { modes: { survival: { best?: Record<string, number> } } }).modes.survival.best);
     expect(Object.keys(best ?? {})).toEqual(['regular:solo']);
     await clickLabel(page, 'Hud', 'AGAIN');
     await page.waitForFunction(() => (window.__game.world() as unknown as SW | undefined)?.status === 'play' && (window.__game.world() as unknown as SW).time < 3, null, { timeout: 10_000 });
+    expect(errors).toEqual([]);
+  });
+
+  test('water (owner, 2026-12-17): air bubbles and the oxygen bar; the score in the top bar; a run with a score goes on its scoreboard', async ({ page }) => {
+    await boot(page, '?debug=1&nointro=1');
+    await page.evaluate(() => (window.__game as unknown as { survival(o: object): void }).survival({ arena: 'water', hazards: 'classic' }));
+    await active(page, 'Play');
+    await untilRunning(page);
+    type SW = { status: string; kills: number; survival: { score: number }; hazards: { water: { pockets: unknown[]; total: number } } };
+    const shown = (scene: string) => page.evaluate((key) => {
+      type Obj = { type?: string; text?: string; visible?: boolean; list?: Obj[] };
+      const out: string[] = [];
+      const walk = (l: Obj[]) => l.forEach((o) => { if (o.type === 'Text' && o.text && o.visible !== false) out.push(o.text); if (o.list) walk(o.list); });
+      walk(window.__game.game.scene.getScene(key).children.list as Obj[]);
+      return out;
+    }, scene);
+    const w = await page.evaluate(() => window.__game.world() as unknown as SW);
+    expect(w.hazards.water.pockets.length).toBeGreaterThanOrEqual(4);
+    expect(w.hazards.water.total).toBe(60);
+    await page.waitForTimeout(400);
+    const hud = await shown('Hud');
+    expect(hud.some((t) => /^OXYGEN \d+s$/.test(t))).toBe(true);
+    expect(hud).toContain('SCORE 0');
+    // As if it had destroyed robots: then out.
+    await page.evaluate(() => {
+      const ww = window.__game.world() as unknown as SW;
+      ww.survival.score = 12_345;
+      ww.kills = 7;
+      (window.__game as unknown as { hurt(pid: number, dmg: number): void }).hurt(0, 99999);
+    });
+    await page.waitForFunction(() => (window.__game.world() as unknown as SW).status === 'lost', null, { timeout: 10_000 });
+    await page.waitForTimeout(600);
+    const card = await shown('Hud');
+    expect(card).toContain('12,345');
+    expect(card).toContain('NEW HIGH SCORE!');
+    expect(card.some((t) => t.includes('#1 ON WATER LEVEL') && t.includes('#1 OF ALL'))).toBe(true);
+    const saved = await page.evaluate(() => (window.__game.progress() as unknown as { modes: { survival: { scores?: Record<string, { score: number }[]> } } }).modes.survival.scores);
+    expect(saved?.['water:solo']?.[0]?.score).toBe(12_345);
+    await clickLabel(page, 'Hud', 'SCORES');
+    await active(page, 'Scores');
+    await page.waitForTimeout(400);
+    const board = await shown('Scores');
+    expect(board).toContain('WATER LEVEL');
+    expect(board).toContain('12,345');
+    expect(board).toContain('CLASSIC');
     expect(errors).toEqual([]);
   });
 });

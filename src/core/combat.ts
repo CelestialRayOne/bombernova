@@ -4,7 +4,7 @@ import { aiSmarts } from './levels';
 import { BASIC, brickGold, robotGold, SPECIAL_NUMBERS } from './progress';
 import { isSoft, isWall } from './physics';
 import { type PowerId, SCATTER_DELAY } from './powers';
-import { DROP_CHANCE, DRY_MAX, SPECIAL_DROP } from './survivalRules';
+import { DROP_CHANCE, DRY_MAX, robotPoints, SPECIAL_DROP } from './survivalRules';
 import { BASIC_UPGRADES, type BasicUpgrade, hasSpecial, SPECIAL_IDS } from './types';
 import type { Dir } from './types';
 import type { DeathKind, Pickup, Player, Robot, World } from './world';
@@ -154,8 +154,12 @@ export function killRobot(w: World, r: Robot): void {
   const cx = Math.round(r.x);
   const cy = Math.round(r.y);
   w.events.push({ e: 'robotDie', id: r.id, kind: r.kind, x: r.x, y: r.y, dir: r.dir });
-  // Survival: no scraps; now and then a power-up instead (owner).
+  // Survival: no scraps; now and then a power-up instead (owner). And its points for the score.
   if (w.survival) {
+    const st = w.survival;
+    const points = robotPoints(r.kind, st.level, Number.isFinite(st.peak));
+    st.score += points;
+    w.events.push({ e: 'score', points, x: r.x, y: r.y });
     survivalDrop(w, cx, cy);
     return;
   }

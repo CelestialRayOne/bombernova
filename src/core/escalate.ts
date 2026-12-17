@@ -12,8 +12,9 @@ import type { World } from './world';
 export const HARDEST_LEVEL = 149;
 
 /**
- * Where a type's hazards start from: its first campaign level (the simplest version). Water starts at level 50, its
- * first version with air bubbles, so a tank that keeps shrinking always has somewhere to refill (choice).
+ * Where a type's hazards start from, Classic and Escalating alike: its first campaign level (the simplest version).
+ * Water starts at level 50, its first version with air bubbles (choice, 2026-12-17: a round or a run has no end, so
+ * the tank needs somewhere to refill; the earlier versions only last because a campaign level does end).
  */
 export function hazardStart(type: LevelType): number {
   return type === 'water' ? 50 : TYPE_INTRO[type];

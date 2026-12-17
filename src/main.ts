@@ -19,6 +19,7 @@ import { newMatch, newRun } from './game/match';
 import { wornSuit } from './core/skins';
 import type { LocalPlayer } from './game/party';
 import { PlayScene } from './game/scenes/PlayScene';
+import { ScoresScene } from './game/scenes/ScoresScene';
 import { SettingsScene } from './game/scenes/SettingsScene';
 import { SurvivalSetupScene } from './game/scenes/SurvivalSetupScene';
 import { LobbyScene } from './game/scenes/LobbyScene';
@@ -86,7 +87,7 @@ const game = new Phaser.Game({
   },
   scene: [
     BootScene, TitleScene, MenuScene, CampaignScene, BattleSetupScene, SurvivalSetupScene, LobbyScene, CreditsScene, MapScene,
-    WorkshopScene, CosmeticsScene, PlayScene, HudScene, SettingsScene,
+    WorkshopScene, CosmeticsScene, ScoresScene, PlayScene, HudScene, SettingsScene,
   ],
 });
 

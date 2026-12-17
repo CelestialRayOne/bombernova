@@ -2,6 +2,7 @@
 import Phaser from 'phaser';
 import { bossName } from '../../core/levels';
 import { CATEGORY_NAMES, SPECIALS } from '../../core/progress';
+import { inAirAt, OXYGEN_WARN, oxygenOf } from '../../core/hazards';
 import { robotsAlive } from '../../core/robots';
 import { hasSpecial, LEVEL_COUNT, SPECIAL_CATEGORY, type Dir, type LevelType, type RobotKind, type SpecialId } from '../../core/types';
 import type { GameEvent } from '../../core/world';
@@ -11,12 +12,14 @@ import { inputDevice, NavLayer } from '../nav';
 import { ctx } from '../services';
 import { BOSS_TAUNTS, ROBOT_INTRO, ROBOT_NAMES, TIPS, TYPE_INTRO, TYPE_NAMES } from '../strings';
 import { BLEED_OUT } from '../../core/coop';
-import { survivalKey } from '../../core/modes';
 import { type BattleMatch, seatSide, sideName } from '../match';
 import { TEAM_CSS, TEAM_NAMES } from './BattleSetupScene';
 import { CADET_COLORS, PLAYER_TINTS } from '../art/cadet';
 import { hex, toInt } from '../art/paint';
-import { bar, button, clockOf, dimmer, drawPanel, formatGold, text } from '../ui';
+import { bar, button, clockOf, dimmer, drawPanel, formatGold, formatScore, text } from '../ui';
+import { boardOf } from '../../core/scores';
+import { ESCALATING_SCORE } from '../../core/survivalRules';
+import { boardName, type ScoresData } from './ScoresScene';
 import { RobotRig } from '../view/rigs';
 import type { LevelResult, PlayScene, SurvivalResult } from './PlayScene';
 
@@ -30,6 +33,8 @@ export class HudScene extends Phaser.Scene {
   private robotText!: Phaser.GameObjects.Text;
   private bossText!: Phaser.GameObjects.Text;
   private oxyText!: Phaser.GameObjects.Text;
+  /** Survival: the run's score, in the top bar. */
+  private scoreText!: Phaser.GameObjects.Text;
   private hintText!: Phaser.GameObjects.Text;
   private portalIcon!: Phaser.GameObjects.Image;
   /** This level's hidden upgrade: dim until found, then lit (with its icon when found this run). */
@@ -88,6 +93,7 @@ export class HudScene extends Phaser.Scene {
     this.robotText = text(this, 0, 0, '', 20);
     this.bossText = text(this, 0, 0, '', 18, CSS.ink).setOrigin(0.5);
     this.oxyText = text(this, 0, 0, '', 16, CSS.cyan).setOrigin(0.5);
+    this.scoreText = text(this, 0, 0, '', 19, CSS.gold, { title: true }).setOrigin(0, 0.5).setVisible(false);
     this.hintText = text(this, 0, 0, '', 15, CSS.dim).setOrigin(1, 1);
     this.portalIcon = this.add.image(0, 0, 'icon_portal');
     this.upIcon = this.add.image(0, 0, 'pw_hidden');
@@ -267,7 +273,12 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     if (ev.e === 'reveal' && ev.what === 'portal') this.toast(this.play.world.portal.open ? 'PORTAL FOUND!' : 'PORTAL FOUND (LOCKED)', CSS.cyan);
     if (ev.e === 'bossEnrage') this.toast(`${this.play.world.boss?.name.toUpperCase() ?? 'BOSS'} IS ENRAGED!`, CSS.red);
     // Wall Passer ending: the ring beside the cadet blinks instead (owner: no text).
-    if (ev.e === 'oxygenLow') this.toast('OXYGEN LOW!', CSS.red);
+    // Once per tank on its way down, and only a person's (a bot's would be noise).
+    if (ev.e === 'oxygenLow' && !this.play.world.players[ev.pid]?.bot) {
+      const tag = this.personTag(ev.pid);
+      const air = this.play.world.hazards.water?.pockets?.length ? ' FIND AN AIR BUBBLE' : '';
+      this.toast(`${tag ? `${tag}: ` : ''}OXYGEN LOW!${air}`, CSS.red);
+    }
     if (ev.e === 'special') this.toast('SPECIAL DROPPED! GRAB IT!', CSS.gold);
   }
 
@@ -393,10 +404,10 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     });
   }
 
-  private quit(to: 'Title' | 'Map' | 'BattleSetup' | 'SurvivalSetup'): void {
+  private quit(to: 'Title' | 'Map' | 'BattleSetup' | 'SurvivalSetup' | 'Scores', data?: object): void {
     ctx().music('musicMenu');
     this.scene.stop(this.play.scene.key);
-    this.scene.start(to);
+    this.scene.start(to, data);
   }
 
   // ---- Results ----
@@ -619,8 +630,10 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     g.lineStyle(2, UI.cyan, 0.7);
     g.lineBetween(0, h, width, h);
     const pad = Math.max(10, ctx().services.readSafeArea().left);
+    this.scoreText.setVisible(false);
     if (this.play.match) {
       this.drawBattleBar(g, pad, h);
+      this.drawOxygen(g, h + 14);
       this.drawTouch();
       return;
     }
@@ -642,6 +655,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     this.drawViews(g, h);
     if (w.survival) {
       this.drawSurvivalBar(h);
+      this.drawOxygen(g, h + 14);
       this.drawTouch();
       return;
     }
@@ -688,30 +702,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
       bar(g, bx, by + 14, bbw, 14, b.hp / b.maxHp, b.enraged ? 0xff3a4a : 0xff8a2a);
       this.bossText.setVisible(true).setText(bossName(b.kind).toUpperCase()).setPosition(width / 2, by + 3);
     } else this.bossText.setVisible(false);
-    // Oxygen (same screen: whoever is shortest of air, named).
-    const water = w.hazards.water;
-    if (water) {
-      const ow = Math.min(360, width * 0.34);
-      const ox = (width - ow) / 2;
-      const oy = h + (b && b.awake && !b.dead ? 62 : 14);
-      let left = water.left;
-      let who = 0;
-      if (many) {
-        left = Infinity;
-        for (const q of w.players) {
-          if (q.dead || q.won) continue;
-          const l = q.id === 0 ? water.left : (q.oxygen ?? water.total);
-          if (l < left) {
-            left = l;
-            who = q.id;
-          }
-        }
-        if (!Number.isFinite(left)) left = water.left;
-      }
-      const f = left / water.total;
-      bar(g, ox, oy + 12, ow, 12, f, f < 0.25 ? (Math.floor(this.time.now / 250) % 2 ? 0xff3a5a : 0x7ff6ff) : 0x3ee8ff);
-      this.oxyText.setVisible(true).setText(many ? `OXYGEN · P${who + 1} · ${Math.ceil(left)}s` : `OXYGEN ${Math.ceil(left)}s`).setPosition(width / 2, oy + 2);
-    } else this.oxyText.setVisible(false);
+    this.drawOxygen(g, h + (b && b.awake && !b.dead ? 62 : 14));
     // Specials with a button or a knack.
     const load = w.load;
     const k = ctx().progress.settings.keys;
@@ -721,6 +712,37 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     this.hintText.setVisible(!this.touch && hints.length > 0).setText(hints.join('\n'));
     // Touch.
     this.drawTouch();
+  }
+
+  /**
+   * The oxygen tank, every mode (owner, 2026-12-17: Survival and Battle had none): the one of the people playing who is
+   * shortest of air, named when there are several; `top` is just under the top bar (or the boss's). Bots' tanks show
+   * on their tags in Battle (drawBattleBar).
+   */
+  private drawOxygen(g: Phaser.GameObjects.Graphics, top: number): void {
+    const w = this.play.world;
+    const water = w.hazards.water;
+    const people = w.players.filter((q) => !q.bot && !q.dead && !q.won);
+    if (!water || !people.length) {
+      this.oxyText.setVisible(false);
+      return;
+    }
+    const { width } = this.scale;
+    const who = people.reduce((a, q) => (oxygenOf(w, q) < oxygenOf(w, a) ? q : a));
+    const left = oxygenOf(w, who);
+    const ow = Math.min(360, width * 0.34);
+    const f = left / water.total;
+    const low = f < OXYGEN_WARN && !inAirAt(w, Math.round(who.x), Math.round(who.y));
+    bar(g, (width - ow) / 2, top + 12, ow, 12, f, low ? (Math.floor(this.time.now / 250) % 2 ? 0xff3a5a : 0x7ff6ff) : 0x3ee8ff);
+    const tag = this.personTag(who.id);
+    this.oxyText.setVisible(true).setText(tag ? `OXYGEN · ${tag} · ${Math.ceil(left)}s` : `OXYGEN ${Math.ceil(left)}s`).setPosition(width / 2, top + 2);
+  }
+
+  /** A person's tag when several people play (P1, P2...; in Battle their seat's), or '' for one alone. */
+  private personTag(pid: number): string {
+    const w = this.play.world;
+    if (w.players.filter((q) => !q.bot).length < 2) return '';
+    return this.play.match?.seats[pid]?.label ?? `P${pid + 1}`;
   }
 
   /**
@@ -821,8 +843,8 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
     const { width, height } = this.scale;
     const cont = this.add.container(0, 0).setDepth(500);
     const title = text(this, width / 2, height * 0.38, 'SURVIVE!', 64, CSS.gold, { title: true }).setOrigin(0.5).setScale(0.5);
-    const best = ctx().progress.modes.survival.best?.[survivalKey(run.type, this.play.world.players.length)];
-    const sub = `${run.type === 'regular' ? 'CLASSIC ARENA' : TYPE_NAMES[run.type].toUpperCase()}${run.type !== 'regular' ? ` (${run.setup.hazards.toUpperCase()})` : ''}${best ? `  ·  BEST ${clockOf(best)}` : ''}`;
+    const high = boardOf(ctx().progress.modes.survival.scores ?? {}, run.type, this.play.world.players.length > 1)[0]?.score;
+    const sub = `${run.type === 'regular' ? 'PLAIN ARENA' : TYPE_NAMES[run.type].toUpperCase()}${run.type !== 'regular' ? ` (${run.setup.hazards.toUpperCase()})` : ''}${high ? `  ·  HIGH SCORE ${formatScore(high)}` : ''}`;
     const subT = text(this, width / 2, height * 0.38 + 56, sub, 20, CSS.cyan, { title: true }).setOrigin(0.5).setAlpha(0);
     cont.add([title, subT]);
     this.tweens.add({ targets: title, scale: 1, duration: 380, ease: 'Back.easeOut' });
@@ -841,34 +863,47 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
     this.levelText.setText(clockOf(w.time)).setPosition(width / 2, h / 2);
     this.robotIcon.setPosition(width / 2 + 110, h / 2);
     this.robotText.setText(`${w.kills}`).setPosition(width / 2 + 130, h / 2 - 13);
+    // The score (owner, 2026-12-17), right of the robots destroyed.
+    this.scoreText.setVisible(true).setText(`SCORE ${formatScore(w.survival?.score ?? 0)}`).setPosition(width / 2 + 200, h / 2);
   }
 
-  /** Everyone is out: how long you lasted, the best on this PC, and what next. */
+  /**
+   * Everyone is out: the score (owner, 2026-12-17), the best on this level type's board and where this one came on it
+   * and on the board of every type, how long you lasted, and what next.
+   */
   showSurvival(r: SurvivalResult): void {
     this.overlay?.destroy();
     const { width, height } = this.scale;
     const cont = this.add.container(0, 0);
     cont.add(dimmer(this, 0.72));
-    const pw = Math.min(560, width - 40);
-    const ph = Math.min(360, height - 30);
+    const pw = Math.min(640, width - 40);
+    const ph = Math.min(350, height - 30);
     const px = (width - pw) / 2;
     const py = (height - ph) / 2;
+    const top = r.typeRank === 1;
     const g = this.add.graphics();
-    drawPanel(g, px, py, pw, ph, r.newBest ? UI.gold : UI.red, 22);
+    drawPanel(g, px, py, pw, ph, top ? UI.gold : UI.red, 22);
     cont.add(g);
     const layer = NavLayer.modal(this, cont, { armMs: 800 });
-    const t = text(this, width / 2, py + 44, `YOU LASTED ${clockOf(r.time)}`, 34, r.newBest ? CSS.gold : CSS.ink, { title: true }).setOrigin(0.5).setScale(0.5);
+    cont.add(text(this, width / 2, py + 30, 'SCORE', 18, CSS.dim, { title: true }).setOrigin(0.5));
+    const t = text(this, width / 2, py + 74, formatScore(r.score), 48, top ? CSS.gold : CSS.ink, { title: true }).setOrigin(0.5).setScale(0.5);
     this.tweens.add({ targets: t, scale: 1, duration: 350, ease: 'Back.easeOut' });
     cont.add(t);
-    cont.add(text(this, width / 2, py + 100, r.newBest ? 'NEW BEST!' : `BEST: ${clockOf(r.best)}`, 22, r.newBest ? CSS.lime : CSS.gold, { title: true }).setOrigin(0.5));
-    cont.add(text(this, width / 2, py + 146, `Robots destroyed: ${r.kills}   ·   Power-ups: ${r.drops}`, 18, CSS.dim).setOrigin(0.5));
-    cont.add(text(this, width / 2, py + 176, r.type === 'regular' ? 'Classic arena' : TYPE_NAMES[r.type], 16, CSS.mute).setOrigin(0.5));
+    cont.add(text(this, width / 2, py + 128, top ? 'NEW HIGH SCORE!' : `HIGH SCORE: ${formatScore(r.top)}`, 22, top ? CSS.lime : CSS.gold, { title: true }).setOrigin(0.5));
+    const board = `${boardName(r.type)}${r.coop ? ' CO-OP' : ''}`;
+    const ranks = [r.typeRank ? `#${r.typeRank} ON ${board}` : '', r.overallRank ? `#${r.overallRank} OF ALL` : ''].filter(Boolean).join('   ·   ');
+    cont.add(text(this, width / 2, py + 164, ranks || 'NOT IN THE TOP 10 THIS TIME', 16, ranks ? CSS.cyan : CSS.mute, { title: true }).setOrigin(0.5));
+    cont.add(text(this, width / 2, py + 204, `Lasted ${clockOf(r.time)}${r.newBest ? ' (your longest)' : ''}   ·   Robots destroyed: ${r.kills}   ·   Power-ups: ${r.drops}`, 16, CSS.dim).setOrigin(0.5));
+    const kind = r.type === 'regular' ? 'Plain arena' : `${TYPE_NAMES[r.type]}, ${r.escalating ? `Escalating (scores x${ESCALATING_SCORE})` : 'Classic'}`;
+    cont.add(text(this, width / 2, py + 230, kind, 15, CSS.mute).setOrigin(0.5));
     const by = py + ph - 50;
-    const bw = Math.min(160, (pw - 60) / 3);
-    const again = button(this, width / 2 - bw - 12, by, bw, 52, 'AGAIN', () => this.play.restart(), { size: 18 });
-    const setup = button(this, width / 2, by, bw, 52, 'SETUP', () => this.quit('SurvivalSetup'), { size: 18 });
-    const menu = button(this, width / 2 + bw + 12, by, bw, 52, 'MAIN MENU', () => this.quit('Title'), { size: 18 });
-    for (const b of [again, setup, menu]) cont.add(b.root);
+    const bw = Math.min(140, (pw - 70) / 4);
+    const xs = [-1.5, -0.5, 0.5, 1.5].map((k) => width / 2 + k * (bw + 12));
+    const again = button(this, xs[0]!, by, bw, 52, 'AGAIN', () => this.play.restart(), { size: 17 });
+    const scores = button(this, xs[1]!, by, bw, 52, 'SCORES', () => this.quit('Scores', { type: r.type, coop: r.coop } satisfies ScoresData), { size: 17 });
+    const setup = button(this, xs[2]!, by, bw, 52, 'SETUP', () => this.quit('SurvivalSetup'), { size: 17 });
+    const menu = button(this, xs[3]!, by, bw, 52, 'MAIN MENU', () => this.quit('Title'), { size: 16 });
+    for (const b of [again, scores, setup, menu]) cont.add(b.root);
     layer.initial(again.nav);
     this.overlay = cont;
   }
@@ -884,7 +919,7 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
     const cont = this.add.container(0, 0).setDepth(500);
     const title = text(this, width / 2, height * 0.38, `ROUND ${m.round}`, 64, CSS.ink, { title: true }).setOrigin(0.5).setScale(0.5);
     const type = this.play.world.info.type;
-    const sub = `${m.setup.firstTo === 1 ? 'ONE ROUND' : `FIRST TO ${m.setup.firstTo}`}  ·  ${type === 'regular' ? 'CLASSIC ARENA' : TYPE_NAMES[type].toUpperCase()}${type !== 'regular' && m.setup.hazards === 'escalating' ? ' (ESCALATING)' : ''}`;
+    const sub = `${m.setup.firstTo === 1 ? 'ONE ROUND' : `FIRST TO ${m.setup.firstTo}`}  ·  ${type === 'regular' ? 'PLAIN ARENA' : TYPE_NAMES[type].toUpperCase()}${type !== 'regular' && m.setup.hazards === 'escalating' ? ' (ESCALATING)' : ''}`;
     const subT = text(this, width / 2, height * 0.38 + 56, sub, 20, CSS.cyan, { title: true }).setOrigin(0.5).setAlpha(0);
     cont.add([title, subT]);
     this.tweens.add({ targets: title, scale: 1, duration: 380, ease: 'Back.easeOut' });
@@ -928,6 +963,12 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
       const cell = (this.battleCells[i] ??= { tag: text(this, 0, 0, '', 15, css, { title: true }), cups: [] });
       cell.tag.setText(p.dead ? `${s.label}  ✖` : s.label).setPosition(x + 4, h / 2 - 20).setColor(p.dead ? CSS.mute : css);
       g.fillStyle(PLAYER_TINTS[s.color] ?? 0xffffff, p.dead ? 0.3 : 1).fillRoundedRect(x - 4, h / 2 - 16, 3, 28, 1.5);
+      // Water: everyone's tank, a thin strip along the bottom of its seat.
+      const water = w.hazards.water;
+      if (water && !p.dead) {
+        const f = oxygenOf(w, p) / water.total;
+        bar(g, x, Math.min(h - 6, h / 2 + 23), cw - 10, 3, f, f < OXYGEN_WARN ? 0xff3a5a : 0x3ee8ff);
+      }
       if (m.setup.teams) g.fillStyle(toInt(hex(TEAM_CSS[s.team] ?? '#ffffff')), 1).fillCircle(x + cw - 8, h / 2 - 12, 5);
       // Round wins: a cup for each, out of what it takes.
       const won = m.wins[seatSide(m, i)] ?? 0;

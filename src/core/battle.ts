@@ -8,7 +8,7 @@ import { killPlayer, spawnPickup } from './combat';
 import { escalate, hazardStart, HARDEST_LEVEL, setHazardLevel } from './escalate';
 import { generate, newPlayer } from './gen';
 import { initHazards } from './hazards';
-import { levelInfo, TYPE_INTRO } from './levels';
+import { levelInfo, typeIntensity } from './levels';
 import { BATTLE_COLS, BATTLE_PEAK, type BotLevel, SUDDEN_DEATH_AT } from './modes';
 import { battleLoadout, POWER_HIDDEN, SCATTER_FLIGHT } from './powers';
 import { bombAt } from './physics';
@@ -58,6 +58,56 @@ export function battleSpawns(W: number, H: number): [number, number][] {
   return [[1, 1], [W - 2, H - 2], [W - 2, 1], [1, H - 2], [mx, 1], [mx, H - 2], [1, my], [W - 2, my]];
 }
 
+/**
+ * What else must not be by a start (choice, 2026-12-17): a laser beam running through one of its cells goes, all of it
+ * (its emitters become steel: half a beam that stops hurting near a start but still shows would lie), and a teleport
+ * pad on or beside one moves to open floor away from every start (a cadet on one is sent off the moment the round
+ * starts).
+ */
+function clearStarts(w: World, cells: ReadonlySet<number>, used: readonly (readonly [number, number])[], rng: Rng): void {
+  const W = w.W;
+  const hz = w.hazards;
+  const keep: World['hazards']['beams'] = [];
+  const gone: World['hazards']['beams'] = [];
+  for (const b of hz.beams) {
+    const horiz = b.y0 === b.y1;
+    const run: number[] = [];
+    const n = horiz ? Math.abs(b.x1 - b.x0) : Math.abs(b.y1 - b.y0);
+    for (let k = 1; k < n; k++) run.push(horiz ? b.y0 * W + Math.min(b.x0, b.x1) + k : (Math.min(b.y0, b.y1) + k) * W + b.x0);
+    if (!run.some((i) => cells.has(i))) {
+      keep.push(b);
+      continue;
+    }
+    gone.push(b);
+    for (const i of run) if (hz.beamCells) hz.beamCells[i] = 0;
+  }
+  // Its emitters become steel, but one a beam that stays shares.
+  const shared = new Set(keep.flatMap((b) => [b.y0 * W + b.x0, b.y1 * W + b.x1]));
+  for (const b of gone) for (const i of [b.y0 * W + b.x0, b.y1 * W + b.x1]) if (!shared.has(i)) w.tiles[i] = Tile.Hard;
+  hz.beams = keep;
+  const far = (x: number, y: number) => used.every(([sx, sy]) => Math.abs(x - sx) + Math.abs(y - sy) > 3);
+  const free = (x: number, y: number) => {
+    const i = y * W + x;
+    return w.tiles[i] === Tile.Floor && !hz.toxic?.[i] && !hz.beamCells?.[i] && (hz.belt?.dirs[i] ?? -1) < 0 &&
+      !hz.pads.some((p) => p.x === x && p.y === y) && !hz.trains?.tracks.some((t) => t.row === y);
+  };
+  for (const pd of hz.pads) {
+    if (used.every(([sx, sy]) => Math.abs(pd.x - sx) + Math.abs(pd.y - sy) > 1) && !cells.has(pd.y * W + pd.x)) continue;
+    const spots: [number, number][] = [];
+    for (let y = 1; y < w.H - 1; y++) {
+      for (let x = 1; x < W - 1; x++) {
+        if (!free(x, y) || !far(x, y)) continue;
+        // Room to step off, and not right by another pad.
+        if (![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => free(x + dx!, y + dy!))) continue;
+        if (hz.pads.some((q) => q !== pd && Math.abs(q.x - x) + Math.abs(q.y - y) <= 3)) continue;
+        spots.push([x, y]);
+      }
+    }
+    if (!spots.length) continue;
+    [pd.x, pd.y] = rng.pick(spots);
+  }
+}
+
 /** Which side a cadet is on: its team, or itself when every cadet fights for itself. */
 export function sideOf(w: World, p: Player): number {
   return w.battle?.teams && p.team > 0 ? p.team : 100 + p.id;
@@ -83,12 +133,13 @@ function spiral(W: number, H: number, rings: number): number[] {
 /** A Battle round's arena and cadets. */
 export function createBattle(spec: BattleSpec): World {
   const type = spec.type;
-  // The type's simplest layout (choice: no gates across a battle arena); water from its first version with air.
-  const layout = type === 'regular' ? 1 : spec.escalating ? hazardStart(type) : TYPE_INTRO[type];
+  // The type's simplest layout (choice: no gates across a battle arena), Classic and Escalating alike; water's has air
+  // bubbles (hazardStart). No sealed room either (LevelInfo.arena).
+  const layout = type === 'regular' ? 1 : hazardStart(type);
   const base = levelInfo(layout);
   const w = generate({
     ...base, level: layout, type, width: BATTLE_COLS, robots: 0, boss: null, bossIndex: 0, newRobot: null, reward: null,
-    introducesType: false, brickDensity: BATTLE_BRICKS, seed: spec.seed,
+    introducesType: false, brickDensity: BATTLE_BRICKS, seed: spec.seed, intensity: typeIntensity(layout, type), arena: true,
   }, battleLoadout());
   initHazards(w);
   w.mode = 'battle';
@@ -102,22 +153,25 @@ export function createBattle(spec: BattleSpec): World {
   const spawns = battleSpawns(W, H);
   const rng = new Rng(spec.seed ^ 0x5eed);
   // Every start spot and the two cells beside it are clear floor, with nothing deadly on them.
-  for (const [sx, sy] of spawns.slice(0, Math.max(2, spec.seats.length))) {
+  const used = spawns.slice(0, Math.max(2, spec.seats.length));
+  const startCells = new Set<number>();
+  for (const [sx, sy] of used) {
     const toward = (v: number, max: number) => (v <= 1 ? 1 : v >= max - 2 ? -1 : 1);
     const dx = toward(sx, W);
     const dy = toward(sy, H);
     for (const [cx, cy] of [[sx, sy], [sx + dx, sy], [sx, sy + dy], [sx + 2 * dx, sy], [sx, sy + 2 * dy]] as const) {
       if (cx < 1 || cy < 1 || cx > W - 2 || cy > H - 2) continue;
       const i = cy * W + cx;
+      startCells.add(i);
       const near = Math.abs(cx - sx) + Math.abs(cy - sy) <= 1;
       if (w.tiles[i] === Tile.Soft || (near && (w.tiles[i] === Tile.Hard || w.tiles[i] === Tile.Quantum))) w.tiles[i] = Tile.Floor;
       if (near) {
         if (w.hazards.toxic) w.hazards.toxic[i] = 0;
-        if (w.hazards.beamCells?.[i]) w.hazards.beamCells[i] = 0;
         w.qSolid[i] = 0;
       }
     }
   }
+  clearStarts(w, startCells, used, new Rng(spec.seed ^ 0x5a7));
   // Power-ups in the bricks (owner: the setup's share); what each one is, special or not, is settled as its brick
   // breaks (battlePower: specials only after the first 30% of the bricks, each one once).
   let bricks = 0;

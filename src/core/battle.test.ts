@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createBattle, ROUND_END_DELAY, SD_INTERVAL, SD_WARN, sideOf, type BattleSpec } from './battle';
+import { battleSpawns, createBattle, ROUND_END_DELAY, SD_INTERVAL, SD_WARN, sideOf, type BattleSpec } from './battle';
 import { breakBrick, explode } from './bombs';
 import { botInput, burnTimes } from './bots';
 import { HARDEST_LEVEL } from './escalate';
@@ -7,8 +7,10 @@ import { BATTLE_COLS, BATTLE_PEAK, BATTLE_ROWS, SUDDEN_DEATH_AT } from './modes'
 import { applyPower, BATTLE_BASE, CURSE_TIME, curse, POWER_CODE, POWER_HIDDEN, POWER_LIST, SPECIAL_POWERS, SPECIAL_UNLOCK, SPEED_STEP } from './powers';
 import { killPlayer } from './combat';
 import { step } from './sim';
-import { hasSpecial, Tile } from './types';
-import { type Bomb, NO_INPUT, type World } from './world';
+import { waterTank } from './gen';
+import { inAirAt, oxygenOf } from './hazards';
+import { hasSpecial, type LevelType, Tile } from './types';
+import { type Bomb, NO_INPUT, type Telegraph, type World } from './world';
 
 const spec = (over: Partial<BattleSpec> = {}): BattleSpec => ({
   type: 'regular', escalating: false, powerups: 0.5, specials: 0.1, suddenDeath: false, teams: false,
@@ -364,6 +366,167 @@ describe('Battle (game modes, milestone 5)', () => {
     }
     expect(own).toBe(0);
   }, 60_000);
+
+  it('arenas (owner, 2026-12-17: look at every level type): water has air, Classic too; no sealed room; no pad or beam at a start', () => {
+    const seats = Array.from({ length: 8 }, () => ({ bot: 'normal' as const, team: 0 }));
+    for (let seed = 1; seed <= 40; seed++) {
+      for (const escalating of [false, true]) {
+        const water = createBattle(spec({ type: 'water', escalating, seed, seats }));
+        expect(water.hazards.water!.total).toBe(waterTank(50, water.W));
+        expect(water.hazards.water!.pockets!.length, `water ${seed}`).toBeGreaterThanOrEqual(3);
+      }
+      const tp = createBattle(spec({ type: 'teleport', seed, seats }));
+      const spawns = battleSpawns(tp.W, tp.H);
+      for (const pd of tp.hazards.pads) for (const [x, y] of spawns) expect(Math.abs(pd.x - x) + Math.abs(pd.y - y), `pad ${seed}`).toBeGreaterThan(1);
+      // Every open cell can be walked to from every other, pads left out (bricks can be blasted).
+      const open = (i: number) => tp.tiles[i] !== Tile.Hard && tp.tiles[i] !== Tile.Border && tp.tiles[i] !== Tile.Emitter;
+      const first = tp.tiles.findIndex((_, i) => open(i));
+      const seen = new Set([first]);
+      const q = [first];
+      while (q.length) {
+        const c = q.pop()!;
+        for (const n of [c + 1, c - 1, c + tp.W, c - tp.W]) if (!seen.has(n) && open(n)) {
+          seen.add(n);
+          q.push(n);
+        }
+      }
+      expect(seen.size, `teleport ${seed}`).toBe(tp.tiles.reduce((k, _, i) => k + (open(i) ? 1 : 0), 0));
+      // A laser arena's beams hurt all the way along, or are gone (never half switched off by a start).
+      const la = createBattle(spec({ type: 'laser', seed, seats }));
+      for (const b of la.hazards.beams) {
+        const horiz = b.y0 === b.y1;
+        expect(la.tiles[b.y0 * la.W + b.x0]).toBe(Tile.Emitter);
+        for (let k = 1; k < (horiz ? Math.abs(b.x1 - b.x0) : Math.abs(b.y1 - b.y0)); k++) {
+          const x = horiz ? Math.min(b.x0, b.x1) + k : b.x0;
+          const y = horiz ? b.y0 : Math.min(b.y0, b.y1) + k;
+          expect(la.hazards.beamCells![y * la.W + x], `laser ${seed}`).toBe(1);
+          for (const [sx, sy] of battleSpawns(la.W, la.H)) expect(Math.abs(x - sx) + Math.abs(y - sy)).toBeGreaterThan(1);
+        }
+      }
+    }
+  });
+
+  it('bots see bombs where they will be when they go off: riding a belt, into flames, set off by a meteor; a quantum wall gone by then lets flames by', () => {
+    const w = createBattle(spec({ type: 'conveyor' }));
+    still(w);
+    for (const p of w.players) p.x = p.y = 15;
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    const belt = w.hazards.belt!;
+    belt.dirs.fill(-1);
+    belt.speed = 1.5;
+    for (let x = 4; x < 20; x++) belt.dirs[8 * w.W + x] = 1;
+    // Laid at (5, 8): 3 tiles on by the time it goes, so its flames come from (8, 8), not from where it was laid.
+    w.bombs = [bomb(w, 5, 8, 0, { fuse: 2, range: 2 })];
+    let burn = burnTimes(w);
+    expect(burn[7 * w.W + 8]).toBeCloseTo(2, 1);
+    expect(burn[7 * w.W + 5]).toBe(Infinity);
+    // Riding into a blast that is still burning: it goes off there, a moment later.
+    w.explosions.push({ id: 900, x: 7, y: 8, cells: [{ x: 7, y: 8 }], damage: 1, owner: 'player', golden: false, t: 1.5, life: 1.5, hit: new Set(), by: 1 } as unknown as World['explosions'][number]);
+    burn = burnTimes(w);
+    expect(burn[7 * w.W + 7]).toBeLessThan(1.3);
+    expect(burn[7 * w.W + 8]).toBe(Infinity);
+    w.explosions = [];
+    // Riding into the flames of a blast still to come, while they burn: the same.
+    w.bombs = [bomb(w, 5, 8, 0, { fuse: 3, range: 2 }), bomb(w, 7, 6, 1, { fuse: 0.8, range: 3 })];
+    burn = burnTimes(w);
+    expect(burn[9 * w.W + 7]).toBeGreaterThan(0.9);
+    expect(burn[9 * w.W + 7]).toBeLessThan(1.3);
+    // A meteor landing on a still bomb sets it off when it lands.
+    belt.dirs.fill(-1);
+    w.bombs = [bomb(w, 10, 4, 0, { fuse: 2, range: 2 })];
+    const meteor: Telegraph = { id: 901, cells: [{ x: 10, y: 4 }], t: 0.5, total: 1.7, damage: 0, style: 'asteroid', hpFraction: 0.45, knockback: false, hold: 0, fired: false };
+    w.telegraphs = [meteor];
+    expect(burnTimes(w)[5 * w.W + 10]).toBeCloseTo(0.5, 1);
+    // Its shockwave would throw a cadet standing by it into a flame: that cell counts as burning as it lands.
+    w.bombs = [bomb(w, 14, 2, 1, { fuse: 1.05, range: 4 })];
+    meteor.knockback = true;
+    meteor.kbRadius = 3;
+    meteor.kbDist = 2.4;
+    meteor.t = 1;
+    expect(burnTimes(w)[4 * w.W + 12]).toBeLessThan(1);
+    expect(burnTimes(w)[4 * w.W + 8]).toBe(Infinity);
+    // Quantum: a wall that will have switched off by the time the bomb goes lets its flames through.
+    const qa = createBattle(spec({ type: 'quantum' }));
+    still(qa);
+    for (const p of qa.players) p.x = p.y = 15;
+    for (let y = 1; y < qa.H - 1; y++) for (let x = 1; x < qa.W - 1; x++) qa.tiles[y * qa.W + x] = Tile.Floor;
+    const qi = 8 * qa.W + 11;
+    qa.tiles[qi] = Tile.Quantum;
+    qa.qSolid[qi] = 1;
+    qa.hazards.quantum!.group[qi] = 0;
+    const g = qa.hazards.quantum!.groups[0]!;
+    g.period = 4;
+    g.phase = 2 - qa.time;
+    g.solid = true;
+    qa.bombs = [bomb(qa, 10, 8, 0, { fuse: 1.5, range: 4 })];
+    expect(burnTimes(qa)[8 * qa.W + 12]).toBeCloseTo(1.5, 1);
+    qa.bombs = [bomb(qa, 10, 8, 0, { fuse: 0.1, range: 4 })];
+    expect(burnTimes(qa)[8 * qa.W + 12]).toBe(Infinity);
+  });
+
+  it('bots keep off teleport pads (owner, 2026-12-17: one stepped on unawares threw them about), and rounds end', () => {
+    let warps = 0;
+    for (let r = 0; r < 3; r++) {
+      const w = createBattle(spec({ type: 'teleport', seed: 600 + r * 97, seats: [0, 1, 2, 3].map(() => ({ bot: 'hard' as const, team: 0 })) }));
+      for (let i = 0; i < 60 * 60 && w.status === 'play'; i++) {
+        step(w, []);
+        for (const e of w.events) if (e.e === 'teleport') warps++;
+        w.events.length = 0;
+      }
+    }
+    expect(warps).toBe(0);
+  }, 60_000);
+
+  it('no bot blows itself up on ice, belts or under meteors either (owner, 2026-12-17), Classic or Escalating', () => {
+    const own: string[] = [];
+    for (const type of ['ice', 'conveyor', 'asteroid'] as LevelType[]) {
+      for (const escalating of [false, true]) {
+        for (let r = 0; r < 3; r++) {
+          const w = createBattle(spec({ type, escalating, seed: 7000 + r * 211, seats: [0, 1, 2, 3].map(() => ({ bot: 'hard' as const, team: 0 })) }));
+          // Escalating: from half way to the hardest version.
+          if (escalating) w.time = 90;
+          for (let i = 0; i < 60 * 90 && w.status === 'play'; i++) {
+            step(w, []);
+            for (const e of w.events) if (e.e === 'playerDie' && e.cause === 'your own bomb' && !w.players[e.pid ?? 0]!.curse) own.push(`${type} ${escalating} ${r}`);
+            w.events.length = 0;
+          }
+        }
+      }
+    }
+    expect(own).toEqual([]);
+  }, 120_000);
+
+  it('bots breathe (owner, 2026-12-17: they drowned): they go for air in time, blasting their way to it through bricks', () => {
+    let drowned = 0;
+    for (let r = 0; r < 3; r++) {
+      const w = createBattle(spec({ type: 'water', seed: 8000 + r * 307, seats: [0, 1, 2, 3].map(() => ({ bot: 'hard' as const, team: 0 })) }));
+      for (let i = 0; i < 60 * 150 && w.status === 'play'; i++) {
+        step(w, []);
+        for (const e of w.events) if (e.e === 'playerDie' && e.cause === 'running out of oxygen') drowned++;
+        w.events.length = 0;
+      }
+    }
+    expect(drowned).toBe(0);
+    // One bubble, walled in but for a brick: it blasts the brick and gets in before its air runs out.
+    const w = createBattle(spec({ type: 'water', seats: [{ bot: null, team: 0 }, { bot: 'hard', team: 0 }] }));
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    const water = w.hazards.water!;
+    // The person sits walled off in its corner with air to spare, out of the way, so the round goes on.
+    for (const [x, y] of [[2, 1], [1, 2], [2, 2]] as const) w.tiles[y * w.W + x] = Tile.Hard;
+    Object.assign(w.players[0]!, { x: 1, y: 1, safeT: 1e9 });
+    water.left = 1e9;
+    water.pockets = [{ x: 20, y: 7, w: 2, h: 2 }];
+    for (let y = 6; y <= 9; y++) for (let x = 19; x <= 22; x++) if (x === 19 || x === 22 || y === 6 || y === 9) w.tiles[y * w.W + x] = Tile.Hard;
+    w.tiles[7 * w.W + 19] = Tile.Soft;
+    const b = w.players[1]!;
+    b.x = 12;
+    b.y = 7;
+    b.oxygen = 22;
+    for (let i = 0; i < 60 * 20 && !b.dead; i++) step(w, []);
+    expect(b.dead).toBe(false);
+    expect(oxygenOf(w, b)).toBeGreaterThan(water.total * 0.5);
+    expect(inAirAt(w, Math.round(b.x), Math.round(b.y)) || oxygenOf(w, b) > water.total * 0.8).toBe(true);
+  }, 90_000);
 
   it('bots play a round by themselves: they blast bricks, collect power-ups, and the same seed plays out the same', () => {
     const play = () => {

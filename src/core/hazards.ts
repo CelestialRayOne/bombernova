@@ -5,7 +5,7 @@ import { damagePlayer, killPlayer, SCRAP_BURST } from './combat';
 import { crushCheck } from './player';
 import { isSoft, isWall, nearestCell, robotBlocked } from './physics';
 import { applyPower } from './powers';
-import { DX, DY, type Dir } from './types';
+import { DX, DY, type Dir, Tile } from './types';
 import type { Player, World } from './world';
 
 const QUANTUM_WARN = 1.2;
@@ -21,6 +21,25 @@ function quantumState(time: number, period: number, phase: number): { solid: boo
   // 0 = fully there, 1 = about to vanish.
   const fade = solid && t >= on - QUANTUM_FADE ? (t - (on - QUANTUM_FADE)) / QUANTUM_FADE : 0;
   return { solid, warning, fade };
+}
+
+/** Is quantum cell i solid `dt` seconds from now, by the clock it switches on? (Not a quantum cell: false.) */
+export function quantumSolidIn(w: World, i: number, dt: number): boolean {
+  const q = w.hazards.quantum;
+  const g = q?.group[i] ?? -1;
+  if (!q || g < 0) return false;
+  const gr = q.groups[g]!;
+  return quantumState(w.time + dt, gr.period, gr.phase).solid;
+}
+
+/** Seconds until quantum cell i is solid again: 0 while it is, Infinity for a cell that isn't one that switches. */
+export function quantumOnIn(w: World, i: number): number {
+  const q = w.hazards.quantum;
+  const g = q?.group[i] ?? -1;
+  if (!q || g < 0 || w.tiles[i] !== Tile.Quantum) return Infinity;
+  const gr = q.groups[g]!;
+  const t = (((w.time + gr.phase) % gr.period) + gr.period) % gr.period;
+  return t < gr.period * QUANTUM_ON ? 0 : gr.period - t;
 }
 
 export function initHazards(w: World): void {
@@ -131,6 +150,23 @@ function updateBeams(w: World, dt: number): void {
 
 /** Share of a full tank an air bubble refills per second (choice: empty to full in under 3 s). */
 export const AIR_REFILL = 0.35;
+/**
+ * The one "oxygen low" warning a tank gives on its way down (owner, 2026-12-17: there were far too many, one a second
+ * at the end, piling up; choice: at a quarter, and again only after it has been refilled past that).
+ */
+export const OXYGEN_WARN = 0.25;
+
+/** Seconds of air a cadet has left (the first cadet's tank is the one the HUD always had: hazards.water.left). */
+export function oxygenOf(w: World, p: Player): number {
+  const water = w.hazards.water;
+  if (!water) return Infinity;
+  return p.id === 0 ? water.left : (p.oxygen ?? water.total);
+}
+
+/** Is cell (x, y) in an air bubble? */
+export function inAirAt(w: World, x: number, y: number): boolean {
+  return w.hazards.water?.pockets?.some((a) => x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h) ?? false;
+}
 
 function updateWater(w: World, dt: number): void {
   const water = w.hazards.water;
@@ -138,22 +174,18 @@ function updateWater(w: World, dt: number): void {
   // Every cadet breathes from their own tank.
   for (const p of w.players) {
     if (p.dead || p.won) continue;
-    const before = p.id === 0 ? water.left : (p.oxygen ??= water.total);
+    const before = oxygenOf(w, p);
     let left = before;
     // Air bubbles (owner, later levels): standing in one refills the tank, fast.
-    const cx = Math.round(p.x);
-    const cy = Math.round(p.y);
-    const inAir = water.pockets?.some((a) => cx >= a.x && cx < a.x + a.w && cy >= a.y && cy < a.y + a.h) ?? false;
-    if (inAir) {
-      if (left < water.total - 0.5 && (w.time - (water.refillT ?? -9)) > 1.2) {
-        water.refillT = w.time;
-        w.events.push({ e: 'oxygenRefill' });
+    if (inAirAt(w, Math.round(p.x), Math.round(p.y))) {
+      if (left < water.total - 0.5 && (w.time - (p.airT ?? -9)) > 1.2) {
+        p.airT = w.time;
+        w.events.push({ e: 'oxygenRefill', pid: p.id });
       }
       left = Math.min(water.total, left + water.total * AIR_REFILL * dt);
     } else {
       left = Math.max(0, left - dt);
-      const warn = (f: number) => before > water.total * f && left <= water.total * f;
-      if (p.id === 0 && (warn(0.25) || warn(0.1) || (left < 10 && Math.floor(before) !== Math.floor(left)))) w.events.push({ e: 'oxygenLow' });
+      if (before > water.total * OXYGEN_WARN && left <= water.total * OXYGEN_WARN) w.events.push({ e: 'oxygenLow', pid: p.id });
       if (left <= 0) killPlayer(w, 'running out of oxygen', undefined, p);
     }
     if (p.id === 0) water.left = left;
