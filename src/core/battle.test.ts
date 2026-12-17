@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createBattle, ROUND_END_DELAY, SD_INTERVAL, SD_WARN, sideOf, type BattleSpec } from './battle';
 import { breakBrick, explode } from './bombs';
-import { burnTimes } from './bots';
+import { botInput, burnTimes } from './bots';
 import { HARDEST_LEVEL } from './escalate';
 import { BATTLE_COLS, BATTLE_PEAK, BATTLE_ROWS, SUDDEN_DEATH_AT } from './modes';
 import { applyPower, BATTLE_BASE, CURSE_TIME, curse, POWER_CODE, POWER_HIDDEN, POWER_LIST, SPECIAL_POWERS, SPECIAL_UNLOCK, SPEED_STEP } from './powers';
@@ -304,9 +304,57 @@ describe('Battle (game modes, milestone 5)', () => {
     expect(burnTimes(w)[8 * w.W + 13]).toBeCloseTo(1 + 0.1);
   });
 
-  it('Hard bots never blow themselves up (owner, 2026-12-17): 24 round openings, four of them each', () => {
+  it('bots count a blast in the steps a brick is crumbling away as getting through it (owner, 2026-12-17: it does)', () => {
+    const w = createBattle(spec());
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    still(w);
+    for (const p of w.players) p.x = p.y = 15;
+    // The brick between the bomb and (12, 8) is gone this step, just before the bomb goes off in it.
+    w.bombs = [bomb(w, 10, 8, 0, { fuse: 0.005, range: 4 })];
+    w.collapse.set(8 * w.W + 11, 0.016);
+    expect(burnTimes(w)[8 * w.W + 12]).toBeLessThan(0.05);
+    step(w, w.players.map(() => NO_INPUT));
+    expect(w.explosions.some((e) => e.cells.some((c) => c.x === 12 && c.y === 8))).toBe(true);
+  });
+
+  it('a bot never lays a bomb in the step it sets its remote bombs off (it would be a remote one too, going off under it)', () => {
+    const w = createBattle(spec({ seats: [{ bot: 'normal', team: 0 }, { bot: null, team: 0 }] }));
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    const [b, foe] = w.players as [typeof w.players[0], typeof w.players[0]];
+    b.x = 10;
+    b.y = 7;
+    foe.x = 14;
+    foe.y = 4;
+    b.load.extra = ['remote'];
+    b.load.bombs = 3;
+    // A brick by it to blast (it came to lay a bomb here), and its remote bomb with the foe in its blast.
+    w.tiles[7 * w.W + 9] = Tile.Soft;
+    w.bombs = [bomb(w, 14, 8, b.id, { kind: 'remote', fuse: Infinity, maxFuse: Infinity, range: 6 })];
+    b.bot!.think = 0;
+    b.bot!.path = [];
+    const inp = botInput(w, b, 1 / 60, (q) => sideOf(w, q));
+    expect(b.bot!.goal).toBe('brick');
+    expect(inp.specialDown).toBe(true);
+    expect(inp.bomb).toBe(false);
+  });
+
+  it('no bot ever blows itself up on its own, at any level (owner, 2026-12-17): alone in the arena, and in openings', () => {
     let own = 0;
-    for (let r = 0; r < 24; r++) {
+    for (const level of ['easy', 'normal', 'hard'] as const) {
+      for (let r = 0; r < 8; r++) {
+        // Alone: the person sits walled off in its corner, out of everyone's way.
+        const w = createBattle(spec({ seed: 4000 + r * 313, seats: [{ bot: null, team: 0 }, { bot: level, team: 0 }] }));
+        for (const [x, y] of [[2, 1], [1, 2], [2, 2]] as const) w.tiles[y * w.W + x] = Tile.Hard;
+        w.players[0]!.safeT = 1e9;
+        for (let i = 0; i < 60 * 90 && w.status === 'play'; i++) {
+          step(w, []);
+          for (const e of w.events) if (e.e === 'playerDie' && e.cause === 'your own bomb') own++;
+          w.events.length = 0;
+        }
+      }
+    }
+    // Four Hard bots at once, through the opening, when they all lay their first bombs.
+    for (let r = 0; r < 12; r++) {
       const w = createBattle(spec({ seed: 31337 + r * 997, seats: [0, 1, 2, 3].map(() => ({ bot: 'hard' as const, team: 0 })) }));
       for (let i = 0; i < 60 * 15 && w.status === 'play'; i++) {
         step(w, []);
@@ -315,7 +363,7 @@ describe('Battle (game modes, milestone 5)', () => {
       }
     }
     expect(own).toBe(0);
-  });
+  }, 60_000);
 
   it('bots play a round by themselves: they blast bricks, collect power-ups, and the same seed plays out the same', () => {
     const play = () => {
@@ -338,5 +386,5 @@ describe('Battle (game modes, milestone 5)', () => {
     expect(a.bricks).toBeGreaterThan(30);
     expect(a.powers).toBeGreaterThan(2);
     expect(play()).toEqual(a);
-  });
+  }, 60_000);
 });

@@ -4,11 +4,12 @@ import { nearestPlayer, SCRAP_BURST } from '../../core/combat';
 import { BLEED_OUT, REVIVE_TIME } from '../../core/coop';
 import { CURSE_NAMES, isUpgradePower, type PowerId } from '../../core/powers';
 import { SPECIAL_NUMBERS, SPECIALS } from '../../core/progress';
+import type { Look } from '../../core/skins';
 import { DX, DY, hasSpecial, Tile } from '../../core/types';
 import type { Bomb, Explosion, GameEvent, Pickup, Player, Projectile, Robot, Telegraph, World } from '../../core/world';
 import { BELT_FRAMES, CRATE_VARIANTS, FLAME_FRAMES, FLOOR_VARIANTS, WALL_VARIANTS } from '../art/textures';
 import { CADET_COLORS, cadetPrefix } from '../art/cadet';
-import { ASTEROID_TAIL } from '../art/fx';
+import { ASTEROID_TAIL, FLAME_GLOW, type FlameColor } from '../art/fx';
 import { CRATE_RISE } from '../art/tiles';
 import { PAD_COLORS } from '../art/themes';
 import { toInt } from '../art/paint';
@@ -37,7 +38,7 @@ const row = (y: number) => 10 + wy(y) + T / 2;
 
 interface FlameView {
   imgs: { img: Img; glow: Img; dist: number; part: 'c' | 'arm' | 'tip' }[];
-  col: 'fire' | 'gold' | 'boss' | 'echo';
+  col: FlameColor;
   /** Seconds between one cell lighting up and the next along an arm. */
   per: number;
 }
@@ -96,6 +97,8 @@ export class WorldView {
   }[] = [];
   /** Each player's suit (an index into CADET_COLORS), by player id. */
   private readonly colors: readonly number[];
+  /** Each cadet's Boutique flames and bombs (none: the usual). */
+  private readonly looks: readonly (Look | null)[];
   private bossMarks: Phaser.GameObjects.Graphics | null = null;
   private bossGone = false;
   private sparks: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -116,9 +119,13 @@ export class WorldView {
   /** Survival: the portals robots come out of (a red-lit version of the exit portal). */
   private readonly robotPortals: { img: Img; swirl: Img; glow: Img }[] = [];
 
-  constructor(scene: Phaser.Scene, w: World, colors?: readonly number[], look: { labels?: readonly string[]; teamColors?: readonly (number | null)[] } = {}) {
+  constructor(
+    scene: Phaser.Scene, w: World, colors?: readonly number[],
+    look: { labels?: readonly string[]; teamColors?: readonly (number | null)[]; looks?: readonly (Look | null)[] } = {},
+  ) {
     this.labels = look.labels ?? null;
     this.teamColors = look.teamColors ?? null;
+    this.looks = look.looks ?? [];
     this.scene = scene;
     this.w = w;
     this.widthPx = w.W * T;
@@ -835,8 +842,13 @@ export class WorldView {
       seen.add(b.id);
       let v = this.bombs.get(b.id);
       if (!v) {
-        // A golden bomb is golden from the moment it's laid (owner), remote bombs included.
-        const key = b.kind === 'boss' ? 'bomb_boss' : b.kind === 'remote' ? (b.golden ? 'bomb_golden_remote' : 'bomb_remote') : b.golden ? 'bomb_golden' : 'bomb_normal';
+        // A golden bomb is golden from the moment it's laid (owner), remote bombs included; a Boutique colour too,
+        // unless its cadet keeps the colour over the gold (owner: the gold wins by default).
+        const lk = b.owner === 'player' ? this.looks[b.by ?? 0] : null;
+        const skin = lk && lk.bomb !== 'black' ? lk.bomb : null;
+        const gold = b.golden && !(skin && !lk!.goldBomb);
+        const key = b.kind === 'boss' ? 'bomb_boss' : b.kind === 'remote' ? (gold ? 'bomb_golden_remote' : skin ? `bomb_remote_${skin}` : 'bomb_remote')
+          : gold ? 'bomb_golden' : skin ? `bomb_normal_${skin}` : 'bomb_normal';
         const img = this.scene.add.image(0, 0, key);
         const label = b.kind === 'remote' ? this.scene.add.text(0, 0, '2.2', { fontFamily: FONT_UI, fontSize: '20px', fontStyle: 'bold', color: '#ff2a3a', stroke: '#120004', strokeThickness: 3 }).setOrigin(0.5) : null;
         const spark = b.kind !== 'remote' ? this.scene.add.image(0, 0, 'spark').setBlendMode(Phaser.BlendModes.ADD) : null;
@@ -940,8 +952,11 @@ export class WorldView {
   }
 
   private makeFlame(ex: Explosion): FlameView {
-    // An echo is blue whatever bomb it echoes, golden ones too (owner).
-    const col = ex.owner === 'boss' ? 'boss' : ex.echo ? 'echo' : ex.golden ? 'gold' : 'fire';
+    // An echo is blue whatever bomb it echoes, golden ones too (owner). A Boutique colour is the cadet's own fire, and
+    // gold over it with the Golden Flame unless the cadet keeps its colour (owner: the gold wins by default).
+    const lk = ex.owner === 'player' ? this.looks[ex.by ?? 0] : null;
+    const skin: FlameColor = lk?.flame && lk.flame !== 'fire' ? lk.flame : 'fire';
+    const col: FlameColor = ex.owner === 'boss' ? 'boss' : ex.echo ? 'echo' : ex.golden && (skin === 'fire' || lk!.goldFlame) ? 'gold' : skin;
     // The flames shoot out quicker than they used to (owner): 12 ms a cell, and however long an arm is (a golden
     // bomb's runs to the walls) it is all alight within 0.15 s, well inside the 0.45 s the flames burn.
     const reach = ex.cells.reduce((m, c) => Math.max(m, c.dist), 1);
@@ -952,8 +967,7 @@ export class WorldView {
       const x = wx(c.x);
       const y = wy(c.y) - 6;
       const img = this.scene.add.image(x, y, `flame_${col}_${part}_0`).setAngle(ang).setDepth(row(c.y) - 20);
-      const glow = this.scene.add.image(x, y, 'puff').setBlendMode(Phaser.BlendModes.ADD).setDepth(row(c.y) - 19)
-        .setTint(col === 'boss' ? 0xff3fa4 : col === 'gold' ? 0xffe14a : col === 'echo' ? 0x4fc8ff : 0xff8a2a);
+      const glow = this.scene.add.image(x, y, 'puff').setBlendMode(Phaser.BlendModes.ADD).setDepth(row(c.y) - 19).setTint(FLAME_GLOW[col]);
       v.imgs.push({ img, glow, dist: c.dist, part });
     }
     this.flames.set(ex.id, v);

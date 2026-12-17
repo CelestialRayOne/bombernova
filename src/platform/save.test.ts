@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultProgress, toggleCheat } from '../core/progress';
+import { buySkin } from '../core/skins';
 import { bridgeSaveStore, DEFAULT_SAVE_KEY, LEGACY_SAVE_KEYS, localStorageSaveStore, parseProgress, sanitizeProgress } from './save';
 
 describe('save: the rename to Bombernova (owner)', () => {
@@ -88,6 +89,19 @@ describe('save: the desktop app keeps it in a file (through the bridge)', () => 
     const old = { ...defaultProgress() } as Record<string, unknown>;
     delete old.modes;
     expect(sanitizeProgress(JSON.parse(JSON.stringify(old))).modes).toEqual(defaultProgress().modes);
+  });
+});
+
+describe('save: the Boutique (owner, 2026-12-17)', () => {
+  it('looks bought and worn are kept; a save from before the Boutique gets the usual looks', () => {
+    const p = defaultProgress();
+    p.gold = 1e9;
+    expect(buySkin(p, 'cadet:7') && buySkin(p, 'bomb:white')).toBe(true);
+    p.skins.goldBomb = false;
+    expect(sanitizeProgress(JSON.parse(JSON.stringify(p))).skins).toEqual(p.skins);
+    const old = JSON.parse(JSON.stringify(defaultProgress()));
+    delete old.skins;
+    expect(sanitizeProgress(old).skins).toEqual(defaultProgress().skins);
   });
 });
 

@@ -7,6 +7,7 @@ import { CHEAT_CODE, cheatWatcher } from './game/cheat';
 import { attachNav } from './game/nav';
 import { BattleSetupScene } from './game/scenes/BattleSetupScene';
 import { BootScene } from './game/scenes/BootScene';
+import { BoutiqueScene } from './game/scenes/BoutiqueScene';
 import { CampaignScene } from './game/scenes/CampaignScene';
 import { CreditsScene } from './game/scenes/CreditsScene';
 import { HudScene } from './game/scenes/HudScene';
@@ -15,6 +16,7 @@ import { MenuScene } from './game/scenes/MenuScene';
 import { damagePlayer } from './core/combat';
 import type { BattleSetup, SurvivalSetup } from './core/modes';
 import { newMatch, newRun } from './game/match';
+import { wornSuit } from './core/skins';
 import type { LocalPlayer } from './game/party';
 import { PlayScene } from './game/scenes/PlayScene';
 import { SettingsScene } from './game/scenes/SettingsScene';
@@ -84,7 +86,7 @@ const game = new Phaser.Game({
   },
   scene: [
     BootScene, TitleScene, MenuScene, CampaignScene, BattleSetupScene, SurvivalSetupScene, LobbyScene, CreditsScene, MapScene,
-    WorkshopScene, PlayScene, HudScene, SettingsScene,
+    WorkshopScene, BoutiqueScene, PlayScene, HudScene, SettingsScene,
   ],
 });
 
@@ -144,7 +146,7 @@ if (flags.debug || import.meta.env.DEV) {
     battle: (over: Record<string, unknown> = {}) => {
       for (const s of game.scene.getScenes(true)) if (s.scene.key !== PlayScene.KEY) game.scene.stop(s.scene.key);
       const setup = { ...ctx().progress.modes.battle, ...over } as BattleSetup;
-      game.scene.start(PlayScene.KEY, { level: 1, battle: newMatch(setup, null, 12345) });
+      game.scene.start(PlayScene.KEY, { level: 1, battle: newMatch(setup, null, 12345, wornSuit(ctx().progress)) });
     },
     /** A Survival run with the saved setup, changed by `over` (tests). */
     survival: (over: Record<string, unknown> = {}, seed = 777) => {

@@ -11,7 +11,8 @@ import { LEVEL_COUNT } from '../../core/types';
 import { CADET_COLORS, cadetPrefix, PLAYER_TINTS } from '../art/cadet';
 import { CSS, UI } from '../config';
 import { keyLabel } from '../input';
-import { newMatch, newRun } from '../match';
+import { battleColors, newMatch, newRun } from '../match';
+import { suitColors, wornSuit } from '../../core/skins';
 import { NavLayer } from '../nav';
 import { padsPressing } from '../pad';
 import { deviceName, type LocalPlayer, type PlayDevice, sameDevice } from '../party';
@@ -68,11 +69,17 @@ export class LobbyScene extends Phaser.Scene {
     return this.mode === 'battle' ? this.need : 2;
   }
 
-  /** Each seat's suit: co-op by seat; Battle by the setup slot it stands for. */
+  /**
+   * Each seat's suit: co-op by seat; Battle by the setup slot it stands for. The first player wears the suit bought in
+   * the Boutique, and whoever would have had that colour takes another (owner, 2026-12-17).
+   */
   private colorOf(i: number): number {
-    if (this.mode !== 'battle') return i;
-    const slots = ctx().progress.modes.battle.slots;
-    return slots.map((s, k) => (s.kind === 'player' ? k : -1)).filter((k) => k >= 0)[i] ?? i;
+    const p = ctx().progress;
+    const worn = wornSuit(p);
+    if (this.mode !== 'battle') return suitColors(Array.from({ length: this.max }, (_, k) => k), [worn])[i] ?? i;
+    const slots = p.modes.battle.slots.filter((s) => s.kind !== 'empty');
+    const colors = battleColors(p.modes.battle, worn);
+    return slots.map((s, k) => (s.kind === 'player' ? colors[k]! : -1)).filter((k) => k >= 0)[i] ?? i;
   }
 
   create(): void {
@@ -236,10 +243,10 @@ export class LobbyScene extends Phaser.Scene {
     const c = ctx();
     c.sfx('uiClick');
     if (this.mode === 'battle') {
-      this.scene.start('Play', { level: 1, battle: newMatch(c.progress.modes.battle, this.seats.map((s) => s.device)) });
+      this.scene.start('Play', { level: 1, battle: newMatch(c.progress.modes.battle, this.seats.map((s) => s.device), undefined, wornSuit(c.progress)) });
       return;
     }
-    const party: LocalPlayer[] = this.seats.map((s, i) => ({ device: s.device, color: i }));
+    const party: LocalPlayer[] = this.seats.map((s, i) => ({ device: s.device, color: this.colorOf(i) }));
     if (this.mode === 'survival') {
       this.scene.start('Play', { level: 1, survival: newRun(c.progress.modes.survival, party) });
       return;

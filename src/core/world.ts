@@ -422,6 +422,12 @@ export interface BotBrain {
   layAtEnd: boolean;
   /** Just laid a bomb: move off it before anything else. */
   fled: boolean;
+  /** Its way out leads nowhere it could stay, only to where the fire comes last (it keeps to it, no running to and fro). */
+  hiding?: boolean;
+  /** Where it stood last step, and how long it has been trying to move without getting anywhere (stuck: it thinks again). */
+  lx?: number;
+  ly?: number;
+  stuck?: number;
 }
 
 /** Battle (battle.ts): the round's rules and how it stands. */

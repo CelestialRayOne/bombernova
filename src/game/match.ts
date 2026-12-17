@@ -1,6 +1,7 @@
 // A Battle match on this PC (owner, 2026-12-15/16): the setup's seats (people and bots), the round being played and
 // the rounds each side has won. First to N wins the match. RANDOM picks a new level type every round (choice).
 import type { BattleSetup, BotLevel, SurvivalSetup } from '../core/modes';
+import { suitColors } from '../core/skins';
 import { type LevelType, SPECIAL_TYPES } from '../core/types';
 import type { LocalPlayer, PlayDevice } from './party';
 
@@ -39,17 +40,28 @@ function pickType(setup: BattleSetup, rnd: number): LevelType {
 }
 
 /**
- * A new match from the setup: every seat that isn't empty, in slot order. `people`: the devices of the people in it,
- * in the order of the people's slots (none: one person, who plays on everything).
+ * The suits of a match's seats (every slot that isn't empty, in slot order): each slot's own colour, but the suit you
+ * bought in the Boutique for yours (slot 1, YOU) before anyone else's (owner, 2026-12-17; suitColors).
  */
-export function newMatch(setup: BattleSetup, people: PlayDevice[] | null, seed = Math.floor(Math.random() * 1e9)): BattleMatch {
+export function battleColors(setup: BattleSetup, worn: number | null): number[] {
+  const slots = setup.slots.map((s, i) => ({ s, i })).filter(({ s }) => s.kind !== 'empty');
+  return suitColors(slots.map(({ i }) => i), slots.map(({ i }) => (i === 0 ? worn : null)));
+}
+
+/**
+ * A new match from the setup: every seat that isn't empty, in slot order. `people`: the devices of the people in it,
+ * in the order of the people's slots (none: one person, who plays on everything). `worn`: the suit you wear from the
+ * Boutique (null: the usual colours).
+ */
+export function newMatch(setup: BattleSetup, people: PlayDevice[] | null, seed = Math.floor(Math.random() * 1e9), worn: number | null = null): BattleMatch {
   const seats: MatchSeat[] = [];
+  const colors = battleColors(setup, worn);
   let person = 0;
-  setup.slots.forEach((s, i) => {
+  setup.slots.forEach((s) => {
     if (s.kind === 'empty') return;
     const bot = s.kind === 'bot' ? s.bot : null;
     const device = bot ? undefined : people?.[person];
-    seats.push({ color: i, team: s.team, bot, ...(device ? { device } : {}), label: bot ? 'CPU' : `P${++person}` });
+    seats.push({ color: colors[seats.length]!, team: s.team, bot, ...(device ? { device } : {}), label: bot ? 'CPU' : `P${++person}` });
   });
   return { setup: structuredClone(setup), seats, round: 1, wins: {}, type: pickType(setup, (seed % 1000) / 1000), seed };
 }

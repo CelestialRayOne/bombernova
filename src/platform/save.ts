@@ -2,6 +2,7 @@
 // localStorage in a browser. Every load goes through sanitizeProgress, so a corrupt or hand-edited save can never
 // crash the game.
 import { sanitizeModes } from '../core/modes';
+import { sanitizeSkins } from '../core/skins';
 import { defaultKeys, defaultKeys2, defaultProgress, frontier, SAVE_VERSION } from '../core/progress';
 import { BASIC, CATEGORY_MAX } from '../core/progress';
 import {
@@ -53,6 +54,7 @@ export function sanitizeProgress(raw: unknown): Progress {
   // in testing) comes back to the first level not cleared yet (owner: no jumping ahead). Cleared levels are kept.
   out.unlocked = frontier(out.cleared);
   out.modes = sanitizeModes(raw.modes);
+  out.skins = sanitizeSkins(raw.skins);
   // The testing cheat (owner): the save from before it, kept whole to put back (one level deep, never nested).
   if (isRecord(raw.cheat) && raw.cheat.version === SAVE_VERSION) out.cheat = sanitizeProgress({ ...raw.cheat, cheat: undefined });
   if (isRecord(raw.settings)) {

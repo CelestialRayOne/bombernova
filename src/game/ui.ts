@@ -333,7 +333,10 @@ export function clockOf(seconds: number): string {
 }
 
 export function formatGold(n: number): string {
-  if (n >= 1e6) return `${(n / 1e6).toFixed(n >= 1e7 ? 1 : 2)}M`;
+  // Millions and billions without the trailing zeros (2.7M, 12M, 270M: the Boutique's prices).
+  const trim = (s: string) => s.replace(/\.0+$|(\.\d*[1-9])0+$/, '$1');
+  if (n >= 1e9) return `${trim((n / 1e9).toFixed(n >= 1e11 ? 0 : n >= 1e10 ? 1 : 2))}B`;
+  if (n >= 1e6) return `${trim((n / 1e6).toFixed(n >= 1e8 ? 0 : n >= 1e7 ? 1 : 2))}M`;
   if (n >= 1e4) return `${(n / 1e3).toFixed(n >= 1e5 ? 0 : 1)}K`;
   return String(Math.round(n));
 }

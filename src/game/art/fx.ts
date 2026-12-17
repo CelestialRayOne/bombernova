@@ -7,13 +7,21 @@ const INK = 'rgba(6,8,22,0.95)';
 
 // ---- Bombs ----
 
-export function paintBomb(ctx: C2D, kind: 'normal' | 'golden' | 'remote' | 'golden_remote' | 'boss'): void {
+/** The Boutique's bomb colours (owner, 2026-12-17): the shell of a normal bomb, and of a remote one (a shade lighter). */
+export const BOMB_SHELLS: Record<'blue' | 'red' | 'orange' | 'white', [RGB, RGB]> = {
+  blue: [hex('#1f5fe0'), hex('#3a7cf4')],
+  red: [hex('#c81e32'), hex('#e03a4c')],
+  orange: [hex('#f06a12'), hex('#ff8a3a')],
+  white: [hex('#dfe5f0'), hex('#f2f5fb')],
+};
+
+export function paintBomb(ctx: C2D, kind: 'normal' | 'golden' | 'remote' | 'golden_remote' | 'boss', shell?: RGB): void {
   const w = T;
   const cx = w / 2;
   const cy = w * 0.56;
   const r = 31;
   const gold = kind === 'golden' || kind === 'golden_remote';
-  const body: RGB = gold ? hex('#ffc93c') : kind === 'remote' ? hex('#2b3a66') : kind === 'boss' ? hex('#5a1050') : hex('#1c2446');
+  const body: RGB = shell ?? (gold ? hex('#ffc93c') : kind === 'remote' ? hex('#2b3a66') : kind === 'boss' ? hex('#5a1050') : hex('#1c2446'));
   const core: RGB = kind === 'golden' ? hex('#fff6c0') : kind === 'boss' ? hex('#ff3fa4') : kind === 'remote' ? hex('#ff4a5a') : hex('#3ee8ff');
   // Shadow.
   ctx.fillStyle = 'rgba(0,0,16,0.45)';
@@ -70,13 +78,25 @@ export function paintSpark(ctx: C2D): void {
 
 // ---- Flames: centre, arm, tip. colour sets: player (orange plasma), golden, boss (magenta) ----
 
-export type FlameColor = 'fire' | 'gold' | 'boss' | 'echo';
-const FLAME: Record<FlameColor, [RGB, RGB, RGB]> = {
+export type FlameColor = 'fire' | 'gold' | 'boss' | 'echo' | 'red' | 'blue' | 'purple' | 'black';
+/** Outer, middle and core colours of each kind of flame. */
+export const FLAME: Record<FlameColor, [RGB, RGB, RGB]> = {
   fire: [hex('#ff4a1a'), hex('#ffb02e'), hex('#fff6d0')],
   gold: [hex('#ffa31a'), hex('#ffe14a'), hex('#ffffff')],
   boss: [hex('#a0109a'), hex('#ff3fa4'), hex('#ffd6f0')],
   // Echo Bombs' second burst (choice): the same flame as cold blue plasma, so it reads as the echo.
   echo: [hex('#1f6bff'), hex('#4fc8ff'), hex('#e8fbff')],
+  // The Boutique's flames (owner, 2026-12-17). Blue is a deep royal blue, apart from the echo's cyan; black burns
+  // dark inside a violet rim, so it still shows on any floor.
+  red: [hex('#c0101e'), hex('#ff2e3e'), hex('#ffd8d4')],
+  blue: [hex('#1c2ee0'), hex('#4a64ff'), hex('#dfe6ff')],
+  purple: [hex('#6a16d0'), hex('#a456ff'), hex('#f2e2ff')],
+  black: [hex('#7a2cc8'), hex('#24102e'), hex('#050208')],
+};
+
+/** The light a flame of each kind throws round it (an additive glow). */
+export const FLAME_GLOW: Record<FlameColor, number> = {
+  fire: 0xff8a2a, gold: 0xffe14a, boss: 0xff3fa4, echo: 0x4fc8ff, red: 0xff2e3e, blue: 0x4a64ff, purple: 0xa456ff, black: 0x8a3cff,
 };
 
 export function paintFlame(ctx: C2D, part: 'c' | 'arm' | 'tip', col: FlameColor, frame: number): void {

@@ -1,5 +1,6 @@
 // Shared types and constants of the simulation. Coordinates are in tiles; cell (x, y) has its centre at (x, y).
 import type { ModeSettings } from './modes';
+import type { Skins } from './skins';
 
 /**
  * Rows of every arena, border included (owner, 2026-12-16: 17 for everything, like the Battle arena; it was 13, then
@@ -92,6 +93,8 @@ export interface Progress {
   deaths: number;
   /** The Battle and Survival setups last chosen. */
   modes: ModeSettings;
+  /** The Boutique: looks bought and worn (src/core/skins.ts). */
+  skins: Skins;
   /** The testing cheat is on (owner): the save as it was before, to put back when it is typed again. */
   cheat?: Progress;
 }

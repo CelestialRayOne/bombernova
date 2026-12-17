@@ -1,6 +1,7 @@
 // Paints textures into Phaser. Shared art at boot; a level type's tiles on first use.
 import type Phaser from 'phaser';
 import { BOSSES } from '../../core/levels';
+import type { BombSkin } from '../../core/skins';
 import { ROBOT_KINDS, SPECIAL_IDS, SPECIAL_TYPES, type LevelType } from '../../core/types';
 import { T, WALL_RISE } from '../config';
 import { bossParts } from './bosses';
@@ -42,27 +43,45 @@ export const CRATE_VARIANTS = 1;
 /** The main menu's big cadet: the same parts painted 4x larger, so it stays crisp at menu size. */
 export const HERO_SCALE = 4;
 
-/** Art the main menu needs: the hero cadet's parts, a big bomb and its digistruct wireframe (once). */
-export function registerTitleArt(scene: Phaser.Scene): void {
-  if (scene.textures.exists('hero_bomb')) return;
-  for (const p of cadetParts('hero', CADET_BLUE)) {
-    ORIGINS.set(p.key, { ox: p.ox, oy: p.oy });
-    add(scene, p.key, p.w * HERO_SCALE, p.h * HERO_SCALE, (c) => {
-      c.scale(HERO_SCALE, HERO_SCALE);
-      p.paint(c, p.w, p.h);
+/**
+ * Art the main menu needs, each painted once: the hero cadet's parts in the suit worn (owner, 2026-12-17: the
+ * Boutique colour you wear), a big bomb in the bomb colour worn, its digistruct wireframe and the rooftop props.
+ * Returns the hero's texture prefix and the bomb's key.
+ */
+export function registerTitleArt(scene: Phaser.Scene, suit = 0, bomb: BombSkin = 'black'): { prefix: string; bomb: string } {
+  const colors = CADET_COLORS[suit] ?? CADET_BLUE;
+  const prefix = suit === 0 || !CADET_COLORS[suit] ? 'hero' : `hero${suit}`;
+  const shell = bomb === 'black' ? undefined : FX.BOMB_SHELLS[bomb][0];
+  const bombKey = shell ? `hero_bomb_${bomb}` : 'hero_bomb';
+  // A suit or bomb worn before and changed since: its big textures go (the blue set stays, the default).
+  for (const key of scene.textures.getTextureKeys()) {
+    if ((/^hero\d_/.test(key) && !key.startsWith(`${prefix}_`)) || (/^hero_bomb_(blue|red|orange|white)$/.test(key) && key !== bombKey)) scene.textures.remove(key);
+  }
+  if (!scene.textures.exists(`${prefix}_shadow`)) {
+    for (const p of cadetParts(prefix, colors)) {
+      ORIGINS.set(p.key, { ox: p.ox, oy: p.oy });
+      add(scene, p.key, p.w * HERO_SCALE, p.h * HERO_SCALE, (c) => {
+        c.scale(HERO_SCALE, HERO_SCALE);
+        p.paint(c, p.w, p.h);
+      });
+    }
+  }
+  if (!scene.textures.exists(bombKey)) {
+    add(scene, bombKey, T * 2, T * 2, (c) => {
+      c.scale(2, 2);
+      FX.paintBomb(c, 'normal', shell);
     });
   }
-  add(scene, 'hero_bomb', T * 2, T * 2, (c) => {
-    c.scale(2, 2);
-    FX.paintBomb(c, 'normal');
-  });
-  add(scene, 'hero_bomb_wire', T * 2, T * 2, (c) => {
-    c.scale(2, 2);
-    paintBombWire(c, T, hex('#7ff0ff'));
-  });
-  add(scene, 'title_crates', 320, 300, (c, w, h) => paintCrates(c, w, h));
-  add(scene, 'title_pillar', 260, 860, (c, w, h) => paintPillar(c, w, h));
-  add(scene, 'title_antenna', 60, 320, (c, w, h) => paintAntenna(c, w, h));
+  if (!scene.textures.exists('hero_bomb_wire')) {
+    add(scene, 'hero_bomb_wire', T * 2, T * 2, (c) => {
+      c.scale(2, 2);
+      paintBombWire(c, T, hex('#7ff0ff'));
+    });
+    add(scene, 'title_crates', 320, 300, (c, w, h) => paintCrates(c, w, h));
+    add(scene, 'title_pillar', 260, 860, (c, w, h) => paintPillar(c, w, h));
+    add(scene, 'title_antenna', 60, 320, (c, w, h) => paintAntenna(c, w, h));
+  }
+  return { prefix, bomb: bombKey };
 }
 
 /** The main menu's backdrop for this screen size (repainted when the size changes; the last one is dropped). */
@@ -84,8 +103,13 @@ export function registerShared(scene: Phaser.Scene): void {
   for (const b of BOSSES) addParts(scene, bossParts(b.kind));
 
   for (const kind of ['normal', 'golden', 'remote', 'golden_remote', 'boss'] as const) add(scene, `bomb_${kind}`, T, T, (c) => FX.paintBomb(c, kind));
+  // The Boutique's bomb colours: bomb_normal_<colour>, bomb_remote_<colour>.
+  for (const [skin, [shell, remote]] of Object.entries(FX.BOMB_SHELLS)) {
+    add(scene, `bomb_normal_${skin}`, T, T, (c) => FX.paintBomb(c, 'normal', shell));
+    add(scene, `bomb_remote_${skin}`, T, T, (c) => FX.paintBomb(c, 'remote', remote));
+  }
   add(scene, 'spark', 32, 32, (c) => FX.paintSpark(c));
-  for (const col of ['fire', 'gold', 'boss', 'echo'] as const) {
+  for (const col of ['fire', 'gold', 'boss', 'echo', 'red', 'blue', 'purple', 'black'] as const) {
     for (let f = 0; f < FLAME_FRAMES; f++) {
       for (const part of ['c', 'arm', 'tip'] as const) add(scene, `flame_${col}_${part}_${f}`, T, T, (c) => FX.paintFlame(c, part, col, f));
     }

@@ -15,6 +15,7 @@ import { ctx } from '../services';
 import { button, drawPanel, menuBackdrop, text } from '../ui';
 import { selector, slider } from '../widgets';
 import { newMatch } from '../match';
+import { wornSuit } from '../../core/skins';
 import { arenaName } from './SurvivalSetupScene';
 
 export const TEAM_NAMES = ['RED', 'BLUE', 'GREEN', 'YELLOW'] as const;
@@ -182,7 +183,7 @@ export class BattleSetupScene extends Phaser.Scene {
       save();
       const people = b.slots.filter((s) => s.kind === 'player').length;
       if (people > 1) this.scene.start('Lobby', { mode: 'battle', need: people });
-      else this.scene.start('Play', { level: 1, battle: newMatch(b, null) });
+      else this.scene.start('Play', { level: 1, battle: newMatch(b, null, undefined, wornSuit(ctx().progress)) });
     }, { navId: 'start' });
     refreshPlayers();
 

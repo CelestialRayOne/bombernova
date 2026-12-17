@@ -3,6 +3,9 @@ import Phaser from 'phaser';
 import type { Dir, RobotKind } from '../core/types';
 import type { Robot } from '../core/world';
 import { CadetRig, RobotRig } from './view/rigs';
+import { FLAME_GLOW, type FlameColor } from './art/fx';
+import { FLAME_FRAMES } from './art/textures';
+import { T } from './config';
 
 type Ctr = Phaser.GameObjects.Container;
 
@@ -42,14 +45,44 @@ export function robot(scene: Phaser.Scene, cont: Ctr, kind: RobotKind, x: number
   return rig;
 }
 
-/** A bomb with a fizzing spark, pulsing like one about to go. */
-export function bomb(scene: Phaser.Scene, cont: Ctr, x: number, y: number, size: number): void {
-  const b = scene.add.image(x, y, 'bomb_normal').setScale(size / 96);
+/** A bomb with a fizzing spark, pulsing like one about to go (`key`: its texture, a Boutique colour). */
+export function bomb(scene: Phaser.Scene, cont: Ctr, x: number, y: number, size: number, key = 'bomb_normal'): void {
+  const b = scene.add.image(x, y, key).setScale(size / 96);
   const spark = scene.add.image(x + size * 0.18, y - size * 0.42, 'spark').setBlendMode(Phaser.BlendModes.ADD);
   cont.add([b, spark]);
   everyFrame(scene, (t) => {
     b.setScale((size / 96) * (1 + Math.sin(t * 9) * 0.05));
     spark.setScale(0.5 + Math.random() * 0.6).setAngle(Math.random() * 360);
+  });
+}
+
+/** A blast in one kind of flame, burning on the spot: a cross two cells out each way, `size` px across. */
+export function blast(scene: Phaser.Scene, cont: Ctr, x: number, y: number, size: number, col: FlameColor): void {
+  const cs = size / 5;
+  const k = cs / T;
+  const cells: { img: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image; part: 'c' | 'arm' | 'tip'; dist: number }[] = [];
+  const add = (dx: number, dy: number, part: 'c' | 'arm' | 'tip', ang: number, dist: number) => {
+    const glow = scene.add.image(x + dx * cs, y + dy * cs, 'puff').setBlendMode(Phaser.BlendModes.ADD).setTint(FLAME_GLOW[col]).setScale(1.6 * k * (T / 64));
+    const img = scene.add.image(x + dx * cs, y + dy * cs, `flame_${col}_${part}_0`).setAngle(ang).setScale(k);
+    cont.add([glow, img]);
+    cells.push({ img, glow, part, dist });
+  };
+  add(0, 0, 'c', 0, 0);
+  [[0, -1, -90], [1, 0, 0], [0, 1, 90], [-1, 0, 180]].forEach(([dx, dy, ang]) => {
+    add(dx!, dy!, 'arm', ang!, 1);
+    add(dx! * 2, dy! * 2, 'tip', ang!, 2);
+  });
+  everyFrame(scene, (t) => {
+    const frame = Math.floor(t * 22) % FLAME_FRAMES;
+    // It flares up now and then, as a blast would, and burns on; a little fuller than in play, to read this small
+    // (the arms overlapping a touch, so no seams show).
+    const flare = 1 + Math.max(0, Math.sin(t * 2.4)) * 0.08;
+    for (const c of cells) {
+      c.img.setTexture(`flame_${col}_${c.part}_${frame}`);
+      if (c.part === 'c') c.img.setScale(k * 1.15 * flare * (1 + Math.sin(t * 40) * 0.04));
+      else c.img.setScale(k * 1.06, k * 1.3 * flare);
+      c.glow.setAlpha(0.42 + Math.sin(t * 5 + c.dist) * 0.08);
+    }
   });
 }
 

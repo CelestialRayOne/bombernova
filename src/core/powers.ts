@@ -4,7 +4,7 @@
 import { BASIC, CATEGORY_MAX, PER_LEVEL } from './progress';
 import { DROP_LEVELS } from './survivalRules';
 import type { BasicUpgrade, Loadout, SpecialId } from './types';
-import { hasSpecial, SPECIAL_CATEGORY } from './types';
+import { hasSpecial, SPECIAL_CATEGORY, SPECIAL_IDS } from './types';
 import type { Player, World } from './world';
 
 /** The campaign specials that do something in a fight between cadets (choice). */
@@ -118,12 +118,13 @@ export function applyPower(w: World, p: Player, power: PowerId, levels?: number)
     return;
   }
   if (w.mode === 'survival' && power !== 'bomb' && power !== 'flame' && power !== 'speed' && power !== 'curse') {
-    // Survival's specials grow by picking them up too (owner, 2026-12-17: the power comes from destroying robots).
-    // Choice: the first of its kind is equipped as it is, and every one after it (any special of that kind, which
-    // then takes its place) raises the kind's level, as a Gear Shop category upgrade would, up to the top.
+    // Survival's specials stack (owner, 2026-12-17: as in Battle, every special picked up is kept) and grow by picking
+    // them up (owner: the power comes from destroying robots). Choice: the first of its kind starts at the bottom, and
+    // every one after it of that kind (another one, kept alongside, or the same again) raises the kind's level, as a
+    // Gear Shop category upgrade would, up to the top.
     const cat = SPECIAL_CATEGORY[power];
-    if (l.specials[cat]) l.cat[cat] = Math.min(CATEGORY_MAX, l.cat[cat] + 1);
-    l.specials[cat] = power;
+    if (SPECIAL_IDS.some((id) => SPECIAL_CATEGORY[id] === cat && hasSpecial(l, id))) l.cat[cat] = Math.min(CATEGORY_MAX, l.cat[cat] + 1);
+    if (!hasSpecial(l, power)) (l.extra ??= []).push(power);
     if (w.survival) w.survival.drops++;
     w.events.push({ e: 'power', pid: p.id, power, x: p.x, y: p.y, levels: l.cat[cat] });
     return;

@@ -17,6 +17,7 @@ import { PlayerInput } from '../input';
 import { hex, toInt } from '../art/paint';
 import { type BattleMatch, matchWinner, newMatch, newRun, nextRound, type SurvivalRun } from '../match';
 import type { LocalPlayer } from '../party';
+import { lookOf, wornSuit } from '../../core/skins';
 import { TEAM_CSS } from './BattleSetupScene';
 import { padsPressing } from '../pad';
 import { ctx } from '../services';
@@ -83,6 +84,8 @@ export class PlayScene extends Phaser.Scene {
   inputs: PlayerInput[] = [];
   /** Local co-op: who plays (null: one player). */
   locals: LocalPlayer[] | null = null;
+  /** Every cadet's suit colour (an index into the suit colours), by cadet. */
+  colors: number[] = [0];
   /** Same-screen views (local co-op only; one player keeps the single camera). */
   split: SplitCam | null = null;
   /** Battle: the match this round is part of (null: the campaign), and whether sudden death was announced. */
@@ -156,12 +159,18 @@ export class PlayScene extends Phaser.Scene {
     // Backdrop (parallax sky behind the arena).
     const sky = this.add.tileSprite(0, 0, 4096, 2048, `sky_${this.world.info.type}`).setOrigin(0.5).setScrollFactor(m ? 0 : 0.15).setDepth(-100);
     sky.setPosition(this.scale.width / 2, this.scale.height / 2);
+    // Suits: Battle's seats, the same-screen party, or alone the one you wear from the Boutique (owner, 2026-12-17).
+    this.colors = m ? m.seats.map((s) => s.color) : this.locals ? this.locals.map((l) => l.color) : [prog.skins.cadet];
+    // Your Boutique flames and bombs, on your cadet (the first person's: the save is theirs).
+    const mine = m ? Math.max(0, m.seats.findIndex((s) => !s.bot)) : 0;
+    const looks = this.colors.map((_, i) => (i === mine ? lookOf(prog) : null));
     this.view = m
-      ? new WorldView(this, this.world, m.seats.map((s) => s.color), {
+      ? new WorldView(this, this.world, this.colors, {
         labels: m.seats.map((s) => s.label),
         ...(m.setup.teams ? { teamColors: m.seats.map((s) => toInt(hex(TEAM_CSS[s.team] ?? '#ffffff'))) } : {}),
+        looks,
       })
-      : new WorldView(this, this.world, this.locals?.map((l) => l.color));
+      : new WorldView(this, this.world, this.colors, { looks });
     this.split = this.locals ? new SplitCam(this, this.view, this.locals.length, T) : null;
     this.view.shakeEnabled = prog.settings.shake;
     // Who plays which cadet: co-op's party; Battle's people (bots play by themselves); else one player on everything.
@@ -890,7 +899,7 @@ export class PlayScene extends Phaser.Scene {
     const m = this.match;
     if (!m) return;
     const people = m.seats.flatMap((s) => (s.device ? [s.device] : []));
-    this.nextBattleRound(newMatch(m.setup, people.length ? people : null));
+    this.nextBattleRound(newMatch(m.setup, people.length ? people : null, undefined, wornSuit(ctx().progress)));
   }
 
   /**

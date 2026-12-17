@@ -11,7 +11,10 @@ type G = {
   world(): { time: number; status: string; player: { x: number; y: number; hp: number; dead: boolean }; info: { level: number; type: string }; boss: unknown } | undefined;
   play(level: number): void;
   win(): void;
-  progress(): { gold: number; unlocked: number; cleared: number[]; basic: Record<string, number>; owned: string[]; cat: Record<string, number>; cheat?: unknown };
+  progress(): {
+    gold: number; unlocked: number; cleared: number[]; basic: Record<string, number>; owned: string[]; cat: Record<string, number>; cheat?: unknown;
+    skins: { owned: string[]; cadet: number; flame: string; bomb: string; goldFlame: boolean; goldBomb: boolean };
+  };
   give(gold: number): void;
   audio(): { music: string | null; rate: number };
 };
@@ -516,11 +519,12 @@ test.describe('desktop browser', () => {
     expect(errors).toEqual([]);
   });
 
-  test('every new screen opens without errors (Play, Campaign, co-op, Battle and Survival setups, credits, settings)', async ({ page }) => {
+  test('every new screen opens without errors (Play, Campaign, co-op, Battle and Survival setups, credits, Boutique, settings)', async ({ page }) => {
     await boot(page);
     for (const [key, data] of [
       ['Menu', { menu: 'play' }], ['Campaign', {}], ['Menu', { menu: 'coop' }], ['Menu', { menu: 'battle' }], ['BattleSetup', {}],
-      ['Menu', { menu: 'survival' }], ['SurvivalSetup', {}], ['Credits', {}], ['Title', {}],
+      ['Menu', { menu: 'survival' }], ['SurvivalSetup', {}], ['Credits', {}], ['Boutique', { tab: 'flame' }], ['Boutique', { tab: 'bomb' }],
+      ['Title', {}],
     ] as const) {
       await page.evaluate(([k, d]) => {
         const g = window.__game.game.scene as unknown as { getScenes(a: boolean): { scene: { start(k: string, d: object): void } }[] };
@@ -760,6 +764,70 @@ test.describe('battle (game modes, owner)', () => {
     await page.waitForFunction(() => (window.__game.game.scene.getScene('Play') as unknown as { match?: { round: number } }).match?.round === 2, null, { timeout: 10_000 });
     const m = await page.evaluate(() => (window.__game.game.scene.getScene('Play') as unknown as { match: { wins: Record<string, number> } }).match.wins);
     expect(m).toEqual({ 103: 1 });
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('boutique (owner, 2026-12-17)', () => {
+  test('from the main menu: too dear says so; with the scraps a card asks, BUY takes them and you wear it; your look is kept', async ({ page }) => {
+    await boot(page);
+    await clickLabel(page, 'Title', 'BOUTIQUE');
+    await active(page, 'Boutique');
+    await page.waitForTimeout(400);
+    // Not enough scraps: nothing happens but a line saying so.
+    await clickLabel(page, 'Boutique', 'YELLOW');
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => window.__game.progress().skins.owned)).toEqual([]);
+    // With them: a card first (CANCEL leaves it), then BUY.
+    await page.evaluate(() => window.__game.give(3_000_000));
+    await clickLabel(page, 'Boutique', 'YELLOW');
+    await page.waitForTimeout(400);
+    await clickLabel(page, 'Boutique', 'CANCEL');
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => window.__game.progress().gold)).toBe(3_000_000);
+    await clickLabel(page, 'Boutique', 'YELLOW');
+    await page.waitForTimeout(400);
+    await clickLabel(page, 'Boutique', 'BUY');
+    await page.waitForTimeout(500);
+    let p = await page.evaluate(() => window.__game.progress());
+    expect(p.skins.owned).toEqual(['cadet:1']);
+    expect(p.skins.cadet).toBe(1);
+    expect(p.gold).toBe(300_000);
+    // Blue again, and back to yellow: owned, so no card and no charge.
+    await clickLabel(page, 'Boutique', 'BLUE');
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => window.__game.progress().skins.cadet)).toBe(0);
+    await clickLabel(page, 'Boutique', 'YELLOW');
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => window.__game.progress().skins.cadet)).toBe(1);
+    // Keys: E to the next tab (flames), and the Golden Flame switch there.
+    await page.keyboard.press('KeyE');
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => (window.__game.game.scene.getScene('Boutique') as unknown as { tab: string }).tab)).toBe('flame');
+    await clickLabel(page, 'Boutique', 'ON');
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => window.__game.progress().skins.goldFlame)).toBe(false);
+    // Saved: after a reload the suit is still yours, and the main menu's cadet wears it.
+    await page.reload();
+    await page.waitForFunction(() => !!window.__game && window.__game.game.scene.isActive('Title'), null, { timeout: 30_000 });
+    p = await page.evaluate(() => window.__game.progress());
+    expect(p.skins).toMatchObject({ owned: ['cadet:1'], cadet: 1, goldFlame: false });
+    expect(await page.evaluate(() => (window.__game.game as unknown as { textures: { exists(k: string): boolean } }).textures.exists('hero1_head_front'))).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test('in a Battle your bought suit comes first: the bot whose colour it was takes another', async ({ page }) => {
+    await boot(page);
+    // Bought and worn: the red suit.
+    await page.evaluate(() => {
+      const s = window.__game.progress().skins;
+      s.owned.push('cadet:2');
+      s.cadet = 2;
+    });
+    await page.evaluate(() => (window.__game as unknown as { battle(o: object): void }).battle({}));
+    await active(page, 'Play');
+    await page.waitForTimeout(800);
+    expect(await page.evaluate(() => (window.__game.game.scene.getScene('Play') as unknown as { colors: number[] }).colors)).toEqual([2, 1, 0, 3]);
     expect(errors).toEqual([]);
   });
 });

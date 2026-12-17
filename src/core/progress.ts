@@ -1,5 +1,6 @@
 // Upgrades, specials, economy and the derived loadout.
 import { defaultModes } from './modes';
+import { defaultSkins, SKINS } from './skins';
 import {
   AREA_SCALE, type BasicUpgrade, BASIC_UPGRADES, type Category, CATEGORIES, LEVEL_COUNT, type Loadout, type Progress,
   SPECIAL_CATEGORY, SPECIAL_IDS, type SpecialId,
@@ -93,6 +94,7 @@ export function defaultProgress(): Progress {
     found: [],
     deaths: 0,
     modes: defaultModes(),
+    skins: defaultSkins(),
   };
 }
 
@@ -310,6 +312,8 @@ export function toggleCheat(p: Progress): boolean {
   for (const c of CATEGORIES) p.cat[c] = CATEGORY_MAX;
   p.owned = [...SPECIAL_IDS];
   for (const c of CATEGORIES) p.equipped[c] ??= SPECIAL_IDS.find((s) => SPECIAL_CATEGORY[s] === c) ?? null;
+  // Every look in the Boutique too, to try on (the save's own come back with it).
+  p.skins.owned = SKINS.filter((s) => s.price > 0).map((s) => s.id);
   return true;
 }
 

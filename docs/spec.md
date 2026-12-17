@@ -416,6 +416,32 @@ levels, pricier than basic upgrades **(owner)**.
     (choice: 20% with no upgrade yet).
   - Regeneration: very slow healing over time **(owner)**, 0.4% of max HP per second plus 0.2% per level.
 
+## Boutique (owner, 2026-12-17)
+
+- A shop of looks on the main menu, above CREDITS **(owner)**. The owner's working name was Skin Shop; choice: called
+  the BOUTIQUE. Looks change nothing in play (choice: said under the title). For now only looks bought with scraps,
+  at prices meant to be out of reach **(owner)**; looks for real money come later **(owner)**.
+- Three kinds, a tab each (CADET, FLAMES, BOMBS; LB / RB or Q / E), no submenus **(owner)**: the cadet's suit, any of
+  the game's eight colours (blue is everyone's) in the order yellow, red, orange, green, purple, pink, white, each
+  dearer than the last, white the dearest **(owner)**; flames red, blue, purple, black **(owner)**, beside the usual
+  ones; bombs blue, red, orange, white **(owner)**, beside the usual black **(owner)**. Choice: blue flames a deep
+  royal blue (the echo's are cyan); black flames burn dark inside a violet rim, so they show on every floor.
+- Prices **(owner)**: the cheapest of each kind costs what farming all 150 levels ten times brings in, rising
+  exponentially to 1,000 times (the owner's example: the black flame). One farm (every scrap of all 150 levels on a
+  replay) is 267,870 scraps; prices round to two figures. Choice: every kind tops out at 1,000 farms, so the seven
+  suits climb in smaller steps (x2.15) than the four flames and bombs (x4.64). Suits: 2.7M, 5.8M, 12M, 27M, 58M, 120M,
+  270M; flames and bombs: 2.7M, 12M, 58M, 270M. A test checks the farm figure against the economy.
+- Each card shows the look alive (the cadet standing, a blast burning, a bomb fizzing), its name and WEARING, OWNED or
+  its price (red when you can't afford it). Choosing a look you own wears it; one you don't asks first (BUY ... ?, the
+  price in full and what you would have left: CANCEL or BUY) and is worn at once; not enough scraps says by how much.
+  Wear any look you own at will **(owner)**.
+- Golden Flame over your colour **(owner: you choose; it wins by default)**: on the BOMBS tab, whether the special
+  still turns your bombs gold; choice: the same switch for flames on the FLAMES tab. Echoes stay blue (owner's rule).
+- Your suit in a match **(owner)**: you wear it, and anyone who would have had that colour takes another: everyone
+  else keeps their place's colour unless someone wears it, then takes the first colour nobody has, in the usual order.
+  Two players who bought and wear the same colour both keep it (online, later); on this PC the save is player 1's, so
+  only player 1's looks show (choice). Flames and bombs: yours only on your cadet.
+
 ## Special level types (owner, with tuning choices)
 
 - **Ice**: only the player slides **(owner)**: momentum, slow braking, overshooting corners. Magnet skates make you
@@ -476,7 +502,8 @@ levels, pricier than basic upgrades **(owner)**.
 
 ## Menus and onboarding
 
-- Main menu **(owner, 2026-12-15)**: PLAY, SETTINGS, CREDITS, QUIT (QUIT only in the desktop app). PLAY leads to
+- Main menu **(owner, 2026-12-15)**: PLAY, SETTINGS, BOUTIQUE **(owner, 2026-12-17: above CREDITS)**, CREDITS, QUIT
+  (QUIT only in the desktop app). PLAY leads to
   CAMPAIGN, BATTLE and SURVIVAL **(owner)**: big cards with living pictures (choice). CAMPAIGN has SINGLE PLAYER
   (CONTINUE · LEVEL N, LEVEL MAP), CO-OP and the GEAR SHOP, which only the campaign uses **(owner)**. BATTLE and
   SURVIVAL each offer LOCAL PLAY and ONLINE PLAY **(owner: "single player and online, or something like that")**;
@@ -510,7 +537,8 @@ levels, pricier than basic upgrades **(owner)**.
   viewer like the title logo **(owner)**.
 - Title screen **(owner: the first thing players see, make it interesting)**. A real place, not the space grid
   **(owner, 2026-12-16)**, facing the screen but turned a little to the left, in a futuristic-ish world. The blue
-  cadet stands leaning against a pillar, his legs crossed a little, a cool pose **(owner, 2026-12-16: standing, not
+  cadet (choice, 2026-12-17: in the suit you wear from the Boutique, with your bomb colour) stands leaning against a
+  pillar, his legs crossed a little, a cool pose **(owner, 2026-12-16: standing, not
   sitting)**. His hand is held out a little with the bomb in it, the way you'd show off a jewel **(owner: in his hand,
   not under it)**. Its fuse burns down; just before it goes off he throws it into the far distance behind him, a
   natural throw **(owner)**, where it explodes in a nuclear blast; then he digistructs a new bomb in his hand (built
@@ -533,13 +561,14 @@ levels, pricier than basic upgrades **(owner)**.
   boom a moment after the flash, with a faint rumble). Logo and menu on the left, the same gap between all the
   buttons **(owner)**; the logo drops in the first time and then stays still, PLAY doesn't pulse and there's no bomb
   beside the logo **(owner, 2026-12-16)**. Every menu button has the same colour, the blue of SETTINGS and CREDITS,
-  and on each screen the same size **(owner, 2026-12-17)**: PLAY, SETTINGS, CREDITS and QUIT on the main menu; the
+  and on each screen the same size **(owner, 2026-12-17)**: PLAY, SETTINGS, BOUTIQUE, CREDITS and QUIT on the main menu; the
   cards; the Campaign screen's four; the Gear Shop's BACK and PLAY; the setups', the lobby's and the cards' buttons.
   Grey only for a tab not picked or something out of reach (choice); nothing pulses (choice: CONTINUE and PLAY LEVEL
   did). The antenna and pillar lights blink, a floor vent steams, stars twinkle.
   No subtitle **(owner)**. Other menus keep the starfield and grid for now (choice).
 - Testing cheat **(owner, 2026-12-16)**: typing MAXOUT on the main menu opens every level and maxes every upgrade
-  and special (all 12 owned, every category at level 5, an empty slot gets its category's first special). Choice:
+  and special (all 12 owned, every category at level 5, an empty slot gets its category's first special), and lends
+  every look in the Boutique (choice, 2026-12-17). Choice:
   typed again, it puts the save back as it was before (settings and mode setups chosen since are kept); the progress
   strip says CHEAT ON while it's on. It works in every build for now; before the release, decide whether it stays
   (and that it switches off achievements).
@@ -671,25 +700,39 @@ Battle (built 2026-12-16; choices on the owner's rules):
   teams show as a ring at the cadets' feet. Sudden death: a block every 0.15 s, its cell marked 0.75 s before it lands,
   ring by ring until the whole arena is steel, so a round always ends (about a minute after 3:00). Escalating hazards
   grow from the type's first campaign level to level 149's version by 3:00.
+- No bot, Easy included, ever dies to a bomb of its own by itself **(owner, 2026-12-17: "Ever. If they get surprised
+  by the player, that's okay")**: a way out it took can still be cut off by someone else's bomb, a kick or a curse
+  passed on by touch, and that's all.
 - Bots see what a player sees: every bomb's timer, chains (whose bomb stops whose flames), echoes to come and the
-  bricks they will burn through, bricks a blast breaks letting later flames through once they have crumbled, meteors
-  and trains on their way, falling steel; someone else's remote bomb may go off any moment, so they never stay in its
-  reach. They time themselves from where they stand at their own speed (curses, sludge, bricks with Wall Passer),
-  never step into a flame they can see coming, head only for cells no blast will reach, keep to the same way out
-  while it still works, and lay a bomb only where they can get away with time to spare (standing still for that step,
-  so it lands where they worked it out). Easy thinks every 0.55 s, notices danger only when it next thinks, now and
-  then (7%) lays a bomb without checking its way out, and rarely hunts; Normal thinks every 0.3 s, almost never slips
-  (1.5%), hunts a third of the time and sees sudden death's steel coming. Hard **(owner, 2026-12-17: extremely smart,
-  insanely hard to beat, never blows itself up)** thinks every 0.1 s and never slips; it lays a bomb only when its
-  way out still holds if an opponent near it lays one of their own where they stand or up to two steps away, and
-  idles only where no opponent could catch it with a single bomb; it looks for the bomb that leaves an opponent no way
-  out (where it stands or up to three steps away) and closes in on the others; it sets off remote bombs on a foe in
-  the blast when clear of every chain and echo, keeps off remote bombs' lines and cursed cadets, and when cursed turns
-  reversed controls the right way round, plans round the bombs it is dropping, and runs after someone to pass it on.
-  They hold fire when a teammate is in the blast. Boxed in with no way out, they go to where the fire comes last. All
+  bricks they will burn through, bricks a blast breaks letting later flames through once they have crumbled (a blast
+  in the very steps a brick goes is taken to get through), meteors and trains on their way, sudden death's falling
+  steel (every level sees it coming; a cell the steel reaches more than 3 s after it gets there still counts as one to
+  stand on for now, so the last of a round doesn't leave it nowhere to go); someone else's remote bomb may go off any
+  moment, so they never stay in its reach. They time themselves from where they stand at their own speed (curses,
+  sludge, bricks with Wall Passer), never step into a flame they can see coming, head only for cells no blast will
+  reach, keep to the same way out while it still works (checked every step: a bomb laid since that takes away where
+  it leads, or a way that has come to cross the curse, means a new one), line up on a cell before stepping into the
+  next (never pressing into a corner) and think again when stuck. They lay a bomb only where they can get away with
+  time to spare, worked out in full with the new bomb in (every chain it sets off, every brick it breaks for the
+  blasts after it), standing still for that step so it lands where they worked it out; laid in sudden death, the
+  way out must stay clear of the steel until well after the blast. Remote bombs are never set off in a step they lay
+  one (it would be remote too). Easy thinks every 0.55 s, notices danger only when it next thinks (at once when a blast
+  is less than 1.2 s off) and rarely hunts; Normal thinks every 0.3 s and hunts a third of the time. Hard **(owner,
+  2026-12-17: extremely smart, insanely hard to beat)** thinks every 0.1 s; it lays a bomb only when its way out still
+  holds if an opponent near it lays one of their own where they stand or up to two steps away, and idles only where
+  no opponent could catch it with a single bomb; it looks for the bomb that leaves an opponent no way out (where it
+  stands or up to three steps away) and closes in on the others; it sets off remote bombs on a foe in the blast when
+  clear of every chain and echo (Normal too). Every bot leaves the curse lying, keeps off cursed cadets (when fleeing
+  too, if there is another way), and when cursed turns reversed controls the right way round; with Dropping Bombs it
+  moves only to get out of the way, by a way out worked out with where each bomb will drop (one comes back the moment
+  its blast starts) and ending where none falls; Hard runs after someone to pass any other curse on. They hold fire
+  when a teammate is in the blast. Boxed in with no way out, they go to where the fire comes last and keep to it. All
   of it runs from the world's own random numbers, so online peers will see the same bots. Measured over bot-only
-  rounds: no Hard bot blew itself up in 80 round openings; Hard wins 15 of 20 rounds against three Easy bots and 12
-  of 30 against three Normal ones (most of the rest draws in sudden death).
+  rounds (2026-12-17): alone, 0 own-bomb deaths in 180 two-minute rounds (60 per level) and 0 in 40 openings of four
+  Hard bots; four at a time, over 240 rounds of every mix, each own-bomb death replayed with the others frozen from
+  the moment the bomb was laid: none happen (every one was someone else's doing). With sudden death on, Hard against
+  three Easy bots wins 8 of 20 rounds, loses 1 and draws 11 (careful bots last until the steel gets everyone);
+  against three Normal ones it wins 6, Normal 7, 7 draws.
 - Same screen: setup seats 2 to 8 can be PLAYER (a friend on this PC); with more than one person, START opens the
   lobby, a seat for each in their slot's colour. The HUD shows each cadet's tag (P1, CPU) and cups, and the round's
   clock.
@@ -713,9 +756,10 @@ Survival (built 2026-12-16; choices on the owner's rules):
 - The power comes from destroying robots, not from how strong they are by then **(owner, 2026-12-17)**: a drop is
   always worth the same, choice: two levels of damage or HP (80 levels each), one of range, speed or bombs (10 each),
   never past the Gear Shop's top level, so a cadet who destroys a robot every two or three seconds tops out around
-  the 8-minute mark and one who destroys more gets there sooner. HP picked up heals as much as it adds. A special is
-  equipped as it comes, at the bottom of its kind; each one after it of the same kind (which then takes its place)
-  raises the kind a level, up to 5 (choice).
+  the 8-minute mark and one who destroys more gets there sooner. HP picked up heals as much as it adds. Specials stack
+  as in Battle **(owner, 2026-12-17)**: every one picked up is kept, several of a kind at once (Remote Control, Line
+  Bombs and Echo Bombs together). The first of a kind starts at the bottom; each one after it of that kind, another or
+  the same again, raises the kind a level, up to 5 (choice).
 - The run ends when everyone is down (a downed cadet never bleeds out). The card: YOU LASTED m:ss, the best time on
   this PC for the level type, solo and co-op apart (NEW BEST!), robots destroyed and power-ups; AGAIN, SETUP or MAIN
   MENU. The HUD shows the time in the middle and the robots destroyed. Pause: RESTART, SETTINGS, SURVIVAL SETUP, QUIT.

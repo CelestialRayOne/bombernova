@@ -22,8 +22,6 @@ type Level = BotBrain['level'];
 
 /** Seconds between decisions (choice). */
 const THINK = { easy: 0.55, normal: 0.3, hard: 0.1 } as const;
-/** How often it lays a bomb without checking its way out (choice: Easy forgets now and then). */
-const CARELESS = { easy: 0.07, normal: 0.015, hard: 0 } as const;
 /** How keen it is on other cadets rather than bricks and power-ups (choice). */
 const HUNT = { easy: 0.1, normal: 0.35, hard: 0.85 } as const;
 /** How far it looks for things to do (steps). */
@@ -46,17 +44,19 @@ export interface Burns {
    * they can be crossed (choice: as a player would, quickly).
    */
   remote: Uint8Array;
+  /** When the blasts to come break each brick (so later flames get through once it has crumbled). */
+  broken: Map<number, number>;
 }
 
 function burnsNew(n: number): Burns {
   return {
     s: new Float32Array(n * K).fill(Infinity), e: new Float32Array(n * K).fill(Infinity), first: new Float32Array(n).fill(Infinity),
-    remote: new Uint8Array(n),
+    remote: new Uint8Array(n), broken: new Map(),
   };
 }
 
 function burnsCopy(b: Burns): Burns {
-  return { s: b.s.slice(), e: b.e.slice(), first: b.first.slice(), remote: b.remote.slice() };
+  return { s: b.s.slice(), e: b.e.slice(), first: b.first.slice(), remote: b.remote.slice(), broken: new Map(b.broken) };
 }
 
 /** Cell i burns from s to e. Overlapping stretches merge; with no slot free the latest-starting one gives way. */
@@ -106,13 +106,23 @@ function burnsWhile(b: Burns, i: number, ta: number, tb: number, m: number): boo
   return false;
 }
 
-/** Could it stay on cell i from time t on, with nothing burning there from then (as far as it can see)? */
-function stayable(b: Burns, i: number, t: number, m: number): boolean {
+/** Sudden death (choice): a cell the steel falls on this long after it gets there is still one to stay on, for now. */
+const STEEL_SPARE = 3;
+
+/**
+ * Could it stay on cell i from time t on, with nothing burning there from then (as far as it can see)? Steel still to
+ * fall counts once it is less than STEEL_SPARE away, or before `calm` (s from now): it moves on before then, and
+ * waiting only for cells the steel never reaches would leave it nowhere to stand in the last of the round.
+ */
+function stayable(b: Burns, i: number, t: number, m: number, calm = 0): boolean {
   if (b.remote[i]) return false;
   const o = i * K;
   for (let k = 0; k < K; k++) {
     const s = b.s[o + k]!;
-    if (s !== Infinity && b.e[o + k]! + m > t) return false;
+    if (s === Infinity) continue;
+    const e = b.e[o + k]!;
+    if (e === Infinity && s > Math.max(t + STEEL_SPARE, calm)) continue;
+    if (e + m > t) return false;
   }
   return true;
 }
@@ -203,6 +213,9 @@ function reach(w: World, cx: number, cy: number, range: number, pierce: number, 
   return out;
 }
 
+/** How close to a brick crumbling away a blast counts as getting through it (a few steps: safe side). */
+const CRUMBLE_EDGE = 0.05;
+
 /**
  * A blast's flames in the order things happen: a brick an earlier blast broke absorbs flames while it crumbles
  * (collapseTotal) and lets them through after (`brokenAt`: when each broke). Returns the cells burned and the bricks
@@ -219,12 +232,13 @@ function reachTimed(w: World, b: Planned, brokenAt: Map<number, number>, echo = 
       const y = b.y + DY[d]! * k;
       if (isWall(w, x, y)) break;
       const i = y * w.W + x;
-      // Crumbling now (or broken by a blast before this one): absorbs flames while it crumbles, open after.
+      // Crumbling now (or broken by a blast before this one): absorbs flames while it crumbles, open after (and a
+      // blast in the very steps it goes is taken to get through: the brick goes first in a step).
       const crumbling = w.collapse.get(i);
       const at = brokenAt.get(i);
       const openAt = crumbling !== undefined ? crumbling : at !== undefined ? at + w.collapseTotal : -1;
       if (openAt >= 0) {
-        if (t < openAt && !echo) break;
+        if (t < openAt - CRUMBLE_EDGE && !echo) break;
         burned.push(i);
       } else if (w.tiles[i] === Tile.Soft) {
         broke.push(i);
@@ -269,7 +283,7 @@ export function burnsFor(w: World, viewer?: Player, extra: readonly Planned[] = 
     if (!changed) break;
   }
   // In the order they go off: each blast's flames, knowing the bricks the ones before it broke.
-  const brokenAt = new Map<number, number>();
+  const brokenAt = out.broken;
   const order = list.map((_, k) => k).sort((a, b) => list[a]!.t - list[b]!.t);
   for (const k of order) {
     const b = list[k]!;
@@ -293,10 +307,11 @@ export function burnsFor(w: World, viewer?: Player, extra: readonly Planned[] = 
   for (const e of w.echoes) for (const c of e.cells) addBurn(out, c.y * w.W + c.x, e.t, e.t + FLAME_LIFE);
   for (const t of w.telegraphs) if (t.style === 'asteroid' || t.damage > 0) for (const c of t.cells) addBurn(out, c.y * w.W + c.x, t.t, t.t + 0.6);
   for (const f of w.battle?.falling ?? []) addBurn(out, f.i, f.t, Infinity);
-  // Sudden death (Normal and Hard see it coming, as a player who knows the spiral would): the steel still to fall, in
-  // its order, for the next few seconds.
+  // Sudden death (every bot sees it coming, as a player who knows the spiral would; owner, 2026-12-17: no bot's own
+  // bomb may catch it, and the steel taking away its way out would): the steel still to fall, in its order, for the
+  // next few seconds.
   const bt = w.battle;
-  if (bt && Number.isFinite(bt.sdAt) && viewer?.bot && viewer.bot.level !== 'easy') {
+  if (bt && Number.isFinite(bt.sdAt) && viewer?.bot) {
     let t = Math.max(0, bt.sdAt - w.time) + Math.max(0, bt.sdNext);
     for (let k = 0; k < bt.spiral.length; k++) {
       const i = bt.spiral[k]!;
@@ -330,23 +345,25 @@ export function burnTimes(w: World, viewer?: Player): Float32Array {
  */
 function withBomb(w: World, base: Burns, bomb: Planned, viewer?: Player): Burns {
   const out = burnsCopy(base);
-  const cells = reach(w, bomb.x, bomb.y, bomb.range, bomb.pierce, bomb.side);
-  for (const c of cells) {
+  // Its flames know the bricks the blasts before it will have broken.
+  const main = reachTimed(w, bomb, out.broken);
+  for (const c of main.burned) {
     addBurn(out, c, bomb.t, bomb.t + FLAME_LIFE);
     if (bomb.remote) out.remote[c] = 1;
   }
+  for (const c of main.broke) if (!out.broken.has(c)) out.broken.set(c, bomb.t);
   if (bomb.echo) {
     const t = bomb.t + SPECIAL_NUMBERS.echoDelay;
-    for (const c of reach(w, bomb.x, bomb.y, bomb.range, bomb.pierce, bomb.side, true)) addBurn(out, c, t, t + FLAME_LIFE);
+    for (const c of reachTimed(w, bomb, out.broken, true).burned) addBurn(out, c, t, t + FLAME_LIFE);
   }
-  const hit = new Set(cells);
+  const hit = new Set(main.burned);
   for (const b of w.bombs) {
     const i = Math.round(b.y) * w.W + Math.round(b.x);
     if (!hit.has(i)) continue;
     const pl = plannedOf(w, b, viewer);
     if (pl.t <= bomb.t + CHAIN_DELAY) continue;
-    const t = bomb.t + CHAIN_DELAY;
-    for (const c of reach(w, pl.x, pl.y, pl.range, pl.pierce, pl.side)) addBurn(out, c, t, t + FLAME_LIFE);
+    pl.t = bomb.t + CHAIN_DELAY;
+    for (const c of reachTimed(w, pl, out.broken).burned) addBurn(out, c, pl.t, pl.t + FLAME_LIFE);
   }
   return out;
 }
@@ -415,6 +432,8 @@ interface SearchOpts {
   /** More cells it can't go through (bombs it is thinking about), and cells it would rather not (near a curse). */
   blocked?: ReadonlySet<number>;
   avoid?: ReadonlySet<number>;
+  /** Ways out: the end has to be clear of steel until then at least (s from now; stayable). */
+  calm?: number;
 }
 
 /**
@@ -485,31 +504,65 @@ function bombsOut(w: World, p: Player): number {
 }
 const canLayAny = (w: World, p: Player) => p.curse !== 'nobomb' && bombsOut(w, p) < p.load.bombs;
 
+/** When it steps onto each cell of a way (its cell is the one its middle is over), where it stands now first. */
+function entries(w: World, p: Player, path: readonly number[]): { c: number; t: number }[] {
+  const speed = pace(p);
+  let c = cellOf(w, p);
+  const out = [{ c, t: 0 }];
+  let t = 0;
+  for (const [k, n] of (path[0] === c ? path.slice(1) : path).entries()) {
+    let enter: number;
+    if (k === 0) {
+      const cx = c % w.W;
+      const cy = (c - cx) / w.W;
+      const dx = (n % w.W) - cx;
+      const dy = Math.floor(n / w.W) - cy;
+      const along = (p.x - cx) * dx + (p.y - cy) * dy;
+      const across = Math.abs((p.x - cx) * dy) + Math.abs((p.y - cy) * dx);
+      enter = (Math.max(0, 0.5 - along) + across) * crossTime(w, p, c, speed);
+    } else enter = t + crossTime(w, p, c, speed) / 2;
+    out.push({ c: n, t: enter });
+    t = enter + crossTime(w, p, n, speed) / 2;
+    c = n;
+  }
+  return out;
+}
+
 /**
- * Dropping Bombs (a curse): every cell it walks onto gets one of its bombs while it has any left. A way out then has to
- * end where none of those bombs' flames reach, and with them all laid.
+ * Dropping Bombs (a curse): a bomb under it whenever its cell has none and it has one left (src/core/player.ts), so
+ * along a way out it works out where they will drop (a bomb comes back to it the moment its blast starts, and a blast
+ * reaching one sets it off) and whether the way still holds with them all in: the end must not get one (it has to get
+ * there with none left) and no flame, the dropped ones' included, may catch it on the way or there.
  */
-function dropSafe(w: World, p: Player, route: Route): boolean {
+function dropRoute(w: World, p: Player, route: Route, b: Burns, margin: number): boolean {
   if (p.curse !== 'drop') return true;
-  const left = p.load.bombs - bombsOut(w, p);
-  if (left <= 0) return true;
-  if (route.path.length < left) return false;
-  const range = p.load.range;
-  const ex = route.end % w.W;
-  const ey = Math.floor(route.end / w.W);
-  return route.path.slice(0, left).every((c) => {
-    const x = c % w.W;
-    const y = Math.floor(c / w.W);
-    if (x !== ex && y !== ey) return true;
-    if (Math.abs(x - ex) + Math.abs(y - ey) >= range) return true;
-    // In line and in reach: is there a wall or brick between?
-    const dx = Math.sign(ex - x);
-    const dy = Math.sign(ey - y);
-    for (let k = 1, cx = x + dx, cy = y + dy; k < range && (cx !== ex || cy !== ey); k++, cx += dx, cy += dy) {
-      if (isWall(w, cx, cy) || w.tiles[cy * w.W + cx] === Tile.Soft) return true;
-    }
-    return false;
-  });
+  const max = p.load.bombs;
+  // Its bombs out, when each goes off (when its cell first burns: its fuse, or a chain), and the cells with a bomb on.
+  const goes: number[] = [];
+  const until = new Map<number, number>();
+  for (const q of w.bombs) {
+    const i = Math.round(q.y) * w.W + Math.round(q.x);
+    const t = Math.min(b.first[i]!, q.fuse);
+    until.set(i, Math.max(until.get(i) ?? 0, t));
+    if (q.owner === 'player' && (q.by ?? -1) === p.id) goes.push(t);
+  }
+  const drops: Planned[] = [];
+  for (const { c, t } of entries(w, p, route.path)) {
+    if ((until.get(c) ?? -1) > t) continue;
+    const out = goes.filter((g) => g > t).length + drops.filter((d) => d.t > t).length;
+    if (out >= max) continue;
+    const d = bombOf(w, p, c, t);
+    // Set off early by a blast already coming, or by one of the bombs it drops before it.
+    const hit = nextBurn(b, c, t);
+    if (t + hit < d.t) d.t = t + hit;
+    for (const e of drops) if (e.t + CHAIN_DELAY < d.t && reach(w, e.x, e.y, e.range, e.pierce, e.side).includes(c)) d.t = e.t + CHAIN_DELAY;
+    drops.push(d);
+    until.set(c, d.t);
+  }
+  if (!drops.length) return true;
+  if (drops.some((d) => d.y * w.W + d.x === route.end)) return false;
+  const nb = burnsFor(w, p, drops);
+  return pathOk(w, p, route.path, nb, margin) && stayable(nb, route.end, route.time, margin);
 }
 
 /** The other sides' cadets still in the round. */
@@ -517,10 +570,14 @@ function foesOf(w: World, p: Player, side: (q: Player) => number): Player[] {
   return w.players.filter((q) => q !== p && !q.dead && side(q) !== side(p));
 }
 
-/** Cells next to a cursed cadet (an uncursed Hard bot keeps off them: the curse passes on by touch). */
+/**
+ * Cells it keeps off when it isn't running from a blast: a curse lying on the floor, and (uncursed) the cells next to
+ * a cursed cadet, since the curse passes on by touch.
+ */
 function curseCells(w: World, p: Player): Set<number> | undefined {
-  if (p.curse) return undefined;
   const out = new Set<number>();
+  for (const pk of w.pickups) if (pk.kind === 'power' && pk.power === 'curse') out.add(Math.round(pk.y) * w.W + Math.round(pk.x));
+  if (p.curse) return out.size ? out : undefined;
   for (const q of w.players) {
     if (q === p || q.dead || !q.curse) continue;
     const x = Math.round(q.x);
@@ -541,7 +598,9 @@ function escapes(w: World, p: Player, b: Burns, foes: Player[], o: Partial<Searc
   const max = lv === 'hard' ? 10 : 1;
   const opts: SearchOpts = { limit: 16, margin, ...o };
   let n = 0;
-  const found = bfs(w, p, b, opts, (i, _s, t) => (stayable(stayOn, i, t, margin) ? (++n >= max * 3 ? 2 : 1) : 0)).filter((r) => dropSafe(w, p, r)).slice(0, max);
+  // Dropping Bombs: most ways out don't hold once the bombs it drops on them are counted, so it looks at many more.
+  const look = p.curse === 'drop' ? 40 : max * 3;
+  const found = bfs(w, p, b, opts, (i, _s, t) => (stayable(stayOn, i, t, margin, o.calm) ? (++n >= look ? 2 : 1) : 0)).filter((r) => dropRoute(w, p, r, b, margin)).slice(0, max);
   if (lv !== 'hard' || found.length < 2) return found;
   const room = (i: number) => {
     const x = i % w.W;
@@ -647,12 +706,15 @@ function hide(w: World, p: Player, b: Burns): Route | null {
 function canFlee(w: World, p: Player, base: Burns, foes: Player[], at = cellOf(w, p), wary: Burns = base): Route | null {
   const lv = p.bot?.level ?? 'normal';
   const mine = bombOf(w, p, at);
-  const b = withBomb(w, base, mine, p);
-  const bw = wary === base ? b : withBomb(w, wary, mine, p);
+  // Worked out again in full with its bomb in: every chain it sets off, every brick it breaks for the blasts after it.
+  const b = burnsFor(w, p, [mine]);
+  const bw = wary === base ? b : waryOf(w, p, b, foes);
   const from = at === cellOf(w, p) ? undefined : at;
   const ok = (r: Route) => r.time <= mine.t - SPARE[lv] && r.spare >= SPARE[lv] * 0.5;
   // Hard: to a cell safe even if every opponent laid a bomb where they stand.
-  const all = escapes(w, p, b, foes, { ...(from !== undefined ? { from } : {}), margin: MARGIN[lv] }, bw).filter(ok);
+  // Sudden death: somewhere the steel leaves alone until well after its blast.
+  const calm = mine.t + FLAME_LIFE + STEEL_SPARE;
+  const all = escapes(w, p, b, foes, { ...(from !== undefined ? { from } : {}), margin: MARGIN[lv], calm }, bw).filter(ok);
   if (lv !== 'hard') return all[0] ?? null;
   return all.find((r) => holds(w, p, b, r, foes, from)) ?? null;
 }
@@ -705,7 +767,11 @@ function friendsHit(w: World, p: Player, i: number, side: (q: Player) => number)
  * can see), 1 with only a close shave, 0 otherwise.
  */
 function trapped(w: World, p: Player, base: Burns, at: number, q: Player): number {
-  const b = withBomb(w, base, bombOf(w, p, at), q);
+  const mine = bombOf(w, p, at);
+  // Nothing burns where it stands and the blast misses it: nothing to get out of (the quick answer, most of the time).
+  const qc = cellOf(w, q);
+  if (!mine.echo && stayable(base, qc, 0, 0.05) && !reach(w, mine.x, mine.y, mine.range, mine.pierce, mine.side).includes(qc)) return 0;
+  const b = withBomb(w, base, mine, q);
   const r = escape(w, q, b, [], { margin: 0.05, blocked: new Set(cellOf(w, q) === at ? [] : [at]), limit: 14 });
   if (!r) return 2;
   return r.spare < 0.25 || r.time > FUSE - 0.4 ? 1 : 0;
@@ -719,8 +785,12 @@ export function botInput(w: World, p: Player, dt: number, side: (q: Player) => n
   const here = cellOf(w, p);
   const burns = burnsFor(w, p);
   const foes = foesOf(w, p, side);
-  const wary = lv === 'hard' ? waryOf(w, p, burns, foes) : burns;
-  const avoid = lv === 'hard' ? curseCells(w, p) : undefined;
+  // Hard's wary map (as if every armed opponent laid a bomb where it stands), worked out only when it is needed.
+  let waryMap: Burns | null = null;
+  const wary = (): Burns => (waryMap ??= lv === 'hard' ? waryOf(w, p, burns, foes) : burns);
+  // Every bot keeps off cursed cadets (the curse passes by touch; Dropping Bombs above all can't be planned round
+  // safely by everyone), and leaves the curse lying.
+  const avoid = curseCells(w, p);
   let bomb = false;
   let special = false;
   brain.think -= dt;
@@ -728,20 +798,39 @@ export function botInput(w: World, p: Player, dt: number, side: (q: Player) => n
   // while that still works, and looks again every step when it doesn't.
   const margin = MARGIN[lv];
   const threatened = !stayable(burns, here, 0, margin * 0.5);
-  if (threatened && (lv !== 'easy' || brain.think <= 0 || brain.goal === 'flee')) {
-    if (brain.goal !== 'flee' || !brain.path.length || !pathOk(w, p, brain.path, burns, margin * 0.4)) {
-      // The same safe cell by another way, if it still is one (no dithering between ways out), or a new way out.
-      const end = brain.goal === 'flee' ? brain.path[brain.path.length - 1] : undefined;
-      const again = end !== undefined ? search(w, p, burns, (i, _s, t) => i === end && stayable(burns, i, t, margin * 0.5), { limit: 16, margin: margin * 0.5 }) : null;
-      // Hard looks first for a cell no opponent could catch it on either.
-      const r = again ?? (wary !== burns ? escape(w, p, burns, foes, { margin }, wary) : null) ?? escape(w, p, burns, foes, { margin }) ??
-        escape(w, p, burns, foes, { margin: margin * 0.3 }) ?? hide(w, p, burns);
-      brain.path = r ? r.path : [];
+  // Easy notices danger only when it next thinks, unless it is close (no bot is ever caught by its own bombs).
+  if (threatened && (lv !== 'easy' || brain.think <= 0 || brain.goal === 'flee' || burns.first[here]! < 1.2)) {
+    // (A way that has come to cross the curse, say one its own blast just knocked out of a brick, is worked out again.)
+    const holding = brain.goal === 'flee' && fleeHolds(w, p, brain.path, burns, margin * 0.4, brain.hiding) &&
+      !(avoid && brain.path.some((c) => avoid.has(c)));
+    // Hiding (nowhere it could stay, as in the last of sudden death): a real way out as soon as there is one.
+    if (holding && brain.hiding) {
+      const r = escape(w, p, burns, foes, { margin });
+      if (r) {
+        brain.path = r.path;
+        brain.hiding = false;
+      }
+    }
+    if (!holding) {
+      // The same safe cell by another way, if it still is one (no dithering between ways out), or a new way out
+      // (Dropping Bombs: always worked out again, with where the next ones will drop).
+      const end = brain.goal === 'flee' && p.curse !== 'drop' ? brain.path[brain.path.length - 1] : undefined;
+      // Hard looks first for a cell no opponent could catch it on either; every bot would rather not run over the
+      // curse or past a cursed cadet.
+      const keep = avoid ? { avoid } : {};
+      const again = end !== undefined ? search(w, p, burns, (i, _s, t) => i === end && stayable(burns, i, t, margin * 0.5), { limit: 16, margin: margin * 0.5, ...keep }) : null;
+      const r = again ?? (lv === 'hard' ? escape(w, p, burns, foes, { margin, ...keep }, wary()) : null) ??
+        (avoid ? escape(w, p, burns, foes, { margin, avoid }) : null) ?? escape(w, p, burns, foes, { margin }) ??
+        escape(w, p, burns, foes, { margin: margin * 0.3 });
+      const hid = r ? null : hide(w, p, burns);
+      brain.path = (r ?? hid)?.path ?? [];
+      brain.hiding = !!hid;
       brain.goal = 'flee';
       brain.layAtEnd = false;
     }
   } else if (brain.goal === 'flee' && !threatened) {
     brain.goal = 'idle';
+    brain.hiding = false;
     brain.path = [];
     brain.think = Math.min(brain.think, 0.05);
   }
@@ -751,9 +840,14 @@ export function botInput(w: World, p: Player, dt: number, side: (q: Player) => n
     brain.goal = 'idle';
     brain.layAtEnd = false;
   }
+  // Dropping Bombs: it only moves to get out of their way (going anywhere else would only drop more in its path).
+  if (p.curse === 'drop' && brain.goal !== 'flee') {
+    brain.path = [];
+    brain.layAtEnd = false;
+  }
   if (brain.think <= 0 && brain.goal !== 'flee') {
     brain.think = THINK[lv] * w.rng.range(0.8, 1.2);
-    const plan = decide(w, p, burns, wary, foes, side, avoid);
+    const plan = p.curse === 'drop' ? null : decide(w, p, burns, wary(), foes, side, avoid);
     if (plan) {
       brain.path = plan.path;
       brain.goal = plan.goal;
@@ -768,7 +862,11 @@ export function botInput(w: World, p: Player, dt: number, side: (q: Player) => n
       const next = brain.path[0];
       const clear = stayable(now, here, 0, margin) && (next === undefined || stayable(now, next, 0, margin));
       const friend = w.players.some((q) => q !== p && !q.dead && side(q) === side(p) && soon(cellOf(w, q)));
-      if (foeIn && clear && !friend) special = true;
+      if (foeIn && clear && !friend) {
+        special = true;
+        // Not a bomb in the same step: it would be a remote one too, going off under it with the rest.
+        brain.layAtEnd = false;
+      }
     }
   }
   // Arrived: lay the bomb it came to lay if it can still get away (Easy now and then doesn't check), then it flees.
@@ -777,14 +875,13 @@ export function botInput(w: World, p: Player, dt: number, side: (q: Player) => n
     brain.layAtEnd = false;
     brain.goal = 'idle';
     if (canLayHere(w, p)) {
-      const out = canFlee(w, p, burns, foes, here, wary);
-      if (out || w.rng.chance(CARELESS[lv])) {
+      // Never a bomb it couldn't get away from, at any level (owner, 2026-12-17: no bot ever blows itself up).
+      const out = canFlee(w, p, burns, foes, here, wary());
+      if (out) {
         bomb = true;
         // Off along the way out it worked out (Hard: the one that holds against an opponent's bomb).
-        if (out) {
-          brain.path = out.path;
-          brain.goal = 'flee';
-        }
+        brain.path = out.path;
+        brain.goal = 'flee';
       }
     }
     brain.think = bomb ? 0.05 : THINK[lv];
@@ -793,6 +890,17 @@ export function botInput(w: World, p: Player, dt: number, side: (q: Player) => n
   // same step could carry it over a cell edge and drop the bomb one cell further on, where there may be no way out).
   if (bomb) return { ...NO_INPUT, bomb, specialDown: special };
   const mv = steer(w, p, brain, burns);
+  // Trying to move and getting nowhere (caught on something): it works its way out again from where it is.
+  const moved = Math.abs(p.x - (brain.lx ?? p.x)) + Math.abs(p.y - (brain.ly ?? p.y));
+  brain.stuck = mv.mx || mv.my ? (moved < 0.004 ? (brain.stuck ?? 0) + dt : 0) : 0;
+  brain.lx = p.x;
+  brain.ly = p.y;
+  if (brain.stuck > 0.25) {
+    brain.stuck = 0;
+    brain.path = [];
+    brain.layAtEnd = false;
+    brain.think = Math.min(brain.think, 0);
+  }
   return { ...NO_INPUT, ...mv, bomb, specialDown: special };
 }
 
@@ -808,12 +916,28 @@ function pathOk(w: World, p: Player, path: number[], b: Burns, margin: number): 
   return pathOkFrom(w, p, path, b, margin);
 }
 
+/**
+ * Its way out still works: nothing burns on the way while it is there, and the end is still somewhere it can stay
+ * when it gets there (a bomb laid since may have taken that away), Dropping Bombs and all. Hiding (nowhere it could
+ * stay): the end still gives it a moment there before the fire comes.
+ */
+function fleeHolds(w: World, p: Player, path: number[], b: Burns, margin: number, hiding = false): boolean {
+  const end = path[path.length - 1];
+  if (end === undefined || !pathOk(w, p, path, b, margin)) return false;
+  const at = entries(w, p, path);
+  const time = at[at.length - 1]!.t + crossTime(w, p, end, pace(p)) / 2;
+  if (hiding ? nextBurn(b, end, time) < 0.5 : !stayable(b, end, time, margin)) return false;
+  return dropRoute(w, p, { path, end, steps: path.length, time, spare: 0 }, b, margin);
+}
+
 /** The same along a way from cell `from` (default: where it stands), starting at time t0. */
 function pathOkFrom(w: World, p: Player, path: number[], b: Burns, margin: number, from?: number, t0 = 0): boolean {
   const speed = pace(p);
   let c = from ?? cellOf(w, p);
   let t = t0;
-  for (const [k, n] of path.entries()) {
+  // Already over the edge into the way's first cell (not yet at its middle): that cell is where it is now.
+  const ahead = from === undefined && path[0] === c ? path.slice(1) : path;
+  for (const [k, n] of ahead.entries()) {
     if (blockedFor(w, p, n)) return false;
     let enter: number;
     if (k === 0 && from === undefined) {
@@ -846,7 +970,7 @@ function decide(w: World, p: Player, burns: Burns, wary: Burns, foes: Player[], 
   const here = cellOf(w, p);
   const margin = MARGIN[lv];
   // Going about its business it keeps off cells someone else's remote bomb reaches (Normal and Hard; fleeing, it may
-  // cross them quickly) and, Hard, off cells next to a cursed cadet.
+  // cross them quickly) and off cells next to a cursed cadet.
   const keepOff = new Set<number>(avoid ?? []);
   if (lv !== 'easy') for (let i = 0; i < burns.remote.length; i++) if (burns.remote[i] && i !== here) keepOff.add(i);
   const opts: SearchOpts = { limit: look, margin, ...(keepOff.size ? { avoid: keepOff } : {}) };
@@ -875,9 +999,9 @@ function decide(w: World, p: Player, burns: Burns, wary: Burns, foes: Player[], 
   if (layHere && foesHit(w, p, here, foes).length && !friendsHit(w, p, here, side) && w.rng.chance(0.35 + HUNT[lv]) && flee(here)) {
     return { path: [], goal: 'hunt', lay: true };
   }
-  // Power-ups close by (Hard ones leave the curse alone).
+  // Power-ups close by (never the curse).
   const power = search(w, p, burns, (i, _s, t) => now(i, t) && w.pickups.some((pk) => pk.kind === 'power' &&
-    Math.round(pk.y) * w.W + Math.round(pk.x) === i && !(lv === 'hard' && pk.power === 'curse')), opts);
+    Math.round(pk.y) * w.W + Math.round(pk.x) === i && pk.power !== 'curse'), opts);
   if (power && power.steps <= (lv === 'easy' ? 4 : lv === 'hard' ? 10 : look)) return { path: power.path, goal: 'power', lay: false };
   // Go after a cadet.
   if (foes.length && canLayAny(w, p) && w.rng.chance(HUNT[lv])) {
@@ -893,13 +1017,12 @@ function decide(w: World, p: Player, burns: Burns, wary: Burns, foes: Player[], 
         score.set(i, hit * 2 + close - steps * 0.35);
         return ++n >= 10 ? 2 : 1;
       });
-      const spots = routes.map((r) => ({ r, score: score.get(r.end)! })).sort((a, b) => b.score - a.score);
-      let best: { r: Route; score: number } | null = null;
-      for (const sp of spots.slice(0, 6)) {
-        const traps = foes.reduce((m, q) => Math.max(m, trapped(w, p, burns, sp.r.end, q)), 0);
-        const v = sp.score + traps * 4;
-        if ((!best || v > best.score) && flee(sp.r.end)) best = { r: sp.r, score: v };
-      }
+      // The six best placed, each worth more the tighter its blast would trap someone; the best of them it could get
+      // away from (the costly way-out check only until one passes).
+      const spots = routes.map((r) => ({ r, score: score.get(r.end)! })).sort((a, b) => b.score - a.score).slice(0, 6)
+        .map((sp) => ({ r: sp.r, v: sp.score + foes.reduce((m, q) => Math.max(m, trapped(w, p, burns, sp.r.end, q)), 0) * 4 }))
+        .sort((a, b) => b.v - a.v);
+      const best = spots.find((sp) => flee(sp.r.end));
       if (best) return { path: best.r.path, goal: 'hunt', lay: true };
     } else {
       const at = search(w, p, burns, (i, steps, t) => steps > 0 && now(i, t) && foesHit(w, p, i, foes).length > 0, opts);
@@ -983,15 +1106,17 @@ function steer(w: World, p: Player, brain: BotBrain, burns: Burns): Pick<Input, 
   if (n !== undefined && n !== here && brain.goal !== 'flee' && burnsWhile(burns, n, 0, 1.2 / speed, MARGIN[brain.level])) return { dir: null, mx: 0, my: 0 };
   const dx = tx - p.x;
   const dy = ty - p.y;
-  let mx = Math.abs(dx) > dead ? Math.sign(dx) : 0;
-  let my = Math.abs(dy) > dead ? Math.sign(dy) : 0;
-  // Into a new cell along one axis at a time, lined up on the other first (no cutting corners round walls).
-  if (mx !== 0 && my !== 0) {
-    if (Math.abs(dx) >= Math.abs(dy)) my = Math.abs(dy) > 0.25 ? my : 0;
-    else mx = Math.abs(dx) > 0.25 ? mx : 0;
-  }
+  // Into the next cell along one axis, lined up on the other first: no cutting corners, and never pressing into a
+  // corner (a bomb, a wall) it can't slide round.
+  let mx = 0;
+  let my = 0;
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    if (Math.abs(dy) > dead) my = Math.sign(dy);
+    else if (Math.abs(dx) > dead) mx = Math.sign(dx);
+  } else if (Math.abs(dx) > dead) mx = Math.sign(dx);
+  else if (Math.abs(dy) > dead) my = Math.sign(dy);
   if (mx === 0 && my === 0) return { dir: null, mx: 0, my: 0 };
-  let dir: Dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
+  let dir: Dir = mx !== 0 ? (mx > 0 ? 1 : 3) : (my > 0 ? 2 : 0);
   if (p.curse === 'reverse') {
     mx = -mx;
     my = -my;

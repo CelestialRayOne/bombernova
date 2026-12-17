@@ -147,10 +147,11 @@ class LeaningCadet {
   /** The bomb arm, in front of everything (the bomb is held out in front of him and goes up beside his helmet). */
   readonly arm: Phaser.GameObjects.Container;
 
-  constructor(scene: Phaser.Scene) {
+  /** `prefix`: the hero parts' texture prefix (the suit worn: registerTitleArt). */
+  constructor(scene: Phaser.Scene, prefix = 'hero') {
     this.root = scene.add.container(0, 0);
-    const img = (key: string, x = 0, y = 0) => scene.add.image(x, y, `hero_${key}`).setScale(this.k);
-    this.shadow = scene.add.image(0, 0, 'hero_shadow');
+    const img = (key: string, x = 0, y = 0) => scene.add.image(x, y, `${prefix}_${key}`).setScale(this.k);
+    this.shadow = scene.add.image(0, 0, `${prefix}_shadow`);
     // Turned a little to our left: the backpack peeks out on the right, the head sits a touch left.
     this.pack = img('pack_front', 4, -55).setOrigin(0.5, 1);
     // The planted leg is behind the crossed one: drawn first, a shade darker.
@@ -613,12 +614,16 @@ export class TitleShow {
   private readonly patrols = new Map<number, Patrol>();
   private lastT = -1;
 
-  constructor(private readonly scene: Phaser.Scene, private readonly L: ShowLayout, private readonly sfx: (id: SfxId, vol: number, rate?: number) => void) {
-    this.cadet = new LeaningCadet(scene);
+  /** `art`: the hero's suit and bomb (registerTitleArt: the Boutique looks worn). */
+  constructor(
+    private readonly scene: Phaser.Scene, private readonly L: ShowLayout, private readonly sfx: (id: SfxId, vol: number, rate?: number) => void,
+    art: { prefix: string; bomb: string } = { prefix: 'hero', bomb: 'hero_bomb' },
+  ) {
+    this.cadet = new LeaningCadet(scene, art.prefix);
     this.cadet.root.setPosition(L.x, L.y).setScale(L.scale).setDepth(L.depthCadet);
     this.cadet.shadow.setPosition(L.x + 4 * L.scale, L.y + 2 * L.scale).setScale(L.scale * 0.34, L.scale * 0.22).setAlpha(0.85).setDepth(L.depthCadet - 0.5);
     // The bomb in his hand, its wireframe while it digistructs, and the fuse with its spark (in rig units).
-    this.held = scene.add.image(0, 0, 'hero_bomb').setOrigin(0.5, 0.56).setScale(BOMB_K);
+    this.held = scene.add.image(0, 0, art.bomb).setOrigin(0.5, 0.56).setScale(BOMB_K);
     this.wire = scene.add.image(0, 0, 'hero_bomb_wire').setOrigin(0.5, 0.56).setScale(BOMB_K).setBlendMode(Phaser.BlendModes.ADD);
     this.fuse = scene.add.graphics();
     this.spark = scene.add.image(0, 0, 'spark').setBlendMode(Phaser.BlendModes.ADD);
@@ -629,7 +634,7 @@ export class TitleShow {
     this.cadet.arm.add(this.inHand);
     // The bomb on its way into the valley, and the sparks it trails.
     for (let n = 0; n < 7; n++) this.trail.push(scene.add.image(0, 0, 'spark').setBlendMode(Phaser.BlendModes.ADD).setDepth(L.depthFlight).setVisible(false));
-    this.flying = scene.add.image(0, 0, 'hero_bomb').setOrigin(0.5, 0.56).setDepth(L.depthFlight).setVisible(false);
+    this.flying = scene.add.image(0, 0, art.bomb).setOrigin(0.5, 0.56).setDepth(L.depthFlight).setVisible(false);
     this.flySpark = scene.add.image(0, 0, 'spark').setBlendMode(Phaser.BlendModes.ADD).setDepth(L.depthFlight).setVisible(false);
     this.flash = scene.add.rectangle(0, 0, scene.scale.width, scene.scale.height, 0xfff0d8, 1).setOrigin(0)
       .setBlendMode(Phaser.BlendModes.ADD).setDepth(L.depthFlash).setAlpha(0);

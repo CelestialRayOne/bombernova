@@ -8,7 +8,7 @@ import { generate } from './gen';
 import { step } from './sim';
 import { createSurvival, survivalArena, survivalLoadout, type SurvivalSpec } from './survival';
 import { DROP_LEVELS, DRY_MAX, PORTAL_EVERY, PORTALS_START, robotCap, SECONDS_PER_LEVEL, survivalLevel } from './survivalRules';
-import { ROWS, Tile } from './types';
+import { hasSpecial, ROWS, Tile } from './types';
 import { NO_INPUT, type World } from './world';
 
 const spec = (over: Partial<SurvivalSpec> = {}): SurvivalSpec => ({ type: 'regular', escalating: false, players: 1, seed: 99, ...over });
@@ -111,17 +111,21 @@ describe('Survival (game modes, milestone 6)', () => {
     expect(p.load.bombs).toBe(PLAYER_BASE.bombs + PER_LEVEL.bombs * BASIC.bombs.max);
   });
 
-  it('a special is equipped as it comes; each one after it of the same kind raises that kind a level, up to 5', () => {
+  it('specials stack (owner): every one is kept; each one after the first of a kind raises that kind a level, up to 5', () => {
     const w = createSurvival(spec());
     const p = w.player;
     w.survival!.level = 120;
     applyPower(w, p, 'pierce');
-    expect(p.load.specials.flame).toBe('pierce');
+    expect(hasSpecial(p.load, 'pierce')).toBe(true);
     // However strong the robots are, the first one starts at the bottom.
     expect(p.load.cat.flame).toBe(0);
     applyPower(w, p, 'golden');
-    expect(p.load.specials.flame).toBe('golden');
+    expect(hasSpecial(p.load, 'golden') && hasSpecial(p.load, 'pierce')).toBe(true);
     expect(p.load.cat.flame).toBe(1);
+    // A whole kind at once: Remote Control, Line Bombs and Echo Bombs.
+    for (const s of ['remote', 'line', 'echo'] as const) applyPower(w, p, s);
+    expect(['remote', 'line', 'echo'].every((s) => hasSpecial(p.load, s as 'remote'))).toBe(true);
+    expect(p.load.cat.bomb).toBe(2);
     for (let i = 0; i < 9; i++) applyPower(w, p, 'pierce');
     expect(p.load.cat.flame).toBe(5);
     // Another kind starts at the bottom of its own.

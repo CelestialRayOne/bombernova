@@ -732,7 +732,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     const n = w.players.length;
     const { width } = this.scale;
     const cw = Math.round(Phaser.Math.Clamp((width * 0.4 - 140) / n - 12, 70, 150));
-    const colors = this.play.locals?.map((l) => l.color) ?? w.players.map((q) => q.id);
+    const colors = this.play.colors;
     w.players.forEach((q, i) => {
       const x = pad + i * (cw + 12);
       const col = colors[i] ?? i;
@@ -781,7 +781,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
         this.viewTags[i]?.setVisible(false);
         continue;
       }
-      const col = this.play.locals?.[i]?.color ?? i;
+      const col = this.play.colors[i] ?? i;
       const plate = CADET_COLORS[col]!.plate;
       const t = (this.viewTags[i] ??= text(this, 0, 0, '', 16, CSS.ink, { title: true }));
       t.setVisible(true).setPosition(r.x + 12, r.y + 8);
