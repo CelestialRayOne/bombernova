@@ -3,13 +3,15 @@
 // cadet standing, or the last team, wins the round; first to N rounds wins the match. Sudden death (when on): from
 // 3:00 steel drops from the edge inwards. The level type's hazards stay at their simplest (Classic) or grow over the
 // round (Escalating: escalate.ts).
-import { killPlayer } from './combat';
+import { flameAt } from './bombs';
+import { killPlayer, spawnPickup } from './combat';
 import { escalate, hazardStart, HARDEST_LEVEL, setHazardLevel } from './escalate';
 import { generate, newPlayer } from './gen';
 import { initHazards } from './hazards';
 import { levelInfo, TYPE_INTRO } from './levels';
 import { BATTLE_COLS, BATTLE_PEAK, type BotLevel, SUDDEN_DEATH_AT } from './modes';
-import { battleLoadout, POWER_CODE, POWER_LIST, rollPower } from './powers';
+import { battleLoadout, POWER_HIDDEN, SCATTER_FLIGHT } from './powers';
+import { bombAt } from './physics';
 import { computeField } from './robots';
 import { Rng } from './rng';
 import { type LevelType, Tile } from './types';
@@ -116,10 +118,13 @@ export function createBattle(spec: BattleSpec): World {
       }
     }
   }
-  // Power-ups in the bricks (owner: the setup's share, and the share of those that are special).
+  // Power-ups in the bricks (owner: the setup's share); what each one is, special or not, is settled as its brick
+  // breaks (battlePower: specials only after the first 30% of the bricks, each one once).
+  let bricks = 0;
   for (let i = 0; i < W * H; i++) {
-    if (w.tiles[i] !== Tile.Soft || !rng.chance(spec.powerups)) continue;
-    w.hidden[i] = POWER_CODE + POWER_LIST.indexOf(rollPower(() => rng.next(), spec.specials));
+    if (w.tiles[i] !== Tile.Soft) continue;
+    bricks++;
+    if (rng.chance(spec.powerups)) w.hidden[i] = POWER_HIDDEN;
   }
   // The cadets.
   const load = battleLoadout;
@@ -141,6 +146,7 @@ export function createBattle(spec: BattleSpec): World {
   const st: BattleState = {
     teams: spec.teams, sdAt: spec.suddenDeath ? SUDDEN_DEATH_AT : Infinity, spiral: spiral(W, H, SD_RINGS), sdNext: 0, falling: [],
     peak: spec.escalating && type !== 'regular' ? BATTLE_PEAK : Infinity, hazardFrom: layout, hazardTo: HARDEST_LEVEL, overT: 0,
+    bricks, specialChance: spec.specials, specialsOut: [], scatter: [],
   };
   w.battle = st;
   setHazardLevel(w, layout);
@@ -155,6 +161,11 @@ export function updateBattle(w: World, dt: number): void {
   if (!b) return;
   if (Number.isFinite(b.peak)) escalate(w, b.hazardFrom, w.time / b.peak);
   if (w.time >= b.sdAt) closeIn(w, b, dt);
+  for (const s of b.scatter) {
+    s.t -= dt;
+    if (s.t <= 0) scatter(w, s);
+  }
+  b.scatter = b.scatter.filter((s) => s.t > 0);
   if (b.winner !== undefined) return;
   const sides = new Set(w.players.filter((p) => !p.dead).map((p) => sideOf(w, p)));
   if (sides.size > 1) {
@@ -166,6 +177,35 @@ export function updateBattle(w: World, dt: number): void {
   b.winner = sides.size === 1 ? [...sides][0]! : null;
   w.events.push({ e: 'roundOver', winner: b.winner });
   w.status = 'won';
+}
+
+/**
+ * A downed cadet's power-ups fly out over the arena (owner, 2026-12-17, as in Atomic Bomberman): each to an open cell
+ * picked at random (choice: floor with no bomb, power-up, cadet, flame, falling steel or deadly floor on it).
+ */
+function scatter(w: World, s: BattleState['scatter'][number]): void {
+  const b = w.battle!;
+  const falling = new Set(b.falling.map((f) => f.i));
+  const cells: number[] = [];
+  for (let i = 0; i < w.W * w.H; i++) {
+    const x = i % w.W;
+    const y = (i - x) / w.W;
+    if (w.tiles[i] !== Tile.Floor || w.collapse.has(i) || falling.has(i) || w.hazards.toxic?.[i] || w.hazards.beamCells?.[i]) continue;
+    if (bombAt(w, x, y) || flameAt(w, x, y) || w.pickups.some((pk) => Math.round(pk.x) === x && Math.round(pk.y) === y)) continue;
+    if (w.players.some((p) => !p.dead && Math.abs(p.x - x) < 1 && Math.abs(p.y - y) < 1)) continue;
+    cells.push(i);
+  }
+  w.rng.shuffle(cells);
+  s.powers.forEach((power, k) => {
+    const i = cells[k];
+    if (i === undefined) return;
+    const pk = spawnPickup(w, 'power', i % w.W, Math.floor(i / w.W), 0);
+    pk.power = power;
+    pk.fromX = s.x;
+    pk.fromY = s.y;
+    pk.flight = SCATTER_FLIGHT;
+  });
+  if (s.powers.length) w.events.push({ e: 'powerScatter', x: s.x, y: s.y, n: Math.min(s.powers.length, cells.length) });
 }
 
 function closeIn(w: World, b: BattleState, dt: number): void {

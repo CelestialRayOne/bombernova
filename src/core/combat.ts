@@ -3,9 +3,9 @@ import { canGoDown, goDown } from './coop';
 import { aiSmarts } from './levels';
 import { BASIC, brickGold, robotGold, SPECIAL_NUMBERS } from './progress';
 import { isSoft, isWall } from './physics';
-import type { PowerId } from './powers';
+import { type PowerId, SCATTER_DELAY } from './powers';
 import { DROP_CHANCE, DRY_MAX, SPECIAL_DROP } from './survivalRules';
-import { BASIC_UPGRADES, type BasicUpgrade, SPECIAL_IDS } from './types';
+import { BASIC_UPGRADES, type BasicUpgrade, hasSpecial, SPECIAL_IDS } from './types';
 import type { Dir } from './types';
 import type { DeathKind, Pickup, Player, Robot, World } from './world';
 
@@ -60,11 +60,15 @@ export function killPlayer(w: World, cause: string, kind: DeathKind = deathKindO
   p.deathCause = cause;
   p.deathKind = kind;
   p.kbLeft = 0;
-  p.ghostT = 0;
   // Co-op and Survival: down, not out, while a teammate is still up (owner).
   if (canGoDown(w, p)) {
     goDown(w, p);
     return;
+  }
+  // Battle: its power-ups scatter over the arena a moment later (owner, 2026-12-17).
+  if (w.battle && p.carried?.length) {
+    w.battle.scatter.push({ t: SCATTER_DELAY, x: p.x, y: p.y, powers: p.carried });
+    p.carried = [];
   }
   w.events.push({ e: 'playerDie', cause, kind, pid: p.id });
 }
@@ -243,7 +247,7 @@ export function knockPlayer(w: World, fromX: number, fromY: number, radius: numb
   if (d >= radius) return;
   const power = (radius - d) / radius;
   let dist = 0.5 + power * (maxDist - 0.5);
-  if (p.load.specials.move === 'magnet') dist *= 1 - SPECIAL_NUMBERS.knockbackCut(p.load.cat.move);
+  if (hasSpecial(p.load, 'magnet')) dist *= 1 - SPECIAL_NUMBERS.knockbackCut(p.load.cat.move);
   let dir: Dir;
   if (d < 0.25) dir = ((p.facing + 2) % 4) as Dir;
   else if (Math.abs(dx) >= Math.abs(dy)) dir = dx > 0 ? 1 : 3;

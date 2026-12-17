@@ -14,7 +14,7 @@ export function newPlayer(id: number, load: Loadout, x: number, y: number, W: nu
     id, load, team: 0,
     x, y, hp: load.maxHp, maxHp: load.maxHp, facing: 1, moving: false, moveDir: null, mvx: 0, mvy: 0, vel: 0,
     passBombs: new Set(), kbDir: null, kbLeft: 0, flash: 0, kickT: 0, dead: false, deadT: 0, deathCause: '',
-    ghostT: 0, ghostCd: 0, lastBombCell: -1, lastBombTime: -10, beamTick: 0, toxicTick: 0, padLock: -1, regenAcc: 0,
+    lastBombCell: -1, lastBombTime: -10, beamTick: 0, toxicTick: 0, padLock: -1, regenAcc: 0,
     anim: 0, stepT: 0, slimeT: 0, lastCell: y * W + x, holdT: 0, won: false, wonT: 0,
   };
 }

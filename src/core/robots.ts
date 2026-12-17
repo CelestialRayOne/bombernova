@@ -2,8 +2,8 @@
 // AI is idle off screen (owner). Pathing is deliberately clumsy (owner): a distance field with random detours.
 import { damagePlayer, nearestPlayer } from './combat';
 import { bombAt, blocksFire, clearLine, dirTo, isSoft, isWall, lineOfSight, nearestCell, robotBlocked } from './physics';
-import { DX, DY, type Dir, type RobotKind } from './types';
-import { kickable, loadOf } from './bombs';
+import { DX, DY, type Dir, hasSpecial, type RobotKind } from './types';
+import { blastSide, kickable, loadOf } from './bombs';
 import { aiSmarts } from './levels';
 import { SPECIAL_NUMBERS } from './progress';
 import type { Robot, RobotAi, World } from './world';
@@ -175,7 +175,8 @@ export function dangerMap(w: World, maxFuse = Infinity): Uint8Array {
     out[cy * w.W + cx] = 1;
     // Same reach as the real blast, piercing flames included (owner: a brick that will be pierced is no cover).
     const lo = loadOf(w, b.by);
-    const pierceMax = b.owner === 'player' && lo.specials.flame === 'pierce' ? SPECIAL_NUMBERS.pierce(lo.cat.flame) : 0;
+    const pierceMax = b.owner === 'player' && hasSpecial(lo, 'pierce') ? SPECIAL_NUMBERS.pierce(lo.cat.flame) : 0;
+    const side = blastSide(b.owner, b.by);
     for (let d = 0; d < 4; d++) {
       let pierce = pierceMax;
       for (let k = 1; k < (b.golden ? w.W : b.range); k++) {
@@ -188,6 +189,9 @@ export function dangerMap(w: World, maxFuse = Infinity): Uint8Array {
         }
         if (w.collapse.has(y * w.W + x)) break;
         out[y * w.W + x] = 1;
+        // On through its own cadet's bombs, stopped by anyone else's (as the real blast).
+        const other = bombAt(w, x, y);
+        if (other && other !== b && blastSide(other.owner, other.by) !== side) break;
       }
     }
   }
@@ -873,7 +877,7 @@ function updateHook(w: World, r: Robot, dt: number, pace: number): void {
 
 /** How much a robot in slime is slowed: by the level of the cadet whose trail it is in. */
 function slimeSlow(w: World, r: Robot): number {
-  return 0.3 + 0.08 * (r.slowLv ?? w.load.cat.move);
+  return SPECIAL_NUMBERS.slimeSlow(r.slowLv ?? w.load.cat.move);
 }
 
 export function robotName(k: RobotKind): string {

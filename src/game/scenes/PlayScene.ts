@@ -681,7 +681,8 @@ export class PlayScene extends Phaser.Scene {
         this.sfx('remoteClick');
         break;
       case 'ghost':
-        this.sfx('wallPass', ev.on ? 1 : 0.6);
+        // Wall Passer: into a brick.
+        if (ev.on) this.sfx('wallPass', 0.55, this.world.players[ev.pid ?? 0]?.x);
         break;
       case 'teleport':
         this.sfx('teleport', HAZARD_MAX);

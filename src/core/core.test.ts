@@ -230,7 +230,7 @@ describe('bombs', () => {
     w.player.x = 6;
     w.player.y = 5;
     breakBrick(w, 7, 5);
-    const input: Input = { dir: 1, mx: 1, my: 0, bomb: false, specialDown: false, specialHeld: false, specialUp: false, ability: false };
+    const input: Input = { dir: 1, mx: 1, my: 0, bomb: false, specialDown: false, specialHeld: false, specialUp: false };
     for (let i = 0; i < 12; i++) step(w, input); // 0.2 s
     expect(w.player.x).toBeLessThan(6.2);
     for (let i = 0; i < 30; i++) step(w, input);
@@ -270,7 +270,7 @@ describe('fuzz: every level runs with a random player', () => {
             else my = r.chance(0.5) ? 1 : -1;
           }
         }
-        const input: Input = { dir, mx, my, bomb: r.chance(0.02), specialDown: r.chance(0.01), specialHeld: r.chance(0.3), specialUp: false, ability: r.chance(0.005) };
+        const input: Input = { dir, mx, my, bomb: r.chance(0.02), specialDown: r.chance(0.01), specialHeld: r.chance(0.3), specialUp: false };
         w.viewX0 = w.player.x - 10;
         w.viewX1 = w.player.x + 10;
         step(w, input);
@@ -452,7 +452,7 @@ describe('kick and leaving your bomb', () => {
     w.player.y = 5;
     return w;
   };
-  const press = (mx: number): Input => ({ dir: mx > 0 ? 1 : 3, mx, my: 0, bomb: false, specialDown: false, specialHeld: false, specialUp: false, ability: false });
+  const press = (mx: number): Input => ({ dir: mx > 0 ? 1 : 3, mx, my: 0, bomb: false, specialDown: false, specialHeld: false, specialUp: false });
   it('70% off the bomb counts as having left it; pushing back into it then kicks it', () => {
     const w = setup();
     playerLayBomb(w);
@@ -657,7 +657,7 @@ describe('robot rework (round 10)', () => {
     w.bombs.push(b);
     w.player.x = 5;
     w.player.y = 5.4;
-    const left: Input = { dir: 3, mx: -1, my: 0, bomb: false, specialDown: false, specialHeld: false, specialUp: false, ability: false };
+    const left: Input = { dir: 3, mx: -1, my: 0, bomb: false, specialDown: false, specialHeld: false, specialUp: false };
     for (let i = 0; i < 10 && b.slideDir === null; i++) step(w, left);
     expect(b.slideDir).toBe(3);
     for (let i = 0; i < 120; i++) step(w, NO_INPUT);
@@ -1543,7 +1543,7 @@ describe('round: Echo Bombs, kick damage, golden and shield numbers, the cheat (
     w.player.x = 5;
     w.player.y = 5;
     w.bombs.push({ ...bomb(9, 4, 5), fuse: 3, maxFuse: 3 });
-    const press: Input = { dir: 3, mx: -1, my: 0, bomb: false, specialDown: false, specialHeld: false, specialUp: false, ability: false };
+    const press: Input = { dir: 3, mx: -1, my: 0, bomb: false, specialDown: false, specialHeld: false, specialUp: false };
     for (let i = 0; i < 12 && w.bombs[0]!.slideDir === null; i++) step(w, press);
     expect(w.bombs[0]!.slideSpeed).toBe(8);
     expect(w.bombs[0]!.kickedByPlayer).toBe(true);
@@ -1638,24 +1638,35 @@ describe('round: echoes through broken bricks, line bombs, lingering fire, bosse
     expect(r2.state).toBe('dying');
   });
 
-  it('a line is as long as your bombs allow, and robots in the way are skipped, not a stop (owner)', () => {
-    const w = arena('line', null, 2);
-    w.player.x = 2;
-    w.player.y = 5;
-    w.player.facing = 1;
-    const r = makeRobot(w, 'walker', 6, 5, false);
-    r.speed = 0;
-    w.robots.push(r);
-    const press = { ...NO_INPUT, bomb: true };
-    step(w, press);
-    step(w, NO_INPUT);
-    step(w, press);
-    // 11 bombs: the one underfoot and ten in the line (2 + level used to stop it at 4), none under the robot.
-    expect(w.bombs.length).toBe(11);
-    expect(w.bombs.some((b) => Math.round(b.x) === 6)).toBe(false);
-    expect(w.bombs.some((b) => Math.round(b.x) === 7)).toBe(true);
-    expect(w.bombs.filter((b) => b.line).length).toBe(10);
-    expect(SPECIAL_NUMBERS.lineDamage(2)).toBeCloseTo(1.2);
+  it('a line holds 50-100% of your bombs by level (owner, 2026-12-17), and robots in the way are skipped, not a stop (owner)', () => {
+    const lay = (lv: number, bombs = 11) => {
+      const w = arena('line', null, lv);
+      w.player.load.bombs = bombs;
+      w.player.x = 2;
+      w.player.y = 5;
+      w.player.facing = 1;
+      const r = makeRobot(w, 'walker', 6, 5, false);
+      r.speed = 0;
+      w.robots.push(r);
+      const press = { ...NO_INPUT, bomb: true };
+      step(w, press);
+      step(w, NO_INPUT);
+      step(w, press);
+      // None under the robot: the line goes on past it.
+      expect(w.bombs.some((b) => Math.round(b.x) === 6)).toBe(false);
+      return w.bombs.length;
+    };
+    // 11 bombs: 50/60/70/80/90/100% of them, the one underfoot included.
+    expect([0, 1, 2, 3, 4, 5].map((lv) => lay(lv))).toEqual([6, 7, 8, 9, 10, 11]);
+    // With few bombs a line still lays one.
+    expect(lay(0, 2)).toBe(2);
+    // No damage bonus (owner): a line's bombs hit like any other.
+    const w = arena('line', null, 5);
+    const r = makeRobot(w, 'hunter', 8, 5, false);
+    r.hp = r.maxHp = 1000;
+    w.robots = [r];
+    explode(w, { ...bomb(1, 6, 5), line: true, by: 0 });
+    expect(1000 - r.hp).toBe(20);
   });
 
   it('lingering fire burns 2 s, never hurts you, and provokes no one: a phantom in it does not rush you (owner)', () => {
@@ -1970,7 +1981,7 @@ describe('downed cadets and co-op (game modes, milestone 4)', () => {
   });
 });
 
-describe('owner round, 2026-12-17: flames go on through bombs', () => {
+describe("owner round, 2026-12-17: flames go on through the same cadet's bombs, and stop at anyone else's", () => {
   const open = (level = 1) => {
     const w = createLevel(level, loadoutOf(defaultProgress()));
     for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
@@ -1984,7 +1995,7 @@ describe('owner round, 2026-12-17: flames go on through bombs', () => {
   const bomb = (id: number, x: number, y: number, fuse: number, range = 4) =>
     ({ id, x, y, fuse, maxFuse: 2, kind: 'normal' as const, golden: false, range, damage: 40, owner: 'player' as const, slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
 
-  it('a bomb in the way is set off and the flames carry on past it to their full reach', () => {
+  it("the cadet's own bomb in the way is set off and the flames carry on past it to their full reach", () => {
     const w = open();
     const other = bomb(2, 7, 5, 9);
     w.bombs.push(other);
@@ -1998,6 +2009,28 @@ describe('owner round, 2026-12-17: flames go on through bombs', () => {
     expect(ex.cells.find((c) => c.x === 7 && c.y === 5)?.end).toBe(false);
     expect(other.chained).toBe(true);
     expect(other.fuse).toBeCloseTo(0.1);
+  });
+
+  it("another cadet's bomb (co-op, Battle) or a boss's is set off too, but the flames stop at it: it shields what is behind", () => {
+    for (const [by, owner] of [[1, 'player'], [undefined, 'boss']] as const) {
+      const w = open();
+      addPlayer(w, loadoutOf(defaultProgress()), 1, 3);
+      const other = { ...bomb(2, 7, 5, 9), owner, ...(by !== undefined ? { by } : {}) };
+      w.bombs.push(other);
+      explode(w, { ...bomb(1, 5, 5, 0), by: 0 });
+      const ex = w.explosions[0]!;
+      const has = (x: number, y: number) => ex.cells.some((c) => c.x === x && c.y === y);
+      expect(has(6, 5) && has(7, 5), owner).toBe(true);
+      expect(has(8, 5), owner).toBe(false);
+      expect(ex.cells.find((c) => c.x === 7 && c.y === 5)?.end, owner).toBe(true);
+      expect(other.chained, owner).toBe(true);
+    }
+    // And the other way round: a cadet's flames from behind a teammate's bomb stop at it.
+    const w = open();
+    addPlayer(w, loadoutOf(defaultProgress()), 1, 3);
+    w.bombs.push({ ...bomb(2, 7, 5, 9), by: 0 });
+    explode(w, { ...bomb(1, 9, 5, 0), by: 1 });
+    expect(w.explosions[0]!.cells.some((c) => c.x === 6 && c.y === 5)).toBe(false);
   });
 
   it('bombs lined up towards a boss each hurt it once', () => {
@@ -2026,9 +2059,82 @@ describe('owner round, 2026-12-17: flames go on through bombs', () => {
     const behind = bomb(2, 8, 5, 9);
     w.bombs.push(behind);
     explode(w, { ...bomb(1, 5, 5, 0), by: 0 });
-    // The first blast stops at the brick; only the echo, going through it as it crumbles, reaches the bomb behind.
+    // The first blast stops at the brick; working out where the echo will go doesn't touch the bomb behind it.
     expect(behind.fuse).toBe(9);
     expect(behind.chained).toBe(false);
     expect(w.echoes.length).toBe(1);
+    // The echo itself, 0.3 s later, goes through the crumbling brick (owner) and sets the bomb behind it off.
+    for (let i = 0; i < 30 && !w.explosions.some((e) => e.echo); i++) step(w, NO_INPUT);
+    const echo = w.explosions.find((e) => e.echo)!;
+    expect(echo.cells.some((c) => c.x === 7 && c.y === 5) && echo.cells.some((c) => c.x === 8 && c.y === 5)).toBe(true);
+    expect(behind.chained).toBe(true);
+    expect(behind.fuse).toBeLessThanOrEqual(0.1);
+  });
+});
+
+describe('owner round, 2026-12-17: Wall Passer always on, slime and bosses', () => {
+  const open = (move: 'wallpass' | 'slime' | null, lv = 0, level = 1) => {
+    const load = loadoutOf(defaultProgress());
+    load.specials = move ? { move } : {};
+    load.cat = { bomb: 0, move: lv, flame: 0, util: 0 };
+    const w = createLevel(level, load);
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    w.robots = [];
+    w.hazards.pads = [];
+    w.player.hp = w.player.maxHp = 1e9;
+    w.player.x = 3;
+    w.player.y = 5;
+    return w;
+  };
+  const right: Input = { dir: 1, mx: 1, my: 0, bomb: false, specialDown: false, specialHeld: false, specialUp: false };
+
+  it('Wall Passer needs no button: into a brick at 25% of the speed, 100% at the top; without it the brick stops you', () => {
+    const through = (move: 'wallpass' | null, lv: number) => {
+      const w = open(move, lv);
+      for (let x = 4; x <= 8; x++) w.tiles[5 * w.W + x] = Tile.Soft;
+      // From inside the first brick: how far in a second.
+      for (let i = 0; i < 30; i++) step(w, right);
+      const x0 = w.player.x;
+      for (let i = 0; i < 60; i++) step(w, right);
+      return { inside: w.player.phasing ?? false, moved: w.player.x - x0, x: w.player.x };
+    };
+    const none = through(null, 0);
+    expect(none.x).toBeLessThan(3.5);
+    const slow = through('wallpass', 0);
+    const fast = through('wallpass', 5);
+    expect(slow.inside).toBe(true);
+    expect(slow.moved / fast.moved).toBeCloseTo(SPECIAL_NUMBERS.wallpassSpeed(0), 1);
+    expect(SPECIAL_NUMBERS.wallpassSpeed(5)).toBe(1);
+    expect([0, 1, 2, 3, 4, 5].map((l) => Math.round(SPECIAL_NUMBERS.wallpassSpeed(l) * 100))).toEqual([25, 40, 55, 70, 85, 100]);
+  });
+
+  it('a boss in a Slime Skates trail is slowed half as much as a robot would be (owner: 50% resistant)', () => {
+    const walked = (slimed: boolean) => {
+      const w = createLevel(10, loadoutOf(defaultProgress()));
+      w.robots = [];
+      const b = w.boss!;
+      Object.assign(b, { visible: true, invulnerable: false, awake: true, action: 'idle', think: 99, cds: {} });
+      b.gx = b.x + 3;
+      b.gy = b.y;
+      w.player.hp = w.player.maxHp = 1e9;
+      w.player.safeT = 1e9;
+      const x0 = b.x;
+      for (let i = 0; i < 30; i++) {
+        if (slimed) {
+          for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+            const sx = Math.round(b.x) + dx;
+            const sy = Math.round(b.y) + dy;
+            if (!w.hazards.slime.some((s) => s.x === sx && s.y === sy)) w.hazards.slime.push({ x: sx, y: sy, t: 1.5, lv: 5 });
+          }
+        }
+        b.gx = x0 + 3;
+        b.think = 99;
+        step(w, NO_INPUT);
+      }
+      return b.x - x0;
+    };
+    const ratio = walked(true) / walked(false);
+    expect(ratio).toBeGreaterThan(1 - SPECIAL_NUMBERS.slimeSlow(5) * 0.5 - 0.08);
+    expect(ratio).toBeLessThan(1 - SPECIAL_NUMBERS.slimeSlow(5) * 0.5 + 0.08);
   });
 });

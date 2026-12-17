@@ -1,7 +1,7 @@
 // Bombs, flames, pickups, portal, hazards, projectiles and particles.
 import { T } from '../config';
 import { scrapGear, scrapNut, scrapPile, scrapPlate } from './icons';
-import { type C2D, type RGB, chamfer, ellipse, fillLine, glow, hex, lgrad, radial, rgba, rng, rr, shade, star, vgrad } from './paint';
+import { type C2D, type RGB, chamfer, ellipse, fillLine, glow, hex, lgrad, radial, rng, rr, shade, star, vgrad } from './paint';
 
 const INK = 'rgba(6,8,22,0.95)';
 
@@ -392,74 +392,6 @@ export function paintProjectile(ctx: C2D, style: 'bolt' | 'orb' | 'shard' | 'goo
     ctx.arc(c, c, style === 'orb' ? 11 : 8, 0, Math.PI * 2);
     fillLine(ctx, radial(ctx, c - 2, c - 2, 1, 12, [[0, hex('#ffffff')], [1, col]]), INK, 2);
   }
-}
-
-/**
- * Slime Skates' trail (owner, 2026-12-16: a better look): a wet splat of see-through lemon goo, wider than its cell so
- * the trail reads as one smear - a ragged outline with a few droplets thrown around it, a darker rim where it pools,
- * a streak of light along the top; `v` picks one of a few shapes.
- */
-export function paintSlime(ctx: C2D, v: number): void {
-  const s = T;
-  const r = rng(31 + v * 17);
-  const blob = (cx: number, cy: number, base: number, squash: number, lobes: number) => {
-    const ls = Array.from({ length: lobes }, () => [r() * 6.28, 0.12 + r() * 0.2] as const);
-    const n = 22;
-    const pts: [number, number][] = [];
-    for (let k = 0; k < n; k++) {
-      const a = (k / n) * Math.PI * 2;
-      let rad = base * (0.86 + r() * 0.08);
-      for (const [L, amp] of ls) rad += base * amp * Math.max(0, Math.cos(a - L)) ** 8;
-      pts.push([cx + Math.cos(a) * rad, cy + Math.sin(a) * rad * squash]);
-    }
-    ctx.beginPath();
-    for (let k = 0; k <= n; k++) {
-      const [x0, y0] = pts[k % n]!;
-      const [x1, y1] = pts[(k + 1) % n]!;
-      if (k === 0) ctx.moveTo((x0 + x1) / 2, (y0 + y1) / 2);
-      else ctx.quadraticCurveTo(x0, y0, (x0 + x1) / 2, (y0 + y1) / 2);
-    }
-    ctx.closePath();
-  };
-  const cx = s / 2;
-  const cy = s / 2;
-  // Droplets thrown out around the splat.
-  for (let k = 0; k < 4; k++) {
-    const a = r() * 6.28;
-    const d = s * (0.36 + r() * 0.08);
-    blob(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.8, s * (0.035 + r() * 0.03), 0.85, 2);
-    ctx.fillStyle = rgba(hex('#f2e040'), 0.7);
-    ctx.fill();
-  }
-  // The splat: clear in the middle, thicker (and darker) where it pools at the rim.
-  blob(cx, cy, s * 0.4, 0.8, 5);
-  ctx.fillStyle = radial(ctx, cx, cy, 2, s * 0.42, [[0, hex('#fff9a8'), 0.42], [0.65, hex('#f4e24a'), 0.55], [0.92, hex('#d8b81a'), 0.75], [1, hex('#b08e0a'), 0.85]]);
-  ctx.fill();
-  ctx.strokeStyle = rgba(hex('#8a6a00'), 0.45);
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  // The wet sheen: a soft streak of light along its top edge.
-  ctx.save();
-  ctx.filter = 'blur(1.5px)';
-  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-  ctx.lineWidth = 3;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.arc(cx - s * 0.02, cy + s * 0.02, s * 0.27, -2.55, -1.35);
-  ctx.stroke();
-  ctx.restore();
-}
-
-/** A bubble of goo that swells and pops on the slime: a see-through dome with a glint. */
-export function paintSlimeBubble(ctx: C2D): void {
-  const s = 24;
-  ctx.fillStyle = radial(ctx, s / 2, s / 2, 1, s / 2, [[0, hex('#fffbd0'), 0.2], [0.75, hex('#f4e24a'), 0.35], [1, hex('#d8b81a'), 0.6]]);
-  ctx.beginPath();
-  ctx.arc(s / 2, s / 2, s / 2 - 1.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.75)';
-  ellipse(ctx, s / 2 - 3, s / 2 - 4, 3, 1.6, -0.6);
-  ctx.fill();
 }
 
 /**

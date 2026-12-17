@@ -4,7 +4,7 @@ import { nearestPlayer, SCRAP_BURST } from '../../core/combat';
 import { BLEED_OUT, REVIVE_TIME } from '../../core/coop';
 import { CURSE_NAMES, isUpgradePower, type PowerId } from '../../core/powers';
 import { SPECIAL_NUMBERS, SPECIALS } from '../../core/progress';
-import { DX, DY, Tile } from '../../core/types';
+import { DX, DY, hasSpecial, Tile } from '../../core/types';
 import type { Bomb, Explosion, GameEvent, Pickup, Player, Projectile, Robot, Telegraph, World } from '../../core/world';
 import { BELT_FRAMES, CRATE_VARIANTS, FLAME_FRAMES, FLOOR_VARIANTS, WALL_VARIANTS } from '../art/textures';
 import { CADET_COLORS, cadetPrefix } from '../art/cadet';
@@ -63,7 +63,10 @@ export class WorldView {
   private projectiles = new Map<number, Img>();
   private telegraphs = new Map<number, { imgs: Img[]; rock: Img | null; tail: Img | null; lit: boolean; ring: Phaser.GameObjects.Graphics | null }>();
   private trains = new Map<number, Img[]>();
-  private slimes = new Map<string, { blob: Img; bubble: Img; born: number; seed: number }>();
+  /** Slime Skates: each cadet's trail, the points it passed and when (world px, view time). */
+  private slimeTrails = new Map<number, { x: number; y: number; t: number }[]>();
+  /** The trail drawn in three layers: the goo's dark rim, its body and a wet shine. */
+  private slimeG: Phaser.GameObjects.Graphics[] | null = null;
   private puddles = new Map<string, Img>();
   private lingers = new Map<string, { scorch: Img; glow: Img; tongues: Img[]; embers: Img[]; smoke: Img; born: number; seed: number }>();
   private laserBeams = new Map<number, Img[]>();
@@ -87,7 +90,7 @@ export class WorldView {
   /** Every cadet's rig (cadets[0] is `cadet`), by player id, and their own head bar, wall-passer timer and tag. */
   readonly cadets: CadetRig[] = [];
   private readonly heads: {
-    bar: Phaser.GameObjects.Graphics | null; ghost: Phaser.GameObjects.Graphics | null; hp: number; hitT: number; tag: Phaser.GameObjects.Text | null;
+    bar: Phaser.GameObjects.Graphics | null; hp: number; hitT: number; tag: Phaser.GameObjects.Text | null;
     down: Phaser.GameObjects.Graphics | null; sparkT: number;
     skull: Phaser.GameObjects.Image | null; ring: Phaser.GameObjects.Graphics | null;
   }[] = [];
@@ -463,7 +466,7 @@ export class WorldView {
         break;
       }
       case 'power': {
-        const name = ev.power === 'curse' ? null : WorldView.powerName(ev.power, ev.levels ?? 1);
+        const name = ev.power === 'curse' ? null : WorldView.powerName(ev.power, ev.levels);
         const basic = ev.power === 'bomb' || ev.power === 'flame' || ev.power === 'speed' || isUpgradePower(ev.power);
         if (name) this.floatText(wx(ev.x), wy(ev.y) - 120, name, basic ? CSS.cyan : CSS.gold, 30);
         this.sparks.explode(8, wx(ev.x), wy(ev.y) - 30);
@@ -575,8 +578,9 @@ export class WorldView {
         this.sparks.explode(8, wx(ev.x), wy(ev.y));
         break;
       case 'ghost': {
+        // Wall Passer: a faint ring as the cadet slips into a brick.
         const p = this.w.players[ev.pid ?? 0] ?? this.w.player;
-        this.ring(wx(p.x), wy(p.y), 0x9ff4ff, 70);
+        if (ev.on) this.ring(wx(p.x), wy(p.y), 0x9ff4ff, 60);
         break;
       }
       case 'kick':
@@ -978,12 +982,14 @@ export class WorldView {
       let px = pk.x;
       let py = pk.y;
       let spin = 0;
-      if (pk.fromX !== undefined && pk.fromY !== undefined && pk.age < SCRAP_BURST && !pk.homing) {
-        const k = pk.age / SCRAP_BURST;
+      const flight = pk.flight ?? SCRAP_BURST;
+      if (pk.fromX !== undefined && pk.fromY !== undefined && pk.age < flight && !pk.homing) {
+        const k = pk.age / flight;
         const e = 1 - (1 - k) * (1 - k);
         px = pk.fromX + (pk.x - pk.fromX) * e;
         py = pk.fromY + (pk.y - pk.fromY) * e;
-        hop = -Math.sin(k * Math.PI) * (40 + Math.hypot(pk.x - pk.fromX, pk.y - pk.fromY) * 30);
+        // A long flight (a Battle cadet's power-ups scattering over the arena) arcs no higher than a few tiles.
+        hop = -Math.sin(k * Math.PI) * Math.min(T * 3, 40 + Math.hypot(pk.x - pk.fromX, pk.y - pk.fromY) * 30);
         spin = k * Math.PI * 2 * (pk.id % 2 ? 1 : -1);
       }
       if (art) {
@@ -1202,13 +1208,12 @@ export class WorldView {
       rig.root.setPosition(x, y).setDepth(row(p.y) - 11);
       const downed = p.downed === true;
       rig.update({
-        dir: p.facing, moving: p.moving, anim: p.anim, kick: p.kickT, flash: p.flash, ghost: p.ghostT > 0, dead: p.dead && !downed, deadT: p.deadT,
+        dir: p.facing, moving: p.moving, anim: p.anim, kick: p.kickT, flash: p.flash, ghost: !!p.phasing, dead: p.dead && !downed, deadT: p.deadT,
         deathKind: p.deathKind, won: p.won, wonT: p.wonT, time, downed,
       });
       if (p.won && p.wonT < 0.05) this.ring(x, y - 40, 0x7ff6ff, 120);
-      const h = (this.heads[p.id] ??= { bar: null, ghost: null, hp: -1, hitT: 0, tag: null, down: null, sparkT: 0, skull: null, ring: null });
+      const h = (this.heads[p.id] ??= { bar: null, hp: -1, hitT: 0, tag: null, down: null, sparkT: 0, skull: null, ring: null });
       this.syncHeadBar(x, y, time, p, h);
-      this.syncGhostTimer(x, y, time, p, h);
       this.syncDowned(x, y, time, p, h);
       this.syncBattleMarks(x, y, time, p, h);
       // With several cadets, each has its player's tag over its head in its suit's colour.
@@ -1249,17 +1254,21 @@ export class WorldView {
     return power;
   }
 
-  /** What a power-up is called when it is picked up. */
-  static powerName(power: PowerId, levels = 1): string {
+  /**
+   * What a power-up is called when it is picked up. `levels`: what a Survival upgrade added, or the level a Survival
+   * special's kind is at now.
+   */
+  static powerName(power: PowerId, levels?: number): string {
     if (isUpgradePower(power)) {
       const names = { damage: 'DAMAGE', hp: 'MAX HP', range: 'RANGE', speed: 'SPEED', bombs: 'BOMBS' } as const;
-      return levels > 0 ? `+${levels} ${names[power.slice(3) as keyof typeof names]}` : 'MAXED OUT';
+      const n = levels ?? 1;
+      return n > 0 ? `+${n} ${names[power.slice(3) as keyof typeof names]}` : 'MAXED OUT';
     }
     if (power === 'bomb') return '+1 BOMB';
     if (power === 'flame') return 'FLAME UP';
     if (power === 'speed') return 'SPEED UP';
     if (power === 'curse') return 'CURSED!';
-    return SPECIALS[power].name.toUpperCase();
+    return `${SPECIALS[power].name.toUpperCase()}${levels ? ` LV ${levels}` : ''}`;
   }
 
   /**
@@ -1295,22 +1304,6 @@ export class WorldView {
       h.sparkT = 0.5 + Math.random() * 1.4;
       this.sparks.explode(2 + Math.floor(Math.random() * 3), x + (Math.random() - 0.5) * 30, y - 40 - Math.random() * 30);
     }
-  }
-
-  private syncGhostTimer(x: number, y: number, time: number, p: Player, h: { ghost: Phaser.GameObjects.Graphics | null }): void {
-    if (!h.ghost) h.ghost = this.scene.add.graphics().setDepth(9600);
-    const g = h.ghost.clear();
-    if (p.ghostT <= 0 || p.dead) return;
-    const frac = Math.min(1, p.ghostT / SPECIAL_NUMBERS.wallpassDuration);
-    // The last second blinks.
-    const a = p.ghostT < 1 && Math.floor(time * 10) % 2 === 0 ? 0.35 : 1;
-    const cx = x + 52;
-    const cy = y - 128;
-    const R = 16;
-    g.fillStyle(0x060a1c, 0.75 * a).fillCircle(cx, cy, R + 4);
-    g.lineStyle(2, 0x7ff6ff, 0.35 * a).strokeCircle(cx, cy, R + 4);
-    g.fillStyle(p.ghostT < 1 ? 0xffb02e : 0x7ff6ff, 0.95 * a);
-    g.slice(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac, false).fillPath();
   }
 
   private syncHeadBar(x: number, y: number, time: number, p: Player, h: { bar: Phaser.GameObjects.Graphics | null; hp: number; hitT: number }): void {
@@ -1584,36 +1577,61 @@ export class WorldView {
   }
 
   /** Slime Skates' trail (owner, 2026-12-16: a better look): golden goo that splats down, wobbles, bubbles, dries up. */
+  /**
+   * Slime Skates (owner, 2026-12-17: one continuous path, not a puddle per cell): a ribbon of goo along the way the
+   * cadet went, drying up from its far end, gone after the slime's life (as the slowing cells are).
+   */
   private syncSlime(time: number): void {
-    const seen = new Set<string>();
-    for (const s of this.w.hazards.slime) {
-      const k = `${s.x},${s.y}`;
-      seen.add(k);
-      let v = this.slimes.get(k);
-      if (!v) {
-        const seed = ((s.x * 73856093) ^ (s.y * 19349663)) >>> 0;
-        const blob = this.scene.add.image(wx(s.x), wy(s.y), `slime_${seed % 4}`).setDepth(D_OVER + 0.6).setRotation((seed % 628) / 100);
-        const bubble = this.scene.add.image(wx(s.x), wy(s.y), 'slime_bubble').setDepth(D_OVER + 0.61);
-        v = { blob, bubble, born: time, seed };
-        this.slimes.set(k, v);
+    const life = SPECIAL_NUMBERS.slimeLife;
+    for (const p of this.w.players) {
+      let pts = this.slimeTrails.get(p.id);
+      if (hasSpecial(p.load, 'slime') && !p.dead && !p.won) {
+        if (!pts) this.slimeTrails.set(p.id, (pts = []));
+        const x = wx(p.x);
+        const y = wy(p.y) + FEET * 0.4;
+        const last = pts[pts.length - 1];
+        if (!last || Math.hypot(last.x - x, last.y - y) >= 7) pts.push({ x, y, t: time });
       }
-      const splat = Phaser.Math.Clamp((time - v.born) / 0.14, 0, 1);
-      const out = 1 + 2.7 * (splat - 1) ** 3 + 1.7 * (splat - 1) ** 2;
-      // It dries up over its last 0.45 s.
-      const dry = Phaser.Math.Clamp(s.t / 0.45, 0, 1);
-      const size = (0.94 + (v.seed % 13) / 100) * (0.45 + 0.55 * out) * (0.78 + 0.22 * dry);
-      const wob = Math.sin(time * 5 + v.seed) * 0.025;
-      v.blob.setScale(size * (1 + wob), size * (1 - wob)).setAlpha(0.35 + 0.6 * dry);
-      // A bubble swells and pops every second or so.
-      const ph = (time * 0.9 + (v.seed % 97) / 97) % 1;
-      v.bubble.setPosition(wx(s.x) + ((v.seed >> 3) % 40) - 20, wy(s.y) + ((v.seed >> 7) % 28) - 14)
-        .setScale(ph < 0.85 ? 0.3 + ph * 0.8 : 1.1).setAlpha(ph < 0.85 ? 0.9 * dry * splat : 0);
+      if (pts) {
+        while (pts.length && time - pts[0]!.t > life) pts.shift();
+        if (!pts.length) this.slimeTrails.delete(p.id);
+      }
     }
-    for (const [k, v] of this.slimes) {
-      if (seen.has(k)) continue;
-      v.blob.destroy();
-      v.bubble.destroy();
-      this.slimes.delete(k);
+    if (!this.slimeG) {
+      this.slimeG = [0.5, 0.72, 0.45, 0.8].map((a, k) => this.scene.add.graphics().setDepth(D_OVER + 0.6 + k * 0.01).setAlpha(a));
+    }
+    const [rim, body, shine, drops] = this.slimeG;
+    for (const g of this.slimeG) g.clear();
+    // A goo ribbon: a darker rim, the see-through green body, a wet streak of light along it, and a few droplets.
+    const widths = [T * 0.66, T * 0.5, T * 0.13];
+    const colors = [0x1d7a0c, 0x86ff3a, 0xf0ffc8];
+    for (const pts of this.slimeTrails.values()) {
+      // Full width while fresh; it dries up and thins away over its last 0.45 s. Each point bulges a little.
+      const size = (q: { t: number }, i: number) => Math.sqrt(Phaser.Math.Clamp((life - (time - q.t)) / 0.45, 0, 1)) *
+        Math.min(1, (time - q.t) / 0.06 + 0.6) * (0.88 + 0.12 * Math.sin(i * 1.7 + q.t * 3));
+      [rim, body, shine].forEach((g, k) => {
+        const off = k === 2 ? -T * 0.07 : 0;
+        for (let i = 0; i < pts.length; i++) {
+          const a = pts[i]!;
+          const wa = widths[k]! * size(a, i);
+          if (wa < 1) continue;
+          g!.fillStyle(colors[k]!, 1).fillCircle(a.x, a.y + off, wa / 2);
+          const n = pts[i + 1];
+          // A jump (a teleport pad) starts a new stretch.
+          if (!n || Math.hypot(n.x - a.x, n.y - a.y) > T * 1.5) continue;
+          const wn = widths[k]! * size(n, i + 1);
+          g!.lineStyle((wa + wn) / 2, colors[k]!, 1).lineBetween(a.x, a.y + off, n.x, n.y + off);
+        }
+      });
+      for (let i = 3; i < pts.length; i += 5) {
+        const a = pts[i]!;
+        const f = size(a, i);
+        if (f < 0.3) continue;
+        const side = (i * 7919) % 2 ? 1 : -1;
+        const r = T * (0.045 + ((i * 31) % 5) * 0.008) * f;
+        drops!.fillStyle(0x9dff5a, 1).fillCircle(a.x + side * T * 0.34 * f, a.y + ((i * 13) % 7 - 3) * 2, r);
+        drops!.fillStyle(0xf0ffc8, 1).fillCircle(a.x + side * T * 0.34 * f - r * 0.3, a.y + ((i * 13) % 7 - 3) * 2 - r * 0.3, r * 0.35);
+      }
     }
   }
 

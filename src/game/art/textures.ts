@@ -109,8 +109,6 @@ export function registerShared(scene: Phaser.Scene): void {
   add(scene, 'beam_red', T, T, (c) => FX.paintBeamSeg(c, [255, 50, 70]));
   add(scene, 'beam_white', T, T, (c) => FX.paintBeamSeg(c, [255, 255, 255]));
   for (const s of ['bolt', 'orb', 'shard', 'goo', 'spark'] as const) add(scene, `proj_${s}`, 48, 48, (c) => FX.paintProjectile(c, s));
-  for (let v = 0; v < 4; v++) add(scene, `slime_${v}`, T, T, (c) => FX.paintSlime(c, v));
-  add(scene, 'slime_bubble', 24, 24, (c) => FX.paintSlimeBubble(c));
   add(scene, 'fire_tongue', 48, 96, (c, w, h) => FX.paintFireTongue(c, w, h));
   add(scene, 'scorch', T, T, (c) => FX.paintScorch(c));
   add(scene, 'puddle', T, T, (c) => FX.paintPuddle(c));

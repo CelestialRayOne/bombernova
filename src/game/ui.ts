@@ -68,7 +68,8 @@ export interface Button {
 }
 
 export interface ButtonOpts {
-  accent?: number;
+  /** Greyed: a tab not picked, something out of reach. Otherwise every button is the same blue (owner, 2026-12-17). */
+  muted?: boolean;
   size?: number;
   icon?: string;
   iconScale?: number;
@@ -181,7 +182,9 @@ export function navItem(scene: Phaser.Scene, spec: {
 export function button(scene: Phaser.Scene, x: number, y: number, w: number, h: number, label: string, onClick: () => void, opts: ButtonOpts = {}): Button {
   const root = scene.add.container(x, y);
   const g = scene.add.graphics();
-  let accent = opts.accent ?? UI.cyan;
+  // Every button the same colour (owner, 2026-12-17: "all menu buttons should have the same size and color", the blue
+  // of SETTINGS and CREDITS); grey when muted.
+  let accent: number = opts.muted ? UI.mute : UI.cyan;
   let on = true;
   let armed = false;
   let hover = false;

@@ -104,7 +104,14 @@ export interface Loadout {
   speed: number;
   bombs: number;
   specials: Partial<Record<Category, SpecialId>>;
+  /** Battle: every special picked up is kept, several of a kind at once (owner, 2026-12-17: power-ups stack). */
+  extra?: SpecialId[];
   cat: Record<Category, number>;
+}
+
+/** Whether a loadout has this special: in its kind's slot, or (Battle) carried besides. */
+export function hasSpecial(lo: Loadout, id: SpecialId): boolean {
+  return lo.specials[SPECIAL_CATEGORY[id]] === id || !!lo.extra?.includes(id);
 }
 
 export interface LevelInfo {

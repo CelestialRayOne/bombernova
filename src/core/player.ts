@@ -4,7 +4,7 @@ import { killPlayer } from './combat';
 import { updateDowned } from './coop';
 import { bombAt, isSoft, moveAxis, nearestCell, PLAYER_R, playerBlocked } from './physics';
 import { SPECIAL_NUMBERS } from './progress';
-import { DX, DY, type Dir } from './types';
+import { DX, DY, type Dir, hasSpecial } from './types';
 import type { Input, Player, World } from './world';
 
 /** Corner sliding: how far (tiles, from the player's centre) a lane may be and still pull the player into it. */
@@ -29,8 +29,17 @@ export function bombRepeat(speed: number): number {
   return Math.min(0.25 - 0.01 * lv, 0.95 / Math.max(0.1, speed));
 }
 
+/** Inside a brick, or one crumbling away (a cadet with Wall Passer walking through it). */
+export function inBrick(w: World, p: Player): boolean {
+  const x = Math.round(p.x);
+  const y = Math.round(p.y);
+  return isSoft(w, x, y) || w.collapse.has(y * w.W + x);
+}
+
 function speedNow(w: World, p: Player): number {
   let s = p.load.speed;
+  // Wall Passer (owner, 2026-12-17): slower inside a brick, 25% of your speed up to 100% with its upgrades.
+  if (hasSpecial(p.load, 'wallpass') && inBrick(w, p)) s *= SPECIAL_NUMBERS.wallpassSpeed(p.load.cat.move);
   const cell = Math.round(p.y) * w.W + Math.round(p.x);
   const toxic = w.hazards.toxic?.[cell] === 1 || w.hazards.puddles.some((pp) => pp.x === Math.round(p.x) && pp.y === Math.round(p.y));
   if (toxic) s *= 1 - TOXIC_SLOW; // owner: 33% slower in sludge
@@ -69,32 +78,19 @@ export function updatePlayer(w: World, inputIn: Input, dt: number, p: Player = w
   }
   const blocked = (x: number, y: number) => playerBlocked(w, x, y, p);
 
-  // Abilities.
-  if (p.ghostCd > 0) p.ghostCd -= dt;
-  if (p.ghostT > 0) {
-    const before = p.ghostT;
-    p.ghostT -= dt;
-    if (before > 1 && p.ghostT <= 1) w.events.push({ e: 'ghostWarn' });
-    if (p.ghostT <= 0) {
-      p.ghostT = 0;
-      w.events.push({ e: 'ghost', on: false, pid: p.id });
-      // Inside a crate when it ends: pushed to the nearest free tile.
-      const cx = Math.round(p.x);
-      const cy = Math.round(p.y);
-      const stuck = isSoft(w, cx, cy) || isSoft(w, Math.ceil(p.x - 0.01), Math.ceil(p.y - 0.01)) || isSoft(w, Math.floor(p.x + 0.01), Math.floor(p.y + 0.01));
-      if (stuck) {
-        const spot = nearestCell(w, cx, cy, (x, y) => !playerBlocked(w, x, y, p));
-        if (spot) {
-          p.x = spot[0];
-          p.y = spot[1];
-        }
-      }
-    }
+  // Wall Passer (owner, 2026-12-17): always on. Into a brick and out again: the phasing sound. A cadet that loses it
+  // inside one (a new movement special in Survival) is pushed to the nearest free tile.
+  const inside = inBrick(w, p);
+  if (inside !== !!p.phasing) {
+    p.phasing = inside;
+    w.events.push({ e: 'ghost', on: inside, pid: p.id });
   }
-  if (input.ability && p.load.specials.move === 'wallpass' && p.ghostCd <= 0 && p.ghostT <= 0) {
-    p.ghostT = SPECIAL_NUMBERS.wallpassDuration;
-    p.ghostCd = SPECIAL_NUMBERS.wallpassCooldown(p.load.cat.move);
-    w.events.push({ e: 'ghost', on: true, pid: p.id });
+  if (!hasSpecial(p.load, 'wallpass') && (isSoft(w, Math.round(p.x), Math.round(p.y)) || isSoft(w, Math.ceil(p.x - 0.01), Math.ceil(p.y - 0.01)) || isSoft(w, Math.floor(p.x + 0.01), Math.floor(p.y + 0.01)))) {
+    const spot = nearestCell(w, Math.round(p.x), Math.round(p.y), (x, y) => !playerBlocked(w, x, y, p));
+    if (spot) {
+      p.x = spot[0];
+      p.y = spot[1];
+    }
   }
 
   // Knockback overrides input.
@@ -135,7 +131,7 @@ export function updatePlayer(w: World, inputIn: Input, dt: number, p: Player = w
   // Footsteps and trail.
   const cell = Math.round(p.y) * w.W + Math.round(p.x);
   if (cell !== p.lastCell) {
-    if (p.load.specials.move === 'slime') {
+    if (hasSpecial(p.load, 'slime')) {
       const lx = p.lastCell % w.W;
       const ly = (p.lastCell - lx) / w.W;
       const ex = w.hazards.slime.find((s) => s.x === lx && s.y === ly);
@@ -157,7 +153,7 @@ export function updatePlayer(w: World, inputIn: Input, dt: number, p: Player = w
   }
 
   // Regeneration.
-  if (p.load.specials.util === 'regen' && p.hp < p.maxHp) {
+  if (hasSpecial(p.load, 'regen') && p.hp < p.maxHp) {
     p.regenAcc += p.maxHp * SPECIAL_NUMBERS.regen(p.load.cat.util) * dt;
     if (p.regenAcc >= 1) {
       const n = Math.floor(p.regenAcc);
@@ -169,7 +165,7 @@ export function updatePlayer(w: World, inputIn: Input, dt: number, p: Player = w
 
 /** A bomb in the next cell ahead that a kick would move, or one already sliding away (kick equipped, in line). */
 function kickAhead(w: World, p: Player, d: Dir): boolean {
-  if (p.load.specials.util !== 'kick') return false;
+  if (!hasSpecial(p.load, 'kick')) return false;
   const horiz = d === 1 || d === 3;
   const lead = Math.round((horiz ? p.x : p.y) + (horiz ? DX[d]! : DY[d]!) * (PLAYER_R - 1e-3));
   const nx = horiz ? lead + DX[d]! : Math.round(p.x);
@@ -182,7 +178,7 @@ function kickAhead(w: World, p: Player, d: Dir): boolean {
 }
 
 function tryKick(w: World, p: Player, d: Dir): boolean {
-  if (p.load.specials.util !== 'kick') return false;
+  if (!hasSpecial(p.load, 'kick')) return false;
   const horiz = d === 1 || d === 3;
   // The bomb in the cell the cadet is pressing into (just past its leading edge), roughly on the same lane.
   const lx = Math.round(p.x + DX[d]! * (PLAYER_R + 0.06));
@@ -215,7 +211,7 @@ function tryKick(w: World, p: Player, d: Dir): boolean {
 function movement(w: World, p: Player, input: Input, dt: number): void {
   const blocked = (x: number, y: number) => playerBlocked(w, x, y, p);
   const max = speedNow(w, p);
-  const magnet = p.load.specials.move === 'magnet';
+  const magnet = hasSpecial(p.load, 'magnet');
   const black = w.hazards.blackIce?.[Math.round(p.y) * w.W + Math.round(p.x)] === 1;
   // Black ice (owner): no control at all, you slide straight across. Magnet skates turn it into plain ice.
   if (black && !magnet && blackSlide(w, p, input, dt, max)) return;

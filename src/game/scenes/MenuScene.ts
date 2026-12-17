@@ -67,7 +67,7 @@ export class MenuScene extends Phaser.Scene {
           back: () => this.go('Title'),
           cards: [
             {
-              id: 'campaign', title: 'CAMPAIGN', accent: UI.lime,
+              id: 'campaign', title: 'CAMPAIGN',
               desc: '150 levels and 15 bosses. Upgrade your gear between missions. Alone or in co-op.',
               foot: p.cleared.length ? `LEVEL ${next}  ·  ${p.cleared.length}/150 CLEARED` : 'START HERE',
               art: (c, x, y, _w, h) => {
@@ -76,7 +76,7 @@ export class MenuScene extends Phaser.Scene {
               go: () => this.go('Campaign'),
             },
             {
-              id: 'battle', title: 'BATTLE', accent: UI.magenta,
+              id: 'battle', title: 'BATTLE',
               desc: 'Up to 8 players and bots on one arena. Last cadet standing wins the round.',
               art: (c, x, y, w, h) => {
                 V.cadet(this, c, x - w * 0.26, y + h * 0.42, h * 0.82, { dir: 1 });
@@ -86,7 +86,7 @@ export class MenuScene extends Phaser.Scene {
               go: () => this.go('Menu', { menu: 'battle' }),
             },
             {
-              id: 'survival', title: 'SURVIVAL', accent: UI.gold,
+              id: 'survival', title: 'SURVIVAL',
               desc: 'Robots pour out of portals, tougher by the second. How long can you last?',
               art: (c, x, y, w, h) => {
                 V.portal(this, c, x + w * 0.24, y + h * 0.05, h * 0.62);
@@ -105,7 +105,7 @@ export class MenuScene extends Phaser.Scene {
           back: () => this.go('Menu', { menu: 'play' }),
           cards: [
             {
-              id: 'local', title: 'LOCAL PLAY', accent: UI.lime,
+              id: 'local', title: 'LOCAL PLAY',
               desc: battle ? 'You against bots, or friends on this PC.' : 'You alone, or friends on this PC.',
               art: (c, x, y, w, h) => {
                 V.cadet(this, c, x - w * 0.16, y + h * 0.42, h * 0.86, { dir: 1 });
@@ -115,7 +115,7 @@ export class MenuScene extends Phaser.Scene {
               go: () => this.go(battle ? 'BattleSetup' : 'SurvivalSetup'),
             },
             {
-              id: 'online', title: 'ONLINE PLAY', accent: UI.cyan,
+              id: 'online', title: 'ONLINE PLAY',
               desc: battle ? 'Queue with friends or random players on Steam. Empty seats fill with bots.' : 'Team up with up to 3 friends or random players on Steam.',
               art: (c, x, y, _w, h) => V.network(this, c, x, y, h * 0.42),
               soon: 'ONLINE: COMING SOON',
@@ -130,7 +130,7 @@ export class MenuScene extends Phaser.Scene {
           back: () => this.go('Campaign'),
           cards: [
             {
-              id: 'friends', title: 'WITH FRIENDS', accent: UI.lime,
+              id: 'friends', title: 'WITH FRIENDS',
               desc: 'Invite friends from Steam, or share a lobby code.',
               art: (c, x, y, w, h) => {
                 V.network(this, c, x + w * 0.2, y - h * 0.1, h * 0.28, UI.lime);
@@ -139,13 +139,13 @@ export class MenuScene extends Phaser.Scene {
               soon: 'COMING SOON',
             },
             {
-              id: 'quick', title: 'QUICK MATCH', accent: UI.cyan,
+              id: 'quick', title: 'QUICK MATCH',
               desc: 'Join random players on Steam and play their mission.',
               art: (c, x, y, _w, h) => V.network(this, c, x, y, h * 0.42),
               soon: 'COMING SOON',
             },
             {
-              id: 'couch', title: 'SAME SCREEN', accent: UI.gold,
+              id: 'couch', title: 'SAME SCREEN',
               desc: 'Play together on this PC: a controller each, or two on the keyboard.',
               art: (c, x, y, w, h) => {
                 V.cadet(this, c, x - w * 0.18, y + h * 0.42, h * 0.78, { dir: 1, run: true });

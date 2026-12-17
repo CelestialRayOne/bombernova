@@ -183,7 +183,7 @@ export class BattleSetupScene extends Phaser.Scene {
       const people = b.slots.filter((s) => s.kind === 'player').length;
       if (people > 1) this.scene.start('Lobby', { mode: 'battle', need: people });
       else this.scene.start('Play', { level: 1, battle: newMatch(b, null) });
-    }, { accent: UI.lime, size: 22, navId: 'start' });
+    }, { navId: 'start' });
     refreshPlayers();
 
     layer.initial(typeSel.nav);

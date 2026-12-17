@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { createBattle, ROUND_END_DELAY, SD_INTERVAL, SD_WARN, sideOf, type BattleSpec } from './battle';
-import { explode } from './bombs';
+import { breakBrick, explode } from './bombs';
 import { burnTimes } from './bots';
 import { HARDEST_LEVEL } from './escalate';
 import { BATTLE_COLS, BATTLE_PEAK, BATTLE_ROWS, SUDDEN_DEATH_AT } from './modes';
-import { applyPower, BATTLE_BASE, CURSE_TIME, curse, POWER_CODE, POWER_LIST, SPEED_STEP } from './powers';
+import { applyPower, BATTLE_BASE, CURSE_TIME, curse, POWER_CODE, POWER_HIDDEN, POWER_LIST, SPECIAL_POWERS, SPECIAL_UNLOCK, SPEED_STEP } from './powers';
+import { killPlayer } from './combat';
 import { step } from './sim';
-import { Tile } from './types';
+import { hasSpecial, Tile } from './types';
 import { type Bomb, NO_INPUT, type World } from './world';
 
 const spec = (over: Partial<BattleSpec> = {}): BattleSpec => ({
@@ -45,7 +46,7 @@ describe('Battle (game modes, milestone 5)', () => {
     let bricks = 0;
     let powers = 0;
     for (let i = 0; i < w.W * w.H; i++) {
-      if (w.hidden[i]! >= POWER_CODE) {
+      if (w.hidden[i] === POWER_HIDDEN) {
         expect(w.tiles[i]).toBe(Tile.Soft);
         powers++;
       }
@@ -110,15 +111,88 @@ describe('Battle (game modes, milestone 5)', () => {
     applyPower(w, p, 'pierce');
     expect(p.load.range).toBe(BATTLE_BASE.range + 1);
     expect(p.load.speed).toBeCloseTo(BATTLE_BASE.speed + SPEED_STEP);
-    expect(p.load.specials).toMatchObject({ util: 'kick', flame: 'pierce' });
-    // A second special of a kind replaces the first.
+    expect(hasSpecial(p.load, 'kick') && hasSpecial(p.load, 'pierce')).toBe(true);
+    // Power-ups stack (owner, 2026-12-17): a second special of a kind is kept alongside the first.
     applyPower(w, p, 'golden');
-    expect(p.load.specials.flame).toBe('golden');
+    expect(hasSpecial(p.load, 'golden') && hasSpecial(p.load, 'pierce')).toBe(true);
     // A power-up lying in a later flame burns.
     w.tiles[5 * w.W + 5] = Tile.Floor;
     w.pickups.push({ id: w.nextId++, kind: 'power', power: 'speed', x: 5, y: 5, amount: 0, age: 1, slideDir: null });
     explode(w, bomb(w, 5, 5, 1));
     expect(w.pickups.some((pk) => pk.x === 5 && pk.y === 5)).toBe(false);
+  });
+
+  it('stacked specials all work at once: remote, line and echo bombs together (owner, 2026-12-17)', () => {
+    const w = createBattle(spec());
+    still(w);
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    const p = w.players[0]!;
+    for (const pw of ['bomb', 'bomb', 'bomb', 'remote', 'line', 'echo'] as const) applyPower(w, p, pw);
+    p.x = 3;
+    p.y = 8;
+    p.facing = 1;
+    const press = { ...NO_INPUT, bomb: true };
+    const inputs = (i: typeof NO_INPUT) => w.players.map((q) => (q === p ? i : NO_INPUT));
+    step(w, inputs(press));
+    step(w, inputs(NO_INPUT));
+    step(w, inputs(press));
+    // Line Bombs at Battle's level 2: 70% of 4 bombs, rounded: 3 in a line, all of them remote bombs.
+    const mine = w.bombs.filter((b) => b.by === p.id);
+    expect(mine.length).toBe(3);
+    expect(mine.every((b) => b.kind === 'remote')).toBe(true);
+    step(w, inputs({ ...NO_INPUT, specialDown: true }));
+    step(w, inputs(NO_INPUT));
+    expect(w.bombs.filter((b) => b.by === p.id).length).toBe(0);
+    // And every blast echoes.
+    expect(w.echoes.length).toBe(3);
+  });
+
+  it('specials: none until 30% of the bricks are broken, then each turns up once a round at most (owner, 2026-12-17)', () => {
+    const w = createBattle(spec({ powerups: 1, specials: 1 }));
+    still(w);
+    const bricks = w.battle!.bricks;
+    expect(bricks).toBeGreaterThan(100);
+    expect(Array.from(w.hidden).filter((h) => h === POWER_HIDDEN).length).toBe(bricks);
+    const got: string[] = [];
+    let broken = 0;
+    for (let i = 0; i < w.W * w.H; i++) {
+      if (w.tiles[i] !== Tile.Soft) continue;
+      breakBrick(w, i % w.W, Math.floor(i / w.W));
+      broken++;
+      const pk = w.pickups.pop()!;
+      if (SPECIAL_POWERS.includes(pk.power!)) {
+        expect(broken, `${pk.power} at brick ${broken}`).toBeGreaterThan(SPECIAL_UNLOCK * bricks);
+        got.push(pk.power!);
+      }
+    }
+    // With every power-up special once they may be: each one exactly once.
+    expect([...got].sort()).toEqual([...SPECIAL_POWERS].sort());
+  });
+
+  it("a cadet who goes down has its power-ups scatter over the arena 3 s later, onto open cells (owner, 2026-12-17)", () => {
+    const w = createBattle(spec());
+    still(w);
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    const [a, b] = w.players;
+    for (const pw of ['bomb', 'bomb', 'flame', 'speed', 'remote', 'echo'] as const) applyPower(w, b!, pw);
+    // At its top a basic one does nothing, so it isn't kept to scatter; the curse never is.
+    b!.load.bombs = 8;
+    applyPower(w, b!, 'bomb');
+    applyPower(w, b!, 'curse');
+    const kept = [...b!.carried!];
+    expect(kept.sort()).toEqual(['bomb', 'bomb', 'echo', 'flame', 'remote', 'speed']);
+    w.pickups = [];
+    killPlayer(w, 'a test', 'kinetic', b!);
+    run(w, 2.9);
+    expect(w.pickups.length).toBe(0);
+    run(w, 0.2);
+    expect(w.pickups.map((pk) => pk.power).sort()).toEqual(kept);
+    for (const pk of w.pickups) {
+      expect(w.tiles[Math.round(pk.y) * w.W + Math.round(pk.x)]).toBe(Tile.Floor);
+      expect(Math.abs(pk.x - a!.x) >= 1 || Math.abs(pk.y - a!.y) >= 1).toBe(true);
+    }
+    // They fly there first: not to be picked up until they land.
+    expect(w.pickups.every((pk) => pk.flight! > 0 && pk.fromX === b!.x)).toBe(true);
   });
 
   it('the curse: one of six troubles for 15 s, passed on by touching someone; no bombs, reversed controls', () => {
@@ -218,14 +292,29 @@ describe('Battle (game modes, milestone 5)', () => {
     expect(q.dead).toBe(false);
   });
 
-  it('bots know flames go on through bombs (owner, 2026-12-17): a bomb is no cover from the blast behind it', () => {
+  it("bots know whose bombs are cover (owner, 2026-12-17): someone else's bomb shields from a blast, a cadet's own doesn't", () => {
     const w = createBattle(spec());
     for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    // Both cadet 0's: (13, 8), past the second bomb in the first one's reach, burns when the first one goes.
     w.bombs = [bomb(w, 10, 8, 0, { fuse: 1, range: 4 }), bomb(w, 12, 8, 0, { fuse: 9, range: 2 })];
-    const burn = burnTimes(w);
-    // (13, 8) is past the second bomb, in the first one's reach: it burns when the first one goes, not later.
-    expect(burn[8 * w.W + 13]).toBeCloseTo(1);
-    expect(burn[8 * w.W + 14]).toBe(Infinity);
+    expect(burnTimes(w)[8 * w.W + 13]).toBeCloseTo(1);
+    expect(burnTimes(w)[8 * w.W + 14]).toBe(Infinity);
+    // The second one cadet 1's: it stops the first one's flames, so (13, 8) burns only when it goes, set off by them.
+    w.bombs = [bomb(w, 10, 8, 0, { fuse: 1, range: 4 }), bomb(w, 12, 8, 1, { fuse: 9, range: 2 })];
+    expect(burnTimes(w)[8 * w.W + 13]).toBeCloseTo(1 + 0.1);
+  });
+
+  it('Hard bots never blow themselves up (owner, 2026-12-17): 24 round openings, four of them each', () => {
+    let own = 0;
+    for (let r = 0; r < 24; r++) {
+      const w = createBattle(spec({ seed: 31337 + r * 997, seats: [0, 1, 2, 3].map(() => ({ bot: 'hard' as const, team: 0 })) }));
+      for (let i = 0; i < 60 * 15 && w.status === 'play'; i++) {
+        step(w, []);
+        for (const e of w.events) if (e.e === 'playerDie' && e.cause === 'your own bomb') own++;
+        w.events.length = 0;
+      }
+    }
+    expect(own).toBe(0);
   });
 
   it('bots play a round by themselves: they blast bricks, collect power-ups, and the same seed plays out the same', () => {

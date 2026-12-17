@@ -207,9 +207,10 @@ export interface Pickup {
   amount: number;
   /** Scraps: 0 small, 1 medium, 2 large pile, by how much it's worth (owner: bigger piles pay more). */
   tier?: 0 | 1 | 2;
-  /** Burst out of a wreck (owner): flies from here to its tile over SCRAP_BURST seconds. */
+  /** Burst out of a wreck (owner): flies from here to its tile over SCRAP_BURST seconds (or `flight`). */
   fromX?: number;
   fromY?: number;
+  flight?: number;
   /** Pop-in animation and pickup delay. */
   age: number;
   slideDir: Dir | null;
@@ -278,6 +279,9 @@ export interface BossState {
   gx: number;
   gy: number;
   flash: number;
+  /** In a Slime Skates trail: seconds left slowed, and the trail's level (bosses take half of it: owner). */
+  slowed?: number;
+  slowLv?: number;
   invulnerable: boolean;
   /** Visible (false while teleporting). */
   visible: boolean;
@@ -334,9 +338,8 @@ export interface Player {
   deathCause: string;
   /** Which death animation and sound (owner): see DeathKind. */
   deathKind?: DeathKind;
-  /** Wall passer: time left active, cooldown left. */
-  ghostT: number;
-  ghostCd: number;
+  /** Wall Passer: inside a brick right now (owner, 2026-12-17: always on, slower in there). */
+  phasing?: boolean;
   /** Line bombs: last bomb cell laid (for the double-tap). */
   lastBombCell: number;
   lastBombTime: number;
@@ -385,6 +388,8 @@ export interface Player {
   killer?: number;
   /** Survival: levels of each campaign upgrade picked up this run. */
   ups?: Record<BasicUpgrade, number>;
+  /** Battle: the power-ups it has picked up and kept, scattered over the arena when it goes down (owner). */
+  carried?: PowerId[];
 }
 
 /** Survival (survival.ts): where robots come out and how strong they are by now. */
@@ -439,6 +444,12 @@ export interface BattleState {
   overT: number;
   /** The winner: a side (a team number, or 100 + player id), null for a draw; undefined while the round goes on. */
   winner?: number | null;
+  /** The arena's bricks at the start, the setup's chance a power-up is special, and the specials out so far. */
+  bricks: number;
+  specialChance: number;
+  specialsOut: PowerId[];
+  /** A downed cadet's power-ups, waiting to scatter over the arena: seconds left, where it went down, what. */
+  scatter: { t: number; x: number; y: number; powers: PowerId[] }[];
 }
 
 export interface TeleportPad {
@@ -525,6 +536,8 @@ export type GameEvent =
   | { e: 'wallWarn'; x: number; y: number }
   | { e: 'wallDrop'; x: number; y: number }
   | { e: 'powerBurn'; x: number; y: number }
+  /** Battle: a downed cadet's power-ups fly out over the arena (n of them). */
+  | { e: 'powerScatter'; x: number; y: number; n: number }
   | { e: 'roundOver'; winner: number | null }
   | { e: 'survivalPortal'; x: number; y: number }
   | { e: 'kick'; x: number; y: number }
@@ -534,8 +547,8 @@ export type GameEvent =
   | { e: 'rev'; id: number }
   | { e: 'phase'; id: number }
   | { e: 'remote'; count: number }
+  /** Wall Passer: a cadet into a brick (on) or out of it. */
   | { e: 'ghost'; on: boolean; pid?: number }
-  | { e: 'ghostWarn' }
   | { e: 'teleport'; fromX: number; fromY: number; toX: number; toY: number; pair: number }
   | { e: 'quantum'; group: number; solid: boolean }
   | { e: 'asteroidWarn'; x: number; y: number }
@@ -670,11 +683,9 @@ export interface Input {
   specialDown: boolean;
   specialHeld: boolean;
   specialUp: boolean;
-  /** Ability button pressed this tick. */
-  ability: boolean;
 }
 
-export const NO_INPUT: Input = { dir: null, bomb: false, specialDown: false, specialHeld: false, specialUp: false, ability: false };
+export const NO_INPUT: Input = { dir: null, bomb: false, specialDown: false, specialHeld: false, specialUp: false };
 
 export const cellIndex = (w: World, x: number, y: number): number => y * w.W + x;
 export const inBounds = (w: World, x: number, y: number): boolean => x >= 0 && y >= 0 && x < w.W && y < w.H;

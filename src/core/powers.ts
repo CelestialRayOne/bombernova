@@ -1,10 +1,10 @@
 // Battle power-ups (owner, 2026-12-15): no upgrades in Battle; power-ups are found in bricks instead. Basic ones (more
 // bombs, longer flames, speed) are common, special ones rare: the campaign specials that work against other players,
 // plus a curse (owner: "what each one does is decided later" - the choices are below).
-import { BASIC, PER_LEVEL } from './progress';
-import { dropWorth, specialLevel } from './survivalRules';
+import { BASIC, CATEGORY_MAX, PER_LEVEL } from './progress';
+import { DROP_LEVELS } from './survivalRules';
 import type { BasicUpgrade, Loadout, SpecialId } from './types';
-import { SPECIAL_CATEGORY } from './types';
+import { hasSpecial, SPECIAL_CATEGORY } from './types';
 import type { Player, World } from './world';
 
 /** The campaign specials that do something in a fight between cadets (choice). */
@@ -22,6 +22,36 @@ export function isUpgradePower(p: PowerId): p is `up_${BasicUpgrade}` {
 /** Every power-up a brick can hide, by its code in World.hidden (POWER_CODE + index). */
 export const POWER_LIST: readonly PowerId[] = ['bomb', 'flame', 'speed', ...PVP_SPECIALS, 'curse'];
 export const POWER_CODE = 10;
+/** A Battle brick with a power-up whose kind is settled when it breaks (World.hidden; battlePower). */
+export const POWER_HIDDEN = 9;
+/** Battle's special power-ups: the PvP specials and the curse. */
+export const SPECIAL_POWERS: readonly PowerId[] = [...PVP_SPECIALS, 'curse'];
+/** No special power-ups until this share of a Battle arena's bricks is broken (owner, 2026-12-17: about 30%). */
+export const SPECIAL_UNLOCK = 0.3;
+/** A downed cadet's power-ups scatter over the arena this long after (owner, 2026-12-17, as in Atomic Bomberman). */
+export const SCATTER_DELAY = 3;
+/** How long they fly to their cells (choice). */
+export const SCATTER_FLIGHT = 0.8;
+
+/**
+ * What a Battle brick with a power-up turns out to hold as it breaks (owner, 2026-12-17): no special one until 30% of
+ * the arena's bricks are broken, and each special one turns up once a round at most (the curse too: choice); past
+ * that, the setup's special chance decides. Choice: a special one is any still to come, all equally likely; of the
+ * basic ones, bombs and flames 40% each, speed 20%.
+ */
+export function battlePower(w: World): PowerId {
+  const b = w.battle;
+  if (b) {
+    const open = SPECIAL_POWERS.filter((id) => !b.specialsOut.includes(id));
+    if (w.bricksBroken > SPECIAL_UNLOCK * b.bricks && open.length && w.rng.chance(b.specialChance)) {
+      const id = w.rng.pick(open);
+      b.specialsOut.push(id);
+      return id;
+    }
+  }
+  const r = w.rng.next();
+  return r < 0.4 ? 'bomb' : r < 0.8 ? 'flame' : 'speed';
+}
 
 /** Battle: a power-up lying in a flame burns up (choice: the classic rule), but not in the blast that freed it. */
 export function burnPowers(w: World, cells: readonly { x: number; y: number }[]): void {
@@ -77,35 +107,47 @@ export function rollPower(rnd: () => number, specialChance: number): PowerId {
   return r < 0.4 ? 'bomb' : r < 0.8 ? 'flame' : 'speed';
 }
 
-/**
- * A cadet picks up a power-up. `levels`: what a Survival upgrade is worth; left out, it is settled now, from how far
- * this cadet is behind the robots (dropWorth).
- */
+/** A cadet picks up a power-up. `levels`: what a Survival upgrade is worth (DROP_LEVELS unless given). */
 export function applyPower(w: World, p: Player, power: PowerId, levels?: number): void {
   const l = p.load;
   if (isUpgradePower(power)) {
     const up = power.slice(3) as BasicUpgrade;
-    const n = applyUpgrade(p, up, levels ?? dropWorth(p.ups?.[up] ?? 0, BASIC[up].max, w.time));
+    const n = applyUpgrade(p, up, levels ?? DROP_LEVELS[up]);
     if (w.survival) w.survival.drops++;
     w.events.push({ e: 'power', pid: p.id, power, x: p.x, y: p.y, levels: n });
     return;
   }
   if (w.mode === 'survival' && power !== 'bomb' && power !== 'flame' && power !== 'speed' && power !== 'curse') {
+    // Survival's specials grow by picking them up too (owner, 2026-12-17: the power comes from destroying robots).
+    // Choice: the first of its kind is equipped as it is, and every one after it (any special of that kind, which
+    // then takes its place) raises the kind's level, as a Gear Shop category upgrade would, up to the top.
     const cat = SPECIAL_CATEGORY[power];
+    if (l.specials[cat]) l.cat[cat] = Math.min(CATEGORY_MAX, l.cat[cat] + 1);
     l.specials[cat] = power;
-    l.cat[cat] = Math.max(l.cat[cat], specialLevel(w.survival?.level ?? 1));
     if (w.survival) w.survival.drops++;
-    w.events.push({ e: 'power', pid: p.id, power, x: p.x, y: p.y });
+    w.events.push({ e: 'power', pid: p.id, power, x: p.x, y: p.y, levels: l.cat[cat] });
     return;
   }
-  if (power === 'bomb') l.bombs = Math.min(POWER_MAX.bombs, l.bombs + 1);
-  else if (power === 'flame') l.range = Math.min(POWER_MAX.range, l.range + 1);
-  else if (power === 'speed') l.speed = Math.min(POWER_MAX.speed, l.speed + SPEED_STEP);
-  else if (power === 'curse') {
+  // What it keeps, to scatter when it goes down (owner); a basic one taken at its top does nothing and isn't kept.
+  const keep = () => (p.carried ??= []).push(power);
+  if (power === 'bomb') {
+    if (l.bombs < POWER_MAX.bombs) keep();
+    l.bombs = Math.min(POWER_MAX.bombs, l.bombs + 1);
+  } else if (power === 'flame') {
+    if (l.range < POWER_MAX.range) keep();
+    l.range = Math.min(POWER_MAX.range, l.range + 1);
+  } else if (power === 'speed') {
+    if (l.speed < POWER_MAX.speed) keep();
+    l.speed = Math.min(POWER_MAX.speed, l.speed + SPEED_STEP);
+  } else if (power === 'curse') {
     curse(w, p, CURSES[w.rng.int(0, CURSES.length - 1)]!);
   } else {
-    // One special per kind, as in the campaign: a new one of the same kind takes the old one's place.
-    l.specials[SPECIAL_CATEGORY[power]] = power;
+    // Battle's power-ups stack (owner, 2026-12-17): every special is kept, several of a kind at once (Line Bombs,
+    // Remote Control and Echo Bombs together).
+    if (!hasSpecial(l, power)) {
+      (l.extra ??= []).push(power);
+      keep();
+    }
   }
   w.events.push({ e: 'power', pid: p.id, power, x: p.x, y: p.y });
 }

@@ -28,7 +28,6 @@ export interface CardSpec {
   id: string;
   title: string;
   desc: string;
-  accent: number;
   /** Draws the card's picture into `cont`, centred on (cx, cy), at most `w` x `h`. */
   art?: (cont: Phaser.GameObjects.Container, cx: number, cy: number, w: number, h: number) => void;
   /** What the card opens; none = not available yet. */
@@ -41,7 +40,7 @@ export interface CardSpec {
 
 /** A big card button (x, y = centre): picture on top, title, description, optional footer or badge. */
 export function card(scene: Phaser.Scene, x: number, y: number, w: number, h: number, spec: CardSpec): Button {
-  const b = button(scene, x, y, w, h, '', () => spec.go?.(), { accent: spec.accent, navId: spec.id });
+  const b = button(scene, x, y, w, h, '', () => spec.go?.(), { navId: spec.id });
   const artH = Math.min(h * 0.44, w * 0.62);
   const top = -h / 2;
   const parts = scene.add.container(0, 0);

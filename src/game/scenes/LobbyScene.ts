@@ -136,7 +136,7 @@ export class LobbyScene extends Phaser.Scene {
     // ---- Start ----
     const by = Math.min(height - 44, y0 + sh + 60);
     this.countText = text(this, width / 2, y0 + sh + 22, '', 18, CSS.dim).setOrigin(0.5);
-    this.startBtn = button(this, width / 2, by, 280, 54, 'START', () => this.begin(), { accent: UI.lime, size: 22, navId: 'start' });
+    this.startBtn = button(this, width / 2, by, 280, 54, 'START', () => this.begin(), { navId: 'start' });
     text(this, width / 2 + 160, by, `At most 2 players on the keyboard:\nSettings > Controls sets both.`, 13, CSS.mute).setOrigin(0, 0.5);
     this.refresh();
 

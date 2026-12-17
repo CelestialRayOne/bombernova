@@ -7,7 +7,7 @@ import { BASIC, PER_LEVEL, PLAYER_BASE } from './progress';
 import { generate } from './gen';
 import { step } from './sim';
 import { createSurvival, survivalArena, survivalLoadout, type SurvivalSpec } from './survival';
-import { CATCH_UP, dropWorth, DRY_MAX, PORTAL_EVERY, PORTALS_START, robotCap, SECONDS_PER_LEVEL, survivalLevel } from './survivalRules';
+import { DROP_LEVELS, DRY_MAX, PORTAL_EVERY, PORTALS_START, robotCap, SECONDS_PER_LEVEL, survivalLevel } from './survivalRules';
 import { ROWS, Tile } from './types';
 import { NO_INPUT, type World } from './world';
 
@@ -91,32 +91,42 @@ describe('Survival (game modes, milestone 6)', () => {
     expect(drops(4).share).toBeGreaterThan(1.1);
   });
 
-  it('an upgrade picked up brings the cadet most of the way to the robots, at least a level, never past the top', () => {
+  it('an upgrade picked up is always worth the same, early or late (owner: the power comes from destroying robots)', () => {
     const w = createSurvival(spec());
     const p = w.player;
-    // Picked up at once: one level.
     applyPower(w, p, 'up_damage');
-    expect(p.load.damage).toBe(PLAYER_BASE.damage + PER_LEVEL.damage);
-    // Half way to the peak with nothing more: the robots ask for 40 of the 80 levels; it takes three quarters of the gap.
-    w.time = SURVIVAL_PEAK / 2;
+    expect(p.load.damage).toBe(PLAYER_BASE.damage + PER_LEVEL.damage * DROP_LEVELS.damage);
+    // Late in the run, with the robots far stronger: the same.
+    w.time = 400;
+    w.survival!.level = 81;
     applyPower(w, p, 'up_damage');
-    expect(p.ups!.damage).toBe(1 + Math.round((40 - 1) * CATCH_UP));
-    expect(dropWorth(40, 80, SURVIVAL_PEAK / 2)).toBe(1);
+    expect(p.ups!.damage).toBe(2 * DROP_LEVELS.damage);
     // HP heals as much as it adds.
     p.hp = 50;
     applyPower(w, p, 'up_hp');
-    const gain = p.ups!.hp * PER_LEVEL.hp;
-    expect(p.maxHp).toBe(PLAYER_BASE.hp + gain);
-    expect(p.hp).toBe(50 + gain);
-    // Long past the peak: up to the top level and no further.
-    w.time = SURVIVAL_PEAK * 3;
+    expect(p.maxHp).toBe(PLAYER_BASE.hp + PER_LEVEL.hp * DROP_LEVELS.hp);
+    expect(p.hp).toBe(50 + PER_LEVEL.hp * DROP_LEVELS.hp);
+    // Up to the top level and no further.
     for (let i = 0; i < 40; i++) applyPower(w, p, 'up_bombs');
     expect(p.load.bombs).toBe(PLAYER_BASE.bombs + PER_LEVEL.bombs * BASIC.bombs.max);
-    // A special is as strong as the robots are by now.
-    w.survival!.level = 61;
+  });
+
+  it('a special is equipped as it comes; each one after it of the same kind raises that kind a level, up to 5', () => {
+    const w = createSurvival(spec());
+    const p = w.player;
+    w.survival!.level = 120;
     applyPower(w, p, 'pierce');
     expect(p.load.specials.flame).toBe('pierce');
-    expect(p.load.cat.flame).toBe(3);
+    // However strong the robots are, the first one starts at the bottom.
+    expect(p.load.cat.flame).toBe(0);
+    applyPower(w, p, 'golden');
+    expect(p.load.specials.flame).toBe('golden');
+    expect(p.load.cat.flame).toBe(1);
+    for (let i = 0; i < 9; i++) applyPower(w, p, 'pierce');
+    expect(p.load.cat.flame).toBe(5);
+    // Another kind starts at the bottom of its own.
+    applyPower(w, p, 'kick');
+    expect(p.load.cat.util).toBe(0);
   });
 
   it('robots drop only upgrades someone can still grow; once everyone is at the top, only the rare specials', () => {

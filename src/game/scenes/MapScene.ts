@@ -71,7 +71,7 @@ export class MapScene extends Phaser.Scene {
     const titleY = compact ? 26 : 36;
     text(this, width / 2, titleY, 'LEVEL MAP', compact ? 28 : 38, CSS.ink, { title: true }).setOrigin(0.5);
     button(this, 66, titleY, 110, compact ? 38 : 46, 'BACK', back, { icon: 'icon_back', iconScale: 0.5, navId: 'back' });
-    button(this, width - 86, titleY, 150, compact ? 38 : 46, 'GEAR SHOP', () => this.scene.start('Workshop', { next: p.unlocked, from: MapScene.KEY }), { accent: UI.gold, navId: 'shop' });
+    button(this, width - 86, titleY, 150, compact ? 38 : 46, 'GEAR SHOP', () => this.scene.start('Workshop', { next: p.unlocked, from: MapScene.KEY }), { navId: 'shop' });
     const statY = compact ? 58 : 78;
     const g0 = this.add.graphics();
     const bw = Math.min(360, width * 0.3);

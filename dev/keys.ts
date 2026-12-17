@@ -23,7 +23,7 @@ const PAD = [
   [-1, 0, '←'], [0, 0, '·'], [1, 0, '→'],
   [-1, 1, '↙'], [0, 1, '↓'], [1, 1, '↘'],
 ] as const;
-const LAMPS: readonly Action[] = ['bomb', 'special', 'ability', 'pause'];
+const LAMPS: readonly Action[] = ['bomb', 'special', 'pause'];
 const FLASH_MS = 220;
 const LOG_LINES = 14;
 
@@ -166,7 +166,6 @@ async function start(): Promise<void> {
     const now = performance.now();
     if (out.bomb) flashUntil.set('bomb', now + FLASH_MS);
     if (out.specialDown) flashUntil.set('special', now + FLASH_MS);
-    if (out.ability) flashUntil.set('ability', now + FLASH_MS);
     const steady: Partial<Record<Action, boolean>> = { bomb: out.bombHeld, special: out.specialHeld };
     for (const [a, el] of lamps) {
       el.classList.toggle('flash', (flashUntil.get(a) ?? 0) > now);

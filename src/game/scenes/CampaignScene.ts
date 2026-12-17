@@ -63,11 +63,12 @@ export class CampaignScene extends Phaser.Scene {
     const bossName = li.boss ? BOSSES[next / 10 - 1]?.name : null;
     text(this, ax, ay + artS / 2 + 20, `LEVEL ${next}  ·  ${bossName ? `BOSS: ${bossName.toUpperCase()}` : TYPE_NAMES[li.type].toUpperCase()}`, 18, CSS.ink).setOrigin(0.5);
     text(this, ax, ay + artS / 2 + 46, `${p.cleared.length}/${LEVEL_COUNT} levels cleared   ·   ${p.owned.length}/12 specials`, 15, CSS.dim).setOrigin(0.5);
-    const bw = Math.min(330, wMain - 60);
+    // Every button on the screen the same size and colour (owner, 2026-12-17).
+    const bw = Math.min(300, wMain - 60, wSide - 44);
+    const bh = 54;
     const by = py + ph - 116;
-    const cont = button(this, ax, by, bw, 58, p.cleared.length ? `CONTINUE · LEVEL ${next}` : 'START CAMPAIGN', () => this.scene.start('Play', { level: next }), { accent: UI.lime, size: 22, navId: 'continue' });
-    this.tweens.add({ targets: cont.root, scale: 1.03, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    button(this, ax, by + 70, bw, 50, 'LEVEL MAP', () => this.scene.start('Map'), { navId: 'map' });
+    const cont = button(this, ax, by, bw, bh, p.cleared.length ? `CONTINUE · LEVEL ${next}` : 'START CAMPAIGN', () => this.scene.start('Play', { level: next }), { navId: 'continue' });
+    button(this, ax, by + 66, bw, bh, 'LEVEL MAP', () => this.scene.start('Map'), { navId: 'map' });
 
     // ---- Co-op ----
     const cx = x0 + wMain + gap;
@@ -77,7 +78,7 @@ export class CampaignScene extends Phaser.Scene {
     V.cadet(this, vc, cx + wSide / 2 - 34, vy, artS * 0.82, { dir: 1 });
     V.cadet(this, vc, cx + wSide / 2 + 34, vy, artS * 0.82, { dir: 3, phase: 0.8 });
     text(this, cx + wSide / 2, vy + 22, 'Up to 4 cadets, online or\non this PC. Everyone brings\ntheir own upgrades.', 15, CSS.dim, { style: { align: 'center' } }).setOrigin(0.5, 0);
-    button(this, cx + wSide / 2, by + 35, wSide - 44, 54, 'PLAY CO-OP', () => this.scene.start('Menu', { menu: 'coop' }), { accent: UI.cyan, navId: 'coop' });
+    button(this, cx + wSide / 2, by + 33, bw, bh, 'PLAY CO-OP', () => this.scene.start('Menu', { menu: 'coop' }), { navId: 'coop' });
 
     // ---- Gear Shop ----
     const gx = cx + wSide + gap;
@@ -86,7 +87,7 @@ export class CampaignScene extends Phaser.Scene {
     this.tweens.add({ targets: gold, y: gold.y - 6, duration: 1200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     text(this, gx + wSide / 2, py + 60 + artS * 0.95, `${formatGold(p.gold)} scraps`, 22, CSS.gold).setOrigin(0.5);
     text(this, gx + wSide / 2, vy + 22, 'Upgrades and specials\nfor every mission,\nsolo and co-op.', 15, CSS.dim, { style: { align: 'center' } }).setOrigin(0.5, 0);
-    button(this, gx + wSide / 2, by + 35, wSide - 44, 54, 'OPEN SHOP', () => this.scene.start('Workshop', { next, from: CampaignScene.KEY }), { accent: UI.gold, navId: 'shop' });
+    button(this, gx + wSide / 2, by + 33, bw, bh, 'OPEN SHOP', () => this.scene.start('Workshop', { next, from: CampaignScene.KEY }), { navId: 'shop' });
 
     layer.initial(cont.nav);
   }

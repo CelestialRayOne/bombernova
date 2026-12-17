@@ -8,7 +8,7 @@ import Phaser from 'phaser';
 import { toggleCheat } from '../../core/progress';
 import { registerTitleArt, registerTitleBackdrop } from '../art/textures';
 import { TITLE_LAYOUT } from '../art/titleWorld';
-import { CSS, GAME_TITLE, UI } from '../config';
+import { CSS, GAME_TITLE } from '../config';
 import { NavLayer } from '../nav';
 import { ctx } from '../services';
 import { button, formatGold, text } from '../ui';
@@ -77,25 +77,22 @@ export class TitleScene extends Phaser.Scene {
     const bw = Math.min(320, width * 0.3);
     // Keys and controllers move through the menu (round and round); Enter or A on PLAY.
     const layer = new NavLayer(this, { wrap: true });
-    const items: [string, () => void, number][] = [
+    const items: [string, () => void][] = [
+      ['PLAY', () => this.scene.start('Menu', { menu: 'play' })],
       ['SETTINGS', () => {
         this.scene.launch('Settings', { returnTo: TitleScene.KEY });
         this.scene.bringToTop('Settings');
         this.scene.pause();
         this.scene.get('Settings').events.once('closed', () => this.scene.resume());
-      }, UI.cyan],
-      ['CREDITS', () => this.scene.start('Credits'), UI.cyan],
+      }],
+      ['CREDITS', () => this.scene.start('Credits')],
     ];
     // The desktop app can close itself; a browser tab can't.
-    if (platform.canQuit) items.push(['QUIT', () => platform.quit(), UI.red]);
-    const step = Math.min(66, (height * 0.86 - by - 62) / (items.length + 0.5));
-    // The same gap under PLAY as between the other buttons (owner: it had a little more).
+    if (platform.canQuit) items.push(['QUIT', () => platform.quit()]);
+    // Every button the same size and colour, evenly spaced (owner, 2026-12-17: the blue of SETTINGS and CREDITS).
+    const step = Math.min(66, (height * 0.86 - by) / (items.length - 0.5));
     const bh = Math.min(54, step - 10);
-    const first = by + 31 + (step - bh) + bh / 2;
-    const buttons = [
-      button(this, colX, by, bw, 62, 'PLAY', () => this.scene.start('Menu', { menu: 'play' }), { accent: UI.lime, size: 26 }),
-      ...items.map(([label, fn, accent], i) => button(this, colX, first + i * step, bw, bh, label, fn, { accent })),
-    ];
+    const buttons = items.map(([label, fn], i) => button(this, colX, by + i * step, bw, bh, label, fn));
     layer.initial(buttons[0]!.nav);
     // Buttons slide in one after another.
     buttons.forEach((btn, i) => {
@@ -111,7 +108,7 @@ export class TitleScene extends Phaser.Scene {
     text(this, 20, height - 34, stats, 18, CSS.gold).setDepth(20);
     const note = TitleScene.notice;
     if (note && note.until > this.game.loop.time) {
-      const msg = text(this, colX, first + items.length * step + 10, note.text, 16, CSS.gold, { title: true }).setOrigin(0.5, 0).setDepth(20);
+      const msg = text(this, colX, by + items.length * step - bh / 2 + 10, note.text, 16, CSS.gold, { title: true }).setOrigin(0.5, 0).setDepth(20);
       msg.setStroke('#0b0f2a', 6);
       this.tweens.add({ targets: msg, alpha: 0, delay: Math.max(0, note.until - this.game.loop.time - 600), duration: 600 });
     }

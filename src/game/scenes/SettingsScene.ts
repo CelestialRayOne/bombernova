@@ -20,7 +20,6 @@ export const PAD_LAYOUT: readonly [string, string][] = [
   ['Move', 'Left stick or D-pad'],
   ['Lay bomb', 'A  (or RT)'],
   ['Bomb special / detonate', 'B  (or RB)'],
-  ['Movement ability', 'X  (or LB)'],
   ['Pause', 'Start'],
   ['Menus', 'A select  ·  B back  ·  LB / RB tabs'],
 ];
@@ -128,14 +127,14 @@ export class SettingsScene extends Phaser.Scene {
       const on = this.tab === t;
       const b = button(this, width / 2 + (i === 0 ? -1 : 1) * (tw / 2 + 6), tabY, tw, 40, t === 'general' ? 'GENERAL' : 'CONTROLS', () => {
         if (!on) this.restartWith({ tab: t });
-      }, { accent: on ? UI.cyan : UI.mute, size: 16, navId: `tab:${t}` });
+      }, { muted: !on, size: 16, navId: `tab:${t}` });
       if (on) current = b;
     }
     text(this, width / 2 + tw + 30, tabY, 'LB / RB', 12, CSS.mute).setOrigin(0, 0.5);
     const top = tabY + 36;
     if (this.tab === 'general') this.drawGeneral(px, top, pw, py + ph - top);
     else this.drawControls(px, top, pw, py + ph - top);
-    button(this, px + pw - 110, py + ph - (compact ? 28 : 34), 180, compact ? 40 : 46, 'DONE', () => this.close(), { accent: UI.lime, navId: 'done' });
+    button(this, px + pw - 110, py + ph - (compact ? 28 : 34), 180, compact ? 40 : 46, 'DONE', () => this.close(), { navId: 'done' });
     // Back to the item last used (a rebound key, a slider), else the tab you're on.
     this.layer?.initial(current?.nav ?? null);
   }
@@ -198,7 +197,7 @@ export class SettingsScene extends Phaser.Scene {
         c.commit();
         this.confirmReset = false;
         reset.setText('PROGRESS ERASED');
-      }, { size: 15, accent: UI.red, navId: 'reset' });
+      }, { size: 15, navId: 'reset' });
     }
   }
 
@@ -225,7 +224,7 @@ export class SettingsScene extends Phaser.Scene {
         const isL = this.listening?.action === a && this.listening.slot === slot;
         button(this, lx + 250 + slot * 110, y + rowH / 2, 100, rowH - 8, isL ? '...' : code ? keyLabel(code) : '—', () => {
           this.restartWith({ listening: { action: a, slot } });
-        }, { size: compact ? 13 : 15, accent: isL ? UI.gold : UI.edge, navId: `key:${a}:${slot}` });
+        }, { size: compact ? 13 : 15, navId: `key:${a}:${slot}` });
       }
       y += rowH;
     }

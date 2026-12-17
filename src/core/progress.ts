@@ -57,15 +57,14 @@ export function defaultKeys(): Record<string, string[]> {
     right: ['ArrowRight', 'KeyD'],
     bomb: ['Space', 'KeyJ'],
     special: ['KeyQ', 'KeyK'],
-    ability: ['KeyE', 'KeyL'],
     pause: ['Escape', 'KeyP'],
   };
 }
 
 /**
  * Player 2's keys on a shared keyboard (owner: at most two players on one keyboard, a set each). Choice: the arrows,
- * Enter / Numpad 0 to bomb, Right Shift / Numpad 1 for the special, Right Ctrl / Numpad 2 for the ability, Backspace /
- * Numpad . to pause; player 1 then keeps WASD, Space, Q, E and Esc (a key in player 2's set is player 2's).
+ * Enter / Numpad 0 to bomb, Right Shift / Numpad 1 for the special, Backspace / Numpad . to pause; player 1 then keeps
+ * WASD, Space, Q and Esc (a key in player 2's set is player 2's).
  */
 export function defaultKeys2(): Record<string, string[]> {
   return {
@@ -75,7 +74,6 @@ export function defaultKeys2(): Record<string, string[]> {
     right: ['ArrowRight'],
     bomb: ['Enter', 'Numpad0'],
     special: ['ShiftRight', 'Numpad1'],
-    ability: ['ControlRight', 'Numpad2'],
     pause: ['Backspace', 'NumpadDecimal'],
   };
 }
@@ -163,13 +161,17 @@ export const SPECIAL_NUMBERS = {
    */
   echo: (lv: number) => Math.min(1, 0.3 + 0.14 * lv),
   /**
-   * Line Bombs (owner, 2026-12-16): a line is as long as your remaining bombs. Choice: so the upgrades give the line's
-   * bombs more damage instead, +10% a level.
+   * Line Bombs (owner, 2026-12-17): the share of your bomb count a line holds, the bomb underfoot included: 50% with no
+   * upgrade, +10% a level, all of them at the top (50/60/70/80/90/100%). The upgrades only lengthen it (owner: no
+   * damage bonus).
    */
-  lineDamage: (lv: number) => 1 + 0.1 * lv,
+  lineShare: (lv: number) => Math.min(1, 0.5 + 0.1 * lv),
   knockbackCut: (lv: number) => Math.min(0.6, 0.12 * lv),
-  wallpassDuration: 5,
-  wallpassCooldown: (lv: number) => 30 - 3 * lv,
+  /**
+   * Wall Passer (owner, 2026-12-17): always on, no button; inside a brick the cadet moves at this share of its speed,
+   * 25/40/55/70/85/100% by category level.
+   */
+  wallpassSpeed: (lv: number) => Math.min(1, 0.25 + 0.15 * lv),
   slimeSlow: (lv: number) => Math.min(0.75, 0.3 + 0.08 * lv),
   slimeLife: 1.5,
   /** Owner, 2026-12-16: 20/30/40/50/60% at category levels 1-5 (choice: 10% with no upgrade yet). */
@@ -196,7 +198,7 @@ export interface SpecialDef {
   id: SpecialId;
   name: string;
   short: string;
-  /** Whether it needs its own button (bomb type: special key; movement: ability key). */
+  /** Whether it needs its own button (Remote Control: the special key). */
   active: boolean;
   describe: (lv: number) => string;
 }
@@ -210,11 +212,11 @@ export const SPECIALS: Readonly<Record<SpecialId, SpecialDef>> = {
   echo: { id: 'echo', name: 'Echo Bombs', short: 'Every blast bursts twice', active: false,
     describe: (lv) => `Every bomb's flames burst again ${N.echoDelay} s after the blast, dealing ${pct(N.echo(lv))} of its damage.` },
   line: { id: 'line', name: 'Line Bombs', short: 'Double-tap for a line', active: false,
-    describe: (lv) => `Press bomb twice on the same spot to lay all your remaining bombs in a line; robots don't stop it.${lv ? ` Line bombs deal ${Math.round((N.lineDamage(lv) - 1) * 100)}% more damage.` : ' Upgrades add damage.'}` },
+    describe: (lv) => `Press bomb twice on the same spot to lay ${pct(N.lineShare(lv))} of your bombs in a line the way you face; robots don't stop it.` },
   magnet: { id: 'magnet', name: 'Magnet Skates', short: 'Grip on ice', active: false,
     describe: (lv) => `Immune to ice.${lv ? ` Knockback ${pct(N.knockbackCut(lv))} shorter.` : ' Upgrades shorten knockback.'}` },
-  wallpass: { id: 'wallpass', name: 'Wall Passer', short: 'Phase through bricks', active: true,
-    describe: (lv) => `Ability button: pass through bricks for ${N.wallpassDuration} s. Cooldown ${N.wallpassCooldown(lv)} s.` },
+  wallpass: { id: 'wallpass', name: 'Wall Passer', short: 'Walk through bricks', active: false,
+    describe: (lv) => `Walk through bricks whenever you like, at ${pct(N.wallpassSpeed(lv))} of your speed inside them.` },
   slime: { id: 'slime', name: 'Slime Skates', short: 'Sticky trail', active: false,
     describe: (lv) => `Leave a slime trail that slows robots by ${pct(N.slimeSlow(lv))}.` },
   golden: { id: 'golden', name: 'Golden Flame', short: 'One-shots robots', active: false,

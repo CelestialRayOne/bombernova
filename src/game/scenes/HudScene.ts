@@ -1,9 +1,9 @@
 // HUD over the play scene: status bar, boss/oxygen bars, touch controls, intro cards, pause and result cards.
 import Phaser from 'phaser';
 import { bossName } from '../../core/levels';
-import { CATEGORY_NAMES, SPECIAL_NUMBERS, SPECIALS } from '../../core/progress';
+import { CATEGORY_NAMES, SPECIALS } from '../../core/progress';
 import { robotsAlive } from '../../core/robots';
-import { LEVEL_COUNT, SPECIAL_CATEGORY, type Dir, type LevelType, type RobotKind, type SpecialId } from '../../core/types';
+import { hasSpecial, LEVEL_COUNT, SPECIAL_CATEGORY, type Dir, type LevelType, type RobotKind, type SpecialId } from '../../core/types';
 import type { GameEvent } from '../../core/world';
 import { CSS, UI } from '../config';
 import { actionPrompt, keyLabel } from '../input';
@@ -46,7 +46,7 @@ export class HudScene extends Phaser.Scene {
   private stickBase = new Phaser.Math.Vector2();
   private stickPos = new Phaser.Math.Vector2();
   private stickG!: Phaser.GameObjects.Graphics;
-  private btns: { zone: Phaser.GameObjects.Zone; x: number; y: number; r: number; kind: 'bomb' | 'special' | 'ability'; icon: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text }[] = [];
+  private btns: { zone: Phaser.GameObjects.Zone; x: number; y: number; r: number; kind: 'bomb' | 'special'; icon: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text }[] = [];
   private btnG!: Phaser.GameObjects.Graphics;
   private bossShownAt = -1;
   private hpShown = 1;
@@ -191,7 +191,7 @@ export class HudScene extends Phaser.Scene {
     art(artC, 0, 0);
     artC.setScale(Phaser.Math.Clamp((artBottom - artTop) / 150, 0.5, 1));
     cont.add(artC);
-    const b = button(this, width / 2, btnY, 200, bh, okLabel, () => this.closeCard(seenKey), { accent: color });
+    const b = button(this, width / 2, btnY, 200, bh, okLabel, () => this.closeCard(seenKey));
     cont.add(b.root);
     this.overlay = cont;
   }
@@ -356,27 +356,27 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     const gap = Math.min(66, (ph - 120) / 5);
     const y0 = (height - ph) / 2 + 80 + gap / 2;
     // Battle: no Gear Shop (no upgrades in Battle); RESTART starts the match over (choice). Survival likewise.
-    const items: [string, () => void, number?][] = this.play.run ? [
-      ['RESUME', resume, UI.lime],
+    const items: [string, () => void][] = this.play.run ? [
+      ['RESUME', resume],
       ['RESTART', () => this.play.restart()],
       ['SETTINGS', () => this.openSettings()],
-      ['SURVIVAL SETUP', () => this.quit('SurvivalSetup'), UI.gold],
+      ['SURVIVAL SETUP', () => this.quit('SurvivalSetup')],
       ['QUIT TO MAIN MENU', () => this.quit('Title')],
     ] : this.play.match ? [
-      ['RESUME', resume, UI.lime],
+      ['RESUME', resume],
       ['RESTART MATCH', () => this.play.rematch()],
       ['SETTINGS', () => this.openSettings()],
-      ['MATCH SETUP', () => this.quit('BattleSetup'), UI.magenta],
+      ['MATCH SETUP', () => this.quit('BattleSetup')],
       ['QUIT TO MAIN MENU', () => this.quit('Title')],
     ] : [
-      ['RESUME', resume, UI.lime],
+      ['RESUME', resume],
       ['RESTART', () => this.play.restart()],
       ['SETTINGS', () => this.openSettings()],
-      ['GEAR SHOP', () => this.leaveTo('Workshop'), UI.gold],
+      ['GEAR SHOP', () => this.leaveTo('Workshop')],
       // Owner (2026-12-15): quitting a level goes back to the main menu.
       ['QUIT TO MAIN MENU', () => this.quit('Title')],
     ];
-    const made = items.map(([label, fn, acc], i) => button(this, width / 2, y0 + i * gap, 280, Math.min(52, gap - 8), label, fn, { accent: acc ?? UI.cyan }));
+    const made = items.map(([label, fn], i) => button(this, width / 2, y0 + i * gap, 280, Math.min(52, gap - 8), label, fn));
     for (const b of made) cont.add(b.root);
     layer.initial(made[0]!.nav);
     this.overlay = cont;
@@ -454,9 +454,9 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     const bh = k ? 46 : 54;
     const bw = Math.min(160, (pw - 60) / 3);
     const primary = r.won
-      ? (r.level < LEVEL_COUNT ? button(this, width / 2 + bw + 10, by, bw, bh, 'NEXT', () => this.play.restart(r.level + 1), { accent: UI.lime }) : null)
-      : button(this, width / 2 + bw + 10, by, bw, bh, 'RETRY', () => this.play.restart(), { accent: UI.lime });
-    const shop = button(this, width / 2, by, bw, bh, 'GEAR SHOP', () => this.goWorkshop(r), { accent: UI.gold });
+      ? (r.level < LEVEL_COUNT ? button(this, width / 2 + bw + 10, by, bw, bh, 'NEXT', () => this.play.restart(r.level + 1)) : null)
+      : button(this, width / 2 + bw + 10, by, bw, bh, 'RETRY', () => this.play.restart());
+    const shop = button(this, width / 2, by, bw, bh, 'GEAR SHOP', () => this.goWorkshop(r));
     const map = button(this, width / 2 - bw - 10, by, bw, bh, 'MAP', () => this.quit('Map'));
     for (const b of [primary, shop, map]) if (b) cont.add(b.root);
     // Enter, Space or A: the next level (or retry), as before.
@@ -486,7 +486,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
   // ---- Touch controls ----
 
   private buildTouch(): void {
-    const mk = (kind: 'bomb' | 'special' | 'ability', icon: string) => {
+    const mk = (kind: 'bomb' | 'special', icon: string) => {
       const zone = this.add.zone(0, 0, 10, 10).setInteractive();
       const img = this.add.image(0, 0, icon);
       const label = text(this, 0, 0, '', 16, CSS.ink).setOrigin(0.5);
@@ -496,10 +496,10 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
           this.play.input2.pressBomb();
           this.play.input2.bombHeldTouch = true;
         }
-        else if (kind === 'special') {
+        else {
           this.play.input2.pressSpecial();
           this.play.input2.specialHeldTouch = true;
-        } else this.play.input2.pressAbility();
+        }
         this.tweens.add({ targets: img, scale: img.scale * 0.85, duration: 60, yoyo: true });
       });
       const up = () => {
@@ -512,8 +512,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     };
     mk('bomb', 'icon_bombBtn');
     const load = this.play.world.load;
-    if (load.specials.bomb === 'remote') mk('special', 'icon_sp_remote');
-    if (load.specials.move === 'wallpass') mk('ability', 'icon_sp_wallpass');
+    if (hasSpecial(load, 'remote')) mk('special', 'icon_sp_remote');
   }
 
   private layoutTouch(): void {
@@ -713,20 +712,15 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
       bar(g, ox, oy + 12, ow, 12, f, f < 0.25 ? (Math.floor(this.time.now / 250) % 2 ? 0xff3a5a : 0x7ff6ff) : 0x3ee8ff);
       this.oxyText.setVisible(true).setText(many ? `OXYGEN · P${who + 1} · ${Math.ceil(left)}s` : `OXYGEN ${Math.ceil(left)}s`).setPosition(width / 2, oy + 2);
     } else this.oxyText.setVisible(false);
-    // Special/ability status.
+    // Specials with a button or a knack.
     const load = w.load;
     const k = ctx().progress.settings.keys;
     const hints: string[] = [];
-    if (load.specials.bomb === 'remote') hints.push(`[${actionPrompt('special', k)}] Detonate remote bombs`);
-    if (load.specials.move === 'wallpass') {
-      // While active, the ring beside the cadet shows the time left (owner: no text).
-      if (p.ghostT <= 0) hints.push(`[${actionPrompt('ability', k)}] Wall Passer ${p.ghostCd > 0 ? `${Math.ceil(p.ghostCd)}s` : 'READY'}`);
-    }
-    if (load.specials.bomb === 'line') hints.push(`Line bombs: press ${actionPrompt('bomb', k)} twice`);
+    if (hasSpecial(load, 'remote')) hints.push(`[${actionPrompt('special', k)}] Detonate remote bombs`);
+    if (hasSpecial(load, 'line')) hints.push(`Line bombs: press ${actionPrompt('bomb', k)} twice`);
     this.hintText.setVisible(!this.touch && hints.length > 0).setText(hints.join('\n'));
     // Touch.
     this.drawTouch();
-    void SPECIAL_NUMBERS;
   }
 
   /**
@@ -871,8 +865,8 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
     cont.add(text(this, width / 2, py + 176, r.type === 'regular' ? 'Classic arena' : TYPE_NAMES[r.type], 16, CSS.mute).setOrigin(0.5));
     const by = py + ph - 50;
     const bw = Math.min(160, (pw - 60) / 3);
-    const again = button(this, width / 2 - bw - 12, by, bw, 52, 'AGAIN', () => this.play.restart(), { accent: UI.lime, size: 18 });
-    const setup = button(this, width / 2, by, bw, 52, 'SETUP', () => this.quit('SurvivalSetup'), { accent: UI.gold, size: 18 });
+    const again = button(this, width / 2 - bw - 12, by, bw, 52, 'AGAIN', () => this.play.restart(), { size: 18 });
+    const setup = button(this, width / 2, by, bw, 52, 'SETUP', () => this.quit('SurvivalSetup'), { size: 18 });
     const menu = button(this, width / 2 + bw + 12, by, bw, 52, 'MAIN MENU', () => this.quit('Title'), { size: 18 });
     for (const b of [again, setup, menu]) cont.add(b.root);
     layer.initial(again.nav);
@@ -1001,15 +995,15 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
       cont.once('destroy', () => ev.remove());
       // A press goes on at once.
       const layer = NavLayer.modal(this, cont, { armMs: 900, back: () => this.play.nextBattleRound(next), start: () => this.play.nextBattleRound(next) });
-      const go = button(this, width / 2, py + ph - 76, 220, 44, 'NEXT ROUND', () => this.play.nextBattleRound(next), { accent: UI.lime, size: 18 });
+      const go = button(this, width / 2, py + ph - 76, 220, 44, 'NEXT ROUND', () => this.play.nextBattleRound(next), { size: 18 });
       cont.add(go.root);
       layer.initial(go.nav);
     } else {
       const layer = NavLayer.modal(this, cont, { armMs: 900 });
       const by = py + ph - 46;
       const bw = Math.min(170, (pw - 60) / 3);
-      const again = button(this, width / 2 - bw - 12, by, bw, 50, 'REMATCH', () => this.play.rematch(), { accent: UI.lime, size: 17 });
-      const setup = button(this, width / 2, by, bw, 50, 'SETUP', () => this.quit('BattleSetup'), { accent: UI.magenta, size: 17 });
+      const again = button(this, width / 2 - bw - 12, by, bw, 50, 'REMATCH', () => this.play.rematch(), { size: 17 });
+      const setup = button(this, width / 2, by, bw, 50, 'SETUP', () => this.quit('BattleSetup'), { size: 17 });
       const menu = button(this, width / 2 + bw + 12, by, bw, 50, 'MAIN MENU', () => this.quit('Title'), { size: 17 });
       for (const b of [again, setup, menu]) cont.add(b.root);
       layer.initial(again.nav);
@@ -1060,14 +1054,6 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
           bg.arc(b.x, b.y, b.r + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, p.holdT / 0.35));
           bg.strokePath();
         }
-      } else if (b.kind === 'ability') {
-        const cd = SPECIAL_NUMBERS.wallpassCooldown(this.play.world.load.cat.move);
-        if (p.ghostCd > 0 && p.ghostT <= 0) {
-          bg.fillStyle(0x000000, 0.55);
-          bg.slice(b.x, b.y, b.r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (p.ghostCd / cd), false);
-          bg.fillPath();
-          b.label.setText(`${Math.ceil(p.ghostCd)}`);
-        } else b.label.setText('');
       }
     }
   }

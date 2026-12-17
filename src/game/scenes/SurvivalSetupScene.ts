@@ -107,11 +107,11 @@ export class SurvivalSetupScene extends Phaser.Scene {
     button(this, width / 2 - 160, sy, 300, 54, 'START SURVIVAL', () => {
       c.commit();
       this.scene.start('Play', { level: 1, survival: newRun(s, null) });
-    }, { accent: UI.lime, size: 22, navId: 'start' });
+    }, { navId: 'start' });
     button(this, width / 2 + 160, sy, 300, 54, 'WITH FRIENDS', () => {
       c.commit();
       this.scene.start('Lobby', { mode: 'survival' });
-    }, { accent: UI.gold, size: 20, navId: 'friends' });
+    }, { navId: 'friends' });
     const best = Object.entries(s.best ?? {}).filter(([k]) => s.arena === 'random' || k.startsWith(`${s.arena}:`));
     if (best.length) {
       const top = Math.max(...best.map(([, v]) => v));

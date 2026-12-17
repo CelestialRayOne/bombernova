@@ -84,14 +84,13 @@ building, tunable at any time; change this file when a choice changes.
   robots get faster with the level number to compensate **(owner)** (choice: +0.5% per level, x1.75 at level 150).
 - Touch: floating joystick on the left half of the screen **(owner)**, action buttons on the right.
 - Keyboard **(owner: WASD free, arrows, Space)**: arrows or WASD move, Space/J lays a bomb, Q/K = bomb-type
-  special, E/L = movement special, Esc/P = pause. One button per category **(owner)**. Only categories with an
-  active ability show a button (bomb type: remote; movement: wall passer). Rebindable in Settings >
-  Controls.
+  special (Remote Control's detonator), Esc/P = pause. No movement key since Wall Passer is always on **(owner,
+  2026-12-17: get rid of the activation key)**; nothing else needed one. On touch only Remote Control shows a
+  button. Rebindable in Settings > Controls.
 - Controllers **(owner: full controller support, menus included)**. Choice: the browser Gamepad API (Steam Input
   presents any controller as an Xbox one, and lets players remap it), every connected controller steers the one
   cadet. Left stick (8 equal 45° slices, 0.3 dead zone) or D-pad moves, like the keyboard's 8 directions; A or RT lays
-  a bomb (held keeps laying them), B or RB = bomb special / detonate, X or LB = movement ability, Start or Back
-  pauses. A button still held when a menu or card closes counts only once it is released (it never lays a bomb by
+  a bomb (held keeps laying them), B or RB = bomb special / detonate, Start or Back pauses. A button still held when a menu or card closes counts only once it is released (it never lays a bomb by
   accident). Prompts on screen (HUD hints, the first briefing) show controller buttons while a controller is in use.
   Settings > Controls lists the layout.
 - Menus (choice): arrows (or your movement keys), the D-pad or the stick move the focus to the nearest item that way;
@@ -117,9 +116,11 @@ building, tunable at any time; change this file when a choice changes.
 - Fuse 2.2 s. Start with 1 bomb; bomb capacity has 10 upgrade levels, so up to 11 **(owner)**. Flame range starts at
   3 (centre + 2) **(owner)** and is a basic upgrade, +1 per level, 10 levels **(owner)**.
 - The flame is a cross. Each arm stops at a hard wall, and destroys and stops at the first soft brick. Bombs in the
-  path chain-detonate after 0.1 s **(owner)**, and the flames go on through them to their full reach **(owner,
-  2026-12-17: so bombs lined up towards a boss each reach it; the first one's flames used to stop at the next bomb)**.
-  Flames pass through robots **(owner)**, gold and pickups. Battle's bots and the robots that dodge know it.
+  path chain-detonate after 0.1 s **(owner)**. The flames go on through the same cadet's bombs to their full reach
+  **(owner, 2026-12-17: so a cadet's bombs lined up towards a boss each reach it)**, and stop at anyone else's bomb
+  **(owner: the classic rule, a bomb shields you from the flame behind it since cadets' flames reach differently; in
+  co-op a teammate's bomb blocks yours too)**; a boss's bombs and a cadet's block each other (choice). Flames pass
+  through robots **(owner)**, gold and pickups. Battle's bots and the robots that dodge know all of it.
 - A brick swallows the flame that breaks it: no fire and no damage on its cell, for anyone **(owner)**. While it
   collapses it keeps absorbing the flames of any number of other bombs **(owner)**. It turns into a smooth, very bright yellow glow (white
   at the heart, like Atomic Bomberman's own brick animation, which plays on the brick's cell only) and fades out
@@ -233,8 +234,8 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
   0.9 s up to 60% of the time, then comes back 30% faster for 1.6 s.
 - HP and damage scale with the level number **(owner)**.
 - Tuning (choice): robot HP grows 7% of base per level, robot damage 3%. Bosses grow 5% of base per level from 264
-  base HP (220 until 2026-12-17: 20% more since flames go on through bombs, owner: "buff their HP a bit"; a single
-  bomb's hit is about 1/8 of a level-10 boss and 1/26 of a level-150 one). Damage and max HP have 80 levels of +2 damage / +4 HP (owner: was +10; applies to levels already bought) (twice the levels at half the step, once the
+  base HP (220 until 2026-12-17: 20% more since flames go on through a cadet's own bombs, owner: "buff their HP a
+  bit"; a single bomb's hit is about 1/8 of a level-10 boss and 1/26 of a level-150 one). Damage and max HP have 80 levels of +2 damage / +4 HP (owner: was +10; applies to levels already bought) (twice the levels at half the step, once the
   hidden level upgrades arrived), range/speed/bombs keep their owner caps. Prices are set so a player who spends as they go
   keeps meeting walkers that die in one hit and sturdier robots that take two or three, survives 10-30 melee hits,
   and still has upgrades to buy past level 110. `src/core/balance.test.ts` checks this curve.
@@ -370,20 +371,22 @@ levels, pricier than basic upgrades **(owner)**.
     golden too: endless range, robots destroyed outright, double damage to bosses **(owner)**. Every echo is drawn
     as cold blue plasma, a golden one too **(owner)**, with a softer, higher boom; robots keep out of an echo still to
     come. No button, no quota. A save that had Cluster Bombs has Echo Bombs instead.
-  - Line bombs: pressing the bomb button twice on the same tile lays bombs in a line in the direction you face, as
-    many as your remaining bombs: the line only stops at your bomb capacity **(owner, 2026-12-16)**, or a wall, brick
-    or bomb. A robot in the way doesn't stop it: its cell is skipped and the line goes on past it **(owner)**. Choice:
-    with no length to raise, the upgrades give the line's bombs more damage, +10% per category level.
+  - Line bombs: pressing the bomb button twice on the same tile lays bombs in a line in the direction you face: 50%
+    of your bomb count with no upgrade, 60/70/80/90/100% at category levels 1-5, the bomb underfoot included **(owner,
+    2026-12-17: the upgrades only lengthen it, no damage bonus)**; choice: rounded, at least two, never more than you
+    have left. A wall, brick or bomb ends it; a robot in the way doesn't: its cell is skipped and the line goes on
+    past it **(owner)**.
 - **Movement** **(owner)**
   - Magnet skates: immune to ice. Upgrades reduce knockback (12% per level) **(owner: no speed bonus)**.
-  - Wall passer: the movement button lets you pass through soft walls for 5 s. Cooldown 30 s, minus 3 s per
-    level **(owner)**. If it ends while you're inside a brick, you get a 1 s warning, then are pushed to the
-    nearest free tile. While active, a ring beside the cadet drains to show the time left and blinks orange in the
-    last second; no text **(owner)**.
-  - Slime skates: you leave a yellow slime trail that lasts 1.5 s and slows robots by 30%, plus 8% per level
-    **(owner)**. Its look **(owner, 2026-12-16: a better one)**: choice: wet splats of see-through lemon goo, a little
-    wider than a cell so the trail reads as one smear, with droplets around them, a sheen of light, a bubble now and
-    then; they splat down, wobble, and dry up over their last moments.
+  - Wall passer **(owner, 2026-12-17)**: always on, no button and no cooldown: you walk through bricks whenever you
+    like, slowed inside them to 25/40/55/70/85/100% of your speed at category levels 0-5. Inside a brick the cadet
+    is drawn see-through, with a faint ring and a soft phasing sound as it slips in. A cadet that loses it inside one
+    (a new movement special in Survival) is pushed to the nearest free tile.
+  - Slime skates: you leave a slime trail that lasts 1.5 s and slows robots by 30%, plus 8% per level **(owner)**;
+    bosses are 50% resistant to it: half the slowdown **(owner, 2026-12-17)**. Its look **(owner, 2026-12-17: one
+    continuous path, not a puddle per cell)**: a ribbon of see-through green goo along the way the cadet went, a darker
+    rim, a wet streak of light and a few droplets, bulging a little here and there; it dries up and thins away from
+    its far end.
 - **Flames** **(owner)**
   - Golden flame: a chance that a bomb is golden, 20/30/40/50/60% at category levels 1-5 **(owner, 2026-12-16: it was
     too low)** (choice: 10% with no upgrade yet), rolled when it's laid and drawn golden from
@@ -529,7 +532,11 @@ levels, pricier than basic upgrades **(owner)**.
   bomb fills in behind it and a ring of light marks it done. 9 s a loop; quiet sounds (a shimmer, the fuse, the far
   boom a moment after the flash, with a faint rumble). Logo and menu on the left, the same gap between all the
   buttons **(owner)**; the logo drops in the first time and then stays still, PLAY doesn't pulse and there's no bomb
-  beside the logo **(owner, 2026-12-16)**. The antenna and pillar lights blink, a floor vent steams, stars twinkle.
+  beside the logo **(owner, 2026-12-16)**. Every menu button has the same colour, the blue of SETTINGS and CREDITS,
+  and on each screen the same size **(owner, 2026-12-17)**: PLAY, SETTINGS, CREDITS and QUIT on the main menu; the
+  cards; the Campaign screen's four; the Gear Shop's BACK and PLAY; the setups', the lobby's and the cards' buttons.
+  Grey only for a tab not picked or something out of reach (choice); nothing pulses (choice: CONTINUE and PLAY LEVEL
+  did). The antenna and pillar lights blink, a floor vent steams, stars twinkle.
   No subtitle **(owner)**. Other menus keep the starfield and grid for now (choice).
 - Testing cheat **(owner, 2026-12-16)**: typing MAXOUT on the main menu opens every level and maxes every upgrade
   and special (all 12 owned, every category at level 5, an empty slot gets its category's first special). Choice:
@@ -619,9 +626,8 @@ Co-op on one screen (built 2026-12-16):
   press it again when ready, and once everyone (two or more) is, the game starts after a 3-second countdown (choice).
   B, or the keyboard set's pause key, leaves the seat (with nobody seated, it goes back); a controller unplugged in the
   lobby gives up its seat; START with the mouse starts at once. Suits go by seat (owner's colours). Choice: player 2's
-  default keys are the arrows, Enter / Num 0 to bomb, Right Shift / Num 1 for the special, Right Ctrl / Num 2 for the
-  ability and Backspace / Num . to pause, so player 1 keeps WASD, Space, Q, E and Esc; with both on the keyboard, a key
-  in player 2's set is player 2's. Settings > Controls > KEYS FOR switches between the two sets. Controllers remap
+  default keys are the arrows, Enter / Num 0 to bomb, Right Shift / Num 1 for the special and Backspace / Num . to
+  pause, so player 1 keeps WASD, Space, Q and Esc; with both on the keyboard, a key in player 2's set is player 2's. Settings > Controls > KEYS FOR switches between the two sets. Controllers remap
   through Steam Input, each one its own way (choice: as before, no in-game controller remapping).
 - One save on one PC (choice): everyone plays with this save's upgrades and specials, the scraps go to it, a found
   hidden upgrade reaches every cadet at once, and the session goes on through levels, the map and the Gear Shop until
@@ -647,9 +653,15 @@ Battle (built 2026-12-16; choices on the owner's rules):
 - Everyone starts with one bomb, flames two tiles out and the campaign's base speed; power-ups take you to 8 bombs,
   flames 9 out and double speed (+0.5 a speed-up). Of the basic power-ups, bombs and flames are 40% each, speed 20%.
   Specials: Remote Control, Line Bombs, Echo Bombs, Kick, Wall Passer, Piercing and Golden Flame, and the curse, all
-  equally likely; a special works as at its level 2 of 5 and replaces one of its kind. Flames burn power-ups left
-  lying in them (not in the blast that freed them). Anything that hurts kills: toxic sludge, laser beams, trains and
-  meteors too.
+  equally likely. What a brick holds is settled as it breaks: no special one until 30% of the arena's bricks are
+  broken, and each special one turns up once a round at most **(owner, 2026-12-17)** (choice: the curse counts as one
+  too). Power-ups stack **(owner, 2026-12-17)**: a cadet keeps every special it picks up, Line Bombs, Remote Control and
+  Echo Bombs at once (a line of remote bombs that echo), each working as at its level 2 of 5. A cadet who goes down has
+  its power-ups scatter over the arena 3 s later, as in Atomic Bomberman **(owner, 2026-12-17)**: choice: everything
+  it picked up that did something (a basic one taken at its top doesn't count, the curse never does), each flying in
+  0.8 s from where it went down to an open cell picked at random (no bomb, power-up, cadet, flame, falling steel or
+  deadly floor). Flames burn power-ups left lying in them (not in the blast that freed them). Anything that hurts
+  kills: toxic sludge, laser beams, trains and meteors too.
 - The curse (the classic skull): for 15 s one of six troubles, at random: half speed, too fast, tiny flames, no bombs,
   dropping bombs wherever it goes, reversed controls. A cursed cadet who touches another passes it on (and can't catch
   it straight back for 2 s).
@@ -659,14 +671,25 @@ Battle (built 2026-12-16; choices on the owner's rules):
   teams show as a ring at the cadets' feet. Sudden death: a block every 0.15 s, its cell marked 0.75 s before it lands,
   ring by ring until the whole arena is steel, so a round always ends (about a minute after 3:00). Escalating hazards
   grow from the type's first campaign level to level 149's version by 3:00.
-- Bots see what a player sees: every bomb's timer, chains, echoes to come, meteors and trains on their way, falling
-  steel. They never step into a flame they can see coming, head only for cells no blast will reach, and lay a bomb
-  only where they can get away from it. Easy thinks every 0.55 s, notices danger only when it next thinks, now and
+- Bots see what a player sees: every bomb's timer, chains (whose bomb stops whose flames), echoes to come and the
+  bricks they will burn through, bricks a blast breaks letting later flames through once they have crumbled, meteors
+  and trains on their way, falling steel; someone else's remote bomb may go off any moment, so they never stay in its
+  reach. They time themselves from where they stand at their own speed (curses, sludge, bricks with Wall Passer),
+  never step into a flame they can see coming, head only for cells no blast will reach, keep to the same way out
+  while it still works, and lay a bomb only where they can get away with time to spare (standing still for that step,
+  so it lands where they worked it out). Easy thinks every 0.55 s, notices danger only when it next thinks, now and
   then (7%) lays a bomb without checking its way out, and rarely hunts; Normal thinks every 0.3 s, almost never slips
-  (1.5%) and hunts a third of the time; Hard thinks every 0.15 s, never slips, hunts most of the time, leaves the
-  curse alone and sets off remote bombs when a foe is in the blast. They hold fire when a teammate is in the blast.
-  Boxed in with no way out, they go to where the fire comes last. All of it runs from the world's own random numbers,
-  so online peers will see the same bots.
+  (1.5%), hunts a third of the time and sees sudden death's steel coming. Hard **(owner, 2026-12-17: extremely smart,
+  insanely hard to beat, never blows itself up)** thinks every 0.1 s and never slips; it lays a bomb only when its
+  way out still holds if an opponent near it lays one of their own where they stand or up to two steps away, and
+  idles only where no opponent could catch it with a single bomb; it looks for the bomb that leaves an opponent no way
+  out (where it stands or up to three steps away) and closes in on the others; it sets off remote bombs on a foe in
+  the blast when clear of every chain and echo, keeps off remote bombs' lines and cursed cadets, and when cursed turns
+  reversed controls the right way round, plans round the bombs it is dropping, and runs after someone to pass it on.
+  They hold fire when a teammate is in the blast. Boxed in with no way out, they go to where the fire comes last. All
+  of it runs from the world's own random numbers, so online peers will see the same bots. Measured over bot-only
+  rounds: no Hard bot blew itself up in 80 round openings; Hard wins 15 of 20 rounds against three Easy bots and 12
+  of 30 against three Normal ones (most of the rest draws in sudden death).
 - Same screen: setup seats 2 to 8 can be PLAYER (a friend on this PC); with more than one person, START opens the
   lobby, a seat for each in their slot's colour. The HUD shows each cadet's tag (P1, CPU) and cups, and the round's
   clock.
@@ -686,13 +709,13 @@ Survival (built 2026-12-16; choices on the owner's rules):
   30%, and the owner killed ten robots for nothing). Each extra player brings 50% more **(owner)**: with three or
   more every robot drops one, with four now and then two. A drop is a campaign upgrade some cadet can still grow
   (damage and HP 32% each, range, speed and bombs 12% each; none wasted on an upgrade everyone has topped out), or
-  4% of the time a special (any of the 12), equipped at once at a level that grows with the robots (5 of 5 from
-  level 100). Once nobody can grow any more, only the specials still drop.
-- What an upgrade is worth is settled when it is picked up (choice, 2026-12-17, so the cadets grow about as fast as
-  the robots until their peak at 500 s, owner): by then the robots ask for top level x t / 500 s of it, and the
-  pickup takes the cadet three quarters of the way there from where they are, always at least one level, never past
-  the Gear Shop's top level. A cadet who has fallen behind gets big ones; one who keeps blasting robots stays ahead.
-  HP picked up heals as much as it adds.
+  4% of the time a special (any of the 12). Once nobody can grow any more, only the specials still drop.
+- The power comes from destroying robots, not from how strong they are by then **(owner, 2026-12-17)**: a drop is
+  always worth the same, choice: two levels of damage or HP (80 levels each), one of range, speed or bombs (10 each),
+  never past the Gear Shop's top level, so a cadet who destroys a robot every two or three seconds tops out around
+  the 8-minute mark and one who destroys more gets there sooner. HP picked up heals as much as it adds. A special is
+  equipped as it comes, at the bottom of its kind; each one after it of the same kind (which then takes its place)
+  raises the kind a level, up to 5 (choice).
 - The run ends when everyone is down (a downed cadet never bleeds out). The card: YOU LASTED m:ss, the best time on
   this PC for the level type, solo and co-op apart (NEW BEST!), robots destroyed and power-ups; AGAIN, SETUP or MAIN
   MENU. The HUD shows the time in the middle and the robots destroyed. Pause: RESTART, SETTINGS, SURVIVAL SETUP, QUIT.

@@ -86,7 +86,7 @@ Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } })
       cont.destroy();
       this.dirty = true;
       fn();
-    }, { accent: UI.gold }).root);
+    }).root);
     layer.initial(cancel.nav);
   }
 
@@ -126,10 +126,13 @@ Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } })
     const actY = compact ? 76 : row ? 130 : Math.min(height - 46, 552);
     const backX = compact ? 62 : row ? width / 2 - 330 : width / 2 - 170;
     const playX = compact ? width - 104 : row ? width / 2 + 370 : width / 2 + 90;
-    button(this, backX, actY, compact ? 104 : 150, compact ? 40 : row ? 46 : 54, 'BACK', () => this.leave(this.from), { icon: 'icon_back', iconScale: 0.5, navId: 'back' });
+    // BACK and PLAY the same size and colour (owner, 2026-12-17: every menu button alike).
+    const aw = compact ? 184 : row ? 230 : 250;
+    const ah = compact ? 40 : row ? 46 : 54;
+    const backX2 = compact ? backX + (aw - 104) / 2 : row ? backX - (aw - 150) / 2 : backX - (aw - 150) / 2;
+    button(this, backX2, actY, aw, ah, 'BACK', () => this.leave(this.from), { icon: 'icon_back', iconScale: 0.5, navId: 'back' });
     const resume = this.live !== null && !this.dirty;
-    const play = button(this, playX, actY, compact ? 184 : row ? 230 : 280, compact ? 40 : row ? 48 : 60, resume ? `RESUME LEVEL ${lv}` : `PLAY LEVEL ${lv}`, () => this.leave('Play', lv), { accent: UI.lime, size: compact ? 16 : row ? 20 : 24, navId: 'play' });
-    this.tweens.add({ targets: play.root, scale: 1.04, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    button(this, playX, actY, aw, ah, resume ? `RESUME LEVEL ${lv}` : `PLAY LEVEL ${lv}`, () => this.leave('Play', lv), { navId: 'play' });
     // Gold: under the title on desktop, beside it on phones.
     const goldX = compact ? width / 2 + 120 : width / 2 - 70;
     const goldY = compact ? titleY : 84;
@@ -143,11 +146,11 @@ Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } })
     button(this, tabX - tb / 2 - 6, tabY, tb, tabH, 'UPGRADES', () => {
       this.tab = 'basic';
       this.redraw();
-    }, { accent: this.tab === 'basic' ? UI.gold : UI.mute, navId: 'tab:basic' });
+    }, { muted: this.tab !== 'basic', navId: 'tab:basic' });
     button(this, tabX + tb / 2 + 6, tabY, tb, tabH, 'SPECIALS', () => {
       this.tab = 'special';
       this.redraw();
-    }, { accent: this.tab === 'special' ? UI.magenta : UI.mute, navId: 'tab:special' });
+    }, { muted: this.tab !== 'special', navId: 'tab:special' });
     const top = compact ? 104 : 170;
     if (this.tab === 'basic') this.drawBasic(top);
     else this.drawSpecials(top);
@@ -215,7 +218,7 @@ Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } })
             this.redraw();
           } else c.sfx('uiError');
         });
-      }, { accent: can ? UI.gold : UI.mute, icon: cost === null ? undefined : 'icon_gold', iconScale: 0.55, sound: false, navId: `buy:${id}` });
+      }, { muted: !can, icon: cost === null ? undefined : 'icon_gold', iconScale: 0.55, sound: false, navId: `buy:${id}` });
       b.setEnabled(cost !== null);
       if (cost !== null && !can) b.label.setColor(CSS.red);
       if (cost !== null) this.firstItem ??= b.nav;
@@ -296,7 +299,7 @@ Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } })
         text(this, x + 12, ny, name, sel ? 15 : 13, sel ? CSS.magenta : CSS.dim, { style: { wordWrap: { width: cw - 24 } } });
         if (sel) text(this, x + 12, ny + 20, SPECIALS[sel].describe(cl), 12, CSS.dim, { style: { wordWrap: { width: cw - 24 } } });
         const b = button(this, x + cw / 2, top + chh - 30, cw - 20, 42, cost === null ? 'MAXED' : `UPGRADE ${formatGold(cost)}`, upgrade,
-          { accent: can ? UI.magenta : UI.mute, sound: false, size: 15, navId: `cat:${cat}` });
+          { muted: !can, sound: false, size: 15, navId: `cat:${cat}` });
         b.setEnabled(cost !== null);
         if (cost !== null && !can) b.label.setColor(CSS.red);
         return;
@@ -330,7 +333,7 @@ Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } })
         text(this, x + 14, dy + 74, `Next: ${SPECIALS[sel].describe(cl + 1)}`, 13, CSS.lime, { style: { wordWrap: { width: cw - 28 } } });
       }
       const b = button(this, x + cw / 2, top + chh - 40, cw - 24, 50, cost === null ? 'MAXED' : `UPGRADE ${formatGold(cost)}`, upgrade,
-        { accent: can ? UI.magenta : UI.mute, sound: false, size: 17, navId: `cat:${cat}` });
+        { muted: !can, sound: false, size: 17, navId: `cat:${cat}` });
       b.setEnabled(cost !== null);
       if (cost !== null && !can) b.label.setColor(CSS.red);
     });

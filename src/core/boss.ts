@@ -2,7 +2,7 @@
 import { damagePlayer, killPlayer, knockPlayer, nearestPlayer, spawnPickup } from './combat';
 import { bossName } from './levels';
 import { isSoft, isWall, lineOfSight, nearestCell } from './physics';
-import { bossGold } from './progress';
+import { bossGold, SPECIAL_NUMBERS } from './progress';
 import { inView, makeRobot } from './robots';
 import { DX, DY, type BossKind, type Dir, type RobotKind, Tile } from './types';
 import type { BossState, Telegraph, World } from './world';
@@ -123,6 +123,8 @@ export const BOSS_DEFS: Readonly<Record<BossKind, BossDef>> = {
  * bit"): bombs lined up towards a boss now each reach it, where the first one's flames used to stop at the next bomb.
  */
 export const BOSS_BASE_HP = 220 * 1.2;
+/** Bosses are 50% resistant to Slime Skates' trail (owner, 2026-12-17): it slows them half as much as a robot. */
+export const BOSS_SLIME_RESIST = 0.5;
 
 export function createBoss(w: World, kind: BossKind, x: number, y: number, arenaX: number): BossState {
   const def = BOSS_DEFS[kind];
@@ -615,7 +617,9 @@ export function updateBoss(w: World, dt: number): void {
       }
       if (best) [b.gx, b.gy] = best;
     }
-    const sp = def.speed * (b.enraged ? 1.2 : 1) * (b.action === 'cast' || b.action === 'charge' ? 0.4 : 1);
+    // Slime Skates' trail slows a boss half as much as a robot (owner, 2026-12-17).
+    const slime = b.slowed ? 1 - SPECIAL_NUMBERS.slimeSlow(b.slowLv ?? 0) * BOSS_SLIME_RESIST : 1;
+    const sp = def.speed * (b.enraged ? 1.2 : 1) * (b.action === 'cast' || b.action === 'charge' ? 0.4 : 1) * slime;
     const dx = b.gx - b.x;
     const dy = b.gy - b.y;
     const len = Math.hypot(dx, dy);

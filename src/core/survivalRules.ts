@@ -1,6 +1,6 @@
-// Survival's numbers (owner, 2026-12-15/16/17; choices marked), shared by the robots' drops (combat.ts) and the
-// mode itself (survival.ts).
-import { SURVIVAL_PEAK } from './modes';
+// Survival's numbers (owner, 2026-12-15/16/17; choices marked), shared by the robots' drops (combat.ts), the
+// power-ups (powers.ts) and the mode itself (survival.ts).
+import type { BasicUpgrade } from './types';
 
 /** Seconds for the robots to grow one campaign level (owner: about 5, so 500 s is like level 100). */
 export const SECONDS_PER_LEVEL = 5;
@@ -19,8 +19,12 @@ export const DRY_MAX = 2;
 export const SPECIAL_DROP = 0.04;
 /** Share of the bricks a Survival arena keeps (owner, 2026-12-17: about half, so the fight is with the robots). */
 export const SURVIVAL_BRICKS = 0.5;
-/** How much of the way to the robots' strength one upgrade picked up takes a cadet (choice). */
-export const CATCH_UP = 0.75;
+/**
+ * Levels an upgrade picked up is worth, always the same (owner, 2026-12-17: the power comes from destroying robots,
+ * not from how strong they are by then). Choice: two of damage and HP, which have 80 levels each, one of the others,
+ * which have 10; a cadet who destroys a robot every two or three seconds tops out around the 8-minute mark.
+ */
+export const DROP_LEVELS: Readonly<Record<BasicUpgrade, number>> = { damage: 2, hp: 2, range: 1, speed: 1, bombs: 1 };
 
 /** The robots' campaign level after `t` seconds. */
 export function survivalLevel(t: number): number {
@@ -37,19 +41,3 @@ export function robotCap(lv: number, players: number): number {
   return Math.round((6 + Math.floor(lv / 6)) * (1 + 0.25 * (players - 1)));
 }
 
-/**
- * Levels an upgrade picked up `t` seconds into the run is worth to a cadet who has `have` of its `max` levels (owner:
- * the cadets grow about as fast as the robots until they peak at 500 s). Choice: the robots' strength by then asks for
- * max * t / 500 levels; a pickup takes the cadet three quarters of the way there from where they are, and is always
- * worth at least one level. So a cadet who has fallen behind gets big ones, and one who keeps blasting robots stays
- * ahead, up to the top levels.
- */
-export function dropWorth(have: number, max: number, t: number): number {
-  const target = max * Math.min(1, t / SURVIVAL_PEAK);
-  return Math.max(1, Math.round((target - have) * CATCH_UP));
-}
-
-/** The level a special picked up now works at (choice: it grows with the robots, level 5 of 5 from level 100). */
-export function specialLevel(lv: number): number {
-  return Math.min(5, Math.floor(lv / 20));
-}

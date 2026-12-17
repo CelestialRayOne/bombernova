@@ -1,5 +1,6 @@
 // Special level hazards: quantum walls, laser beams, water, asteroids, trains, toxic pools, teleport pads,
 // slime and boss puddles, plus belt-carried pickups.
+import { bossCovers } from './boss';
 import { damagePlayer, killPlayer, SCRAP_BURST } from './combat';
 import { crushCheck } from './player';
 import { isSoft, isWall, nearestCell, robotBlocked } from './physics';
@@ -341,10 +342,21 @@ function padsFor(w: World, p: Player): void {
 }
 
 function updateSlime(w: World, dt: number): void {
+  const boss = w.boss;
+  if (boss?.slowed) boss.slowed = Math.max(0, boss.slowed - dt);
   const sl = w.hazards.slime;
   if (!sl.length) return;
   for (const s of sl) s.t -= dt;
   w.hazards.slime = sl.filter((s) => s.t > 0);
+  // A boss in the trail is slowed too, by half as much (owner, 2026-12-17: bosses are 50% resistant).
+  if (boss && !boss.dead && boss.visible) {
+    const s = w.hazards.slime.find((q) => bossCovers(boss, q.x, q.y));
+    if (s) {
+      if (!boss.slowed) w.events.push({ e: 'slime' });
+      boss.slowed = 0.6;
+      boss.slowLv = Math.max(boss.slowLv ?? 0, s.lv ?? 0);
+    }
+  }
   for (const r of w.robots) {
     if (r.state === 'dying') continue;
     const cx = Math.round(r.x);
@@ -412,7 +424,7 @@ export function updatePickups(w: World, dt: number): void {
   let cursedWin = false;
   for (const pk of w.pickups) {
     const p = alive.find((q) => Math.hypot(pk.x - q.x, pk.y - q.y) < 0.6);
-    if (p && pk.age > (pk.fromX !== undefined ? SCRAP_BURST : 0.25)) {
+    if (p && pk.age > (pk.fromX !== undefined ? (pk.flight ?? SCRAP_BURST) : 0.25)) {
       // Battle and Survival power-ups (powers.ts).
       if (pk.kind === 'power') {
         if (pk.power) applyPower(w, p, pk.power);

@@ -6,20 +6,21 @@ import type { Input } from '../core/world';
 import { inputDevice } from './nav';
 import { emptyPads, type PadButton, padMove, pollPadAt, pollPads } from './pad';
 
-export type Action = 'up' | 'down' | 'left' | 'right' | 'bomb' | 'special' | 'ability' | 'pause';
-export const ACTIONS: readonly Action[] = ['up', 'down', 'left', 'right', 'bomb', 'special', 'ability', 'pause'];
+// No ability key since Wall Passer is always on (owner, 2026-12-17): nothing else needed one.
+export type Action = 'up' | 'down' | 'left' | 'right' | 'bomb' | 'special' | 'pause';
+export const ACTIONS: readonly Action[] = ['up', 'down', 'left', 'right', 'bomb', 'special', 'pause'];
 export const ACTION_NAMES: Readonly<Record<Action, string>> = {
   up: 'Move up', down: 'Move down', left: 'Move left', right: 'Move right', bomb: 'Lay bomb', special: 'Bomb special / detonate',
-  ability: 'Movement ability', pause: 'Pause',
+  pause: 'Pause',
 };
 
 const DIR_OF: Partial<Record<Action, Dir>> = { up: 0, right: 1, down: 2, left: 3 };
 
 /** Controller buttons per action (fixed; Steam Input remaps controllers). Settings shows the same layout. */
-export const PAD_ACTIONS: Readonly<Record<'bomb' | 'special' | 'ability' | 'pause', readonly PadButton[]>> = {
-  bomb: ['A', 'RT'], special: ['B', 'RB'], ability: ['X', 'LB'], pause: ['START', 'BACK'],
+export const PAD_ACTIONS: Readonly<Record<'bomb' | 'special' | 'pause', readonly PadButton[]>> = {
+  bomb: ['A', 'RT'], special: ['B', 'RB'], pause: ['START', 'BACK'],
 };
-const PAD_PROMPT: Partial<Record<Action, string>> = { bomb: 'A', special: 'B', ability: 'X', pause: 'START' };
+const PAD_PROMPT: Partial<Record<Action, string>> = { bomb: 'A', special: 'B', pause: 'START' };
 
 /** How to do an action with what the player is using right now: a key, or a controller button. */
 export function actionPrompt(a: Action, keys: Record<string, string[]>): string {
@@ -51,7 +52,6 @@ export class PlayerInput {
   touchVec: { x: number; y: number } | null = null;
   private bombQ = 0;
   private specialQ = 0;
-  private abilityQ = 0;
   private specialHeldKey = false;
   specialHeldTouch = false;
   private bombHeldKey = false;
@@ -118,7 +118,7 @@ export class PlayerInput {
     else if (a === 'special') {
       this.specialQ++;
       this.specialHeldKey = true;
-    } else if (a === 'ability') this.abilityQ++;
+    }
   }
 
   private keyUp(e: KeyboardEvent): void {
@@ -143,9 +143,6 @@ export class PlayerInput {
   pressSpecial(): void {
     if (this.enabled) this.specialQ++;
   }
-  pressAbility(): void {
-    if (this.enabled) this.abilityQ++;
-  }
 
   clear(): void {
     this.held = [];
@@ -154,7 +151,6 @@ export class PlayerInput {
     this.touchVec = null;
     this.bombQ = 0;
     this.specialQ = 0;
-    this.abilityQ = 0;
     this.specialHeldKey = false;
     this.specialHeldTouch = false;
     this.bombHeldKey = false;
@@ -183,7 +179,6 @@ export class PlayerInput {
     if (!this.enabled) return null;
     if (pressed(PAD_ACTIONS.bomb)) this.bombQ++;
     if (pressed(PAD_ACTIONS.special)) this.specialQ++;
-    if (pressed(PAD_ACTIONS.ability)) this.abilityQ++;
     this.padBombHeld = PAD_ACTIONS.bomb.some(live);
     this.padSpecialHeld = PAD_ACTIONS.special.some(live);
     return padMove(p);
@@ -218,11 +213,9 @@ export class PlayerInput {
       specialDown: this.specialQ > 0,
       specialHeld: this.specialHeldKey || this.specialHeldTouch || this.padSpecialHeld,
       specialUp: false,
-      ability: this.abilityQ > 0,
     };
     if (this.bombQ > 0) this.bombQ--;
     if (this.specialQ > 0) this.specialQ--;
-    if (this.abilityQ > 0) this.abilityQ--;
     return out;
   }
 
