@@ -53,8 +53,9 @@ export function addBomb(w: World, x: number, y: number, kind: BombKind, opts: Pa
   const lo = loadOf(w, by);
   if (kind === 'normal' && mine && hasSpecial(lo, 'remote')) kind = 'remote';
   const fuse = kind === 'remote' ? SPECIAL_NUMBERS.remoteFuse(lo.cat.bomb) : FUSE;
+  // In Battle every bomb of a cadet with Golden Flame is golden (owner, 2026-12-17); elsewhere a chance by its level.
   const golden = (kind === 'normal' || kind === 'remote') && opts.owner !== 'boss' && hasSpecial(lo, 'golden') &&
-    w.rng.chance(SPECIAL_NUMBERS.goldenChance(lo.cat.flame));
+    (w.mode === 'battle' || w.rng.chance(SPECIAL_NUMBERS.goldenChance(lo.cat.flame)));
   // Battle's Tiny Flames curse (choice): one tile out.
   const range = by !== undefined && w.players[by]?.curse === 'tiny' ? 2 : lo.range;
   const b: Bomb = {

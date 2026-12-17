@@ -3,6 +3,7 @@ import { addBomb, breakBrick, explode, GOLDEN_BOSS_MULT, playerLayBomb } from '.
 import { damagePlayer, damageRobot, deathKindOf, killPlayer, killRobot, knockPlayer, nearestPlayer, SCRAP_BURST, scrapTier } from './combat';
 import { BLEED_OUT, REVIVE_AIR, REVIVE_HP, REVIVE_SAFE, REVIVE_TIME } from './coop';
 import { trainSpeed, waterTank } from './gen';
+import { updatePlayer } from './player';
 import { asteroidKnockRadius, asteroidSize } from './hazards';
 import { updateAttacks } from './boss';
 import { damageBoss } from './boss';
@@ -169,6 +170,70 @@ describe('movement', () => {
     const o = { x: 1.1, y: 1.15 };
     moveAxis(o, 'x', 0.06, 0.8, blocked);
     expect(o.y).toBe(1.15);
+  });
+  it('corners are cut on a slant at full speed: no step without headway, nothing lost (owner, 2026-12-18: smoother)', () => {
+    // Row 1 is walled off at column 2, row 2 is open; 0.25 off row 2 (straddling both), heading right.
+    const m = { x: 0, y: 1.75 };
+    let stalls = 0;
+    let slow = 0;
+    for (let i = 0; i < 60; i++) {
+      const x0 = m.x;
+      const y0 = m.y;
+      moveAxis(m, 'x', 0.05, 0.8, blocked);
+      if (m.x - x0 < 1e-6) stalls++;
+      // The whole step is travelled (forwards plus across), and the corner is turned on the way.
+      if (Math.abs(m.x - x0) + Math.abs(m.y - y0) < 0.05 - 1e-9 || Math.hypot(m.x - x0, m.y - y0) < 0.04) slow++;
+    }
+    // It used to walk into the wall and slide down it with no headway for 3 steps.
+    expect(stalls).toBe(0);
+    expect(slow).toBe(0);
+    // Into row 2 (clear of the wall's row), all the way past the wall.
+    expect(m.y).toBeGreaterThanOrEqual(1.9 - 1e-9);
+    expect(m.x).toBeGreaterThan(2.8);
+    // Up against the wall already: the slide along it, and what is left of the step once clear goes on forwards.
+    const n = { x: 1.1, y: 1.6 };
+    moveAxis(n, 'x', 0.05, 0.8, blocked);
+    expect(n.y).toBeCloseTo(1.65);
+    expect(n.x).toBeCloseTo(1.1);
+    const o = { x: 1.1, y: 1.87 };
+    moveAxis(o, 'x', 0.05, 0.8, blocked);
+    expect(o.y).toBeCloseTo(1.9);
+    expect(o.x).toBeCloseTo(1.12);
+    // Far from the corner nothing tugs it across.
+    const q = { x: 0, y: 1.75 };
+    moveAxis(q, 'x', 0.05, 0.8, blocked);
+    expect(q.y).toBe(1.75);
+  });
+  it('round a corner a straight press keeps facing the way pressed, and ice keeps its speed (owner, 2026-12-18)', () => {
+    const run = (ice: boolean, from = 3) => {
+      const w = createLevel(1, baseLoad());
+      w.robots = [];
+      for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+      w.hazards.ice = ice ? { accel: 8.5, decel: 3.8 } : null;
+      // A gap at row 5 in a wall down column 7; the cadet 0.25 off row 5, running right.
+      for (let y = 1; y < w.H - 1; y++) if (y !== 5) w.tiles[y * w.W + 7] = Tile.Hard;
+      const p = w.player;
+      p.x = from;
+      p.y = 5.25;
+      p.mvx = p.load.speed;
+      const facings = new Set<number>();
+      let frames = 0;
+      while (p.x < 9 && frames < 400) {
+        step(w, { dir: 1, mx: 1, my: 0, bomb: false, specialDown: false, specialHeld: false, specialUp: false });
+        facings.add(p.facing);
+        frames++;
+      }
+      return { frames, facings: [...facings], speed: p.load.speed };
+    };
+    for (const ice of [false, true]) {
+      const r = run(ice);
+      expect(r.facings).toEqual([1]);
+      // No slower than walking the 6 tiles straight (ice crept round the corner for 50 steps: 175).
+      expect(r.frames).toBeLessThanOrEqual(Math.ceil((6 / r.speed) * 60) + 2);
+    }
+    // Sliding into the wall already (flush against it): on ice it slides along it without losing its speed.
+    const flush = run(true, 7 - 0.5 - PLAYER_R);
+    expect(flush.frames).toBeLessThanOrEqual(Math.ceil(((9 - 6.1 + 0.15) / flush.speed) * 60) + 2);
   });
   it('free mover: a cell already overlapped never traps the player (its own bomb)', () => {
     const bomb = new Set(['1,1']);
@@ -512,13 +577,97 @@ describe('kick and leaving your bomb', () => {
     expect(kicks).toBe(0);
     expect(w.bombs[0]!.slideDir).toBe(null);
   });
-  it('pressing into a bomb from off-centre kicks it instead of gliding round its corner', () => {
+  const bomb9 = (w: World, x: number, y: number) =>
+    w.bombs.push({ id: 9, x, y, fuse: 9, maxFuse: 9, kind: 'normal', golden: false, range: 2, damage: 1, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+  it('pressing into a bomb up to half a tile off its line kicks it and puts the cadet on its line (owner, 2026-12-18)', () => {
+    for (const y of [5.4, 5.5, 4.5]) {
+      const w = setup();
+      w.player.y = y;
+      bomb9(w, 4, 5);
+      for (let i = 0; i < 12; i++) step(w, press(-1));
+      expect(w.bombs[0]!.slideDir).toBe(3);
+      // Stepped across onto the bomb's line, following it.
+      expect(w.player.y).toBeCloseTo(5);
+      expect(w.player.x).toBeLessThan(4.9);
+    }
+    // More than half off: it is in the next lane, and goes round the bomb along it (no kick).
     const w = setup();
-    w.player.y = 5.4;
-    w.bombs.push({ id: 9, x: 4, y: 5, fuse: 3, maxFuse: 3, kind: 'normal', golden: false, range: 2, damage: 1, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
-    for (let i = 0; i < 12; i++) step(w, press(-1));
-    expect(w.bombs[0]!.slideDir).toBe(3);
-    expect(w.player.y).toBeCloseTo(5.4);
+    w.player.y = 5.55;
+    bomb9(w, 4, 5);
+    for (let i = 0; i < 30; i++) step(w, press(-1));
+    expect(w.bombs[0]!.slideDir).toBe(null);
+    expect(w.player.y).toBeGreaterThanOrEqual(5.9 - 1e-9);
+    expect(w.player.x).toBeLessThan(3.9);
+  });
+  it("the owner's example: down a column, halfway into the row with a bomb on its right, pressing right kicks it", () => {
+    const right = (holdDown: boolean): Input => ({ dir: 1, mx: 1, my: holdDown ? 1 : 0, bomb: false, specialDown: false, specialHeld: false, specialUp: false });
+    for (const holdDown of [false, true]) {
+      const w = setup();
+      bomb9(w, 4, 5);
+      const p = w.player;
+      p.x = 3;
+      p.y = 3;
+      // Down the column until halfway into row 5 (its centre half a tile off the bomb's line).
+      while (p.y < 4.5 - 1e-9) step(w, { dir: 2, mx: 0, my: 1, bomb: false, specialDown: false, specialHeld: false, specialUp: false });
+      let kicked = -1;
+      for (let i = 0; i < 6; i++) {
+        step(w, right(holdDown));
+        if (kicked < 0 && w.bombs[0]!.slideDir === 1) kicked = i;
+      }
+      // Kicked within a few steps of the press (the cadet walks the 0.1 to touch it), and put in the row behind it.
+      expect(kicked).toBeGreaterThanOrEqual(0);
+      expect(kicked).toBeLessThanOrEqual(3);
+      expect(p.y).toBeGreaterThanOrEqual(5 - 1e-9);
+      expect(p.x).toBeGreaterThan(3.1);
+    }
+    // Just short of halfway, a straight press is a turn into the row it is mostly in.
+    const w = setup();
+    bomb9(w, 4, 5);
+    w.player.x = 3;
+    w.player.y = 4.45;
+    for (let i = 0; i < 12; i++) step(w, right(false));
+    expect(w.bombs[0]!.slideDir).toBe(null);
+    expect(w.player.y).toBeLessThanOrEqual(4.1 + 1e-9);
+  });
+  it('kicking never stops the cadet: it walks on behind the bomb at full speed (owner, 2026-12-18)', () => {
+    const w = setup();
+    bomb9(w, 8, 5);
+    const p = w.player;
+    let last = p.x;
+    let kicked = false;
+    for (let i = 0; i < 80; i++) {
+      step(w, press(1));
+      // It stopped for a step at the kick, then twice more behind the bomb still leaving its cell.
+      expect(p.x - last).toBeCloseTo(p.load.speed / 60, 6);
+      last = p.x;
+      kicked ||= w.bombs[0]!.slideDir === 1;
+    }
+    expect(kicked).toBe(true);
+    // A cadet coming at a kicked bomb from the side is still stopped by it.
+    const v = setup();
+    v.bombs.push({ id: 9, x: 6.3, y: 5, fuse: 9, maxFuse: 9, kind: 'normal', golden: false, range: 2, damage: 1, owner: 'player', slideDir: 1, slideSpeed: 0.01, kicked: true, chained: false, age: 0 });
+    v.player.x = 6;
+    v.player.y = 4;
+    for (let i = 0; i < 20; i++) step(v, { dir: 2, mx: 0, my: 1, bomb: false, specialDown: false, specialHeld: false, specialUp: false });
+    expect(v.player.y).toBeCloseTo(4.1);
+  });
+  it('your own bomb can be kicked once you are 0.3 off its middle (owner, 2026-12-18: it took 70% off its cell)', () => {
+    const at = (d: number, bot = false) => {
+      const w = setup();
+      const p = w.player;
+      if (bot) p.bot = { level: 'normal', think: 1e9, path: [], goal: 'idle', layAtEnd: false, fled: false };
+      playerLayBomb(w, p);
+      const b = w.bombs[0]!;
+      const drive = (i: Input) => (bot ? updatePlayer(w, i, 1 / 60, p) : step(w, i));
+      while (p.x - b.x < d - 1e-9) drive(press(1));
+      drive(press(-1));
+      return { kicked: b.slideDir === 3, still: p.passBombs.has(b.id) };
+    };
+    expect(at(0.2)).toEqual({ kicked: false, still: true });
+    expect(at(0.3).kicked).toBe(true);
+    expect(at(0.5).kicked).toBe(true);
+    // Bots walk back over theirs instead (their escapes count on it staying put).
+    expect(at(0.5, true)).toEqual({ kicked: false, still: true });
   });
   it('a bomb riding a belt can be kicked; a kicked bomb sliding into flames goes off', () => {
     const w = setup();

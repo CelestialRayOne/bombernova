@@ -36,12 +36,13 @@ export function collapsing(w: World, x: number, y: number): boolean {
   return t !== undefined && t > w.collapseTotal - COLLAPSE_BLOCK;
 }
 
-export function playerBlocked(w: World, x: number, y: number, p: Player = w.player): boolean {
+/** `lets`: a bomb that doesn't hold this cadet up even so (one kicked on ahead of it: player.ts runsAhead). */
+export function playerBlocked(w: World, x: number, y: number, p: Player = w.player, lets?: (b: Bomb) => boolean): boolean {
   if (isWall(w, x, y)) return true;
   // Wall Passer (owner, 2026-12-17): always on.
   if ((isSoft(w, x, y) || collapsing(w, x, y)) && !hasSpecial(p.load, 'wallpass')) return true;
   const b = bombAt(w, x, y);
-  return !!b && !p.passBombs.has(b.id);
+  return !!b && !p.passBombs.has(b.id) && !(lets?.(b) ?? false);
 }
 
 export function robotBlocked(w: World, x: number, y: number, kind: RobotKind): boolean {
@@ -176,35 +177,97 @@ const EDGE = 1e-4;
 /**
  * Free 2D movement for the player along one axis with box collision against blocked cells. Only cells the box is
  * entering are tested, so a cell the player already overlaps (its own bomb, a wall-pass exit) never traps it.
- * When the move is stopped by a corner, slides on the other axis towards a lane (within `assist` tiles of the
- * player's centre) whose cell ahead is open: corner sliding. `prefer` (-1, 0, 1) restricts that slide to one side
- * (the other input axis while moving diagonally). Returns the distance travelled, slide included.
+ *
+ * Corners: when one of the two lanes the box straddles is blocked just ahead and the other (within `assist` tiles
+ * of the player's centre) is open, the player slides onto the open one. Owner, 2026-12-18 (smoother): it cuts
+ * across on a slant, at its full speed, and clears the corner just as it gets there, instead of walking into the
+ * wall and then sliding along it with no headway; up against the wall already, the slant is a slide straight along
+ * it. Whatever is left of the step once it is clear goes on forwards (it used to be lost: a hitch at every corner).
+ * `prefer` (-1, 0, 1) restricts the slide to one side: the other input axis while moving diagonally, which makes
+ * its own slant (no cutting across then, only the slide along a wall). Returns the distance travelled, slide
+ * included.
  */
 export function moveAxis(
   m: Mover, axis: 'x' | 'y', amt: number, assist: number, blocked: (x: number, y: number) => boolean, prefer = 0,
 ): number {
   if (Math.abs(amt) < EPS) return 0;
-  const moved = rawAxis(m, axis, amt, blocked);
-  const left = Math.abs(amt) - moved;
-  if (left < EPS || assist <= 0) return moved;
-  // Blocked: find the lane to slide into.
   const s = Math.sign(amt);
+  let left = Math.abs(amt);
+  let moved = 0;
+  // A corner coming up: across on the slant.
+  if (assist > 0 && prefer === 0) {
+    const r = roundCorner(m, axis, s, left, assist, blocked, prefer, false);
+    moved += r.moved;
+    left = r.left;
+  }
+  if (left < EPS) return moved;
+  const f = rawAxis(m, axis, s * left, blocked);
+  moved += f;
+  left -= f;
+  if (left < EPS || assist <= 0) return moved;
+  // Stopped against a corner: along the wall onto the open lane, then on forwards with what is left.
+  const r = roundCorner(m, axis, s, left, assist, blocked, prefer, true);
+  moved += r.moved;
+  if (r.cleared && r.left > EPS) moved += rawAxis(m, axis, s * r.left, blocked);
+  return moved;
+}
+
+/**
+ * The corner just ahead of a box moving along `axis` (direction `s`): one of the lanes it straddles is blocked in
+ * the next cell and the nearest lane within `assist` whose next cell is open (on the `prefer` side) is the other.
+ * `gap`: how far the box's leading edge is from that next cell; `need`: how far across it must go to be clear of
+ * the blocked lane; `dir`: which way across. Null when nothing ahead is blocked or there is no lane to go to.
+ */
+export function cornerAhead(
+  m: Mover, axis: 'x' | 'y', s: number, assist: number, blocked: (x: number, y: number) => boolean, prefer = 0,
+): { gap: number; need: number; dir: number } | null {
   const along = axis === 'x' ? m.x : m.y;
   const perp = axis === 'x' ? m.y : m.x;
-  // The cell row/column the box is pressed against.
-  const nextCell = s > 0 ? Math.round(along + PLAYER_R - EDGE) + 1 : Math.round(along - PLAYER_R + EDGE) - 1;
+  const at = (a: number, q: number): boolean => (axis === 'x' ? blocked(a, q) : blocked(q, a));
+  const next = s > 0 ? Math.round(along + PLAYER_R - EDGE) + 1 : Math.round(along - PLAYER_R + EDGE) - 1;
+  const q0 = Math.round(perp - PLAYER_R + EDGE);
+  const q1 = Math.round(perp + PLAYER_R - EDGE);
+  let hit = false;
+  for (let q = q0; q <= q1 && !hit; q++) hit = at(next, q);
+  if (!hit) return null;
   const base = Math.round(perp);
   let best: number | null = null;
   for (const lane of [base, base - 1, base + 1]) {
     const dist = lane - perp;
     if (Math.abs(dist) > assist) continue;
     if (prefer !== 0 && Math.abs(dist) > EPS && Math.sign(dist) !== prefer) continue;
-    if (axis === 'x' ? blocked(nextCell, lane) : blocked(lane, nextCell)) continue;
+    if (at(next, lane)) continue;
     if (best === null || Math.abs(dist) < Math.abs(best - perp)) best = lane;
   }
-  if (best === null || Math.abs(best - perp) < EPS) return moved;
-  const slide = Math.min(left, Math.abs(best - perp)) * Math.sign(best - perp);
-  return moved + rawAxis(m, axis === 'x' ? 'y' : 'x', slide, blocked);
+  if (best === null) return null;
+  // Clear once the box is inside the open lane's row (it has 0.1 to spare either side of the middle).
+  const need = Math.abs(best - perp) - (0.5 - PLAYER_R);
+  if (need <= EPS) return null;
+  const lead = s > 0 ? along + PLAYER_R : along - PLAYER_R;
+  const gap = Math.max(0, s > 0 ? next - 0.5 - lead : lead - (next + 0.5));
+  return { gap, need, dir: Math.sign(best - perp) };
+}
+
+/**
+ * Round the corner ahead, if there is one: the slant that reaches the corner just as the box is clear of it (only
+ * once the corner is nearer than the distance across: 45 degrees or steeper, so lanes don't tug from far off), or,
+ * `flush` against it, the slide straight along the wall. `left`: the step still to go; returns what is left of it.
+ */
+function roundCorner(
+  m: Mover, axis: 'x' | 'y', s: number, left: number, assist: number, blocked: (x: number, y: number) => boolean,
+  prefer: number, flush: boolean,
+): { moved: number; left: number; cleared: boolean } {
+  const c = cornerAhead(m, axis, s, assist, blocked, prefer);
+  if (!c || (!flush && c.gap >= c.need)) return { moved: 0, left, cleared: false };
+  const gap = flush ? 0 : c.gap;
+  const len = Math.hypot(gap, c.need);
+  const part = Math.min(1, left / len);
+  let moved = 0;
+  if (gap * part > EPS) moved += rawAxis(m, axis, s * gap * part, blocked);
+  const want = c.need * part;
+  const got = rawAxis(m, axis === 'x' ? 'y' : 'x', c.dir * want, blocked);
+  moved += got;
+  return { moved, left: Math.max(0, left - len * part), cleared: part >= 1 && got >= want - 1e-7 };
 }
 
 function rawAxis(m: Mover, axis: 'x' | 'y', amt: number, blocked: (x: number, y: number) => boolean): number {

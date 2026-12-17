@@ -79,6 +79,13 @@ building, tunable at any time; change this file when a choice changes.
   diagonals are as fast as straight moves **(owner: more fluid and dynamic)**. Pressing into a wall corner glides
   you round it into the open lane **(owner: glide from a bit further than before)**; choice: from up to 0.8 tiles
   off the lane. Sliding along a wall while holding a diagonal keeps full speed.
+- Smoother corners **(owner, 2026-12-18)**: heading straight for a corner, you cut across it on a slant at full
+  speed and are clear of it just as you get there, instead of walking into the wall and then sliding along it with
+  no headway (choice: the slant starts once the corner is nearer than the distance across, 45 degrees or steeper,
+  so lanes never tug from far off; it takes you just clear of the wall's lane, as the slide did). Up against the
+  wall already, it's the slide along it, and what's left of the step once you're clear goes on forwards (it used to
+  be lost). A straight press keeps facing the way pressed while gliding round (it turned to face the wall). On ice
+  you keep your speed round a corner (it was lost at every corner, and you crept round it for most of a second).
 - Footstep sounds come faster as you get faster: one every 0.3 s at 3 tiles/s, scaling with speed **(owner)**.
 - Base speed 3 tiles/s **(owner)**. Speed upgrades give +0.3 tiles/s per level, 10 levels, up to 6.0 **(owner: cap 6)**;
   robots get faster with the level number to compensate **(owner)** (choice: +0.5% per level, x1.75 at level 150).
@@ -108,7 +115,8 @@ building, tunable at any time; change this file when a choice changes.
   at any speed; choice: also never longer than it takes to walk 0.95 tiles.
   A held button never triggers the line bomb's double tap (that needs a second press; choice).
 - Bombs block everyone. Only the bomb you just placed can be walked off **(owner)**. You count as off it once 70%
-  of you is outside its square **(owner)**; from then on it blocks you (and you can kick it) like any bomb.
+  of you is outside its square **(owner)**; from then on it blocks you like any bomb. With Kick you can kick it long
+  before that: see Kick.
 
 ## Bombs and flames
 
@@ -407,8 +415,19 @@ levels, pricier than basic upgrades **(owner)**.
 - **Utility** **(owner)**
   - Kick: walk into a bomb to kick it. A kicked bomb stops when it reaches a robot (owner: nerf; it used to
     explode). A bomb with a wall, brick, bomb or robot right behind it can't be kicked: no kick, no sound **(owner)**.
-    Pressing into a kickable bomb from anywhere along its side kicks it; there is no corner glide round it
-    **(owner)**. Bombs riding a conveyor can be kicked, and the belt still acts on a kicked bomb
+    As smooth as Atomic Bomberman's **(owner, 2026-12-18: paramount)**:
+    - The bomb goes the moment you touch it and you carry on behind it at full speed: no stop (it used to stop you
+      for a step, then twice more behind the bomb still leaving its square). A kicked bomb on its way doesn't hold up
+      anyone behind it on its line who can't catch it; from the side it still blocks.
+    - A bomb up to half a tile off your line counts as in front of you **(owner: 50% of the cell)**, the lane you're
+      mostly in, as Atomic Bomberman turns corners: pressing towards it kicks it, corner sliding doesn't take you
+      round it, and you step across onto the bomb's line as it goes **(owner: you're put in the cell you'd have
+      kicked it from)**; choice: a quick step at 10 tiles/s, not a jump. More than half off, you're in the next lane
+      and go round it along that. A diagonal press kicks the way of the key pressed last (a D-pad: the sideways one).
+    - Your own bomb (or one laid where you stood) can be kicked once you're 0.3 tiles off its middle, pressing back
+      towards it **(owner, 2026-12-18: much sooner; it took 70% of you off its square)**. Choice: bots walk back over
+      theirs instead (their escapes count on it staying put).
+    Bombs riding a conveyor can be kicked, and the belt still acts on a kicked bomb
     **(owner)**: it follows the belt's direction, and the belt's speed adds to the kick's (with the belt) or eats it
     (against it; if the belt wins, the bomb just rides along). Across a belt, it turns with it keeping all of the
     kick's speed **(owner)**. A bomb sliding into live flames goes off like any bomb caught in a blast **(owner)**. Every
@@ -457,8 +476,8 @@ levels, pricier than basic upgrades **(owner)**.
 ## Special level types (owner, with tuning choices)
 
 - **Ice**: only the player slides **(owner)**: momentum, slow braking, overshooting corners. Magnet skates make you
-  immune. Grows slipperier on later levels. Corner gliding works exactly as on normal floor, diagonals too, and
-  it's less punishing than at first **(owner)**; choice: acceleration 8.5 and braking 3.8 tiles/s² at the start.
+  immune. Grows slipperier on later levels. Corner gliding works exactly as on normal floor, diagonals too, keeping
+  your speed **(owner, 2026-12-18)**, and it's less punishing than at first **(owner)**; choice: acceleration 8.5 and braking 3.8 tiles/s² at the start.
   Later levels add black ice **(owner)**: step on it and you slide straight across the way you came, with no control
   at all, until you're off it or something stops you. With Magnet Skates it acts like plain ice instead **(owner)**.
   Patches vary in size, bigger on higher levels, and there are full-height strips you have to cross **(owner)**.
@@ -709,9 +728,9 @@ Battle (built 2026-12-16; choices on the owner's rules):
   broken, and each special one turns up once a round at most **(owner, 2026-12-17)** (choice: the curse counts as one
   too). Power-ups stack **(owner, 2026-12-17)**: a cadet keeps every special it picks up, Line Bombs, Remote Control and
   Echo Bombs at once (a line of remote bombs that echo), each at its full power, level 5 of 5 **(owner, 2026-12-17; it
-  was 2)**: Line Bombs lay every bomb you have, Piercing goes through 6 bricks, 60% of bombs are golden with Golden
-  Flame, Wall Passer keeps full speed in a brick, remote bombs wait 8 s (bots with Golden Flame plan every bomb as
-  golden, flames to the walls: they can't know which will be). A cadet who goes down has
+  was 2)**: Line Bombs lay every bomb you have, Piercing goes through 6 bricks, every bomb is golden with Golden
+  Flame **(owner, 2026-12-17: 100% in Battle)**, Wall Passer keeps full speed in a brick, remote bombs wait 8 s (bots
+  with Golden Flame plan every bomb as golden, flames to the walls). A cadet who goes down has
   its power-ups scatter over the arena 3 s later, as in Atomic Bomberman **(owner, 2026-12-17)**: choice: everything
   it picked up that did something (a basic one taken at its top doesn't count, the curse never does), each flying in
   0.8 s from where it went down to an open cell picked at random (no bomb, power-up, cadet, flame, falling steel or

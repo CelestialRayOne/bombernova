@@ -154,6 +154,22 @@ describe('Battle (game modes, milestone 5)', () => {
     expect(w.echoes.length).toBe(4);
   });
 
+  it('Golden Flame in Battle makes every bomb golden (owner, 2026-12-17: 100%)', () => {
+    const w = createBattle(spec());
+    still(w);
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    const p = w.players[0]!;
+    p.safeT = 1e9;
+    const lay = () => {
+      w.bombs = [];
+      step(w, w.players.map((q) => (q === p ? { ...NO_INPUT, bomb: true } : NO_INPUT)));
+      return w.bombs.find((b) => b.by === p.id);
+    };
+    expect(lay()!.golden).toBe(false);
+    applyPower(w, p, 'golden');
+    for (let k = 0; k < 30; k++) expect(lay()!.golden).toBe(true);
+  });
+
   it('specials: none until 30% of the bricks are broken, then each turns up once a round at most (owner, 2026-12-17)', () => {
     const w = createBattle(spec({ powerups: 1, specials: 1 }));
     still(w);

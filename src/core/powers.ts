@@ -96,8 +96,8 @@ export const POWER_MAX = { bombs: 8, range: 10, speed: 6 } as const;
 export const SPEED_STEP = 0.5;
 /**
  * Specials found in Battle work at their full power (owner, 2026-12-17: their level 5 of 5; it was 2): Line Bombs lay
- * every bomb you have, Piercing goes through 6 bricks, Golden Flame turns 60% of bombs golden, Wall Passer keeps full
- * speed in a brick, Remote Control's bombs wait their longest.
+ * every bomb you have, Piercing goes through 6 bricks, Golden Flame makes every bomb golden (owner: 100% in Battle;
+ * bombs.ts), Wall Passer keeps full speed in a brick, Remote Control's bombs wait their longest.
  */
 export const BATTLE_SPECIAL_LEVEL = 5;
 

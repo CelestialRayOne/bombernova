@@ -333,6 +333,8 @@ export interface Player {
   flash: number;
   /** Kick animation timer. */
   kickT: number;
+  /** A kick puts the cadet onto the bomb's line (owner, 2026-12-18): the step across still to finish, on this axis. */
+  kickLane?: { axis: 'x' | 'y'; to: number };
   dead: boolean;
   deadT: number;
   /** Cause shown on death. */
