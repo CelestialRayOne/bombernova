@@ -682,8 +682,7 @@ co-op campaign on one screen, Battle and Survival (below), all of them on one PC
 the Steamworks SDK), then Steam achievements, leaderboards and Steam Deck checks.
 
 How several cadets share a level (built 2026-12-16): every cadet has its own upgrades, input and bombs; the simulation
-steps on everyone's inputs alone, so peers that swap inputs stay in step (the plan for online play: lockstep, which
-also makes taking over from a host that leaves easy). Robots and bosses go for the nearest cadet that is up; robots
+steps on everyone's inputs alone, so peers that swap inputs stay in step (online play: see Netcode below). Robots and bosses go for the nearest cadet that is up; robots
 wake when any view shows them (with the screen split, not in the part between the halves). Choice: cadets walk through
 each other.
 
@@ -874,6 +873,36 @@ Survival (built 2026-12-16; choices on the owner's rules):
 - Online play: Steam lobbies (friends join from the friends list, by invite, or with a lobby code: all three, owner),
   random players through Quick Match, and Steam's relayed peer-to-peer networking. When the host leaves, the next
   player takes over and the match goes on **(owner: very important, even though it is more work)**.
+- Netcode **(owner, 2026-12-18: desync and delay kept to a minimum; "you take the decisions")**. Choices:
+  - Rollback netcode, the way GGPO and today's fighting games do it, rather than lockstep (lockstep makes everyone's
+    own moves wait for the slowest player's ping). Every PC runs the whole game from everyone's inputs; only inputs
+    cross the network (about 50 bytes a frame to each player). Your own input counts after a short delay: 1 frame
+    on a good connection, up to 3 (50 ms) on a far one, from the ping (choice: past 3 it starts to be felt). Another
+    player's input that hasn't come yet is guessed (they keep doing what they were doing); when the real one comes
+    and differs, the game goes back to that frame and plays every frame since again, at once, before the screen is
+    drawn, so you never see the wrong guess for more than a frame or two. It guesses at most 10 frames (167 ms) ahead
+    of the last frame it has everyone's input for; beyond that it waits ("waiting for" the player whose inputs are
+    late).
+  - No desync: the game runs the same bit for bit on every PC (it uses no clocks or randomness of its own; the
+    lobby makes sure everyone has the same version). A checksum of the whole game every half second proves it; a
+    PC that ever fell out of step would be given the host's game at once (resync).
+  - Each PC sends its inputs straight to every other one (choice: nobody's moves go through the host, a detour);
+    when two players can't reach each other, the host passes their inputs on.
+  - The clocks are kept level: a PC that runs ahead slows down by up to 10% until it is level (choice: GGPO waits
+    whole frames, a visible hitch).
+  - A player who leaves (or is silent for 4 s: choice) is played by a Normal bot from a frame the host settles, the
+    same frame on every PC. When the host leaves, the next player in line is host and settles it.
+  - Packets from other players are never trusted: anything malformed is dropped; only the host may say who left or
+    pass on another player's inputs.
+  - A frame played again doesn't play its sounds and effects again (nor one a frame or two off, when a late input
+    moved it); what is drawn from the game's state corrects itself.
+  - Measured on the dev PC: a Battle step with 8 bots 0.25 ms (rarely 3), a copy of the game 0.13 ms, putting one
+    back 0.19 ms, a checksum 0.13 ms; the whole game as text (for a resync) 17 KB. So a roll back of 10 frames costs
+    about 3 ms.
+  - Built and tested on a pretend network (src/net: 1 to 8 players, delay, jitter, lost, doubled and reordered
+    packets, a clock running fast, players leaving, the host leaving twice, a broken link, a forced desync): every PC
+    ends up with exactly the game the players' real inputs make. Still to come: the Battle match online (rounds),
+    the Steam transport and lobbies, the online menus, and Survival online.
 - Co-op campaign: up to 4 cadets **(owner)**. Everyone plays the host's level; everyone keeps their scraps and found
   upgrades, but a clear only counts in a player's own save if they had reached that level **(owner)**. Upgrades are
   each player's own; everyone can visit the Gear Shop between levels **(owner)**. Robots and bosses get +50% HP per

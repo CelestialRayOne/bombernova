@@ -1,0 +1,50 @@
+// A world as a game the online session can run (session.ts NetGame): one round of Battle, or a Survival run.
+import { step } from '../core/sim';
+import type { BotLevel } from '../core/modes';
+import type { GameEvent, Input, World } from '../core/world';
+import type { NetGame } from './session';
+import { adopt, decodeWorld, encodeWorld, hashWorld, restore, snapshot, type Snapshot } from './state';
+
+/** A player who left: its cadet is played by a bot this good from then on (choice: Normal, like Quick Match's). */
+export const TAKEOVER_BOT: BotLevel = 'normal';
+
+export class WorldGame implements NetGame {
+  constructor(readonly world: World) {}
+
+  step(inputs: readonly Input[]): void {
+    step(this.world, inputs);
+  }
+
+  takeEvents(): GameEvent[] {
+    const e = this.world.events;
+    this.world.events = [];
+    return e;
+  }
+
+  save(): Snapshot {
+    return snapshot(this.world);
+  }
+
+  load(s: unknown): void {
+    restore(this.world, s as Snapshot);
+  }
+
+  hash(): number {
+    return hashWorld(this.world);
+  }
+
+  encode(): string {
+    return encodeWorld(this.world);
+  }
+
+  decode(text: string): void {
+    adopt(this.world, decodeWorld(text));
+  }
+
+  takeOver(seat: number): void {
+    const p = this.world.players[seat];
+    if (!p || p.bot) return;
+    // Battle has bots; elsewhere the cadet just stands (Survival's leavers: see the online modes).
+    if (this.world.mode === 'battle') p.bot = { level: TAKEOVER_BOT, think: 0.3 + seat * 0.05, path: [], goal: 'idle', layAtEnd: false, fled: false };
+  }
+}
