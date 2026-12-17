@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
+import { breakBrick } from './bombs';
 import { damagePlayer, killRobot } from './combat';
 import { HARDEST_LEVEL } from './escalate';
 import { SURVIVAL_COLS, SURVIVAL_PEAK, survivalKey } from './modes';
-import { applyPower } from './powers';
+import { applyPower, WALL_BASIC, WALL_SPECIAL } from './powers';
 import { BASIC, PER_LEVEL, PLAYER_BASE } from './progress';
 import { generate } from './gen';
 import { step } from './sim';
-import { createSurvival, survivalArena, survivalLoadout, type SurvivalSpec } from './survival';
-import { DROP_LEVELS, DRY_MAX, PORTAL_EVERY, PORTALS_START, robotCap, SECONDS_PER_LEVEL, survivalLevel } from './survivalRules';
-import { hasSpecial, ROWS, Tile } from './types';
+import { createSurvival, openPortal, START_ESCAPE, startEscape, survivalArena, survivalLoadout, type SurvivalSpec } from './survival';
+import {
+  DROP_LEVELS, DRY_MAX, PORTAL_EVERY, PORTALS_START, robotCap, SECONDS_PER_LEVEL, survivalLevel, wallDeck, wallSpecials,
+} from './survivalRules';
+import { Rng } from './rng';
+import { BASIC_UPGRADES, CATEGORIES, hasSpecial, ROWS, SPECIAL_CATEGORY, SPECIAL_IDS, Tile } from './types';
 import { NO_INPUT, type World } from './world';
 
 const spec = (over: Partial<SurvivalSpec> = {}): SurvivalSpec => ({ type: 'regular', escalating: false, players: 1, seed: 99, ...over });
@@ -158,23 +162,141 @@ describe('Survival (game modes, milestone 6)', () => {
     expect([...kinds].every((k) => !k.startsWith('up_'))).toBe(true);
   });
 
-  it('the cadets start in the middle, the arena keeps half its bricks', () => {
-    for (const type of ['regular', 'ice', 'train', 'conveyor', 'laser'] as const) {
-      for (const seed of [1, 2, 3]) {
+  it('the cadets start anywhere, at random (owner), with a way out of a first bomb; the arena keeps 3/4 of its bricks (owner)', () => {
+    const starts = new Set<string>();
+    let left = 0;
+    let right = 0;
+    for (const type of ['regular', 'ice', 'conveyor', 'teleport', 'quantum', 'laser', 'water', 'asteroid', 'train', 'toxic'] as const) {
+      for (const seed of [1, 2, 3, 4]) {
         const sp = spec({ type, seed, players: 2 });
         const w = createSurvival(sp);
         const p = w.player;
-        expect(Math.abs(p.x - (w.W - 1) / 2), `${type} ${seed} x`).toBeLessThanOrEqual(3);
-        expect(Math.abs(p.y - (w.H - 1) / 2), `${type} ${seed} y`).toBeLessThanOrEqual(3);
+        starts.add(`${p.x},${p.y}`);
+        if (p.x < w.W / 3) left++;
+        if (p.x > (w.W * 2) / 3) right++;
         expect(w.tiles[p.y * w.W + p.x]).toBe(Tile.Floor);
         expect(Math.abs(w.players[1]!.x - p.x) + Math.abs(w.players[1]!.y - p.y)).toBeLessThanOrEqual(3);
+        // A first bomb laid there can be run from over open floor, no brick in the way.
+        const way = startEscape(w, p.x, p.y, false);
+        expect(way, `${type} ${seed}`).not.toBeNull();
+        expect(way!.length).toBeLessThanOrEqual(START_ESCAPE);
         const full = generate(survivalArena(sp), survivalLoadout());
         const bricks = (t: ArrayLike<number>) => Array.from(t).filter((v) => v === Tile.Soft).length;
         const kept = bricks(w.tiles) / bricks(full.tiles);
-        expect(kept, `${type} ${seed}`).toBeGreaterThan(0.4);
-        expect(kept, `${type} ${seed}`).toBeLessThanOrEqual(0.5);
+        expect(kept, `${type} ${seed}`).toBeGreaterThan(0.68);
+        expect(kept, `${type} ${seed}`).toBeLessThanOrEqual(0.75);
       }
     }
+    // All over the arena, not one place.
+    expect(starts.size).toBeGreaterThan(30);
+    expect(left).toBeGreaterThan(4);
+    expect(right).toBeGreaterThan(4);
+    // Runs whose start, its two cells each way cleared, still had no way out: the bricks in the way are gone too.
+    for (const [type, seed] of [['conveyor', 106], ['teleport', 74], ['quantum', 61], ['laser', 55], ['water', 45]] as const) {
+      const w = createSurvival(spec({ type, seed }));
+      const way = startEscape(w, w.player.x, w.player.y, false);
+      expect(way, `${type} ${seed}`).not.toBeNull();
+      expect(way!.length).toBeLessThanOrEqual(START_ESCAPE);
+    }
+  });
+
+  it('the bricks hide basic power-ups worth 10-15% of all the basic power, and one special of each kind (owner)', () => {
+    const seen = new Set<string>();
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const w = createSurvival(spec({ seed }));
+      const codes: number[] = [];
+      for (let i = 0; i < w.hidden.length; i++) {
+        if (!w.hidden[i]) continue;
+        codes.push(w.hidden[i]!);
+        expect(w.tiles[i]).toBe(Tile.Soft);
+      }
+      const specials = codes.filter((h) => h >= WALL_SPECIAL).map((h) => SPECIAL_IDS[h - WALL_SPECIAL]!);
+      for (const s of specials) seen.add(s);
+      expect(specials.map((s) => SPECIAL_CATEGORY[s]).sort()).toEqual([...CATEGORIES].sort());
+      expect(codes.filter((h) => h === WALL_BASIC).length).toBe(14);
+      // Every brick broken and everything taken: the cadet is that much stronger.
+      const p = w.player;
+      for (let i = 0; i < w.tiles.length; i++) if (w.tiles[i] === Tile.Soft) breakBrick(w, i % w.W, Math.floor(i / w.W));
+      const got = w.pickups.filter((pk) => pk.kind === 'power').map((pk) => pk.power!);
+      expect(got.length).toBe(18);
+      for (const pw of got) applyPower(w, p, pw);
+      const ups = p.ups!;
+      const levels = BASIC_UPGRADES.reduce((a, u) => a + ups[u], 0) / BASIC_UPGRADES.reduce((a, u) => a + BASIC[u].max, 0);
+      const pickups = BASIC_UPGRADES.reduce((a, u) => a + ups[u] / DROP_LEVELS[u], 0) / BASIC_UPGRADES.reduce((a, u) => a + BASIC[u].max / DROP_LEVELS[u], 0);
+      const each = BASIC_UPGRADES.reduce((a, u) => a + ups[u] / BASIC[u].max, 0) / BASIC_UPGRADES.length;
+      for (const share of [levels, pickups, each]) {
+        expect(share).toBeGreaterThanOrEqual(0.1);
+        expect(share).toBeLessThanOrEqual(0.15);
+      }
+      // Some of each: damage and HP 10 levels (5 power-ups of 2), one or two of each of the others.
+      expect([ups.damage, ups.hp]).toEqual([10, 10]);
+      for (const u of ['range', 'speed', 'bombs'] as const) expect([1, 2]).toContain(ups[u]);
+      expect(ups.range + ups.speed + ups.bombs).toBe(4);
+      expect(SPECIAL_IDS.filter((s) => hasSpecial(p.load, s)).sort()).toEqual([...specials].sort());
+      expect(w.survival!.deck).toEqual([]);
+    }
+    // Which special of each kind is up to chance.
+    expect(seen.size).toBeGreaterThan(4);
+  });
+
+  it('with friends the bricks hide 50% more basic power-ups for each extra player (as the robots drop), still one special of each kind', () => {
+    const rng = new Rng(7);
+    expect([1, 2, 3, 4].map((n) => wallDeck(n, () => rng.next()).length)).toEqual([14, 21, 28, 34]);
+    for (let k = 0; k < 20; k++) {
+      const deck = wallDeck(1, () => rng.next());
+      const n = (u: string) => deck.filter((d) => d === u).length;
+      expect([n('damage'), n('hp')]).toEqual([5, 5]);
+      expect(Math.min(n('range'), n('speed'), n('bombs'))).toBe(1);
+      expect(Math.max(n('range'), n('speed'), n('bombs'))).toBe(2);
+      expect(wallSpecials(() => rng.next()).map((s) => SPECIAL_CATEGORY[s])).toEqual([...CATEGORIES]);
+    }
+    const w = createSurvival(spec({ players: 3 }));
+    expect(Array.from(w.hidden).filter((h) => h === WALL_BASIC).length).toBe(28);
+    expect(Array.from(w.hidden).filter((h) => h >= WALL_SPECIAL).length).toBe(4);
+  });
+
+  it("a brick's power-up is one someone can still grow; a portal opening frees nothing, what its bricks hid goes elsewhere", () => {
+    const w = createSurvival(spec());
+    const p = w.player;
+    p.ups = { damage: BASIC.damage.max, hp: BASIC.hp.max, range: BASIC.range.max, speed: 0, bombs: BASIC.bombs.max };
+    for (let i = 0; i < w.tiles.length; i++) if (w.tiles[i] === Tile.Soft) breakBrick(w, i % w.W, Math.floor(i / w.W));
+    const basic = w.pickups.map((pk) => pk.power!).filter((pw) => pw.startsWith('up_'));
+    expect(basic.length).toBe(14);
+    expect(new Set(basic)).toEqual(new Set(['up_speed']));
+    // The walls keep their mix: of what they still hide, one that can grow comes out first.
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const v = createSurvival(spec({ seed }));
+      v.player.ups = { damage: 0, hp: 0, range: 0, speed: 0, bombs: BASIC.bombs.max };
+      v.survival!.deck = ['bombs', 'damage'];
+      const i = v.hidden.findIndex((h) => h === WALL_BASIC);
+      breakBrick(v, i % v.W, Math.floor(i / v.W));
+      expect(v.pickups.map((pk) => pk.power)).toEqual(['up_damage']);
+      expect(v.survival!.deck).toEqual(['bombs']);
+    }
+    // Where a portal will open, a power-up in every brick around it.
+    for (const roll of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+      const a = createSurvival(spec());
+      expect(openPortal(a, roll)).toBe(true);
+      const q = a.survival!.portals[a.survival!.portals.length - 1]!;
+      const b = createSurvival(spec());
+      let put = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const i = (q.y + dy) * b.W + q.x + dx;
+          if (b.tiles[i] !== Tile.Soft) continue;
+          b.hidden[i] = WALL_SPECIAL;
+          put++;
+        }
+      }
+      if (!put) continue;
+      const hid = Array.from(b.hidden).filter((h) => h).length;
+      expect(openPortal(b, roll)).toBe(true);
+      expect(b.survival!.portals[b.survival!.portals.length - 1]).toMatchObject({ x: q.x, y: q.y });
+      expect(b.pickups.length).toBe(0);
+      expect(Array.from(b.hidden).filter((h) => h).length).toBe(hid);
+      return;
+    }
+    throw new Error('no portal opened among bricks');
   });
 
   it('with friends a downed cadet never bleeds out; the run is over when everyone is down', () => {

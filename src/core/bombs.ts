@@ -1,10 +1,10 @@
 // Bombs: laying, fuses, sliding (kick, belts), explosions, chain reactions, flame damage, lingering fire.
 import { damagePlayer, damageRobot, dropBrickGold, knockPlayer, spawnPickup } from './combat';
 import { bombAt, isSoft, isWall } from './physics';
-import { battlePower, burnPowers, POWER_CODE, POWER_HIDDEN, POWER_LIST } from './powers';
+import { battlePower, burnPowers, POWER_CODE, POWER_HIDDEN, POWER_LIST, WALL_BASIC, WALL_SPECIAL, wallPower } from './powers';
 import { SPECIAL_NUMBERS } from './progress';
 import { bossCovers, damageBoss } from './boss';
-import { DX, DY, type Dir, hasSpecial, type Loadout, Tile } from './types';
+import { DX, DY, type Dir, hasSpecial, type Loadout, SPECIAL_IDS, Tile } from './types';
 import type { Bomb, BombKind, Explosion, FlameCell, PendingEcho, Player, World } from './world';
 
 export const FUSE = 2.2;
@@ -429,6 +429,13 @@ export function breakBrick(w: World, x: number, y: number): void {
   } else if (h === POWER_HIDDEN) {
     // Battle: a power-up, what it is settled now (battlePower).
     spawnPickup(w, 'power', x, y, 0).power = battlePower(w);
+  } else if (h === WALL_BASIC) {
+    // Survival: a basic power-up, what it is settled now (wallPower); nothing once nobody can grow any more.
+    const power = wallPower(w);
+    if (power) spawnPickup(w, 'power', x, y, 0).power = power;
+  } else if (h !== undefined && h >= WALL_SPECIAL && h < WALL_SPECIAL + SPECIAL_IDS.length) {
+    // Survival: one of the round's specials (one of each kind, owner).
+    spawnPickup(w, 'power', x, y, 0).power = SPECIAL_IDS[h - WALL_SPECIAL]!;
   } else if (h !== undefined && h >= POWER_CODE) {
     // A given power-up (tests).
     const power = POWER_LIST[h - POWER_CODE];

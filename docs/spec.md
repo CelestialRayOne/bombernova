@@ -420,11 +420,12 @@ levels, pricier than basic upgrades **(owner)**.
 
 - A shop of looks on the main menu, above CREDITS **(owner)**, called COSMETICS **(owner; first the Skin Shop, then
   the Boutique)**. Looks change nothing in play (choice: said under the title). For now only looks bought with scraps,
-  at prices meant to be out of reach **(owner)**; looks for real money come later **(owner)**. Later, if possible, the
-  looks go on Steam for players to trade **(owner)**, so nothing hands them out, not even the testing cheat **(owner)**.
-  Note for then: trading lives in Steam's Inventory Service (the Workshop is for what players make), and Steam takes
-  item grants only from Valve's own systems (purchases, playtime drops, exchanges) or a trusted server of ours, not
-  from the game itself, so scraps kept in a save on the player's PC can't back a tradeable look on their own.
+  at prices meant to be out of reach **(owner)**; looks for real money come later **(owner)**. Nothing hands looks out,
+  not even the testing cheat **(owner)**. Looks bought with scraps can't be traded **(owner, 2026-12-17)**: trading
+  lives in Steam's Inventory Service, which takes item grants only from Valve's own systems (purchases, playtime drops,
+  exchanges) or a trusted server, never from the game itself, and scraps sit in a save on the player's PC. Tradeable
+  looks come later, two ways **(owner)**: sold for real money (after the release), and dropped by playtime through
+  Steam (Steam's servers decide when a drop is due, from the time played, and which item from the weights we give).
 - Three kinds, a tab each (CADET, FLAMES, BOMBS; LB / RB or Q / E), no submenus **(owner)**: the cadet's suit, any of
   the game's eight colours (blue is everyone's) in the order yellow, red, orange, green, purple, pink, white, each
   dearer than the last, white the dearest **(owner)**; flames red, blue, purple, black **(owner)**, beside the usual
@@ -749,10 +750,12 @@ Battle (built 2026-12-16; choices on the owner's rules):
 
 Survival (built 2026-12-16; choices on the owner's rules):
 - START SURVIVAL plays alone; WITH FRIENDS opens the lobby (2 to 4). The arena is made like Battle's, 45 columns wide,
-  with half the bricks **(owner, 2026-12-17: the fight is with the robots, not the bricks; which ones go is random)**.
-  The cadets start in the middle of the arena **(owner, 2026-12-17)**, side by side (choice: on the open cell nearest
-  the middle that no hazard runs over, with the bricks cleared two cells out each way). Everyone starts as the
-  campaign's base cadet (no Gear Shop upgrades), so every run's time means the same. No scraps for the campaign.
+  with three quarters of the bricks **(owner, 2026-12-17: half at first, so the fight is with the robots, not the
+  bricks; then a quarter more; which ones go is random)**. The cadets start anywhere in the arena, at random **(owner,
+  2026-12-17; it was the middle)**, side by side (choice: any open cell no hazard runs over, picked by the run's seed,
+  with the bricks cleared two cells out each way and, if that still leaves no way out of a first bomb's flames within
+  4 steps, the bricks on the way out too: about 1 run in 150). Everyone starts as the campaign's base cadet (no Gear
+  Shop upgrades), so every run's time means the same. No scraps for the campaign.
 - Two portals open at the start, at least 12 cells from the cadets; another every 75 s, up to 6. Each sends out a
   robot every 7 s at first, every 2.5 s from level 90; at most 6 robots are out at once, one more every 6 levels and
   a quarter more for each extra player. Out of a portal, robots come looking for you (always on the move). The robots
@@ -763,6 +766,15 @@ Survival (built 2026-12-16; choices on the owner's rules):
   more every robot drops one, with four now and then two. A drop is a campaign upgrade some cadet can still grow
   (damage and HP 32% each, range, speed and bombs 12% each; none wasted on an upgrade everyone has topped out), or
   4% of the time a special (any of the 12). Once nobody can grow any more, only the specials still drop.
+- The bricks hide power-ups too **(owner, 2026-12-17)**: breaking them all gives about 10-15% of all the basic power
+  there is **(owner)**, and one special of each kind (Bomb Type, Movement, Flames, Utility), which one at random and only
+  that one **(owner)**. Choice: a set number rather than a chance per brick, so every run gives the same: 12.5% of the
+  pickups it takes to top every upgrade out (110: 40 of damage, 40 of HP, 10 each of range, speed and bombs). Alone
+  that is 14 (5 damage, 5 HP, one each of range, speed and bombs and one more of those three: 12.7%), each in a brick
+  of its own picked at random, about 1 brick in 16 (an arena has 175 to 255); 50% more for each extra player, as with
+  the robots' drops **(owner's rule)**: 21, 28, 34. What a basic one turns out to be is settled as its brick breaks, one
+  of those still hidden that some cadet can still grow. A portal opening breaks the bricks around it but frees
+  nothing: what they hid goes into other bricks.
 - The power comes from destroying robots, not from how strong they are by then **(owner, 2026-12-17)**: a drop is
   always worth the same, choice: two levels of damage or HP (80 levels each), one of range, speed or bombs (10 each),
   never past the Gear Shop's top level, so a cadet who destroys a robot every two or three seconds tops out around

@@ -1,11 +1,12 @@
-// Survival (owner, 2026-12-15/16/17): last as long as you can on a 45 x 17 arena of the chosen level type, starting in
-// its middle, with half the bricks a level would have. Robots come out of portals, and over time there are more kinds
-// of them, they get tougher and smarter, and more portals open: about one campaign level stronger every 5 seconds
-// (500 s is like level 100), gradually, without end. Destroyed robots drop power-ups (the campaign upgrades and,
-// rarely, specials: combat.ts), so the cadets grow about as fast as the robots until they can grow no more (around
-// 500 s), while the robots never stop. HP and flame damage as in the campaign; a downed cadet is revived as in co-op
-// but never bleeds out. Each extra player brings 50% more power-ups. The level type's hazards stay at their simplest
-// (Classic) or grow to the hardest version at 500 s (Escalating).
+// Survival (owner, 2026-12-15/16/17): last as long as you can on a 45 x 17 arena of the chosen level type, starting
+// anywhere in it, at random, with three quarters of the bricks a level would have. Robots come out of portals, and
+// over time there are more kinds of them, they get tougher and smarter, and more portals open: about one campaign
+// level stronger every 5 seconds (500 s is like level 100), gradually, without end. Destroyed robots drop power-ups
+// (the campaign upgrades and, rarely, specials: combat.ts), and the bricks hide some too (about an eighth of the basic
+// power there is, and one special of each kind), so the cadets grow about as fast as the robots until they can grow
+// no more (around 500 s), while the robots never stop. HP and flame damage as in the campaign; a downed cadet is
+// revived as in co-op but never bleeds out. Each extra player brings 50% more power-ups. The level type's hazards stay
+// at their simplest (Classic) or grow to the hardest version at 500 s (Escalating).
 import { breakBrick } from './bombs';
 import { escalate, hazardStart, setHazardLevel } from './escalate';
 import { generate, newPlayer } from './gen';
@@ -13,11 +14,14 @@ import { initHazards } from './hazards';
 import { levelInfo, TYPE_INTRO } from './levels';
 import { SURVIVAL_COLS, SURVIVAL_PEAK } from './modes';
 import { nearestCell } from './physics';
+import { WALL_BASIC, WALL_SPECIAL } from './powers';
 import { PLAYER_BASE } from './progress';
 import { computeField, makeRobot } from './robots';
 import { Rng } from './rng';
-import { PORTAL_EVERY, PORTALS_MAX, PORTALS_START, robotCap, spawnInterval, SURVIVAL_BRICKS, survivalLevel } from './survivalRules';
-import { type LevelInfo, type LevelType, type Loadout, type RobotKind, Tile } from './types';
+import {
+  PORTAL_EVERY, PORTALS_MAX, PORTALS_START, robotCap, spawnInterval, SURVIVAL_BRICKS, survivalLevel, wallDeck, wallSpecials,
+} from './survivalRules';
+import { type LevelInfo, type LevelType, type Loadout, type RobotKind, SPECIAL_IDS, Tile } from './types';
 import type { SurvivalState, World } from './world';
 
 export interface SurvivalSpec {
@@ -62,12 +66,13 @@ export function createSurvival(spec: SurvivalSpec): World {
   w.hidden.fill(0);
   w.portal = { x: 0, y: 0, revealed: false, open: false };
   const rng = new Rng(spec.seed ^ 0x5a1);
-  // Half the bricks (owner, 2026-12-17: the time goes on fighting robots, not on breaking bricks), picked by the seed.
+  // Three quarters of the bricks (owner, 2026-12-17: half at first, so the time goes on fighting robots, not on
+  // breaking bricks; a quarter more once they hid power-ups too), which ones picked by the seed.
   const soft: number[] = [];
   for (let i = 0; i < w.tiles.length; i++) if (w.tiles[i] === Tile.Soft) soft.push(i);
   for (const i of rng.shuffle(soft).slice(0, Math.round(soft.length * (1 - SURVIVAL_BRICKS)))) w.tiles[i] = Tile.Floor;
-  // The cadets start in the middle of the arena (owner, 2026-12-17), side by side.
-  const [sx, sy] = middleStart(w);
+  // The cadets start anywhere in the arena, at random (owner, 2026-12-17; it was the middle), side by side.
+  const [sx, sy] = randomStart(w, rng);
   w.startX = sx;
   w.startY = sy;
   const p0 = w.player;
@@ -85,6 +90,7 @@ export function createSurvival(spec: SurvivalSpec): World {
   };
   w.survival = st;
   for (let k = 0; k < PORTALS_START; k++) openPortal(w, rng.next());
+  hideInBricks(w, spec.players, rng);
   setHazardLevel(w, layout);
   computeField(w, w.field, false);
   computeField(w, w.fieldGhost, true);
@@ -100,13 +106,12 @@ function onHazard(w: World, x: number, y: number): boolean {
 }
 
 /**
- * Where the cadets start (owner, 2026-12-17: the middle of the arena). Choice: the cell nearest the middle that is
- * open, on no hazard and not walled in, with the bricks cleared two cells out each way so the first bomb can be run
- * from.
+ * Where the cadets start (owner, 2026-12-17: anywhere in the arena, at random; it was the middle). Choice: any open
+ * cell on no hazard and not walled in, picked by the run's seed, where a first bomb can be got away from once a few
+ * bricks are gone; the bricks are cleared two cells out each way and, if that still leaves no way out of the bomb's
+ * flames, on the way out with the fewest (startEscape).
  */
-function middleStart(w: World): [number, number] {
-  const cx = Math.floor(w.W / 2);
-  const cy = Math.floor(w.H / 2);
+function randomStart(w: World, rng: Rng): [number, number] {
   const open = (x: number, y: number) => {
     const t = w.tiles[y * w.W + x];
     return t === Tile.Floor || t === Tile.Soft;
@@ -116,24 +121,91 @@ function middleStart(w: World): [number, number] {
     for (let x = 1; x < w.W - 1; x++) {
       if (!open(x, y) || onHazard(w, x, y)) continue;
       if ([[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => open(x + dx!, y + dy!)).length < 2) continue;
+      if (!startEscape(w, x, y, true)) continue;
       cells.push([x, y]);
     }
   }
-  const d2 = ([x, y]: [number, number]) => (x - cx) ** 2 + (y - cy) ** 2;
-  cells.sort((a, b) => d2(a) - d2(b) || a[1] - b[1] || a[0] - b[0]);
-  const [sx, sy] = cells[0] ?? [cx, cy];
+  const [sx, sy] = cells.length ? rng.pick(cells) : [Math.floor(w.W / 2), Math.floor(w.H / 2)];
   for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2]] as const) {
     const x = sx + dx;
     const y = sy + dy;
     if (x < 1 || y < 1 || x > w.W - 2 || y > w.H - 2) continue;
     if (w.tiles[y * w.W + x] === Tile.Soft) w.tiles[y * w.W + x] = Tile.Floor;
   }
+  for (const i of startEscape(w, sx, sy, true) ?? []) if (w.tiles[i] === Tile.Soft) w.tiles[i] = Tile.Floor;
   return [sx, sy];
+}
+
+/** Steps to a cell out of the first bomb's flames (choice: 4, under 1.4 s at the base speed, the fuse being 2.2 s). */
+export const START_ESCAPE = 4;
+
+/**
+ * The way out of the flames of a first bomb laid at (sx, sy), with the base cadet's range: the cells walked, the
+ * last one out of them, at most START_ESCAPE steps and over no hazard. Through bricks too if `bricks` (the one with
+ * the fewest, then the shortest); null if there is none.
+ */
+export function startEscape(w: World, sx: number, sy: number, bricks: boolean): number[] | null {
+  const W = w.W;
+  const start = sy * W + sx;
+  const out = (x: number, y: number) => (x !== sx && y !== sy) || Math.abs(x - sx) + Math.abs(y - sy) >= PLAYER_BASE.range;
+  type Node = { i: number; bricks: number; steps: number };
+  const best = new Map<number, Node>();
+  const from = new Map<number, number>();
+  const first: Node = { i: start, bricks: 0, steps: 0 };
+  best.set(start, first);
+  const open: Node[] = [first];
+  while (open.length) {
+    open.sort((a, b) => a.bricks - b.bricks || a.steps - b.steps || a.i - b.i);
+    const n = open.shift()!;
+    if (best.get(n.i) !== n) continue;
+    const x = n.i % W;
+    const y = Math.floor(n.i / W);
+    if (n.i !== start && out(x, y)) {
+      const way: number[] = [];
+      for (let i: number | undefined = n.i; i !== undefined && i !== start; i = from.get(i)) way.unshift(i);
+      return way;
+    }
+    if (n.steps >= START_ESCAPE) continue;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (nx < 1 || ny < 1 || nx > W - 2 || ny > w.H - 2 || onHazard(w, nx, ny)) continue;
+      const j = ny * W + nx;
+      const t = w.tiles[j];
+      if (t !== Tile.Floor && !(bricks && t === Tile.Soft)) continue;
+      const m: Node = { i: j, bricks: n.bricks + (t === Tile.Soft ? 1 : 0), steps: n.steps + 1 };
+      const had = best.get(j);
+      if (had && (had.bricks < m.bricks || (had.bricks === m.bricks && had.steps <= m.steps))) continue;
+      best.set(j, m);
+      from.set(j, n.i);
+      open.push(m);
+    }
+  }
+  return null;
+}
+
+/**
+ * What the bricks hide (owner, 2026-12-17): the basic power-ups of wallDeck and one special of each kind, each in a
+ * brick of its own picked at random.
+ */
+function hideInBricks(w: World, players: number, rng: Rng): void {
+  const bricks: number[] = [];
+  for (let i = 0; i < w.tiles.length; i++) if (w.tiles[i] === Tile.Soft) bricks.push(i);
+  const at = rng.shuffle(bricks);
+  const specials = wallSpecials(() => rng.next()).slice(0, at.length);
+  specials.forEach((s, k) => {
+    w.hidden[at[k]!] = WALL_SPECIAL + SPECIAL_IDS.indexOf(s);
+  });
+  const basic = at.slice(specials.length);
+  const deck = rng.shuffle(wallDeck(players, () => rng.next())).slice(0, basic.length);
+  for (let k = 0; k < deck.length; k++) w.hidden[basic[k]!] = WALL_BASIC;
+  w.survival!.deck = deck;
 }
 
 /**
  * A new portal (choice): on open floor at least 12 cells from every cadet and 10 from the other portals, away from
- * deadly floor, belts and tracks, the cells around it cleared of bricks so robots can come out.
+ * deadly floor, belts and tracks, the cells around it cleared of bricks so robots can come out. What those bricks hid
+ * goes into other bricks (choice: a portal opening hands nobody anything).
  */
 export function openPortal(w: World, roll = w.rng.next()): boolean {
   const st = w.survival;
@@ -154,7 +226,17 @@ export function openPortal(w: World, roll = w.rng.next()): boolean {
   const i = cand[Math.min(cand.length - 1, Math.floor(roll * cand.length))]!;
   const x = i % w.W;
   const y = Math.floor(i / w.W);
-  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) breakBrick(w, x + dx, y + dy);
+  const around: number[] = [];
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) around.push((y + dy) * w.W + x + dx);
+  for (const j of around) {
+    if (w.tiles[j] !== Tile.Soft || !w.hidden[j]) continue;
+    const other: number[] = [];
+    for (let k = 0; k < w.tiles.length; k++) if (w.tiles[k] === Tile.Soft && !w.hidden[k] && !around.includes(k)) other.push(k);
+    if (!other.length) continue;
+    w.hidden[w.rng.pick(other)] = w.hidden[j]!;
+    w.hidden[j] = 0;
+  }
+  for (const j of around) breakBrick(w, j % w.W, Math.floor(j / w.W));
   st.portals.push({ x, y, next: 1.5 });
   w.events.push({ e: 'survivalPortal', x, y });
   return true;

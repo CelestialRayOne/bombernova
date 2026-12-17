@@ -407,6 +407,8 @@ export interface SurvivalState {
   drops: number;
   /** Robots destroyed in a row without a drop (never more than DRY_MAX). */
   dry?: number;
+  /** The basic power-ups still hidden in the bricks, by kind (wallDeck; each one's kind is settled as it breaks). */
+  deck?: BasicUpgrade[];
 }
 
 /** A Battle bot's state between decisions (bots.ts). */

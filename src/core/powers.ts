@@ -4,7 +4,7 @@
 import { BASIC, CATEGORY_MAX, PER_LEVEL } from './progress';
 import { DROP_LEVELS } from './survivalRules';
 import type { BasicUpgrade, Loadout, SpecialId } from './types';
-import { hasSpecial, SPECIAL_CATEGORY, SPECIAL_IDS } from './types';
+import { BASIC_UPGRADES, hasSpecial, SPECIAL_CATEGORY, SPECIAL_IDS } from './types';
 import type { Player, World } from './world';
 
 /** The campaign specials that do something in a fight between cadets (choice). */
@@ -24,6 +24,10 @@ export const POWER_LIST: readonly PowerId[] = ['bomb', 'flame', 'speed', ...PVP_
 export const POWER_CODE = 10;
 /** A Battle brick with a power-up whose kind is settled when it breaks (World.hidden; battlePower). */
 export const POWER_HIDDEN = 9;
+/** Survival: a brick holding a basic power-up, its kind settled when it breaks (World.hidden; wallPower). */
+export const WALL_BASIC = 30;
+/** Survival: a brick holding a special, by its place in SPECIAL_IDS (World.hidden: WALL_SPECIAL + index). */
+export const WALL_SPECIAL = 31;
 /** Battle's special power-ups: the PvP specials and the curse. */
 export const SPECIAL_POWERS: readonly PowerId[] = [...PVP_SPECIALS, 'curse'];
 /** No special power-ups until this share of a Battle arena's bricks is broken (owner, 2026-12-17: about 30%). */
@@ -51,6 +55,23 @@ export function battlePower(w: World): PowerId {
   }
   const r = w.rng.next();
   return r < 0.4 ? 'bomb' : r < 0.8 ? 'flame' : 'speed';
+}
+
+/**
+ * Survival: what a brick holding a basic power-up turns out to hold as it breaks (owner, 2026-12-17: the bricks hide
+ * power-ups too). One of those still hidden (wallDeck) that some cadet can still grow (choice: as with the robots'
+ * drops, none wasted on an upgrade everyone has topped out); when none of them can, another one that someone can.
+ * Null once nobody can grow any more.
+ */
+export function wallPower(w: World): PowerId | null {
+  const deck = w.survival?.deck ?? [];
+  const grows = (u: BasicUpgrade) => w.players.some((p) => (p.ups?.[u] ?? 0) < BASIC[u].max);
+  const fits = deck.map((_, k) => k).filter((k) => grows(deck[k]!));
+  const k = fits.length ? w.rng.pick(fits) : deck.length ? w.rng.int(0, deck.length - 1) : -1;
+  const kind = k >= 0 ? deck.splice(k, 1)[0]! : null;
+  if (kind && grows(kind)) return `up_${kind}`;
+  const open = BASIC_UPGRADES.filter(grows);
+  return open.length ? `up_${w.rng.pick(open)}` : null;
 }
 
 /** Battle: a power-up lying in a flame burns up (choice: the classic rule), but not in the blast that freed it. */
