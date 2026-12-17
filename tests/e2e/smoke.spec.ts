@@ -17,6 +17,11 @@ type G = {
   };
   give(gold: number): void;
   audio(): { music: string | null; rate: number };
+  net(): {
+    lobby: { info: { code: string; members: { name: string }[] } | null; start(seed?: number): unknown };
+    match: { mySeat: number; stats(): { frame: number; desyncs: number; stalls: number } } | null;
+  } | null;
+  netChecks(): [number, number][];
 };
 declare global {
   interface Window {
@@ -939,5 +944,71 @@ test.describe('survival (game modes, owner)', () => {
     expect(board).toContain('CLASSIC');
     expect(board).toContain('NORMAL');
     expect(errors).toEqual([]);
+  });
+});
+
+test.describe('online battle (netcode, 2026-12-18)', () => {
+  test('two windows: one hosts, the other joins with the code, START, and both play the very same match', async ({ browser }) => {
+    // Two pages of one browser: online play between windows of this PC (BroadcastChannel), over a pretend bad network.
+    const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const errs: string[] = [];
+    const open = async (name: string) => {
+      const page = await context.newPage();
+      page.on('pageerror', (e) => errs.push(`${name}: ${String(e.stack ?? e)}`));
+      page.on('console', (m) => {
+        if (m.type() === 'error') errs.push(`${name}: ${m.text()}`);
+      });
+      await page.goto(`?debug=1&name=${name}&netlag=40&netjitter=15&netloss=0.03`);
+      await page.waitForFunction(() => !!window.__game && window.__game.game.scene.isActive('Title'), null, { timeout: 30_000 });
+      await page.evaluate(() => {
+        const g = window.__game.game as unknown as { scene: { getScenes(a: boolean): { scene: { key: string } }[]; stop(k: string): void; start(k: string, d?: object): void } };
+        for (const s of g.scene.getScenes(true)) g.scene.stop(s.scene.key);
+        g.scene.start('Online', {});
+      });
+      await page.waitForFunction(() => window.__game.game.scene.isActive('Online'));
+      return page;
+    };
+    const host = await open('ALICE');
+    const guest = await open('BOB');
+    await clickLabel(host, 'Online', 'HOST A LOBBY');
+    await host.waitForFunction(() => !!window.__game.net()?.lobby.info);
+    const code = await host.evaluate(() => window.__game.net()!.lobby.info!.code);
+    await clickLabel(guest, 'Online', 'JOIN WITH A CODE');
+    // The code screen up (its keys listened to) before typing.
+    await guest.waitForFunction(() => {
+      const s = window.__game.game.scene.getScene('Online') as unknown as { data0?: { entering?: boolean } };
+      return window.__game.game.scene.isActive('Online') && !!s.data0?.entering;
+    });
+    await guest.waitForTimeout(300);
+    await guest.keyboard.type(code);
+    await guest.keyboard.press('Enter');
+    await guest.waitForFunction(() => !!window.__game.net(), null, { timeout: 5000 });
+    // Both in the lobby, each seeing the other.
+    await host.waitForFunction(() => window.__game.net()!.lobby.info!.members.length === 2, null, { timeout: 15_000 });
+    await guest.waitForFunction(() => window.__game.net()?.lobby.info?.members.length === 2, null, { timeout: 15_000 });
+    expect(await guest.evaluate(() => window.__game.net()!.lobby.info!.members.map((m) => m.name))).toEqual(['ALICE', 'BOB']);
+    await clickLabel(host, 'Online', 'START BATTLE');
+    for (const p of [host, guest]) await p.waitForFunction(() => window.__game.game.scene.isActive('Play') && (window.__game.net()?.match?.stats().frame ?? 0) > 60, null, { timeout: 15_000 });
+    // Both walk about and lay bombs for a few seconds.
+    const keys = ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'];
+    for (let k = 0; k < 16; k++) {
+      for (const [i, p] of [host, guest].entries()) await p.keyboard.down(keys[(k + i) % 4]!);
+      await host.waitForTimeout(220);
+      for (const [i, p] of [host, guest].entries()) {
+        await p.keyboard.up(keys[(k + i) % 4]!);
+        if (k % 5 === 0) await p.keyboard.press('Space');
+      }
+    }
+    const seats = await Promise.all([host, guest].map((p) => p.evaluate(() => window.__game.net()!.match!.mySeat)));
+    expect(seats).toEqual([0, 1]);
+    const [ca, cb] = await Promise.all([host, guest].map((p) => p.evaluate(() => window.__game.netChecks())));
+    const other = new Map(cb);
+    const common = ca!.filter(([f]) => other.has(f));
+    // The same game on both: every checksum both have agrees.
+    expect(common.length).toBeGreaterThan(5);
+    for (const [f, h] of common) expect(other.get(f), `frame ${f}`).toBe(h);
+    for (const p of [host, guest]) expect(await p.evaluate(() => window.__game.net()!.match!.stats().desyncs)).toBe(0);
+    expect(errs).toEqual([]);
+    await context.close();
   });
 });

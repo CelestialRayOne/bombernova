@@ -89,6 +89,11 @@ const T_END = 14;
  * every peer that is in step. About 0.1-0.3 ms; online play takes one every half second.
  */
 export function hashWorld(w: World): number {
+  return hashValue(w, NOT_STATE);
+}
+
+/** The same checksum of any plain value (`skip`: top-level keys left out). */
+export function hashValue(root: unknown, skip: ReadonlySet<string> = new Set()): number {
   const seen = new Map<object, number>();
   let h = 0x9747b28c;
   const num = (n: number): void => {
@@ -168,13 +173,13 @@ export function hashWorld(w: World): number {
     h = mix(h, T_OBJ);
     const o = v as Record<string, unknown>;
     for (const k in o) {
-      if (top && NOT_STATE.has(k)) continue;
+      if (top && skip.has(k)) continue;
       str(k);
       value(o[k]);
     }
     h = mix(h, T_END);
   };
-  value(w, true);
+  value(root, true);
   return h >>> 0;
 }
 
@@ -204,6 +209,17 @@ function fromBase64(b64: string): Uint8Array {
  * base 64; $rng), and an object reached twice written once ($id) and then pointed to ($ref).
  */
 export function encodeWorld(w: World): string {
+  const events = w.events;
+  w.events = [];
+  try {
+    return encodeValue(w);
+  } finally {
+    w.events = events;
+  }
+}
+
+/** The same text form for any value (encodeWorld's rules). */
+export function encodeValue(root: unknown): string {
   // First pass: what is reached more than once.
   const count = new Map<object, number>();
   const walk = (v: unknown): void => {
@@ -218,10 +234,8 @@ export function encodeWorld(w: World): string {
     }
     else for (const k in v as Record<string, unknown>) walk((v as Record<string, unknown>)[k]);
   };
-  const events = w.events;
-  w.events = [];
-  try {
-    walk(w);
+  {
+    walk(root);
     const ids = new Map<object, number>();
     const enc = (v: unknown): unknown => {
       if (typeof v === 'number') {
@@ -274,9 +288,7 @@ export function encodeWorld(w: World): string {
       }
       return body ?? inner;
     };
-    return JSON.stringify(enc(w));
-  } finally {
-    w.events = events;
+    return JSON.stringify(enc(root));
   }
 }
 
@@ -284,6 +296,21 @@ const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 
 /** A world back from encodeWorld's text. Throws on anything malformed (a peer's text is never trusted). */
 export function decodeWorld(text: string): World {
+  return asWorld(decodeValue(text));
+}
+
+/** A world, checked for the shape of one (from decodeValue, or a part of a bigger value). */
+export function asWorld(w: unknown): World {
+  if (!isRec(w) || !Array.isArray(w.players) || !(w.rng instanceof Rng) || !(w.tiles instanceof Uint8Array)) {
+    throw new Error('decodeWorld: not a world');
+  }
+  const world = w as unknown as World;
+  world.events = [];
+  return world;
+}
+
+/** Any value back from encodeValue's text. Throws on anything malformed. */
+export function decodeValue(text: string): unknown {
   const ids = new Map<number, unknown>();
   const dec = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(dec);
@@ -341,11 +368,13 @@ export function decodeWorld(text: string): World {
     for (const k in src) out[k] = dec(src[k]);
     return out;
   };
-  const w = dec(JSON.parse(text));
-  if (!isRec(w) || !Array.isArray(w.players) || !(w.rng instanceof Rng) || !(w.tiles instanceof Uint8Array)) {
-    throw new Error('decodeWorld: not a world');
-  }
-  const world = w as unknown as World;
-  world.events = [];
-  return world;
+  return dec(JSON.parse(text));
+}
+
+/** A deep copy of a world snapshot as a live world (its classes back). */
+export function worldOf(s: Snapshot): World {
+  const w = structuredClone(s) as World;
+  revive(w);
+  w.events = [];
+  return w;
 }

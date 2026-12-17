@@ -1,0 +1,382 @@
+// An online lobby (owner: friends join from the friends list, by invite, or with a lobby code): who is in, the host's
+// Battle rules, and START. The same on Steam (whose lobby only says who is in) and between windows on one PC: the
+// members talk over the transport, the host's word is the lobby, and when the host goes the next member is host.
+import type { BattleSetup } from '../core/modes';
+import { sanitizeModes } from '../core/modes';
+import { SUIT_COUNT } from '../core/skins';
+import { type LevelType, SPECIAL_TYPES } from '../core/types';
+import { type BattleMatch, newMatch } from '../game/match';
+import type { PeerId } from './session';
+import { ANYONE } from './local';
+import type { Transport } from './transport';
+
+/** Lobby messages (reliable, JSON). */
+export const MSG_LOBBY = 3;
+/** Battle's seats. */
+export const LOBBY_MAX = 8;
+/** A member silent this long has gone (ms; pings keep everyone heard). */
+const LOBBY_TIMEOUT = 6000;
+const PING_EVERY = 1000;
+const HELLO_EVERY = 1000;
+
+export interface Member {
+  id: PeerId;
+  name: string;
+  /** The suit they wear from Cosmetics (null: their seat's colour). */
+  suit: number | null;
+}
+
+export interface LobbyInfo {
+  code: string;
+  host: PeerId;
+  /** Everyone in, in the order they came, the host first: seats fill in this order, and hosts take over in it. */
+  members: Member[];
+  /** The host's Battle rules; slots past the members' are bots or empty, as the host sets them. */
+  setup: BattleSetup;
+  /** A match is on (whoever comes now plays in the next one). */
+  playing: boolean;
+  rev: number;
+}
+
+/** What START gives every peer: the match, who plays which seat, the order hosts go in, and everyone's name. */
+export interface StartInfo {
+  match: BattleMatch;
+  seats: (PeerId | null)[];
+  order: PeerId[];
+  names: Record<PeerId, string>;
+}
+
+export type Refusal = 'version' | 'full';
+
+type Msg =
+  | { t: 'hello'; name: string; suit: number | null; build: string }
+  | { t: 'info'; info: LobbyInfo }
+  | { t: 'refuse'; why: Refusal }
+  | { t: 'bye' }
+  | { t: 'start'; start: StartInfo }
+  | { t: 'ping'; at: number }
+  | { t: 'pong'; at: number };
+
+const enc = new TextEncoder();
+const dec = new TextDecoder('utf-8', { fatal: true });
+
+function encode(m: Msg): Uint8Array {
+  const body = enc.encode(JSON.stringify(m));
+  const out = new Uint8Array(body.length + 1);
+  out[0] = MSG_LOBBY;
+  out.set(body, 1);
+  return out;
+}
+
+const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 64;
+/** A name as shown: printable, at most 24 characters. */
+export function cleanName(v: unknown): string {
+  const s = typeof v === 'string' ? [...v].filter((ch) => ch.charCodeAt(0) >= 32 && ch.charCodeAt(0) !== 127).join('').trim().slice(0, 24) : '';
+  return s || 'CADET';
+}
+const isSuit = (v: unknown): v is number | null => v === null || (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < SUIT_COUNT);
+const LEVEL_TYPES: readonly string[] = ['regular', ...SPECIAL_TYPES];
+
+function parseMember(v: unknown): Member | null {
+  if (!isRec(v) || !isId(v.id) || !isSuit(v.suit)) return null;
+  return { id: v.id, name: cleanName(v.name), suit: v.suit };
+}
+
+function parseInfo(v: unknown): LobbyInfo | null {
+  if (!isRec(v) || typeof v.code !== 'string' || v.code.length > 16 || !isId(v.host) || !Array.isArray(v.members) || v.members.length > LOBBY_MAX) return null;
+  const members: Member[] = [];
+  for (const m of v.members) {
+    const x = parseMember(m);
+    if (!x) return null;
+    members.push(x);
+  }
+  if (!members.some((m) => m.id === v.host)) return null;
+  // The rules go through the same checks a save does.
+  const setup = sanitizeModes({ battle: v.setup }).battle;
+  if (typeof v.rev !== 'number' || !Number.isFinite(v.rev)) return null;
+  return { code: v.code, host: v.host, members, setup, playing: v.playing === true, rev: v.rev };
+}
+
+function parseStart(v: unknown): StartInfo | null {
+  if (!isRec(v) || !isRec(v.match) || !Array.isArray(v.seats) || v.seats.length > LOBBY_MAX || !Array.isArray(v.order) || !isRec(v.names)) return null;
+  const seats = v.seats.map((s) => (s === null ? null : isId(s) ? s : undefined));
+  if (seats.some((s) => s === undefined)) return null;
+  if (!v.order.every(isId) || v.order.length > LOBBY_MAX) return null;
+  const m = v.match;
+  const mseats = m.seats;
+  if (!Array.isArray(mseats) || mseats.length !== seats.length) return null;
+  const setup = sanitizeModes({ battle: m.setup }).battle;
+  const okSeat = (s: unknown) => isRec(s) && typeof s.color === 'number' && typeof s.team === 'number' && (s.bot === null || s.bot === 'easy' || s.bot === 'normal' || s.bot === 'hard') && typeof s.label === 'string';
+  if (!mseats.every(okSeat) || typeof m.round !== 'number' || typeof m.seed !== 'number' || !LEVEL_TYPES.includes(m.type as string)) return null;
+  const names: Record<PeerId, string> = {};
+  for (const [k, n] of Object.entries(v.names)) if (isId(k)) names[k] = cleanName(n);
+  const match: BattleMatch = {
+    setup, round: 1, wins: {}, type: m.type as LevelType, seed: m.seed >>> 0,
+    seats: mseats.map((s) => {
+      const r = s as Record<string, unknown>;
+      const color = Math.floor(r.color as number);
+      return { color: color >= 0 && color < SUIT_COUNT ? color : 0, team: Math.max(0, Math.min(3, Math.floor(r.team as number))), bot: r.bot as BattleMatch['seats'][number]['bot'], label: cleanName(r.label) };
+    }),
+  };
+  return { match, seats: seats as (PeerId | null)[], order: v.order as PeerId[], names };
+}
+
+function parse(buf: Uint8Array): Msg | null {
+  if (buf.length < 2 || buf[0] !== MSG_LOBBY) return null;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(dec.decode(buf.subarray(1)));
+  } catch {
+    return null;
+  }
+  if (!isRec(raw)) return null;
+  switch (raw.t) {
+    case 'hello':
+      return isSuit(raw.suit) && typeof raw.build === 'string' && raw.build.length < 100 ? { t: 'hello', name: cleanName(raw.name), suit: raw.suit, build: raw.build } : null;
+    case 'info': {
+      const info = parseInfo(raw.info);
+      return info ? { t: 'info', info } : null;
+    }
+    case 'refuse':
+      return raw.why === 'version' || raw.why === 'full' ? { t: 'refuse', why: raw.why } : null;
+    case 'bye':
+      return { t: 'bye' };
+    case 'start': {
+      const start = parseStart(raw.start);
+      return start ? { t: 'start', start } : null;
+    }
+    case 'ping':
+    case 'pong':
+      return typeof raw.at === 'number' && Number.isFinite(raw.at) ? { t: raw.t, at: raw.at } : null;
+    default:
+      return null;
+  }
+}
+
+export interface LobbyOptions {
+  transport: Transport;
+  me: { name: string; suit: number | null };
+  build: string;
+  code: string;
+  now: () => number;
+  /** Hosting: the rules to start with (the host's saved Battle setup). */
+  setup?: BattleSetup;
+  /** Joining: the host if known (Steam's lobby owner); otherwise asked of everyone on the channel. */
+  host?: PeerId;
+}
+
+export class Lobby {
+  readonly self: PeerId;
+  info: LobbyInfo | null = null;
+  /** Joining: waiting for the host's word; refused: why. */
+  status: 'joining' | 'in' | 'refused' | 'left' = 'joining';
+  refusal: Refusal | null = null;
+  /** Round trip to each member (ms), for the lobby's list and the input delay. */
+  readonly pings = new Map<PeerId, number>();
+  /** The host started a match (every member, the host included). */
+  onStart?: (s: StartInfo) => void;
+  private readonly t: Transport;
+  private readonly me: { name: string; suit: number | null };
+  private readonly build: string;
+  private readonly now: () => number;
+  private heard = new Map<PeerId, number>();
+  private lastPing = -Infinity;
+  private lastHello = -Infinity;
+  private hostHint: PeerId | null;
+
+  constructor(o: LobbyOptions) {
+    this.t = o.transport;
+    this.self = o.transport.self;
+    this.me = { name: cleanName(o.me.name), suit: o.me.suit };
+    this.build = o.build;
+    this.now = o.now;
+    this.hostHint = o.host ?? null;
+    if (o.setup) {
+      this.info = { code: o.code, host: this.self, members: [{ id: this.self, ...this.me }], setup: structuredClone(o.setup), playing: false, rev: 1 };
+      this.status = 'in';
+    }
+  }
+
+  get isHost(): boolean {
+    return this.info?.host === this.self;
+  }
+
+  /** A lobby message from a peer (the hub routes them here). */
+  receive(from: PeerId, data: Uint8Array): void {
+    if (this.status === 'left') return;
+    const m = parse(data);
+    if (!m) return;
+    this.heard.set(from, this.now());
+    switch (m.t) {
+      case 'hello':
+        if (this.isHost) this.welcome(from, m);
+        return;
+      case 'info': {
+        // Only a host's own word about its lobby: while joining, the host we asked (or the first to answer us);
+        // once in, the host we know (after a host leaves, the next member in line, who then speaks for it).
+        if (m.info.host !== from) return;
+        if (this.status === 'joining' ? this.hostHint !== null && from !== this.hostHint : from !== this.info?.host) return;
+        if (!m.info.members.some((x) => x.id === this.self)) {
+          // Not (or no longer) in it.
+          if (this.status === 'in') this.status = 'left';
+          return;
+        }
+        if (this.info && m.info.host === this.info.host && m.info.rev < this.info.rev) return;
+        this.info = m.info;
+        this.status = 'in';
+        return;
+      }
+      case 'refuse':
+        if (this.status === 'joining') {
+          this.status = 'refused';
+          this.refusal = m.why;
+        }
+        return;
+      case 'bye':
+        this.gone(from);
+        return;
+      case 'start':
+        if (this.info && from === this.info.host && m.start.seats.includes(this.self)) {
+          this.info.playing = true;
+          this.onStart?.(m.start);
+        }
+        return;
+      case 'ping':
+        this.t.send(from, encode({ t: 'pong', at: m.at }), true);
+        return;
+      case 'pong': {
+        const rtt = this.now() - m.at;
+        if (rtt >= 0 && rtt < 10000) this.pings.set(from, this.pings.has(from) ? this.pings.get(from)! * 0.7 + rtt * 0.3 : rtt);
+        return;
+      }
+    }
+  }
+
+  private welcome(from: PeerId, m: Extract<Msg, { t: 'hello' }>): void {
+    const info = this.info!;
+    if (m.build !== this.build) {
+      this.t.send(from, encode({ t: 'refuse', why: 'version' }), true);
+      return;
+    }
+    const known = info.members.find((x) => x.id === from);
+    if (!known) {
+      if (info.members.length >= LOBBY_MAX) {
+        this.t.send(from, encode({ t: 'refuse', why: 'full' }), true);
+        return;
+      }
+      info.members.push({ id: from, name: m.name, suit: m.suit });
+      this.changed();
+    } else this.t.send(from, encode({ t: 'info', info }), true);
+  }
+
+  /** The host: tell everyone the lobby as it is now. */
+  private changed(): void {
+    const info = this.info!;
+    info.rev++;
+    for (const x of info.members) if (x.id !== this.self) this.t.send(x.id, encode({ t: 'info', info }), true);
+  }
+
+  private gone(id: PeerId): void {
+    const info = this.info;
+    if (!info || !info.members.some((x) => x.id === id)) return;
+    const wasHost = info.host === id;
+    info.members = info.members.filter((x) => x.id !== id);
+    this.pings.delete(id);
+    // The next member in order takes over as host.
+    if (wasHost && info.members.length) info.host = info.members[0]!.id;
+    if (this.isHost) this.changed();
+  }
+
+  /** The transport says a peer's connection closed. */
+  lost(id: PeerId): void {
+    this.gone(id);
+  }
+
+  /** Every frame or so: hellos until in, pings, and the silent ones dropped. */
+  tick(): void {
+    if (this.status === 'left' || this.status === 'refused') return;
+    const t = this.now();
+    if (this.status === 'joining') {
+      if (t - this.lastHello >= HELLO_EVERY) {
+        this.lastHello = t;
+        this.t.send(this.hostHint ?? ANYONE, encode({ t: 'hello', ...this.me, build: this.build }), true);
+      }
+      return;
+    }
+    const info = this.info!;
+    if (t - this.lastPing >= PING_EVERY) {
+      this.lastPing = t;
+      for (const x of info.members) if (x.id !== this.self) this.t.send(x.id, encode({ t: 'ping', at: t }), true);
+    }
+    for (const x of [...info.members]) {
+      if (x.id === this.self) continue;
+      if (!this.heard.has(x.id)) this.heard.set(x.id, t);
+      if (t - this.heard.get(x.id)! > LOBBY_TIMEOUT) this.gone(x.id);
+    }
+  }
+
+  /** The host: change the rules (a slot's bot, a team, the setup's options). */
+  setSetup(setup: BattleSetup): void {
+    if (!this.isHost) return;
+    this.info!.setup = structuredClone(setup);
+    this.changed();
+  }
+
+  /** The host: a match is over (or still on), so late comers know. */
+  setPlaying(on: boolean): void {
+    if (!this.isHost || this.info!.playing === on) return;
+    this.info!.playing = on;
+    this.changed();
+  }
+
+  /**
+   * The host: START. The members take the first seats in the order they came, each in the suit they wear (owner: two
+   * who wear the same colour both keep it); the slots after are the setup's bots (empty ones stay out).
+   */
+  start(seed = Math.floor(Math.random() * 1e9)): StartInfo | null {
+    if (!this.isHost) return null;
+    const info = this.info!;
+    const setup = structuredClone(info.setup);
+    setup.slots = setup.slots.map((s, i) => (i < info.members.length ? { ...s, kind: 'player' } : s.kind === 'player' ? { ...s, kind: 'empty' } : s));
+    const match = newMatch(setup, null, seed, null);
+    const seats: (PeerId | null)[] = [];
+    const names: Record<PeerId, string> = {};
+    let k = 0;
+    match.seats.forEach((s) => {
+      if (s.bot) {
+        seats.push(null);
+        return;
+      }
+      const m = info.members[k++]!;
+      seats.push(m.id);
+      names[m.id] = m.name;
+      s.label = m.name;
+      if (m.suit !== null) s.color = m.suit;
+    });
+    const made: StartInfo = { match, seats, order: info.members.map((x) => x.id), names };
+    // The host plays the very match the others read from its message (the same fields in the same order: the
+    // checksums compare them as they are).
+    const start = parseStart(JSON.parse(JSON.stringify(made)))!;
+    info.playing = true;
+    this.changed();
+    for (const x of info.members) if (x.id !== this.self) this.t.send(x.id, encode({ t: 'start', start }), true);
+    this.onStart?.(start);
+    return start;
+  }
+
+  /** Leave the lobby (everyone is told). */
+  leave(): void {
+    if (this.status === 'left') return;
+    const others = this.info?.members.filter((x) => x.id !== this.self).map((x) => x.id) ?? (this.hostHint ? [this.hostHint] : []);
+    for (const id of others) this.t.send(id, encode({ t: 'bye' }), true);
+    this.status = 'left';
+  }
+
+  /** The worst round trip to another member (ms; 100 until measured): the input delay comes from it. */
+  worstPing(): number {
+    const others = this.info?.members.filter((x) => x.id !== this.self) ?? [];
+    if (!others.length) return 0;
+    return Math.max(...others.map((x) => this.pings.get(x.id) ?? 100));
+  }
+}

@@ -901,8 +901,26 @@ Survival (built 2026-12-16; choices on the owner's rules):
     about 3 ms.
   - Built and tested on a pretend network (src/net: 1 to 8 players, delay, jitter, lost, doubled and reordered
     packets, a clock running fast, players leaving, the host leaving twice, a broken link, a forced desync): every PC
-    ends up with exactly the game the players' real inputs make. Still to come: the Battle match online (rounds),
-    the Steam transport and lobbies, the online menus, and Survival online.
+    ends up with exactly the game the players' real inputs make.
+- Online Battle (built 2026-12-18; Steam's networking still to come, it needs the Steamworks SDK): BATTLE > ONLINE
+  PLAY. HOST A LOBBY gives a lobby code; JOIN WITH A CODE types it in. The lobby lists everyone in the order they came
+  (the host first, with each one's ping) and the host's rules: arena, hazards, rounds, sudden death, teams, the two
+  power-up sliders, and a bot or nothing for each seat no player took (choice: the host's rules are kept as their
+  Battle setup). Players take the first seats in that order, each in the suit they wear from Cosmetics (owner: two
+  who wear the same colour both keep it). START BATTLE takes everyone in. Choices:
+  - Rounds go on by themselves: the card between rounds counts down the game's own 4 s, so the next round starts on
+    the same frame on every PC; it comes up only once its frame is certain (no card from a guess). Once the match is
+    won: BACK TO LOBBY (the host can start the next one) or MAIN MENU.
+  - Nothing pauses online: the pause key opens a menu (RESUME, SETTINGS, LEAVE MATCH, QUIT TO MAIN MENU) while the
+    match goes on and your cadet stands still. Leaving puts a bot in your seat for the rest of the match.
+  - The top bar shows the worst ping (green, yellow over 110 ms, red over 200 ms); after a quarter second of waiting,
+    "WAITING FOR" whoever's inputs are late.
+  - A lobby refuses another version of the game (the build's commit must match: a different simulation would drift)
+    and a ninth player; when the host leaves the lobby, the next one who came is host.
+  - Testing without Steam: with ?debug=1 the same lobby joins windows of the game on one PC (open it in two tabs); add
+    ?netlag=60&netjitter=20&netloss=0.03 for a bad pretend network. Measured that way (about 190 ms round trip):
+    2 frames of input delay, roll backs of at most 4 frames, every checksum the same on both.
+  Still to come: Steam's transport, lobbies (friends list, invites, the code) and Quick Match; Survival online.
 - Co-op campaign: up to 4 cadets **(owner)**. Everyone plays the host's level; everyone keeps their scraps and found
   upgrades, but a clear only counts in a player's own save if they had reached that level **(owner)**. Upgrades are
   each player's own; everyone can visit the Gear Shop between levels **(owner)**. Robots and bosses get +50% HP per

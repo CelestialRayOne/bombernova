@@ -41,6 +41,12 @@ export class WorldGame implements NetGame {
     adopt(this.world, decodeWorld(text));
   }
 
+  /** A cadet out of it (a wreck, through the portal) or a bot's plays by no input. */
+  inputMatters(seat: number): boolean {
+    const p = this.world.players[seat];
+    return this.world.status === 'play' && !!p && (!p.dead || !!p.downed) && !p.won && !p.bot;
+  }
+
   takeOver(seat: number): void {
     const p = this.world.players[seat];
     if (!p || p.bot) return;

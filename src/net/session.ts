@@ -34,6 +34,11 @@ export interface NetGame {
   decode(text: string): void;
   /** A seat whose player left: its cadet plays by itself (a bot) from this frame on. */
   takeOver(seat: number): void;
+  /**
+   * Whether a seat's input can change anything this frame (not when its cadet is out, a bot's, or between rounds):
+   * a guess that was wrong where it couldn't matter needs no roll back. Missing: always.
+   */
+  inputMatters?(seat: number): boolean;
 }
 
 export interface SessionOptions {
@@ -144,8 +149,9 @@ export class Session {
   /** Known inputs by seat and frame (ring), and the frame each slot holds. */
   private readonly known: Int32Array[];
   private readonly knownAt: Int32Array[];
-  /** The input each frame was last played with. */
+  /** The input each frame was last played with, and whether it could change anything then. */
   private readonly used: Int32Array[];
+  private readonly matters: Uint8Array[];
   /** Every input of a seat up to this frame is known. */
   private readonly contig: number[];
   /** A seat played by a bot from this frame on (a player who left): Infinity while it is still theirs. */
@@ -191,6 +197,7 @@ export class Session {
     this.known = Array.from({ length: n }, () => new Int32Array(INPUT_RING));
     this.knownAt = Array.from({ length: n }, () => new Int32Array(INPUT_RING).fill(-1));
     this.used = Array.from({ length: n }, () => new Int32Array(INPUT_RING));
+    this.matters = Array.from({ length: n }, () => new Uint8Array(INPUT_RING));
     this.contig = Array.from({ length: n }, () => -1);
     this.botFrom = Array.from({ length: n }, () => Infinity);
     this.mine = [];
@@ -321,7 +328,8 @@ export class Session {
     // Older than anything that can still change: everyone has moved on from it (a very late duplicate).
     if (f <= this.contig[s]!) return;
     this.setKnown(s, f, x);
-    if (f < this.frame && this.used[s]![f & (INPUT_RING - 1)] !== x) this.rollTo = Math.min(this.rollTo, f);
+    const i = f & (INPUT_RING - 1);
+    if (f < this.frame && this.matters[s]![i] && this.used[s]![i] !== x) this.rollTo = Math.min(this.rollTo, f);
   }
 
   // -------------------------------------------------------------------------------------------------------------
@@ -637,6 +645,7 @@ export class Session {
     for (let s = 0; s < this.seats.length; s++) {
       const x = this.seats[s] === null || f >= this.botFrom[s]! ? NEUTRAL : this.inputFor(s, f);
       this.used[s]![f & (INPUT_RING - 1)] = x;
+      this.matters[s]![f & (INPUT_RING - 1)] = this.game.inputMatters?.(s) ?? true ? 1 : 0;
       inputs.push(unpackInput(x));
     }
     this.game.step(inputs);

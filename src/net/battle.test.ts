@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest';
+import { defaultBattle } from '../core/modes';
+import { Rng } from '../core/rng';
+import type { Input } from '../core/world';
+import { newMatch } from '../game/match';
+import { killPlayer } from '../core/combat';
+import type { BattleMatch } from '../game/match';
+import { CARD_FRAMES, NetBattle } from './battle';
+import { canonical, NEUTRAL_INPUT, packInput, unpackInput } from './inputs';
+import { LoopbackNet } from './loopback';
+import { CHECK_EVERY, FRAME_MS, Session } from './session';
+import { hashWorld } from './state';
+import { inputStream } from './testkit';
+
+/** A match of `people` players and `bots` Hard bots, first to `firstTo`, quick rounds (sudden death on). */
+const setup = (people: number, bots: number, firstTo = 2) => {
+  const s = defaultBattle();
+  s.firstTo = firstTo;
+  s.suddenDeath = true;
+  s.slots = s.slots.map((slot, i) => ({ ...slot, kind: i < people ? 'player' : i < people + bots ? 'bot' : 'empty', bot: 'hard' }));
+  return s;
+};
+
+/** Rounds of 8 s: then everyone but one cadet (a different one each round) goes down, the same on every PC. */
+class QuickBattle extends NetBattle {
+  constructor(m: BattleMatch) {
+    super(m);
+  }
+  override step(inputs: readonly Input[]): void {
+    super.step(inputs);
+    const w = this.world;
+    if (this.state.phase === 'play' && w.status === 'play' && w.time > 8 && w.players.some((p) => !p.dead)) {
+      const keep = this.state.match.round % w.players.length;
+      for (const p of w.players) if (p.id !== keep && !p.dead) killPlayer(w, 'the test', undefined, p);
+    }
+  }
+}
+
+interface Peer {
+  id: string;
+  game: NetBattle;
+  session: Session;
+  next: () => Input[];
+  pressed: Map<number, number>;
+  nextTick: number;
+  lastTick: number;
+  gone: boolean;
+  /** The frame each round began on, here. */
+  rounds: Map<number, number>;
+}
+
+function online(people: number, bots: number, firstTo = 2, seed = 21) {
+  const ids = Array.from({ length: people }, (_, k) => `p${k}`);
+  const match = newMatch(setup(people, bots, firstTo), null, seed);
+  const seats = match.seats.map((s, i) => (s.bot ? null : ids[i]!));
+  const net = new LoopbackNet(seed);
+  for (let a = 0; a < people; a++) for (let b = a + 1; b < people; b++) net.link(ids[a]!, ids[b]!, { latency: 40, jitter: 12, loss: 0.04, duplicate: 0.02 });
+  const rng = new Rng(seed);
+  const peers: Peer[] = ids.map((id, k) => {
+    const game = new QuickBattle(match);
+    const p: Peer = {
+      id, game, next: inputStream(seed * 10 + k, 1), pressed: new Map(), nextTick: rng.range(0, FRAME_MS), lastTick: 0, gone: false, rounds: new Map([[1, 0]]),
+      session: new Session(game, { self: id, seats, order: ids, delay: 2, now: () => net.time, send: (to, d, r) => { if (!p.gone) net.send(id, to, d, r); } }),
+    };
+    return p;
+  });
+  const byId = new Map(peers.map((p) => [p.id, p]));
+  const run = (ms: number, until?: () => boolean) => {
+    const end = net.time + ms;
+    for (let t = Math.floor(net.time) + 1; t <= end; t++) {
+      net.advance(t, (to, from, d) => {
+        const p = byId.get(to);
+        if (p && !p.gone) p.session.receive(from, d);
+      });
+      for (const p of peers) {
+        if (p.gone || t < p.nextTick) continue;
+        const dt = t - p.lastTick;
+        p.lastTick = t;
+        p.nextTick = t + FRAME_MS + (rng.next() - 0.5) * 2;
+        p.session.tick(dt, () => {
+          const x = canonical(p.next()[0]!);
+          p.pressed.set(p.session.frame + p.session.delay, packInput(x));
+          return x;
+        });
+        p.rounds.set(p.game.state.match.round, p.game.state.roundFrom);
+      }
+      if (until?.()) return;
+    }
+  };
+  return { peers, run, match, seats, net };
+}
+
+describe('online play: a Battle match, round after round (src/net/battle.ts)', { timeout: 300_000 }, () => {
+  it('rounds go on by themselves on every PC on the same frame; the card lasts 4 s; first to 2 wins it', () => {
+    const m = online(3, 2, 2);
+    m.run(120_000, () => m.peers.every((p) => p.game.state.phase === 'over' && p.session.confirmed > p.game.state.cardFrom + 10));
+    const [a, b, c] = m.peers;
+    expect(a!.game.state.phase).toBe('over');
+    // The same rounds, begun on the same frames, everywhere.
+    expect([...b!.rounds]).toEqual([...a!.rounds]);
+    expect([...c!.rounds]).toEqual([...a!.rounds]);
+    expect(a!.rounds.size).toBeGreaterThanOrEqual(2);
+    expect(a!.game.state.last!.champion).not.toBeNull();
+    expect(b!.game.state.last).toEqual(a!.game.state.last);
+    // The card between rounds: exactly CARD_FRAMES of no play.
+    const starts = [...a!.rounds.values()];
+    expect(starts[1]! - starts[0]!).toBeGreaterThan(CARD_FRAMES);
+    // And the same game as one machine playing the pressed inputs makes.
+    const solo = new QuickBattle(m.match);
+    const finals = a!.session.finalChecks();
+    const last = Math.max(...finals.keys());
+    let checked = 0;
+    for (let f = 0; f < last; f++) {
+      solo.step(m.seats.map((owner, s) => (owner === null ? NEUTRAL_INPUT : unpackInput(m.peers[s]!.pressed.get(f) ?? 0))));
+      solo.takeEvents();
+      if ((f + 1) % CHECK_EVERY === 0 && finals.has(f + 1)) {
+        expect(solo.hash(), `frame ${f + 1}`).toBe(finals.get(f + 1));
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(20);
+    for (const p of m.peers) expect(p.session.getStats().desyncs).toBe(0);
+  });
+
+  it('a player who leaves mid-match stays a bot in the rounds after, on every PC', () => {
+    const m = online(3, 1, 3, 33);
+    m.run(5000);
+    m.peers[1]!.session.leave();
+    m.peers[1]!.gone = true;
+    m.run(60_000, () => m.peers.filter((p) => !p.gone).every((p) => p.game.state.match.round >= 2 && p.game.state.phase === 'play'));
+    for (const p of [m.peers[0]!, m.peers[2]!]) {
+      expect(p.game.state.match.round).toBeGreaterThanOrEqual(2);
+      expect(p.game.state.match.seats[1]!.bot).toBe('normal');
+      expect(p.game.world.players[1]!.bot).toBeDefined();
+    }
+    expect(hashWorld(m.peers[0]!.game.world)).toBe(hashWorld(m.peers[0]!.game.world));
+    const fa = m.peers[0]!.session.finalChecks();
+    const fc = m.peers[2]!.session.finalChecks();
+    let same = 0;
+    for (const [f, h] of fa) if (fc.has(f)) {
+      expect(fc.get(f)).toBe(h);
+      same++;
+    }
+    expect(same).toBeGreaterThan(10);
+  });
+
+  it('a snapshot from one round put back in the next: the match and that round\'s world both come back', () => {
+    const solo = new NetBattle(newMatch(setup(1, 3, 3), null, 5));
+    const next = inputStream(1, 1);
+    let save: unknown = null;
+    let hash = 0;
+    for (let f = 0; f < 60 * 400 && solo.state.match.round < 2; f++) {
+      if (solo.state.phase === 'card' && solo.state.cardLeft === 5) {
+        save = solo.save();
+        hash = solo.hash();
+      }
+      solo.step([next()[0]!, NEUTRAL_INPUT, NEUTRAL_INPUT, NEUTRAL_INPUT]);
+      solo.takeEvents();
+    }
+    expect(solo.state.match.round).toBe(2);
+    const second = solo.world;
+    solo.load(save);
+    expect(solo.state.match.round).toBe(1);
+    expect(solo.world).not.toBe(second);
+    expect(solo.hash()).toBe(hash);
+    // The text form too.
+    const copy = new NetBattle(newMatch(setup(1, 3, 3), null, 5));
+    copy.decode(solo.encode());
+    expect(copy.hash()).toBe(hash);
+  });
+});

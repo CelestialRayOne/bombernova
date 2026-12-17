@@ -206,7 +206,7 @@ describe('online play: the rollback session (src/net/session.ts)', { timeout: 12
 
   it('two players 100 ms apart (with jitter, loss and doubles): rollbacks of a few frames, never a wait, in step', () => {
     const link: Link = { latency: 50, jitter: 15, loss: 0.05, duplicate: 0.02 };
-    const m = match({ people: 2, bots: 2, delay: inputDelay(100), link: () => link, frameJitter: 2 });
+    const m = match({ immortal: true, people: 2, bots: 2, delay: inputDelay(100), link: () => link, frameJitter: 2 });
     m.run(30_000);
     verify(m, '100 ms');
     for (const s of stats(m)) {
@@ -224,7 +224,7 @@ describe('online play: the rollback session (src/net/session.ts)', { timeout: 12
   it('eight players on a bad mixed network: in step, frame for frame, with the one-machine game', () => {
     const lat = [10, 25, 40, 60, 15, 80, 30, 50];
     const m = match({
-      people: 8, delay: 2, frameJitter: 3, hitches: true, seed: 5,
+      immortal: true, people: 8, delay: 2, frameJitter: 3, hitches: true, seed: 5,
       link: (a, b) => ({ latency: (lat[a]! + lat[b]!) / 2, jitter: 25, loss: 0.08, duplicate: 0.05 }),
     });
     m.run(25_000);
@@ -237,7 +237,7 @@ describe('online play: the rollback session (src/net/session.ts)', { timeout: 12
   });
 
   it('very far apart (300 ms round trip): it guesses up to its limit and waits a little beyond, still in step', () => {
-    const m = match({ people: 3, bots: 1, delay: inputDelay(300), link: () => ({ latency: 150, jitter: 30, loss: 0.03, duplicate: 0 }) });
+    const m = match({ immortal: true, people: 3, bots: 1, delay: inputDelay(300), link: () => ({ latency: 150, jitter: 30, loss: 0.03, duplicate: 0 }) });
     m.run(20_000);
     verify(m, '300 ms');
     for (const s of stats(m)) {
@@ -247,7 +247,7 @@ describe('online play: the rollback session (src/net/session.ts)', { timeout: 12
   });
 
   it('a clock 2% fast: time sync keeps the peers level (no running ahead and guessing ever more)', () => {
-    const m = match({ people: 2, bots: 2, delay: 2, drift: [0.02, 0], link: () => ({ latency: 30, jitter: 5, loss: 0.01, duplicate: 0 }) });
+    const m = match({ immortal: true, people: 2, bots: 2, delay: 2, drift: [0.02, 0], link: () => ({ latency: 30, jitter: 5, loss: 0.01, duplicate: 0 }) });
     m.run(40_000);
     verify(m, 'drift');
     const [a, b] = stats(m);
@@ -324,7 +324,7 @@ describe('online play: the rollback session (src/net/session.ts)', { timeout: 12
   });
 
   it("two players who can't reach each other play on through the host, who passes their inputs on", () => {
-    const m = match({ people: 3, bots: 1, delay: 2, link: (a, b) => (a === 1 && b === 2 ? { latency: 0, jitter: 0, loss: 0, duplicate: 0, down: true } : { latency: 30, jitter: 8, loss: 0.02, duplicate: 0 }) });
+    const m = match({ immortal: true, people: 3, bots: 1, delay: 2, link: (a, b) => (a === 1 && b === 2 ? { latency: 0, jitter: 0, loss: 0, duplicate: 0, down: true } : { latency: 30, jitter: 8, loss: 0.02, duplicate: 0 }) });
     m.run(20_000);
     verify(m, 'relay');
     for (const s of stats(m)) {

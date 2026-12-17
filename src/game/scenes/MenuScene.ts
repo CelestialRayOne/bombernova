@@ -7,6 +7,7 @@ import { type CardSpec, card, cardRow, header } from '../screens';
 import { ctx } from '../services';
 import { menuBackdrop } from '../ui';
 import * as V from '../vignettes';
+import { onlineWay } from './OnlineScene';
 
 export type MenuId = 'play' | 'battle' | 'survival' | 'coop';
 
@@ -118,7 +119,8 @@ export class MenuScene extends Phaser.Scene {
               id: 'online', title: 'ONLINE PLAY',
               desc: battle ? 'Queue with friends or random players on Steam. Empty seats fill with bots.' : 'Team up with up to 3 friends or random players on Steam.',
               art: (c, x, y, _w, h) => V.network(this, c, x, y, h * 0.42),
-              soon: 'ONLINE: COMING SOON',
+              // Battle online is built (testing between windows of this PC until Steam's networking is in).
+              ...(battle && onlineWay() !== 'none' ? { go: () => this.go('Online') } : { soon: 'ONLINE: COMING SOON' }),
             },
           ],
         };

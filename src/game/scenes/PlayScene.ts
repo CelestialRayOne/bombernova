@@ -11,7 +11,8 @@ import type { SurvivalDifficulty } from '../../core/survivalRules';
 import { createSurvival } from '../../core/survival';
 import { addPlayer, coopScale, createLevel, enemiesCleared, refreshLoadouts, step } from '../../core/sim';
 import { type BasicUpgrade, LEVEL_COUNT, type LevelType, STEP } from '../../core/types';
-import type { GameEvent, Player, World } from '../../core/world';
+import { type GameEvent, NO_INPUT, type Player, type World } from '../../core/world';
+import type { OnlineMatch } from '../../net/online';
 import type { LoopHandle, MusicId, SfxId } from '../../platform';
 import { registerTheme } from '../art/textures';
 import { CSS, T, TEMP_SPEED } from '../config';
@@ -37,6 +38,8 @@ export interface PlayData {
   battle?: BattleMatch;
   /** A Survival run (owner), instead of a campaign level. */
   survival?: SurvivalRun;
+  /** The online match being played (ctx().net's): this round of it. */
+  online?: boolean;
 }
 
 /** How a Survival run ended (the result card). */
@@ -105,6 +108,10 @@ export class PlayScene extends Phaser.Scene {
   private sdShown = false;
   /** Survival: the run this is (null otherwise). */
   run: SurvivalRun | null = null;
+  /** Online: the match (its game runs in the session; this scene only shows it and gives it this PC's input). */
+  online: OnlineMatch | null = null;
+  /** Online: the round card is up (shown once its frame was certain). */
+  private cardShown = false;
   /** Who plays each cadet on what, by player id (null: a bot, or the one player on every device). */
   private devices: (LocalPlayer | null)[] = [];
   level = 1;
@@ -135,7 +142,9 @@ export class PlayScene extends Phaser.Scene {
 
   init(data: PlayData): void {
     this.level = Phaser.Math.Clamp(Math.floor(data.level ?? 1), 1, LEVEL_COUNT);
-    this.match = data.battle ?? null;
+    this.online = data.online ? ctx().net?.match ?? null : null;
+    this.cardShown = false;
+    this.match = this.online ? this.online.match : data.battle ?? null;
     this.run = data.survival ?? null;
     this.sdShown = false;
     // Same screen: the players given (co-op, Survival with friends), else the co-op party still playing the campaign.
@@ -160,7 +169,8 @@ export class PlayScene extends Phaser.Scene {
   create(): void {
     const c = ctx();
     const prog = c.progress;
-    if (this.match) this.createBattle();
+    if (this.online) this.world = this.online.world;
+    else if (this.match) this.createBattle();
     else if (this.run) {
       const r = this.run;
       this.world = createSurvival({
@@ -175,8 +185,8 @@ export class PlayScene extends Phaser.Scene {
     sky.setPosition(this.scale.width / 2, this.scale.height / 2);
     // Suits: Battle's seats, the same-screen party, or alone the one you wear from Cosmetics (owner, 2026-12-17).
     this.colors = m ? m.seats.map((s) => s.color) : this.locals ? this.locals.map((l) => l.color) : [prog.skins.cadet];
-    // Your flames and bombs from Cosmetics, on your cadet (the first person's: the save is theirs).
-    const mine = m ? Math.max(0, m.seats.findIndex((s) => !s.bot)) : 0;
+    // Your flames and bombs from Cosmetics, on your cadet (the first person's: the save is theirs; online, your seat).
+    const mine = this.online ? this.online.mySeat : m ? Math.max(0, m.seats.findIndex((s) => !s.bot)) : 0;
     const looks = this.colors.map((_, i) => (i === mine ? lookOf(prog) : null));
     this.view = m
       ? new WorldView(this, this.world, this.colors, {
@@ -192,10 +202,14 @@ export class PlayScene extends Phaser.Scene {
       ? m.seats.map((s) => (s.device ? { device: s.device, color: s.color } : null))
       : this.locals ?? [null];
     const people = m ? m.seats.filter((s) => !s.bot).length : 1;
-    this.inputs = m
-      ? m.seats.map((s, i) => (s.bot ? new PlayerInput(null, { pad: null }) : people > 1 && this.devices[i] ? this.inputFor(this.devices[i]!) : new PlayerInput(prog.settings.keys)))
-      : this.locals ? this.locals.map((l) => this.inputFor(l)) : [new PlayerInput(prog.settings.keys)];
-    this.input2 = this.inputs[m ? Math.max(0, m.seats.findIndex((s) => !s.bot)) : 0]!;
+    const online = this.online;
+    this.inputs = online
+      // Online: your keys and any controller play your seat; the others' inputs come over the network.
+      ? m!.seats.map((_, i) => (i === online.mySeat ? new PlayerInput(prog.settings.keys) : new PlayerInput(null, { pad: null })))
+      : m
+        ? m.seats.map((s, i) => (s.bot ? new PlayerInput(null, { pad: null }) : people > 1 && this.devices[i] ? this.inputFor(this.devices[i]!) : new PlayerInput(prog.settings.keys)))
+        : this.locals ? this.locals.map((l) => this.inputFor(l)) : [new PlayerInput(prog.settings.keys)];
+    this.input2 = this.inputs[online ? online.mySeat : m ? Math.max(0, m.seats.findIndex((s) => !s.bot)) : 0]!;
     // Asleep while the Gear Shop is open: the pause key does nothing. Anyone's pause key pauses.
     for (const inp of this.inputs) {
       inp.onPause = () => {
@@ -351,9 +365,11 @@ export class PlayScene extends Phaser.Scene {
 
   override update(_time: number, deltaMs: number): void {
     const dt = Math.min(0.1, deltaMs / 1000);
-    // A player's controller unplugged: everything waits for it (owner).
-    const waiting = this.lostPad !== null;
-    if (!this.paused && !this.settled && !waiting) {
+    // A player's controller unplugged: everything waits for it (owner). Online nothing can wait for one PC.
+    const waiting = this.lostPad !== null && !this.online;
+    if (this.online) {
+      if (this.stepOnline(deltaMs)) return;
+    } else if (!this.paused && !this.settled && !waiting) {
       this.acc += dt;
       let steps = 0;
       while (this.acc >= STEP && steps < 6) {
@@ -370,14 +386,67 @@ export class PlayScene extends Phaser.Scene {
       }
       if (this.world.status !== 'play') this.settle();
     }
-    this.view.update(this.paused || waiting ? 0 : dt);
+    this.view.update((this.paused && !this.online) || waiting ? 0 : dt);
     if (this.split) this.applySplit(dt);
     else {
       this.camX += (this.targetCamX() - this.camX) * Math.min(1, dt * 7);
       this.applyCamera();
     }
     this.ambient(dt);
-    this.watchPads();
+    if (!this.online) this.watchPads();
+  }
+
+  /**
+   * Online: the hub plays the frames due (rolling back when a late input says so) with this PC's input for its seat,
+   * and this scene shows what happened. Round cards come up once they are certain; a new round is a new world, so
+   * the scene starts over with it. True when the scene is leaving.
+   */
+  private stepOnline(deltaMs: number): boolean {
+    const om = this.online!;
+    const hub = ctx().net;
+    const hud = this.scene.get(HudScene.KEY) as HudScene | null;
+    if (!hub || hub.match !== om) {
+      this.leaveOnline('lobby');
+      return true;
+    }
+    const r = hub.tick(deltaMs, (seat) => (seat === om.mySeat ? this.input2.consume() : NO_INPUT));
+    for (const ev of r?.events ?? []) this.onEvent(ev);
+    if (om.world !== this.world) {
+      this.scene.stop(HudScene.KEY);
+      this.scene.restart({ level: 1, online: true } satisfies PlayData);
+      return true;
+    }
+    const card = om.card;
+    if (card && !this.cardShown) {
+      this.cardShown = true;
+      if (card.champion !== null) ctx().music('musicMenu');
+      hud?.showRound(card.next, card.winner, card.champion, true);
+    } else if (!card && this.cardShown && om.game.state.phase === 'play') {
+      // A player's drop played the end of the round again, and it came out otherwise: the card goes.
+      this.cardShown = false;
+      hud?.showRound(null, null, null, true);
+    }
+    hud?.netStatus(om, r?.stalled ?? false);
+    if (om.session.ended && !om.over) {
+      hud?.toastPublic('DISCONNECTED FROM THE MATCH', CSS.red);
+      this.leaveOnline('lobby');
+      return true;
+    }
+    return false;
+  }
+
+  /** Online: out of the match, back to the lobby (the others play on, a bot in this seat), or out of online play. */
+  leaveOnline(to: 'lobby' | 'menu'): void {
+    const hub = ctx().net;
+    if (hub) {
+      if (to === 'menu') {
+        hub.close();
+        ctx().net = null;
+      } else hub.endMatch();
+    }
+    ctx().music('musicMenu');
+    this.scene.stop(HudScene.KEY);
+    this.scene.start(to === 'menu' ? 'Title' : 'Online');
   }
 
   /**

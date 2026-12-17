@@ -1,5 +1,6 @@
 // Services the scenes use, set once by the composition root (src/main.ts).
 import type { Progress } from '../core/types';
+import type { NetHub } from '../net/online';
 import type { AudioService, MusicId, Platform, PlayOptions, SafeArea, SaveStore, SfxId } from '../platform';
 import type { UrlFlags } from './config';
 import type { LocalPlayer } from './party';
@@ -19,6 +20,8 @@ export class GameContext {
   inPlay = false;
   /** Same-screen co-op: who is playing (set by the lobby, kept until the players leave the campaign). */
   party: LocalPlayer[] | null = null;
+  /** Online play: the connection, the lobby and the match (null when not online). */
+  net: NetHub | null = null;
 
   constructor(readonly services: Services, progress: Progress) {
     this.progress = progress;

@@ -23,6 +23,7 @@ import { ScoresScene } from './game/scenes/ScoresScene';
 import { SettingsScene } from './game/scenes/SettingsScene';
 import { SurvivalSetupScene } from './game/scenes/SurvivalSetupScene';
 import { LobbyScene } from './game/scenes/LobbyScene';
+import { OnlineScene } from './game/scenes/OnlineScene';
 import { TitleScene } from './game/scenes/TitleScene';
 import { WorkshopScene } from './game/scenes/WorkshopScene';
 import { CadetRig, RobotRig } from './game/view/rigs';
@@ -86,7 +87,7 @@ const game = new Phaser.Game({
     height: Math.round(BASE_HEIGHT * baseScale),
   },
   scene: [
-    BootScene, TitleScene, MenuScene, CampaignScene, BattleSetupScene, SurvivalSetupScene, LobbyScene, CreditsScene, MapScene,
+    BootScene, TitleScene, MenuScene, CampaignScene, BattleSetupScene, SurvivalSetupScene, LobbyScene, OnlineScene, CreditsScene, MapScene,
     WorkshopScene, CosmeticsScene, ScoresScene, PlayScene, HudScene, SettingsScene,
   ],
 });
@@ -162,6 +163,9 @@ if (flags.debug || import.meta.env.DEV) {
       if (w && p) damagePlayer(w, dmg, 'a test', 'kinetic', p);
     },
     progress: () => ctx().progress,
+    /** Online play: the hub (lobby, match), and the final checksums of the match being played (tests). */
+    net: () => ctx().net,
+    netChecks: () => [...(ctx().net?.match?.session.finalChecks() ?? new Map<number, number>())],
     give: (gold: number) => { ctx().progress.gold += gold; ctx().commit(); },
     /** The track playing and the audio's sample rate (tests). */
     audio: () => audio.state(),

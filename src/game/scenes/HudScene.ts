@@ -22,6 +22,7 @@ import { DIFFICULTY_SCORE, ESCALATING_SCORE } from '../../core/survivalRules';
 import { boardName, DIFFICULTY_NAMES, type ScoresData } from './ScoresScene';
 import { RobotRig } from '../view/rigs';
 import type { LevelResult, PlayScene, SurvivalResult } from './PlayScene';
+import type { OnlineMatch } from '../../net/online';
 
 export class HudScene extends Phaser.Scene {
   static readonly KEY = 'Hud';
@@ -363,11 +364,18 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     // Esc / B / Start resume, like the pause key.
     const resume = () => this.play.togglePause(false);
     const layer = NavLayer.modal(this, cont, { back: resume, start: resume, wrap: true, memory: 'pause' });
-    cont.add(text(this, width / 2, (height - ph) / 2 + 40, 'PAUSED', 36, CSS.ink, { title: true }).setOrigin(0.5));
+    // Online nothing pauses: this is only a menu (the match goes on, your cadet stands still).
+    cont.add(text(this, width / 2, (height - ph) / 2 + 40, this.play.online ? 'MENU' : 'PAUSED', 36, CSS.ink, { title: true }).setOrigin(0.5));
     const gap = Math.min(66, (ph - 120) / 5);
     const y0 = (height - ph) / 2 + 80 + gap / 2;
     // Battle: no Gear Shop (no upgrades in Battle); RESTART starts the match over (choice). Survival likewise.
-    const items: [string, () => void][] = this.play.run ? [
+    // Online the game goes on behind the menu (it can't wait for one PC); leaving puts a bot in your seat.
+    const items: [string, () => void][] = this.play.online ? [
+      ['RESUME', resume],
+      ['SETTINGS', () => this.openSettings()],
+      ['LEAVE MATCH', () => this.play.leaveOnline('lobby')],
+      ['QUIT TO MAIN MENU', () => this.play.leaveOnline('menu')],
+    ] : this.play.run ? [
       ['RESUME', resume],
       ['RESTART', () => this.play.restart()],
       ['SETTINGS', () => this.openSettings()],
@@ -982,9 +990,16 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
     });
   }
 
-  /** The round is over: who won it and the score; then the next round, or the match's winner and what next. */
-  showRound(next: BattleMatch, winner: number | null, champion: number | null): void {
+  /**
+   * The round is over: who won it and the score; then the next round, or the match's winner and what next. Online
+   * the next round comes by itself, on every PC at once (the card counts down the game's own clock), and once the
+   * match is won it is back to the lobby. `next` null: take the card down (online, a drop changed the round's end).
+   */
+  showRound(next: BattleMatch | null, winner: number | null, champion: number | null, online = false): void {
     this.overlay?.destroy();
+    this.overlay = null;
+    this.roundNote = null;
+    if (!next) return;
     const { width, height } = this.scale;
     const cont = this.add.container(0, 0);
     cont.add(dimmer(this, 0.6));
@@ -1024,7 +1039,19 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
       }
       y += 34;
     }
-    if (champion === null) {
+    if (online && champion === null) {
+      // The game's clock: the same second on every PC.
+      this.roundNote = text(this, width / 2, py + ph - 34, 'NEXT ROUND IN 4', 18, CSS.dim).setOrigin(0.5);
+      cont.add(this.roundNote);
+    } else if (online) {
+      const layer = NavLayer.modal(this, cont, { armMs: 900 });
+      const by = py + ph - 46;
+      const bw = Math.min(220, (pw - 60) / 2);
+      const lobby = button(this, width / 2 - bw / 2 - 10, by, bw, 50, 'BACK TO LOBBY', () => this.play.leaveOnline('lobby'), { size: 17 });
+      const menu = button(this, width / 2 + bw / 2 + 10, by, bw, 50, 'MAIN MENU', () => this.play.leaveOnline('menu'), { size: 17 });
+      for (const b of [lobby, menu]) cont.add(b.root);
+      layer.initial(lobby.nav);
+    } else if (champion === null) {
       const note = text(this, width / 2, py + ph - 34, 'NEXT ROUND IN 4', 18, CSS.dim).setOrigin(0.5);
       cont.add(note);
       let left = 4;
@@ -1052,6 +1079,45 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
       layer.initial(again.nav);
     }
     this.overlay = cont;
+  }
+
+  /** Online: the round card's countdown (the game's clock). */
+  private roundNote: Phaser.GameObjects.Text | null = null;
+  /** Online: the connection, top right, and who the game is waiting for. */
+  private netText: Phaser.GameObjects.Text | null = null;
+  private waitText: Phaser.GameObjects.Text | null = null;
+  private stalledFor = 0;
+  private netShown = '';
+
+  /**
+   * Online, every frame: the worst ping (green, yellow, red), the round card's countdown, and after a moment of
+   * waiting, whose inputs the game is waiting for.
+   */
+  netStatus(om: OnlineMatch, stalled: boolean): void {
+    const { width, height } = this.scale;
+    const st = om.stats();
+    const worst = st.pings.length ? Math.max(...st.pings.map((p) => p.rtt)) : 0;
+    const label = st.pings.length ? `PING ${Math.round(worst)} MS` : 'ONLINE';
+    // Left of the pause button, in the top bar.
+    const right = width - 70 - Math.max(0, ctx().services.readSafeArea().right);
+    if (!this.netText) this.netText = text(this, right, 8, '', 13, CSS.dim).setOrigin(1, 0).setDepth(50).setScrollFactor(0);
+    this.netText.setX(right);
+    if (label !== this.netShown) {
+      this.netShown = label;
+      this.netText.setText(label).setColor(worst > 200 ? CSS.red : worst > 110 ? CSS.gold : CSS.lime);
+    }
+    const card = om.card;
+    if (this.roundNote && card) this.roundNote.setText(`NEXT ROUND IN ${Math.max(1, Math.ceil(card.left))}`);
+    this.stalledFor = stalled ? this.stalledFor + this.game.loop.delta : 0;
+    const waiting = this.stalledFor > 250 && st.waitingFor.length > 0;
+    if (waiting && !this.waitText) {
+      this.waitText = text(this, width / 2, height * 0.3, '', 22, CSS.gold, { title: true }).setOrigin(0.5).setDepth(60);
+      this.tweens.add({ targets: this.waitText, alpha: 0.4, duration: 600, yoyo: true, repeat: -1 });
+    }
+    if (this.waitText) {
+      this.waitText.setVisible(waiting);
+      if (waiting) this.waitText.setText(`WAITING FOR ${st.waitingFor.map((id) => om.start.names[id] ?? 'A PLAYER').join(', ')}...`);
+    }
   }
 
   private drawIcon(_g: Phaser.GameObjects.Graphics, _id: string, x: number, y: number): void {
