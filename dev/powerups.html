@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bombernova Power-ups</title>
+    <style>
+      body { margin: 0; padding: 24px; background: #0c1124; color: #dfe8ff; font: 14px/1.4 system-ui, sans-serif; }
+      h1 { margin: 0 0 4px; font-size: 22px; }
+      p { margin: 0 0 20px; color: #9fb0d8; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(410px, 1fr)); gap: 14px; }
+      .card { background: #151c38; border: 1px solid #2a3768; border-radius: 10px; padding: 12px; }
+      .card h2 { margin: 0 0 2px; font-size: 15px; }
+      .card .id { color: #7f8fb8; font-size: 12px; margin-bottom: 8px; }
+      .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+      canvas { display: block; border-radius: 6px; }
+    </style>
+  </head>
+  <body>
+    <h1>Power-up icons</h1>
+    <p>Each one big, on the floor of a dark level and of the ice level at the size it lies there, and alone (buttons, HUD).</p>
+    <div class="grid" id="grid"></div>
+    <script type="module" src="./powerups.ts"></script>
+  </body>
+</html>

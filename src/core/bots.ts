@@ -37,7 +37,7 @@ function blockedFor(w: World, p: Player, i: number): boolean {
   return w.bombs.some((b) => Math.round(b.x) === x && Math.round(b.y) === y && !p.passBombs.has(b.id));
 }
 
-/** The cells a blast from (cx, cy) reaches, as the real one does (bricks swallow it, bombs stop it). */
+/** The cells a blast from (cx, cy) reaches, as the real one does (bricks swallow it, it goes on through bombs). */
 function reach(w: World, cx: number, cy: number, range: number, pierce: number): number[] {
   const out = [cy * w.W + cx];
   for (let d = 0; d < 4; d++) {
@@ -53,7 +53,6 @@ function reach(w: World, cx: number, cy: number, range: number, pierce: number):
       }
       if (w.collapse.has(i)) break;
       out.push(i);
-      if (w.bombs.some((b) => Math.round(b.x) === x && Math.round(b.y) === y)) break;
     }
   }
   return out;

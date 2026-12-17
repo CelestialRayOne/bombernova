@@ -4,10 +4,11 @@ import { HARDEST_LEVEL } from './escalate';
 import { SURVIVAL_COLS, SURVIVAL_PEAK, survivalKey } from './modes';
 import { applyPower } from './powers';
 import { BASIC, PER_LEVEL, PLAYER_BASE } from './progress';
+import { generate } from './gen';
 import { step } from './sim';
-import { createSurvival, type SurvivalSpec } from './survival';
-import { PORTAL_EVERY, PORTALS_START, robotCap, SECONDS_PER_LEVEL, survivalLevel } from './survivalRules';
-import { ROWS } from './types';
+import { createSurvival, survivalArena, survivalLoadout, type SurvivalSpec } from './survival';
+import { CATCH_UP, dropWorth, DRY_MAX, PORTAL_EVERY, PORTALS_START, robotCap, SECONDS_PER_LEVEL, survivalLevel } from './survivalRules';
+import { ROWS, Tile } from './types';
 import { NO_INPUT, type World } from './world';
 
 const spec = (over: Partial<SurvivalSpec> = {}): SurvivalSpec => ({ type: 'regular', escalating: false, players: 1, seed: 99, ...over });
@@ -60,38 +61,106 @@ describe('Survival (game modes, milestone 6)', () => {
     expect(new Set(late.robots.map((r) => r.kind)).size).toBeGreaterThan(2);
   });
 
-  it('destroyed robots drop power-ups (never scraps), more with more players; upgrades add levels up to the top', () => {
+  it('destroyed robots drop power-ups (never scraps): half the time alone, never three in a row without, more with friends', () => {
     const drops = (players: number) => {
       const w = createSurvival(spec({ players, seed: 5 }));
       untouchable(w);
-      let n = 0;
+      let dry = 0;
+      let longest = 0;
       for (let i = 0; i < 400; i++) {
         run(w, 0.5);
-        for (const r of w.robots) if (r.state !== 'dying') killRobot(w, r);
-        n = w.pickups.filter((pk) => pk.kind === 'power').length;
+        for (const r of w.robots) {
+          if (r.state === 'dying') continue;
+          const before = w.pickups.length;
+          killRobot(w, r);
+          dry = w.pickups.length > before ? 0 : dry + 1;
+          longest = Math.max(longest, dry);
+        }
       }
       expect(w.pickups.some((pk) => pk.kind === 'gold' || pk.kind === 'goldBig')).toBe(false);
-      return n / w.kills;
+      return { share: w.pickups.filter((pk) => pk.kind === 'power').length / w.kills, longest };
     };
     const solo = drops(1);
-    expect(solo).toBeGreaterThan(0.2);
-    expect(solo).toBeLessThan(0.4);
-    expect(drops(2)).toBeGreaterThan(solo * 1.2);
+    // 50%, and the third robot in a row without a drop always drops one: 4 in 7 on the whole.
+    expect(solo.share).toBeGreaterThan(0.5);
+    expect(solo.share).toBeLessThan(0.65);
+    expect(solo.longest).toBeLessThanOrEqual(DRY_MAX);
+    expect(drops(2).share).toBeGreaterThan(solo.share * 1.2);
+    // Three players: every robot drops one; four: now and then two.
+    expect(drops(3).longest).toBe(0);
+    expect(drops(4).share).toBeGreaterThan(1.1);
+  });
+
+  it('an upgrade picked up brings the cadet most of the way to the robots, at least a level, never past the top', () => {
     const w = createSurvival(spec());
     const p = w.player;
+    // Picked up at once: one level.
+    applyPower(w, p, 'up_damage');
+    expect(p.load.damage).toBe(PLAYER_BASE.damage + PER_LEVEL.damage);
+    // Half way to the peak with nothing more: the robots ask for 40 of the 80 levels; it takes three quarters of the gap.
+    w.time = SURVIVAL_PEAK / 2;
+    applyPower(w, p, 'up_damage');
+    expect(p.ups!.damage).toBe(1 + Math.round((40 - 1) * CATCH_UP));
+    expect(dropWorth(40, 80, SURVIVAL_PEAK / 2)).toBe(1);
+    // HP heals as much as it adds.
     p.hp = 50;
-    applyPower(w, p, 'up_hp', 3);
-    expect(p.maxHp).toBe(PLAYER_BASE.hp + PER_LEVEL.hp * 3);
-    expect(p.hp).toBe(50 + PER_LEVEL.hp * 3);
-    applyPower(w, p, 'up_damage', 2);
-    expect(p.load.damage).toBe(PLAYER_BASE.damage + PER_LEVEL.damage * 2);
-    for (let i = 0; i < 40; i++) applyPower(w, p, 'up_bombs', 1);
+    applyPower(w, p, 'up_hp');
+    const gain = p.ups!.hp * PER_LEVEL.hp;
+    expect(p.maxHp).toBe(PLAYER_BASE.hp + gain);
+    expect(p.hp).toBe(50 + gain);
+    // Long past the peak: up to the top level and no further.
+    w.time = SURVIVAL_PEAK * 3;
+    for (let i = 0; i < 40; i++) applyPower(w, p, 'up_bombs');
     expect(p.load.bombs).toBe(PLAYER_BASE.bombs + PER_LEVEL.bombs * BASIC.bombs.max);
     // A special is as strong as the robots are by now.
     w.survival!.level = 61;
     applyPower(w, p, 'pierce');
     expect(p.load.specials.flame).toBe('pierce');
     expect(p.load.cat.flame).toBe(3);
+  });
+
+  it('robots drop only upgrades someone can still grow; once everyone is at the top, only the rare specials', () => {
+    const w = createSurvival(spec({ seed: 8 }));
+    untouchable(w);
+    const p = w.player;
+    p.ups = { damage: 0, hp: 0, range: BASIC.range.max, speed: BASIC.speed.max, bombs: BASIC.bombs.max };
+    const kinds = new Set<string>();
+    for (let i = 0; i < 300; i++) {
+      run(w, 0.5);
+      for (const r of w.robots) if (r.state !== 'dying') killRobot(w, r);
+      for (const pk of w.pickups) kinds.add(pk.power!);
+      w.pickups = [];
+    }
+    expect(kinds.has('up_damage') && kinds.has('up_hp')).toBe(true);
+    for (const k of ['up_range', 'up_speed', 'up_bombs']) expect(kinds.has(k)).toBe(false);
+    p.ups = { damage: BASIC.damage.max, hp: BASIC.hp.max, range: BASIC.range.max, speed: BASIC.speed.max, bombs: BASIC.bombs.max };
+    kinds.clear();
+    for (let i = 0; i < 300; i++) {
+      run(w, 0.5);
+      for (const r of w.robots) if (r.state !== 'dying') killRobot(w, r);
+      for (const pk of w.pickups) kinds.add(pk.power!);
+      w.pickups = [];
+    }
+    expect([...kinds].every((k) => !k.startsWith('up_'))).toBe(true);
+  });
+
+  it('the cadets start in the middle, the arena keeps half its bricks', () => {
+    for (const type of ['regular', 'ice', 'train', 'conveyor', 'laser'] as const) {
+      for (const seed of [1, 2, 3]) {
+        const sp = spec({ type, seed, players: 2 });
+        const w = createSurvival(sp);
+        const p = w.player;
+        expect(Math.abs(p.x - (w.W - 1) / 2), `${type} ${seed} x`).toBeLessThanOrEqual(3);
+        expect(Math.abs(p.y - (w.H - 1) / 2), `${type} ${seed} y`).toBeLessThanOrEqual(3);
+        expect(w.tiles[p.y * w.W + p.x]).toBe(Tile.Floor);
+        expect(Math.abs(w.players[1]!.x - p.x) + Math.abs(w.players[1]!.y - p.y)).toBeLessThanOrEqual(3);
+        const full = generate(survivalArena(sp), survivalLoadout());
+        const bricks = (t: ArrayLike<number>) => Array.from(t).filter((v) => v === Tile.Soft).length;
+        const kept = bricks(w.tiles) / bricks(full.tiles);
+        expect(kept, `${type} ${seed}`).toBeGreaterThan(0.4);
+        expect(kept, `${type} ${seed}`).toBeLessThanOrEqual(0.5);
+      }
+    }
   });
 
   it('with friends a downed cadet never bleeds out; the run is over when everyone is down', () => {

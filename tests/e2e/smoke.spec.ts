@@ -595,6 +595,40 @@ type Coop = {
   hurt(pid: number, dmg: number): void;
 };
 
+test.describe('power-ups (owner, 2026-12-17)', () => {
+  test('the hidden upgrade picked up: a banner with "permanent upgrade", but not when everything is maxed and it pays scraps', async ({ page }) => {
+    await boot(page, '?debug=1&nointro=1');
+    for (const maxed of [false, true]) {
+      await page.evaluate((maxed) => {
+        const p = window.__game.progress() as unknown as { basic: Record<string, number>; found: number[] };
+        for (const k of Object.keys(p.basic)) p.basic[k] = maxed ? (k === 'damage' || k === 'hp' ? 80 : 10) : 0;
+        p.found = [];
+        window.__game.play(5);
+      }, maxed);
+      await active(page, 'Play');
+      await untilRunning(page);
+      // The level's hidden upgrade at the cadet's feet, as if its brick had just broken there.
+      await page.evaluate(() => {
+        const w = window.__game.world() as unknown as { player: { x: number; y: number; safeT?: number }; pickups: object[]; nextId: number; robots: unknown[] };
+        w.robots = [];
+        w.player.safeT = 1e9;
+        w.pickups.push({ id: w.nextId++, kind: 'upgrade', x: Math.round(w.player.x), y: Math.round(w.player.y), amount: 1, age: 1, slideDir: null });
+      });
+      await page.waitForTimeout(400);
+      const texts = await page.evaluate(() => {
+        type Obj = { type?: string; text?: string; list?: Obj[] };
+        const out: string[] = [];
+        const walk = (l: Obj[]) => l.forEach((o) => { if (o.type === 'Text' && o.text) out.push(o.text); if (o.list) walk(o.list); });
+        walk(window.__game.game.scene.getScene('Hud').children.list as Obj[]);
+        return out;
+      });
+      expect(texts.includes('PERMANENT UPGRADE'), `maxed ${maxed}`).toBe(!maxed);
+      expect(texts.some((t) => /^\+\d+ SCRAPS!$/.test(t)), `maxed ${maxed}`).toBe(maxed);
+    }
+    expect(errors).toEqual([]);
+  });
+});
+
 test.describe('same screen (game modes, owner)', () => {
   test('the lobby: a key set and a controller join, both ready up, and the co-op level starts with two cadets', async ({ page }) => {
     await fakePads(page);

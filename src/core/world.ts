@@ -400,6 +400,8 @@ export interface SurvivalState {
   peak: number;
   /** Power-ups picked up. */
   drops: number;
+  /** Robots destroyed in a row without a drop (never more than DRY_MAX). */
+  dry?: number;
 }
 
 /** A Battle bot's state between decisions (bots.ts). */

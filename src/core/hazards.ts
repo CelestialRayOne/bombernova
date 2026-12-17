@@ -413,9 +413,9 @@ export function updatePickups(w: World, dt: number): void {
   for (const pk of w.pickups) {
     const p = alive.find((q) => Math.hypot(pk.x - q.x, pk.y - q.y) < 0.6);
     if (p && pk.age > (pk.fromX !== undefined ? SCRAP_BURST : 0.25)) {
-      // Battle power-ups (powers.ts).
+      // Battle and Survival power-ups (powers.ts).
       if (pk.kind === 'power') {
-        if (pk.power) applyPower(w, p, pk.power, pk.amount);
+        if (pk.power) applyPower(w, p, pk.power);
         continue;
       }
       if (pk.kind === 'special') {

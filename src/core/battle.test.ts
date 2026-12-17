@@ -218,6 +218,16 @@ describe('Battle (game modes, milestone 5)', () => {
     expect(q.dead).toBe(false);
   });
 
+  it('bots know flames go on through bombs (owner, 2026-12-17): a bomb is no cover from the blast behind it', () => {
+    const w = createBattle(spec());
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    w.bombs = [bomb(w, 10, 8, 0, { fuse: 1, range: 4 }), bomb(w, 12, 8, 0, { fuse: 9, range: 2 })];
+    const burn = burnTimes(w);
+    // (13, 8) is past the second bomb, in the first one's reach: it burns when the first one goes, not later.
+    expect(burn[8 * w.W + 13]).toBeCloseTo(1);
+    expect(burn[8 * w.W + 14]).toBe(Infinity);
+  });
+
   it('bots play a round by themselves: they blast bricks, collect power-ups, and the same seed plays out the same', () => {
     const play = () => {
       const w = createBattle(spec({ seats: [{ bot: 'normal', team: 0 }, { bot: 'normal', team: 0 }, { bot: 'hard', team: 0 }, { bot: 'easy', team: 0 }], suddenDeath: true }));

@@ -2,7 +2,7 @@
 // bombs, longer flames, speed) are common, special ones rare: the campaign specials that work against other players,
 // plus a curse (owner: "what each one does is decided later" - the choices are below).
 import { BASIC, PER_LEVEL } from './progress';
-import { specialLevel } from './survivalRules';
+import { dropWorth, specialLevel } from './survivalRules';
 import type { BasicUpgrade, Loadout, SpecialId } from './types';
 import { SPECIAL_CATEGORY } from './types';
 import type { Player, World } from './world';
@@ -77,11 +77,15 @@ export function rollPower(rnd: () => number, specialChance: number): PowerId {
   return r < 0.4 ? 'bomb' : r < 0.8 ? 'flame' : 'speed';
 }
 
-/** A cadet picks up a power-up (`levels`: what a Survival upgrade is worth). */
-export function applyPower(w: World, p: Player, power: PowerId, levels = 1): void {
+/**
+ * A cadet picks up a power-up. `levels`: what a Survival upgrade is worth; left out, it is settled now, from how far
+ * this cadet is behind the robots (dropWorth).
+ */
+export function applyPower(w: World, p: Player, power: PowerId, levels?: number): void {
   const l = p.load;
   if (isUpgradePower(power)) {
-    const n = applyUpgrade(p, power.slice(3) as BasicUpgrade, levels);
+    const up = power.slice(3) as BasicUpgrade;
+    const n = applyUpgrade(p, up, levels ?? dropWorth(p.ups?.[up] ?? 0, BASIC[up].max, w.time));
     if (w.survival) w.survival.drops++;
     w.events.push({ e: 'power', pid: p.id, power, x: p.x, y: p.y, levels: n });
     return;

@@ -282,9 +282,13 @@ export function updateBombs(w: World, dt: number): void {
  * the first soft brick (piercing flames burn on through \`pierce\` more). A brick swallows the flame that breaks it, and
  * a collapsing one keeps absorbing flames (owner) - except an echo's (\`throughCollapse\`): it goes on through the
  * bricks a blast just broke (owner: the second burst clears the brick behind). A bomb in the way is set off (after
- * CHAIN_DELAY) and ends the arm. Returns the flame cells and the bricks to break.
+ * CHAIN_DELAY) and the flames go on through it (owner, 2026-12-17: so bombs lined up towards a boss each reach it).
+ * \`chain\`: false only works out where the flames would go (the echo's forecast) without setting anything off.
+ * Returns the flame cells and the bricks to break.
  */
-function blastCells(w: World, cx: number, cy: number, range: number, pierceMax: number, self: Bomb | null, throughCollapse: boolean): { cells: FlameCell[]; broken: [number, number][] } {
+function blastCells(
+  w: World, cx: number, cy: number, range: number, pierceMax: number, self: Bomb | null, throughCollapse: boolean, chain = true,
+): { cells: FlameCell[]; broken: [number, number][] } {
   const cells: FlameCell[] = [{ x: cx, y: cy, part: 'c', end: false, dir: -1, dist: 0 }];
   const broken: [number, number][] = [];
   for (let d = 0 as Dir; d < 4; d = (d + 1) as Dir) {
@@ -308,14 +312,11 @@ function blastCells(w: World, cx: number, cy: number, range: number, pierceMax: 
         if (last.dir === d) last.end = true;
         break;
       }
-      const cell: FlameCell = { x, y, part: horiz ? 'h' : 'v', end: k === range - 1, dir: d, dist: k };
-      cells.push(cell);
-      const other = bombAt(w, x, y);
+      cells.push({ x, y, part: horiz ? 'h' : 'v', end: k === range - 1, dir: d, dist: k });
+      const other = chain ? bombAt(w, x, y) : undefined;
       if (other && other !== self) {
         if (other.fuse > CHAIN_DELAY) other.fuse = CHAIN_DELAY;
         other.chained = true;
-        cell.end = true;
-        break;
       }
     }
   }
@@ -351,7 +352,7 @@ export function explode(w: World, b: Bomb): void {
       t: SPECIAL_NUMBERS.echoDelay, x: cx, y: cy, range, damage: damage * SPECIAL_NUMBERS.echo(lo.cat.bomb), golden: b.golden,
       ...(b.by !== undefined ? { by: b.by } : {}),
       // Where it will reach, as things stand (the bricks just broken are collapsing now): for the robots' danger map.
-      cells: blastCells(w, cx, cy, range, pierceMax, null, true).cells.map((c) => ({ ...c })),
+      cells: blastCells(w, cx, cy, range, pierceMax, null, true, false).cells.map((c) => ({ ...c })),
     });
   }
   applyFlames(w, ex);

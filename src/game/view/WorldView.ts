@@ -12,6 +12,7 @@ import { ASTEROID_TAIL } from '../art/fx';
 import { CRATE_RISE } from '../art/tiles';
 import { PAD_COLORS } from '../art/themes';
 import { toInt } from '../art/paint';
+import { panelKey, PANEL, type PowerArt } from '../art/powerIcons';
 import { CSS, FONT_UI, T, WALL_RISE } from '../config';
 import { BossRig, CadetRig, RobotRig } from './rigs';
 
@@ -26,6 +27,8 @@ export const BOTTOM = WALL_RISE;
 export const wx = (x: number): number => x * T + T / 2;
 export const wy = (y: number): number => y * T + T / 2 + TOP;
 const FEET = T * 0.26;
+/** A power-up panel's scale on the floor: most of a tile, as in the classic. */
+const PICKUP_PANEL = (T * 0.88) / PANEL;
 
 /** Depth bands. */
 const D_FLOOR = 0;
@@ -953,50 +956,48 @@ export class WorldView {
     return v;
   }
 
+  /**
+   * Pickups. Power-ups (owner, 2026-12-17): the classic square panel showing what it is, popping up out of its brick
+   * or wreck and then lying still on its tile (no bobbing, spinning or pulsing). Scraps: their size shows their worth,
+   * the look within a size is random (owner), and they bob a little.
+   */
   private syncPickups(time: number): void {
     const seen = new Set<number>();
     for (const pk of this.w.pickups) {
       seen.add(pk.id);
+      const art = this.pickupArt(pk);
       let img = this.pickups.get(pk.id);
       if (!img) {
-        // Scraps: their size shows their worth, the look within a size is random (owner).
-        img = this.scene.add.image(0, 0, pk.kind === 'special' || pk.kind === 'upgrade' || pk.kind === 'power' ? 'orb' : `scrap_${pk.tier ?? (pk.kind === 'goldBig' ? 2 : 0)}_${(pk.id * 7) % 3}`);
-        // Battle power-ups: special ones in gold, the curse in purple, the rest in the arena's cyan.
-        if (pk.kind === 'power') {
-          const p = pk.power;
-          const basic = !!p && (p === 'bomb' || p === 'flame' || p === 'speed' || isUpgradePower(p));
-          img.setTint(p === 'curse' ? 0xb04aff : basic ? 0x7ff6ff : 0xffd23a).setAlpha(0.6);
-        }
-        // Specials and upgrades show what they are (owner): the icon over a soft glow.
-        if (pk.kind === 'upgrade') img.setTint(0xffd23a).setAlpha(0.55);
-        if (pk.kind === 'special') img.setAlpha(0.55);
+        img = this.scene.add.image(0, 0, art ? panelKey(art) : `scrap_${pk.tier ?? (pk.kind === 'goldBig' ? 2 : 0)}_${(pk.id * 7) % 3}`);
         this.pickups.set(pk.id, img);
+        if (art) this.pickupIcons.set(pk.id, this.scene.add.image(0, 0, 'shadow_blob'));
       }
       const pop = Math.min(1, pk.age / 0.25);
       let hop = pk.age < 0.4 ? -Math.sin((pk.age / 0.4) * Math.PI) * 30 : 0;
-      const big = pk.kind === 'special' || pk.kind === 'upgrade' || pk.kind === 'power';
-      const bob = Math.sin(time * 4 + pk.id) * (big ? 8 : 3);
-      // Scraps burst out of a wreck in an arc onto their tiles (owner).
+      // Scraps (and a second Survival drop) burst out of a wreck in an arc onto their tiles (owner).
       let px = pk.x;
       let py = pk.y;
+      let spin = 0;
       if (pk.fromX !== undefined && pk.fromY !== undefined && pk.age < SCRAP_BURST && !pk.homing) {
         const k = pk.age / SCRAP_BURST;
         const e = 1 - (1 - k) * (1 - k);
         px = pk.fromX + (pk.x - pk.fromX) * e;
         py = pk.fromY + (pk.y - pk.fromY) * e;
         hop = -Math.sin(k * Math.PI) * (40 + Math.hypot(pk.x - pk.fromX, pk.y - pk.fromY) * 30);
-        img.rotation = k * Math.PI * 2 * (pk.id % 2 ? 1 : -1);
-      } else if (!big) img.rotation = 0;
-      img.setPosition(wx(px), wy(py) + hop + bob - (big ? 20 : 0)).setDepth(row(pk.y) - 25).setScale(pop * (big ? 1.15 + Math.sin(time * 5) * 0.06 : 0.85));
-      if (big) img.rotation = Math.sin(time * 2) * 0.15;
-      const iconKey = pk.kind === 'special' && this.w.info.reward ? `icon_sp_${this.w.info.reward}` : pk.kind === 'upgrade' && pk.upgrade ? `icon_${pk.upgrade}`
-        : pk.kind === 'power' && pk.power ? WorldView.powerIcon(pk.power) : null;
-      let icon = this.pickupIcons.get(pk.id);
-      if (iconKey && !icon) {
-        icon = this.scene.add.image(0, 0, iconKey);
-        this.pickupIcons.set(pk.id, icon);
+        spin = k * Math.PI * 2 * (pk.id % 2 ? 1 : -1);
       }
-      if (icon) icon.setPosition(img.x, img.y).setDepth(img.depth + 0.1).setScale(pop * (1.7 + Math.sin(time * 5) * 0.07));
+      if (art) {
+        // What it is can be settled a moment after it appears (the hidden upgrade, when its reveal is handled).
+        if (img.texture.key !== panelKey(art)) img.setTexture(panelKey(art));
+        // Out of its brick with a little overshoot, then still.
+        const back = pop < 1 ? 1 + 2.70158 * (pop - 1) ** 3 + 1.70158 * (pop - 1) ** 2 : 1;
+        img.setPosition(wx(px), wy(py) + hop - 8).setDepth(row(pk.y) - 25).setScale(PICKUP_PANEL * back).setRotation(spin);
+        this.pickupIcons.get(pk.id)?.setPosition(wx(px), wy(py) + 30).setDepth(row(pk.y) - 25.5)
+          .setScale(PICKUP_PANEL * 1.5 * pop, PICKUP_PANEL * 1.2 * pop).setAlpha(0.55 * pop);
+        continue;
+      }
+      const bob = Math.sin(time * 4 + pk.id) * 3;
+      img.setPosition(wx(px), wy(py) + hop + bob).setDepth(row(pk.y) - 25).setScale(pop * 0.85).setRotation(spin);
     }
     for (const [id, img] of this.pickups) {
       if (seen.has(id)) continue;
@@ -1005,7 +1006,14 @@ export class WorldView {
       this.pickupIcons.get(id)?.destroy();
       this.pickupIcons.delete(id);
     }
-    void (null as unknown as Pickup);
+  }
+
+  /** A pickup's power-up picture: the level's hidden upgrade (scraps once everything is maxed), a boss special, a Battle or Survival power-up; null for scraps. */
+  private pickupArt(pk: Pickup): PowerArt | null {
+    if (pk.kind === 'upgrade') return pk.upgrade ?? 'scraps';
+    if (pk.kind === 'special') return this.w.info.reward ?? 'scraps';
+    if (pk.kind === 'power' && pk.power) return WorldView.powerArt(pk.power);
+    return null;
   }
 
   private syncRobots(dt: number, time: number): void {
@@ -1233,14 +1241,12 @@ export class WorldView {
     } else h.skull?.setVisible(false);
   }
 
-  /** A power-up's picture (the Gear Shop's icons; the curse is a skull). */
-  static powerIcon(power: PowerId): string {
-    if (isUpgradePower(power)) return `icon_${power.slice(3)}`;
-    if (power === 'bomb') return 'icon_bombs';
-    if (power === 'flame') return 'icon_range';
-    if (power === 'speed') return 'icon_speed';
-    if (power === 'curse') return 'icon_curse';
-    return `icon_sp_${power}`;
+  /** A power-up's picture: Battle's basic ones are the Gear Shop's upgrades (bombs, range, speed). */
+  static powerArt(power: PowerId): PowerArt {
+    if (isUpgradePower(power)) return power.slice(3) as PowerArt;
+    if (power === 'bomb') return 'bombs';
+    if (power === 'flame') return 'range';
+    return power;
   }
 
   /** What a power-up is called when it is picked up. */

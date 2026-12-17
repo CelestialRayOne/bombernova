@@ -1969,3 +1969,66 @@ describe('downed cadets and co-op (game modes, milestone 4)', () => {
     expect(inView(w, 37, 40)).toBe(true);
   });
 });
+
+describe('owner round, 2026-12-17: flames go on through bombs', () => {
+  const open = (level = 1) => {
+    const w = createLevel(level, loadoutOf(defaultProgress()));
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    w.robots = [];
+    w.hazards.pads = [];
+    w.player.x = 1;
+    w.player.y = 1;
+    w.player.hp = w.player.maxHp = 1e9;
+    return w;
+  };
+  const bomb = (id: number, x: number, y: number, fuse: number, range = 4) =>
+    ({ id, x, y, fuse, maxFuse: 2, kind: 'normal' as const, golden: false, range, damage: 40, owner: 'player' as const, slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+
+  it('a bomb in the way is set off and the flames carry on past it to their full reach', () => {
+    const w = open();
+    const other = bomb(2, 7, 5, 9);
+    w.bombs.push(other);
+    explode(w, bomb(1, 5, 5, 0));
+    const ex = w.explosions[0]!;
+    const has = (x: number, y: number) => ex.cells.some((c) => c.x === x && c.y === y);
+    // Range 4 = the centre + 3: (6,5), the bomb's (7,5), and on to (8,5).
+    expect(has(6, 5) && has(7, 5) && has(8, 5)).toBe(true);
+    expect(has(9, 5)).toBe(false);
+    expect(ex.cells.find((c) => c.x === 8 && c.y === 5)?.end).toBe(true);
+    expect(ex.cells.find((c) => c.x === 7 && c.y === 5)?.end).toBe(false);
+    expect(other.chained).toBe(true);
+    expect(other.fuse).toBeCloseTo(0.1);
+  });
+
+  it('bombs lined up towards a boss each hurt it once', () => {
+    const w = open(30);
+    const b = w.boss!;
+    Object.assign(b, { visible: true, invulnerable: false, awake: true, hp: 1e6, maxHp: 1e6, enraged: true });
+    const bx = Math.round(b.x);
+    const by = Math.round(b.y);
+    // Three bombs in a row to the boss's left, the farthest set off first: its flames go on through the other two.
+    for (let x = bx - 5; x < bx; x++) w.tiles[by * w.W + x] = Tile.Floor;
+    w.bombs.push(bomb(1, bx - 4, by, 0, 6), bomb(2, bx - 3, by, 9, 6), bomb(3, bx - 2, by, 9, 6));
+    const hp0 = b.hp;
+    for (let i = 0; i < 40; i++) step(w, NO_INPUT);
+    expect(w.bombs.length).toBe(0);
+    expect(hp0 - b.hp).toBe(3 * 40);
+  });
+
+  it("an echo's forecast sets nothing off: a bomb behind a brick the blast broke waits for the echo itself", () => {
+    const w = open(20);
+    const lo = loadoutOf(defaultProgress());
+    lo.specials = { bomb: 'echo' };
+    lo.cat = { bomb: 5, move: 0, flame: 0, util: 0 };
+    w.player.load = lo;
+    w.load = lo;
+    w.tiles[5 * w.W + 7] = Tile.Soft;
+    const behind = bomb(2, 8, 5, 9);
+    w.bombs.push(behind);
+    explode(w, { ...bomb(1, 5, 5, 0), by: 0 });
+    // The first blast stops at the brick; only the echo, going through it as it crumbles, reaches the bomb behind.
+    expect(behind.fuse).toBe(9);
+    expect(behind.chained).toBe(false);
+    expect(w.echoes.length).toBe(1);
+  });
+});

@@ -35,7 +35,6 @@ export class HudScene extends Phaser.Scene {
   /** This level's hidden upgrade: dim until found, then lit (with its icon when found this run). */
   private upIcon!: Phaser.GameObjects.Image;
   /** The hidden upgrade drawn like its pickup (gold orb + icon), with a check badge once collected. */
-  private upOrb!: Phaser.GameObjects.Image;
   private upBadge!: Phaser.GameObjects.Image;
   private upKey = '';
   private robotIcon!: Phaser.GameObjects.Image;
@@ -91,8 +90,7 @@ export class HudScene extends Phaser.Scene {
     this.oxyText = text(this, 0, 0, '', 16, CSS.cyan).setOrigin(0.5);
     this.hintText = text(this, 0, 0, '', 15, CSS.dim).setOrigin(1, 1);
     this.portalIcon = this.add.image(0, 0, 'icon_portal');
-    this.upOrb = this.add.image(0, 0, 'orb');
-    this.upIcon = this.add.image(0, 0, 'icon_plus');
+    this.upIcon = this.add.image(0, 0, 'pw_hidden');
     this.upBadge = this.add.image(0, 0, 'icon_check').setVisible(false);
     this.robotIcon = this.add.image(0, 0, 'icon_robot');
     this.pauseBtn = button(this, 0, 0, 52, 44, '', () => this.play.togglePause(), { icon: 'icon_pause', iconScale: 0.7 });
@@ -273,15 +271,18 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     if (ev.e === 'special') this.toast('SPECIAL DROPPED! GRAB IT!', CSS.gold);
   }
 
-  /** Big gold banner for the hidden upgrade (permanent, like a Gear Shop purchase). */
+  /**
+   * Big gold banner for the hidden upgrade (permanent, like a Gear Shop purchase). Everything maxed, it pays scraps
+   * instead (`id` null): no "permanent upgrade" line then (owner, 2026-12-17).
+   */
   upgradeToast(label: string, id: string | null): void {
     const { width, height } = this.scale;
     const cont = this.add.container(width / 2, height * 0.36).setScale(0.4).setAlpha(0);
-    if (id) cont.add(this.add.image(0, -58, `icon_${id}`).setScale(1.3));
+    if (id) cont.add(this.add.image(0, -62, `pw_${id}`).setScale(0.66));
     const t = text(this, 0, 0, label, Math.min(44, width * 0.05), CSS.gold, { title: true }).setOrigin(0.5);
     t.setStroke('#0b0f2a', 9);
     cont.add(t);
-    cont.add(text(this, 0, 40, 'PERMANENT UPGRADE', 18, CSS.ink).setOrigin(0.5));
+    if (id) cont.add(text(this, 0, 40, 'PERMANENT UPGRADE', 18, CSS.ink).setOrigin(0.5));
     this.tweens.add({ targets: cont, alpha: 1, scale: 1, duration: 300, ease: 'Back.easeOut' });
     const pulse = this.tweens.add({ targets: cont, scale: 1.06, duration: 480, delay: 300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.tweens.add({ targets: cont, alpha: 0, y: cont.y - 30, delay: 2800, duration: 400, onComplete: () => { pulse.remove(); cont.destroy(); } });
@@ -434,7 +435,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
         const cg = this.add.graphics();
         drawPanel(cg, px + 30, y, pw - 60, rh, UI.gold, 14, UI.panel2);
         cont.add(cg);
-        const icon = this.add.image(px + (k ? 72 : 80), y + rh / 2, `icon_sp_${s.id}`).setScale(k ? 0.95 : 1.2);
+        const icon = this.add.image(px + (k ? 72 : 80), y + rh / 2, `pw_${s.id}`).setScale(k ? 0.5 : 0.62);
         this.tweens.add({ targets: icon, scale: icon.scale * 1.12, duration: 500, yoyo: true, repeat: -1 });
         cont.add(icon);
         const tx = px + (k ? 116 : 130);
@@ -657,31 +658,25 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     this.robotText.setPosition(width / 2 + 130, h / 2 - 13);
     const portalLevel = true;
     this.portalIcon.setVisible(portalLevel).setPosition(width / 2 + 185, h / 2).setAlpha(w.portal.revealed ? 1 : 0.3).setTint(w.portal.open ? 0xffffff : 0xff6070);
-    // Hidden upgrade status (owner: make it obvious, drawn like the pickup itself). Still hidden: a dim grey orb with a
-    // "+". Out of its brick, waiting on the floor: the gold orb pulses. Collected: bright gold with a green check badge
-    // (the upgrade's own icon when found this run).
+    // Hidden upgrade status (owner: make it obvious, drawn like the pickup itself: its power-up panel). Still hidden: a
+    // dim grey panel with a "+". Out of its brick, waiting on the floor: its own panel, pulsing. Collected: bright, with
+    // a green check badge (its own panel when found this run).
     const got = ctx().progress.found.includes(w.info.level);
     const loose = !got && w.pickups.find((pk) => pk.kind === 'upgrade' && !pk.wins);
     const state = got ? 'got' : loose ? 'loose' : 'hidden';
-    const key = got && this.play.foundUpgrade ? `icon_${this.play.foundUpgrade}` : loose && loose.upgrade ? `icon_${loose.upgrade}` : 'icon_plus';
+    const key = got && this.play.foundUpgrade ? `pw_${this.play.foundUpgrade}` : loose ? `pw_${loose.upgrade ?? 'scraps'}` : 'pw_hidden';
     const ux = width / 2 + (portalLevel ? 236 : 189);
     const uy = h / 2;
     const now = this.time.now / 1000;
+    const small = 0.3;
     if (key + state !== this.upKey) {
       this.upKey = key + state;
       this.upIcon.setTexture(key);
-      if (got) {
-        this.tweens.add({ targets: this.upIcon, scale: { from: 1.2, to: 0.55 }, duration: 500, ease: 'Back.easeOut' });
-        this.tweens.add({ targets: this.upOrb, scale: { from: 1, to: 0.44 }, duration: 500, ease: 'Back.easeOut' });
-      }
+      if (got) this.tweens.add({ targets: this.upIcon, scale: { from: small * 2, to: small }, duration: 500, ease: 'Back.easeOut' });
     }
     const pulse = state === 'loose' ? 0.5 + 0.5 * Math.sin(now * 8) : 0;
-    this.upOrb.setPosition(ux, uy).setTint(state === 'hidden' ? 0x8a8a8a : 0xffd23a).setAlpha(state === 'hidden' ? 0.3 : state === 'loose' ? 0.55 + 0.35 * pulse : 0.9);
-    this.upIcon.setPosition(ux, uy).setAlpha(state === 'hidden' ? 0.35 : 1).setTint(state === 'hidden' ? 0x9a9a9a : 0xffffff);
-    if (!this.tweens.isTweening(this.upIcon)) {
-      this.upIcon.setScale(state === 'loose' ? 0.55 + 0.08 * pulse : 0.55);
-      this.upOrb.setScale(state === 'loose' ? 0.44 + 0.05 * pulse : 0.44);
-    }
+    this.upIcon.setPosition(ux, uy).setAlpha(state === 'hidden' ? 0.45 : 1);
+    if (!this.tweens.isTweening(this.upIcon)) this.upIcon.setScale(state === 'loose' ? small * (1 + 0.14 * pulse) : small);
     this.upBadge.setVisible(got).setPosition(ux + 17, uy + 15).setScale(0.36).setTint(0x5dff7a);
     // Boss bar.
     const b = w.boss;
@@ -848,7 +843,7 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
   private drawSurvivalBar(h: number): void {
     const w = this.play.world;
     const { width } = this.scale;
-    for (const o of [this.goldText, this.portalIcon, this.upIcon, this.upOrb, this.upBadge, this.goldImg]) o?.setVisible(false);
+    for (const o of [this.goldText, this.portalIcon, this.upIcon, this.upBadge, this.goldImg]) o?.setVisible(false);
     this.levelText.setText(clockOf(w.time)).setPosition(width / 2, h / 2);
     this.robotIcon.setPosition(width / 2 + 110, h / 2);
     this.robotText.setText(`${w.kills}`).setPosition(width / 2 + 130, h / 2 - 13);
@@ -913,7 +908,7 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
     const w = this.play.world;
     const m = this.play.match!;
     const { width } = this.scale;
-    for (const o of [this.hpText, this.goldText, this.robotText, this.portalIcon, this.robotIcon, this.upIcon, this.upOrb, this.upBadge, this.hpIcon, this.goldImg, this.bossText]) o?.setVisible(false);
+    for (const o of [this.hpText, this.goldText, this.robotText, this.portalIcon, this.robotIcon, this.upIcon, this.upBadge, this.hpIcon, this.goldImg, this.bossText]) o?.setVisible(false);
     this.hintText.setVisible(false);
     // The clock and the round in the middle; sudden death in red once it's coming.
     const b = w.battle!;

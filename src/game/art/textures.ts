@@ -1,13 +1,14 @@
 // Paints textures into Phaser. Shared art at boot; a level type's tiles on first use.
 import type Phaser from 'phaser';
 import { BOSSES } from '../../core/levels';
-import { ROBOT_KINDS, SPECIAL_TYPES, type LevelType } from '../../core/types';
+import { ROBOT_KINDS, SPECIAL_IDS, SPECIAL_TYPES, type LevelType } from '../../core/types';
 import { T, WALL_RISE } from '../config';
 import { bossParts } from './bosses';
 import { CADET_BLUE, CADET_COLORS, CADET_VOID, cadetParts, cadetPrefix, type PartSpec } from './cadet';
 import * as FX from './fx';
 import { ICON, ICONS, type IconId } from './icons';
 import { LEVEL_ART, paintLevelArt } from './levelArt';
+import { PANEL, paintPowerGlyph, paintPowerPanel, panelKey, POWER_ARTS, type PowerArt } from './powerIcons';
 import { type C2D, glow, hex, makeCanvas, rgba, rng } from './paint';
 import { paintAntenna, paintBombWire, paintCrates, paintPillar, paintTitleFar, paintTitleNear } from './titleWorld';
 import { robotParts } from './robots';
@@ -98,7 +99,6 @@ export function registerShared(scene: Phaser.Scene): void {
   add(scene, 'coin', T, T, (c) => FX.paintCoin(c, false));
   add(scene, 'coin_big', T, T, (c) => FX.paintCoin(c, true));
   for (const tier of [0, 1, 2] as const) for (let v = 0; v < 3; v++) add(scene, `scrap_${tier}_${v}`, T, T, (c) => FX.paintScrap(c, tier, v));
-  add(scene, 'orb', Math.round(T * 1.2), Math.round(T * 1.2), (c) => FX.paintSpecialOrb(c));
   add(scene, 'portal_open', T, T, (c) => FX.paintPortal(c, true));
   add(scene, 'portal_locked', T, T, (c) => FX.paintPortal(c, false));
   add(scene, 'swirl', T, T, (c) => FX.paintSwirl(c));
@@ -131,7 +131,17 @@ export function registerShared(scene: Phaser.Scene): void {
     add(scene, k, 18, 18, (c) => FX.paintChip(c, col));
   }
   for (const id of Object.keys(ICONS) as IconId[]) add(scene, `icon_${id}`, ICON, ICON, (c) => ICONS[id](c, ICON));
+  // Power-ups (owner, 2026-12-17): the square panels, and their pictures alone for buttons and small HUD marks.
+  for (const id of POWER_ARTS) {
+    add(scene, panelKey(id), PANEL, PANEL, (c) => paintPowerPanel(c, PANEL, id));
+    add(scene, glyphKey(id), ICON, ICON, (c) => paintPowerGlyph(c, ICON, id));
+  }
   for (const t of ['regular', ...SPECIAL_TYPES] as LevelType[]) add(scene, `lt_${t}`, LEVEL_ART, LEVEL_ART, (c) => paintLevelArt(c, t));
+}
+
+/** The texture key of a power-up's picture alone: icon_hp, icon_sp_remote... */
+export function glyphKey(id: PowerArt): string {
+  return (SPECIAL_IDS as readonly string[]).includes(id) ? `icon_sp_${id}` : `icon_${id}`;
 }
 
 /** Tiles and backdrop for one level type (painted once, the first time it is needed). */

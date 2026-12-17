@@ -117,7 +117,9 @@ building, tunable at any time; change this file when a choice changes.
 - Fuse 2.2 s. Start with 1 bomb; bomb capacity has 10 upgrade levels, so up to 11 **(owner)**. Flame range starts at
   3 (centre + 2) **(owner)** and is a basic upgrade, +1 per level, 10 levels **(owner)**.
 - The flame is a cross. Each arm stops at a hard wall, and destroys and stops at the first soft brick. Bombs in the
-  path chain-detonate after 0.1 s **(owner)**. Flames pass through robots **(owner)**, gold and pickups.
+  path chain-detonate after 0.1 s **(owner)**, and the flames go on through them to their full reach **(owner,
+  2026-12-17: so bombs lined up towards a boss each reach it; the first one's flames used to stop at the next bomb)**.
+  Flames pass through robots **(owner)**, gold and pickups. Battle's bots and the robots that dodge know it.
 - A brick swallows the flame that breaks it: no fire and no damage on its cell, for anyone **(owner)**. While it
   collapses it keeps absorbing the flames of any number of other bombs **(owner)**. It turns into a smooth, very bright yellow glow (white
   at the heart, like Atomic Bomberman's own brick animation, which plays on the brick's cell only) and fades out
@@ -230,8 +232,9 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
   clumsy; they notice you from up to 3 steps further and chase 3 s longer; a hurt robot backs off out of reach for
   0.9 s up to 60% of the time, then comes back 30% faster for 1.6 s.
 - HP and damage scale with the level number **(owner)**.
-- Tuning (choice): robot HP grows 7% of base per level, robot damage 3%. Bosses grow 5% of base per level from 220
-  base HP. Damage and max HP have 80 levels of +2 damage / +4 HP (owner: was +10; applies to levels already bought) (twice the levels at half the step, once the
+- Tuning (choice): robot HP grows 7% of base per level, robot damage 3%. Bosses grow 5% of base per level from 264
+  base HP (220 until 2026-12-17: 20% more since flames go on through bombs, owner: "buff their HP a bit"; a single
+  bomb's hit is about 1/8 of a level-10 boss and 1/26 of a level-150 one). Damage and max HP have 80 levels of +2 damage / +4 HP (owner: was +10; applies to levels already bought) (twice the levels at half the step, once the
   hidden level upgrades arrived), range/speed/bombs keep their owner caps. Prices are set so a player who spends as they go
   keeps meeting walkers that die in one hit and sturdier robots that take two or three, survives 10-30 melee hits,
   and still has upgrades to buy past level 110. `src/core/balance.test.ts` checks this curve.
@@ -319,17 +322,31 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
 - The level map marks levels whose hidden upgrade has been found with a small gold badge **(owner)**.
 - A life bar floats over the cadet's head when hurt **(owner)**: see-through normally, solid and flashing for a
   moment after each hit, hidden at full health.
-- The top bar shows the level's hidden upgrade drawn like the pickup itself, a gold orb with its icon **(owner: make it
-  obvious)**: a dim grey orb with a "+" while hidden, a pulsing gold orb once it is out of its brick, and a bright
-  gold orb with a green check once collected (with the upgrade's own icon when found this run).
+- The top bar shows the level's hidden upgrade drawn like the pickup itself, its power-up panel **(owner: make it
+  obvious)**: a dim grey panel with a gold "+" while hidden, the upgrade's own panel pulsing once it is out of its
+  brick, and with a green check once collected (the upgrade's own panel when found this run). Picked up, a banner
+  shows the panel, "+1 ..." and PERMANENT UPGRADE; with everything maxed it pays scraps and the banner has no
+  PERMANENT UPGRADE line **(owner, 2026-12-17)**.
 - Scraps are picked up from the cadet's tile plus 2 tiles in every direction, diagonals too (they drift for a moment, then
   accelerate hard to the cadet) **(owner)**. Nothing is collected automatically at the portal **(owner)**. Robots scatter their scraps
   over their tile and the tiles right around it (up to 3 pieces); bosses over up to 2 tiles around **(owner)**.
   They burst out of the wreck in arcs onto their tiles **(owner)**; choice: a 0.4 s flight, and they can't be picked
   up until they land.
 - Scrap drops are drawn twice as big as the first version **(owner)**.
-- Pickups show what they are (owner: no vague orbs): the hidden upgrade shows its upgrade's icon (decided when
-  the brick breaks), a boss's special drop shows that special's icon.
+- Pickups show what they are (owner: no vague orbs): the hidden upgrade shows its upgrade's panel (decided when
+  the brick breaks; a pile of scraps once everything is maxed), a boss's special drop shows that special's panel.
+- Power-up icons **(owner, 2026-12-17)**: the classic style, a square panel with a picture of what the power-up does,
+  lying still on the floor (it pops out of its brick or wreck, then doesn't bob, spin or pulse), brighter and more
+  contrasted than the rest of the game, the same in every mode, the Gear Shop, the HUD and the cards. A first pass for
+  the owner to go through one by one (choices): a raised bevelled frame, silver for the upgrades and Battle's basic
+  power-ups, gold for the specials, purple for the curse; each its own field colour. Pictures: bomb capacity a lit
+  bomb on blue; flame range a flame over a double arrow on red; speed a roller skate with speed lines on green;
+  damage a blast on purple; max HP a heart on pink; Remote Control a detonator with its antenna sending; Echo Bombs a
+  blue blast and its echo; Line Bombs three bombs and an arrow; Magnet Skates a magnet and a snowflake; Wall Passer a
+  ghost slipping through a brick; Slime Skates a dripping blob of green slime; Golden Flame a golden bomb with
+  sparkles; Piercing Flame a flame driven through a brick; Lingering Flame flames on the floor and an hourglass; Kick
+  a boot sending a bomb flying; Flame Shield a shield a flame breaks on; Regeneration a heart with a green cross; the
+  curse a skull. Battle's bomb, flame and speed power-ups use the bomb, flame range and speed pictures.
 
 Basic upgrades (scraps): flame damage, max HP, flame range, speed, bomb capacity **(owner)**. Range, speed and
 bombs have 10 levels each **(owner)**; speed goes 3 -> 6 tiles/s (+0.3 per level, owner: cap 6).
@@ -655,18 +672,27 @@ Battle (built 2026-12-16; choices on the owner's rules):
   clock.
 
 Survival (built 2026-12-16; choices on the owner's rules):
-- START SURVIVAL plays alone; WITH FRIENDS opens the lobby (2 to 4). The arena is made like Battle's, 45 columns wide.
-  Everyone starts as the campaign's base cadet (no Gear Shop upgrades), so every run's time means the same. No
-  scraps for the campaign.
+- START SURVIVAL plays alone; WITH FRIENDS opens the lobby (2 to 4). The arena is made like Battle's, 45 columns wide,
+  with half the bricks **(owner, 2026-12-17: the fight is with the robots, not the bricks; which ones go is random)**.
+  The cadets start in the middle of the arena **(owner, 2026-12-17)**, side by side (choice: on the open cell nearest
+  the middle that no hazard runs over, with the bricks cleared two cells out each way). Everyone starts as the
+  campaign's base cadet (no Gear Shop upgrades), so every run's time means the same. No scraps for the campaign.
 - Two portals open at the start, at least 12 cells from the cadets; another every 75 s, up to 6. Each sends out a
   robot every 7 s at first, every 2.5 s from level 90; at most 6 robots are out at once, one more every 6 levels and
   a quarter more for each extra player. Out of a portal, robots come looking for you (always on the move). The robots
   that come out are the campaign's level 1 + t / 5 s: its kinds, HP, damage, speed and wits; past level 150 they keep
   growing on the same curves (speed tops out at 1.9 times).
-- 30% of destroyed robots drop a power-up (+50% for each extra player): a campaign upgrade (damage and HP 32% each,
-  range, speed and bombs 12% each), worth one level at first and one more every 30 levels, up to the Gear Shop's top
-  levels (HP picked up heals as much as it adds); 4% of drops are a special (any of the 12), equipped at once at a
-  level that grows with the robots (5 of 5 from level 100).
+- Half the destroyed robots drop a power-up, and never three in a row go without one (choice, 2026-12-17: it was
+  30%, and the owner killed ten robots for nothing). Each extra player brings 50% more **(owner)**: with three or
+  more every robot drops one, with four now and then two. A drop is a campaign upgrade some cadet can still grow
+  (damage and HP 32% each, range, speed and bombs 12% each; none wasted on an upgrade everyone has topped out), or
+  4% of the time a special (any of the 12), equipped at once at a level that grows with the robots (5 of 5 from
+  level 100). Once nobody can grow any more, only the specials still drop.
+- What an upgrade is worth is settled when it is picked up (choice, 2026-12-17, so the cadets grow about as fast as
+  the robots until their peak at 500 s, owner): by then the robots ask for top level x t / 500 s of it, and the
+  pickup takes the cadet three quarters of the way there from where they are, always at least one level, never past
+  the Gear Shop's top level. A cadet who has fallen behind gets big ones; one who keeps blasting robots stays ahead.
+  HP picked up heals as much as it adds.
 - The run ends when everyone is down (a downed cadet never bleeds out). The card: YOU LASTED m:ss, the best time on
   this PC for the level type, solo and co-op apart (NEW BEST!), robots destroyed and power-ups; AGAIN, SETUP or MAIN
   MENU. The HUD shows the time in the middle and the robots destroyed. Pause: RESTART, SETTINGS, SURVIVAL SETUP, QUIT.

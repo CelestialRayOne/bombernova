@@ -13,7 +13,8 @@ import { ctx } from '../services';
 import { BASIC_NAMES } from '../strings';
 import { button, chamferFill, chamferStroke, dimmer, drawPanel, formatGold, menuBackdrop, navItem, text } from '../ui';
 
-const BASIC_ICON: Record<BasicUpgrade, string> = { damage: 'icon_damage', hp: 'icon_hp', range: 'icon_range', speed: 'icon_speed', bombs: 'icon_bombs' };
+/** The power-up panels (owner, 2026-12-17: the same pictures as on the floor). */
+const PANEL_PX = 128;
 
 export class WorkshopScene extends Phaser.Scene {
   static readonly KEY = 'Workshop';
@@ -185,7 +186,7 @@ Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } })
       drawPanel(g, x, top, cw, chh, UI.edge, 16);
       const lvl = p.basic[id];
       const max = BASIC[id].max;
-      this.add.image(x + cw / 2, top + Y[0]!, BASIC_ICON[id]).setScale(compact ? 0.9 : 1.3);
+      this.add.image(x + cw / 2, top + Y[0]!, `pw_${id}`).setScale((compact ? 58 : 84) / PANEL_PX);
       text(this, x + cw / 2, top + Y[1]!, BASIC_NAMES[id].toUpperCase(), compact ? 16 : 18, CSS.ink, { title: true }).setOrigin(0.5);
       text(this, x + cw / 2, top + Y[2]!, `Level ${lvl} / ${max}`, compact ? 14 : 16, CSS.dim).setOrigin(0.5);
       const cur = value[id](lvl);
@@ -280,7 +281,7 @@ Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } })
           chamferFill(ig, tx, ty, ts, ts, 8);
           ig.lineStyle(eq ? 3 : 1.5, eq ? UI.magenta : owned ? UI.edge : 0x1c264a, 1);
           chamferStroke(ig, tx, ty, ts, ts, 8);
-          const icon = this.add.image(tx + ts / 2, ty + ts / 2 - (owned ? 0 : 5), `icon_sp_${s}`).setScale((ts * 0.72) / 64);
+          const icon = this.add.image(tx + ts / 2, ty + ts / 2 - (owned ? 0 : 5), `pw_${s}`).setScale((ts * 0.8) / PANEL_PX);
           if (!owned) {
             icon.setTint(0x333a55);
             text(this, tx + ts / 2, ty + ts - 9, `LV ${unlockLevel(s)}`, 11, CSS.mute).setOrigin(0.5);
@@ -311,7 +312,7 @@ Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } })
         chamferFill(ig, x + 10, y, cw - 20, ih, 8);
         ig.lineStyle(eq ? 3 : 1.5, eq ? UI.magenta : owned ? UI.edge : 0x1c264a, 1);
         chamferStroke(ig, x + 10, y, cw - 20, ih, 8);
-        const icon = this.add.image(x + 10 + ih / 2 + 2, y + ih / 2, `icon_sp_${s}`).setScale((ih * 0.8) / 64);
+        const icon = this.add.image(x + 10 + ih / 2 + 2, y + ih / 2, `pw_${s}`).setScale((ih * 0.84) / PANEL_PX);
         if (!owned) icon.setTint(0x333a55);
         text(this, x + ih + 18, y + ih / 2 - 10, SPECIALS[s].name, 16, owned ? CSS.ink : CSS.mute).setOrigin(0, 0.5);
         text(this, x + ih + 18, y + ih / 2 + 10, owned ? (eq ? 'EQUIPPED' : SPECIALS[s].short) : `Boss level ${unlockLevel(s)}`, 12, eq ? CSS.magenta : CSS.dim).setOrigin(0, 0.5);

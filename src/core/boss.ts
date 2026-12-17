@@ -118,13 +118,17 @@ export const BOSS_DEFS: Readonly<Record<BossKind, BossDef>> = {
   },
 };
 
-const BASE_HP = 220;
+/**
+ * A boss's HP before its level and kind. 20% more since flames go on through bombs (owner, 2026-12-17: "buff their HP a
+ * bit"): bombs lined up towards a boss now each reach it, where the first one's flames used to stop at the next bomb.
+ */
+export const BOSS_BASE_HP = 220 * 1.2;
 
 export function createBoss(w: World, kind: BossKind, x: number, y: number, arenaX: number): BossState {
   const def = BOSS_DEFS[kind];
   const idx = w.info.bossIndex;
-  // Bosses grow 5% of base per level (robots use 7%): fights stay around 7 hits at level 10 and ~22 at level 150.
-  const hp = Math.round(BASE_HP * (1 + (w.info.level - 1) * 0.05) * def.hp * (1 + 0.03 * idx));
+  // Bosses grow 5% of base per level (robots use 7%): fights stay around 8 single hits at level 10 and ~26 at level 150.
+  const hp = Math.round(BOSS_BASE_HP * (1 + (w.info.level - 1) * 0.05) * def.hp * (1 + 0.03 * idx));
   return {
     kind, name: bossName(kind), x: x + 0.5, y: y + 0.5, hp, maxHp: hp, phase: 1, action: 'idle', timer: 0, cds: {},
     think: 1.5, vx: 0, vy: 0, gx: x + 0.5, gy: y + 0.5, flash: 0, invulnerable: false, visible: true, contactCd: 0,

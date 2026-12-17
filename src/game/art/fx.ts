@@ -210,20 +210,6 @@ export function paintScrap(ctx: C2D, tier: 0 | 1 | 2, variant: number): void {
   }
 }
 
-export function paintSpecialOrb(ctx: C2D): void {
-  const w = T * 1.2;
-  const c = w / 2;
-  glow(ctx, c, c, c, hex('#ff3fa4'), 0.6);
-  glow(ctx, c, c, c * 0.7, hex('#3ee8ff'), 0.6);
-  ctx.beginPath();
-  ctx.arc(c, c, 32, 0, Math.PI * 2);
-  fillLine(ctx, radial(ctx, c - 10, c - 12, 2, 40, [[0, hex('#ffffff')], [0.5, hex('#c0f6ff')], [1, hex('#4a3aa0')]]), INK, 3);
-  ctx.strokeStyle = 'rgba(255,255,255,0.8)';
-  ctx.lineWidth = 3;
-  ellipse(ctx, c, c, 44, 14, 0.4);
-  ctx.stroke();
-}
-
 // ---- Portal ----
 
 export function paintPortal(ctx: C2D, open: boolean): void {

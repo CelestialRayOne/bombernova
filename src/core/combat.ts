@@ -1,10 +1,11 @@
 // Damage, deaths and drops.
 import { canGoDown, goDown } from './coop';
 import { aiSmarts } from './levels';
-import { brickGold, robotGold, SPECIAL_NUMBERS } from './progress';
+import { BASIC, brickGold, robotGold, SPECIAL_NUMBERS } from './progress';
 import { isSoft, isWall } from './physics';
-import { DROP_CHANCE, dropLevels, SPECIAL_DROP } from './survivalRules';
-import { SPECIAL_IDS } from './types';
+import type { PowerId } from './powers';
+import { DROP_CHANCE, DRY_MAX, SPECIAL_DROP } from './survivalRules';
+import { BASIC_UPGRADES, type BasicUpgrade, SPECIAL_IDS } from './types';
 import type { Dir } from './types';
 import type { DeathKind, Pickup, Player, Robot, World } from './world';
 
@@ -189,21 +190,48 @@ export function killRobot(w: World, r: Robot): void {
 }
 
 /**
- * What a destroyed robot leaves in Survival (owner): now and then a power-up, a campaign upgrade worth more levels as
- * the robots grow, rarely a special. Each extra player brings 50% more (owner).
+ * What a destroyed robot leaves in Survival (owner): power-ups, half the time alone and never three robots in a row
+ * without one (choice); each extra player brings 50% more (owner), so with three or more every robot drops one and
+ * sometimes two. A drop is a campaign upgrade (what it is worth is settled when it is picked up: dropWorth) or, rarely,
+ * a special.
  */
 function survivalDrop(w: World, x: number, y: number): void {
   const st = w.survival!;
-  if (!w.rng.chance(Math.min(1, DROP_CHANCE * (1 + 0.5 * (w.players.length - 1))))) return;
-  const pk = spawnPickup(w, 'power', x, y, 1);
-  if (w.rng.chance(SPECIAL_DROP)) {
-    pk.power = SPECIAL_IDS[w.rng.int(0, SPECIAL_IDS.length - 1)]!;
-    return;
+  const share = DROP_CHANCE * (1 + 0.5 * (w.players.length - 1));
+  let n = Math.floor(share) + (w.rng.chance(share % 1) ? 1 : 0);
+  if (!n && (st.dry ?? 0) >= DRY_MAX) n = 1;
+  st.dry = n ? 0 : (st.dry ?? 0) + 1;
+  // The first on the wreck's own cell, a second one hops out onto an open cell beside it.
+  const spots: [number, number][] = [[x, y]];
+  if (n > 1) {
+    const free = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [x + dx!, y + dy!] as [number, number])
+      .filter(([cx, cy]) => !isWall(w, cx, cy) && !isSoft(w, cx, cy));
+    if (free.length) spots.push(w.rng.pick(free));
   }
-  // Weighted towards damage and HP, which have the most levels (choice).
-  const r = w.rng.next();
-  pk.power = r < 0.32 ? 'up_damage' : r < 0.64 ? 'up_hp' : r < 0.76 ? 'up_range' : r < 0.88 ? 'up_speed' : 'up_bombs';
-  pk.amount = dropLevels(st.level);
+  for (const [k, [sx, sy]] of spots.slice(0, n).entries()) {
+    const power = rollDrop(w);
+    if (!power) continue;
+    const pk = spawnPickup(w, 'power', sx, sy, 0);
+    pk.power = power;
+    if (k > 0) {
+      pk.fromX = x;
+      pk.fromY = y;
+    }
+  }
+}
+
+/** Upgrade drops by kind (choice: towards damage and HP, which have the most levels). */
+const DROP_WEIGHTS: Readonly<Record<BasicUpgrade, number>> = { damage: 0.32, hp: 0.32, range: 0.12, speed: 0.12, bombs: 0.12 };
+
+/**
+ * A drop: 4% a special (any of them); otherwise an upgrade some cadet can still grow (choice: none wasted on an upgrade
+ * everyone has topped out). Null once nobody can grow any more and no special came up.
+ */
+function rollDrop(w: World): PowerId | null {
+  if (w.rng.chance(SPECIAL_DROP)) return SPECIAL_IDS[w.rng.int(0, SPECIAL_IDS.length - 1)]!;
+  const open = BASIC_UPGRADES.filter((u) => w.players.some((p) => (p.ups?.[u] ?? 0) < BASIC[u].max));
+  if (!open.length) return null;
+  return `up_${w.rng.weighted(open, open.map((u) => DROP_WEIGHTS[u]))}`;
 }
 
 /** Push the player back from a point. Distance falls off with distance from the source (owner). */
