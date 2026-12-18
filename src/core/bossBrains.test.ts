@@ -577,18 +577,23 @@ describe('Sludge Titan (level 90)', () => {
     expect(toxic.length ? w.hazards.toxic![8 * w.W + Math.round(x0 + 0.5)] : 0).toBe(1);
   });
 
-  it('every 5 s (3 enraged) a slow homing goo: it slows you 80% for 3 s, and a wall stops it', () => {
+  it('every 5 s (3 enraged) a slow homing goo: it hurts, slows you 80% for 3 s, and a wall stops it', () => {
     const { w, b } = arena(90, 30, 3);
     b.awake = true;
+    w.player.hp = w.player.maxHp = 1e6;
     let flung = 0;
     let slowed = 0;
+    let hurt = 0;
     const ev = run(w, 11, (e) => {
       flung += fxs(e, 'goo').length;
       if (w.player.slowT) slowed = Math.max(slowed, w.player.slowK!);
+      if (fxs(e, 'gooHit').length) hurt = Math.max(hurt, 1e6 - w.player.hp);
     });
     expect(flung).toBeGreaterThanOrEqual(2);
     expect(fxs(ev, 'gooHit').length).toBeGreaterThan(0);
     expect(slowed).toBe(SLUDGE.slow);
+    // A dps check (owner): the goo hurts, harder than a plain bolt.
+    expect(hurt).toBeGreaterThanOrEqual(Math.round(b.power * SLUDGE.dmg));
     // It homes: fired straight at you, it still reaches you after you've moved a few cells.
     expect(SLUDGE.home).toBeGreaterThan(1);
     // A wall in its way: gone.

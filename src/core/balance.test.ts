@@ -2,6 +2,7 @@
 // (basic, or a category of an owned special) should keep meeting robots that take 1-2 hits (walkers) and 2-3 hits
 // (sturdier kinds), survive a fair number of melee hits, and still have things to buy until late in the campaign.
 import { describe, expect, it } from 'vitest';
+import { LEVEL_GOLD } from './brackets';
 import { levelInfo } from './levels';
 import {
   BASIC, basicCost, bossGold, brickGold, CATEGORY_COST, completionGold, defaultProgress, loadoutOf, pickHiddenUpgrade, robotGold,
@@ -21,9 +22,12 @@ describe('balance', () => {
       const w = createLevel(l, loadoutOf(p));
       let hidden = 0;
       for (let i = 0; i < w.hidden.length; i++) if (w.hidden[i] === 1) hidden++;
+      const before = gold;
       gold += hidden * brickGold(l) + completionGold(l, true);
       for (const r of w.robots) gold += robotGold(l, r.kind);
       if (w.info.boss) gold += bossGold(l, w.info.bossIndex);
+      // The testing brackets' table (brackets.ts, owner: MAX10 ...) is exactly what this level pays.
+      expect(LEVEL_GOLD[l - 1], `bracket table, level ${l}`).toBe(gold - before);
       if (w.info.reward) owned = Math.min(4, owned + 1);
       // The level's hidden upgrade (one per level).
       const hid = pickHiddenUpgrade(p, ((l * 7919) % 1000) / 1000);

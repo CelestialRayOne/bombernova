@@ -3,7 +3,7 @@
 import Phaser from 'phaser';
 import { createPlatform, createSaveStore, onVisibilityChange, readSafeArea, webAudio } from './platform';
 import { BASE_HEIGHT, BASE_WIDTH, PAGE_BG, parseFlags } from './game/config';
-import { CHEAT_CODE, cheatWatcher } from './game/cheat';
+import { bracketWatcher, CHEAT_CODE, cheatWatcher } from './game/cheat';
 import { attachNav } from './game/nav';
 import { BattleSetupScene } from './game/scenes/BattleSetupScene';
 import { BootScene } from './game/scenes/BootScene';
@@ -95,6 +95,8 @@ const game = new Phaser.Game({
 // The testing cheat (owner): typed on the main menu. Registered before the menus' own key handling so every letter
 // reaches it, even one a menu uses for moving.
 window.addEventListener('keydown', cheatWatcher(CHEAT_CODE, () => game.scene.isActive('Title'), () => game.events.emit('cheat')), { capture: true });
+// The testing brackets (owner): MAX10, MAX20 ... on the main menu.
+window.addEventListener('keydown', bracketWatcher(() => game.scene.isActive('Title'), (n) => game.events.emit('bracket', n)), { capture: true });
 // Keys and controllers in every menu (the player's own movement, bomb and pause keys work there too).
 attachNav(game, () => ctx().progress.settings.keys);
 

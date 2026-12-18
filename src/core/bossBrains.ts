@@ -1010,7 +1010,8 @@ function layTracks(w: World): void {
 // ---- 9. Sludge Titan -----------------------------------------------------------------------------------------
 
 /** The Sludge Titan: slow and always coming; its trail is toxic for good; homing goo every 5 s (3 enraged). */
-export const SLUDGE = { every: 5, everyRage: 3, v: 2.6, home: 1.6, slow: 0.8, slowT: 3, life: 10 } as const;
+/** `dmg`: the goo's hit, in the boss's power (a plain bolt is 0.8). */
+export const SLUDGE = { every: 5, everyRage: 3, v: 2.6, home: 1.6, slow: 0.8, slowT: 3, life: 10, dmg: 1.2 } as const;
 
 const sludge: Brain = {
   speed: 1.0,
@@ -1020,7 +1021,7 @@ const sludge: Brain = {
       b.timer -= dt;
       if (b.timer <= 0) {
         shoot(w, b, Math.atan2(p.y - b.y, p.x - b.x), SLUDGE.v, 'goo', false, {
-          home: SLUDGE.home, slow: { k: SLUDGE.slow, t: SLUDGE.slowT }, life: SLUDGE.life, radius: 0.3, damage: 0,
+          home: SLUDGE.home, slow: { k: SLUDGE.slow, t: SLUDGE.slowT }, life: SLUDGE.life, radius: 0.3, damage: Math.round(b.power * SLUDGE.dmg),
         });
         fx(w, 'goo', b.x, b.y);
         b.action = 'idle';

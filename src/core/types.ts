@@ -97,6 +97,8 @@ export interface Progress {
   skins: Skins;
   /** The testing cheat is on (owner): the save as it was before, to put back when it is typed again. */
   cheat?: Progress;
+  /** A testing bracket is on (owner, MAX10, MAX20 ...): the save as it was before, put back by MAX0 (brackets.ts). */
+  bracket?: Progress;
 }
 
 /** What the player brings into a level, derived from Progress. */

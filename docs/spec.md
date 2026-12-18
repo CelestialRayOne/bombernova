@@ -339,7 +339,7 @@ Each is drawn as its own animated machine of many parts **(owner: "bosses are th
   **(owner)**. No bolts **(owner)**.
 - **Sludge Titan (90)**: no bolts or stomp **(owner)**. Slowly and always it comes for you, and the cells it leaves
   turn into toxic pools for good, the same as the toxic levels' **(owner: a DPS check)**. Every 5 s (3 enraged) a
-  slow homing goo that a wall stops **(owner)**; it slows you 80% for 3 s **(owner)** (choice: no damage).
+  slow homing goo that a wall stops **(owner)**; it slows you 80% for 3 s and it hurts **(owner)**, half again a plain bolt's hit (choice).
 - **Inferno Core (100)**: only bombs **(owner)**. Every 5 s it scatters ten round you, never on your cell; two are
   remote: once armed (0.8 s) they go off the moment you step into their blast lines (shown in red), otherwise after
   5 s **(owner)**. Every 3 s (2 enraged) it makes a bomb and kicks it at you **(owner)**. Enraged, its bombs leave fire
@@ -692,6 +692,14 @@ levels, pricier than basic upgrades **(owner)**.
   while it was on goes too, its scraps paid back); the progress
   strip says CHEAT ON while it's on. It works in every build for now; before the release, decide whether it stays
   (and that it switches off achievements).
+- Testing brackets **(owner, 2026-12-18)**: typing MAX and a level number on the main menu (MAX10, MAX20 ... MAX150,
+  any number works) makes you a cadet who has just cleared every level up to it: every upgrade gone, the scraps a
+  full clear of each of those levels pays (every robot, every brick hiding scraps, the boss, the first-clear bonus,
+  as the balance test counts it), those levels cleared and the next one open, and every special their bosses give.
+  Choice: each level's hidden upgrade is left to find again (it's an upgrade), and MAX0 puts your own save back (the
+  one from before the first bracket, the cheat's own save if that was on). The number counts once no digit follows
+  for a moment, or at once on Enter. The table of each level's scraps (core/brackets.ts) is checked against the
+  levels by a test.
 
 ## Audio
 

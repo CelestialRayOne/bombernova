@@ -57,6 +57,8 @@ export function sanitizeProgress(raw: unknown): Progress {
   out.skins = sanitizeSkins(raw.skins);
   // The testing cheat (owner): the save from before it, kept whole to put back (one level deep, never nested).
   if (isRecord(raw.cheat) && raw.cheat.version === SAVE_VERSION) out.cheat = sanitizeProgress({ ...raw.cheat, cheat: undefined });
+  // A testing bracket (owner, MAX10 ...): the save from before it, the same way.
+  if (isRecord(raw.bracket) && raw.bracket.version === SAVE_VERSION) out.bracket = sanitizeProgress({ ...raw.bracket, cheat: undefined, bracket: undefined });
   if (isRecord(raw.settings)) {
     const s = raw.settings;
     if (isNum(s.sfx, 0, 1)) out.settings.sfx = s.sfx;

@@ -6,6 +6,7 @@
 // in with its lit bomb and the menu slides in on the left. Typing the testing cheat here (src/game/cheat.ts) opens
 // every level and maxes everything, or puts the save back.
 import Phaser from 'phaser';
+import { applyBracket, goldBy } from '../../core/brackets';
 import { toggleCheat } from '../../core/progress';
 import { registerTitleArt, registerTitleBackdrop } from '../art/textures';
 import { TITLE_LAYOUT } from '../art/titleWorld';
@@ -47,9 +48,24 @@ export class TitleScene extends Phaser.Scene {
       this.scene.restart();
     };
     this.game.events.on('cheat', onCheat);
+    // The testing brackets (owner): a cadet who has just cleared every level up to N, or (MAX0) your own save back.
+    const onBracket = (n: number) => {
+      const done = applyBracket(c.progress, n);
+      if (!done) return;
+      c.commit();
+      c.sfx(n > 0 ? 'powerup' : 'uiClick');
+      const lv = Math.min(150, n);
+      TitleScene.notice = {
+        text: n > 0 ? `BRACKET ${lv}  ·  LEVELS 1-${lv} CLEARED  ·  ${formatGold(goldBy(lv))} SCRAPS  ·  NO UPGRADES` : 'BRACKET OFF  ·  YOUR OWN SAVE IS BACK',
+        until: this.game.loop.time + 4500,
+      };
+      this.scene.restart();
+    };
+    this.game.events.on('bracket', onBracket);
     this.events.once('shutdown', () => {
       this.scale.off('resize', build);
       this.game.events.off('cheat', onCheat);
+      this.game.events.off('bracket', onBracket);
     });
   }
 
@@ -107,7 +123,7 @@ export class TitleScene extends Phaser.Scene {
 
     // Progress strip.
     const owned = p.owned.length;
-    const stats = `${formatGold(p.gold)} scraps   ·   ${p.cleared.length}/150 levels   ·   ${owned}/12 specials${p.cheat ? '   ·   CHEAT ON' : ''}`;
+    const stats = `${formatGold(p.gold)} scraps   ·   ${p.cleared.length}/150 levels   ·   ${owned}/12 specials${p.cheat ? '   ·   CHEAT ON' : ''}${p.bracket ? `   ·   BRACKET ${p.cleared.length}` : ''}`;
     text(this, 20, height - 34, stats, 18, CSS.gold).setDepth(20);
     const note = TitleScene.notice;
     if (note && note.until > this.game.loop.time) {
