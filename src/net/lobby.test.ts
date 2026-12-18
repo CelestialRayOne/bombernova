@@ -99,12 +99,51 @@ describe('online play: the lobby (src/net/lobby.ts)', { timeout: 120_000 }, () =
       expect(l.info!.host).toBe(second);
       expect(l.info!.members.map((m) => m.id)).not.toContain('h');
     }
-    // Silent instead: the next one goes too, after a while.
+    // Silent instead (its connection gone): the last one runs the lobby after a few seconds; the silent one stays
+    // in it a long while, shown as quiet (owner, 2026-12-18: a dropped connection throws nobody out), then goes.
     const third = lobbies.slice(1).find((l) => l.self !== second)!;
     ts.get(second)!.close();
     run(8000);
     expect(third.info!.host).toBe(third.self);
+    expect(third.info!.term).toBe(2);
+    expect(third.info!.members.map((m) => m.id)).toEqual([second, third.self]);
+    expect(third.quiet(second)).toBe(true);
+    run(40_000);
     expect(third.info!.members.map((m) => m.id)).toEqual([third.self]);
+  });
+
+  it('a member lost a while (a frozen window) is asked back in by the lobby, not thrown out; an old host back finds the new one in charge', () => {
+    const ids = ['h', 'x', 'y'];
+    const { net, ts, advance } = network(ids);
+    const now = () => net.time;
+    const lobbies = ids.map((id, k) => new Lobby({ transport: ts.get(id)!, me: { name: id, suit: null }, build: BUILD, code: 'Q', now, host: 'h', ...(k === 0 ? { setup: defaultBattle() } : {}) }));
+    const frozen = new Set<string>();
+    const run = (ms: number) => {
+      const end = net.time + ms;
+      for (let t = Math.floor(net.time) + 1; t <= end; t++) {
+        advance(t);
+        for (const l of lobbies) {
+          if (frozen.has(l.self)) continue;
+          for (const { from, data } of ts.get(l.self)!.poll()) l.receive(from, data);
+          l.tick();
+        }
+      }
+    };
+    run(2000);
+    // The host's window stops for 10 s (what comes in waits): the next who came runs the lobby meanwhile.
+    const next = lobbies[0]!.info!.members[1]!.id;
+    frozen.add('h');
+    run(10_000);
+    expect(lobbies[1]!.info!.host).toBe(next);
+    expect(lobbies[2]!.info!.host).toBe(next);
+    frozen.delete('h');
+    run(3000);
+    for (const l of lobbies) {
+      expect(l.status).toBe('in');
+      expect(l.info!.host).toBe(next);
+      expect(new Set(l.info!.members.map((m) => m.id))).toEqual(new Set(ids));
+    }
+    expect(lobbies[0]!.isHost).toBe(false);
   });
 
   it('START: the same match for everyone, the members in the first seats in the suits they wear, then bots', () => {
@@ -207,5 +246,169 @@ describe('online play: the lobby (src/net/lobby.ts)', { timeout: 120_000 }, () =
     expect(same).toBeGreaterThan(20);
     // Each PC plays its own seat.
     expect(hubs.map((h) => h.match!.mySeat).sort()).toEqual([0, 1, 2]);
+  });
+
+  /** Hubs on a pretend network, each PC's screen ticking (or frozen: no frames, what comes in waits). */
+  function hubsOn(ids: string[], setup = defaultBattle()) {
+    const { net, ts, advance } = network(ids, 35);
+    const now = () => net.time;
+    const hubs = new Map<string, NetHub>();
+    const add = (id: string, hosting: boolean) => {
+      const h = new NetHub(ts.get(id)!, new Lobby({ transport: ts.get(id)!, me: { name: id.toUpperCase(), suit: null }, build: BUILD, code: 'Q', now, host: ids[0], ...(hosting ? { setup } : {}) }), now);
+      hubs.set(id, h);
+      return h;
+    };
+    const frozen = new Set<string>();
+    const streams = new Map(ids.map((id, k) => [id, inputStream(70 + k, 1)]));
+    const last = new Map<string, number>();
+    const run = (ms: number, until?: () => boolean) => {
+      const end = net.time + ms;
+      for (let t = Math.floor(net.time) + 1; t <= end; t++) {
+        advance(t);
+        if (t % 16 !== 0) continue;
+        for (const [id, h] of hubs) {
+          if (frozen.has(id)) continue;
+          const dt = t - (last.get(id) ?? t - 16);
+          last.set(id, t);
+          // The play screen is up when there's a match (it gives the input); the lobby screen otherwise.
+          h.tick(dt, h.match ? () => canonical(streams.get(id)!()[0]!) : undefined);
+        }
+        if (until?.()) return;
+      }
+    };
+    return { net, ts, hubs, add, run, frozen };
+  }
+
+  it("the owner's case: the host's window stops 8 s (another tab in front); the guest waits for it (two can't tell who's cut off); back, the match goes on", () => {
+    const setup = defaultBattle();
+    setup.slots = setup.slots.map((s, i) => ({ ...s, kind: i < 2 ? 'player' : 'empty' }));
+    const w = hubsOn(['h', 'g'], setup);
+    const host = w.add('h', true);
+    const guest = w.add('g', false);
+    w.run(2500);
+    host.lobby.start(9);
+    w.run(4000);
+    w.frozen.add('h');
+    w.run(8000);
+    // Waiting, and saying so (the host's PC can't be heard).
+    const st = guest.match!.stats();
+    expect(st.waitingFor).toEqual(['h']);
+    expect(st.goesOnIn).toBeGreaterThan(0);
+    expect(guest.match!.session.isHost).toBe(false);
+    w.frozen.delete('h');
+    w.run(5000);
+    for (const h of [host, guest]) {
+      expect(h.match!.session.host).toBe('h');
+      expect(h.match!.session.term).toBe(0);
+      expect(h.match!.session.getStats().waitingFor).toEqual([]);
+      expect(h.match!.world.players.every((p) => !p.bot)).toBe(true);
+      expect(h.lobby.info!.members.length).toBe(2);
+    }
+    expect(Math.abs(host.match!.stats().frame - guest.match!.stats().frame)).toBeLessThan(8);
+  });
+
+  it("the host's window stops longer (gone, it seems): the guest takes over, the host's cadet waits for it; back, it's the same match, its own cadet, nobody a bot", () => {
+    const setup = defaultBattle();
+    setup.slots = setup.slots.map((s, i) => ({ ...s, kind: i < 2 ? 'player' : 'empty' }));
+    const w = hubsOn(['h', 'g'], setup);
+    const host = w.add('h', true);
+    const guest = w.add('g', false);
+    w.run(2500);
+    expect(guest.lobby.info?.members.length).toBe(2);
+    host.lobby.start(9);
+    w.run(4000);
+    expect(host.match && guest.match).toBeTruthy();
+    // The host's tab goes to the back (its frames stop) for 20 s.
+    w.frozen.add('h');
+    w.run(20_000);
+    // The guest waited a good while, then played on with the host's cadet standing, waiting: no bot. It hosts now.
+    const gs = guest.match!.session;
+    expect(gs.isHost).toBe(true);
+    expect(gs.getStats().away).toEqual(['h']);
+    expect(guest.match!.world.players.every((p) => !p.bot)).toBe(true);
+    expect(guest.lobby.isHost).toBe(true);
+    // Back: the old host finds the new one in charge, takes its game, and plays its own cadet again.
+    w.frozen.delete('h');
+    w.run(6000);
+    for (const h of [host, guest]) {
+      expect(h.match).toBeTruthy();
+      expect(h.match!.session.ended).toBe(false);
+      expect(h.match!.session.host).toBe('g');
+      expect(h.match!.session.getStats().away).toEqual([]);
+      expect(h.match!.session.takeovers()).toEqual([]);
+      expect(h.match!.world.players.every((p) => !p.bot)).toBe(true);
+      expect(h.lobby.status).toBe('in');
+      expect(h.lobby.info!.host).toBe('g');
+      expect(h.lobby.info!.members.map((m) => m.id).sort()).toEqual(['g', 'h']);
+    }
+    expect(host.match!.mySeat).toBe(0);
+    expect(guest.match!.mySeat).toBe(1);
+    w.run(5000);
+    const a = host.match!.session.finalChecks();
+    let same = 0;
+    for (const [f, x] of guest.match!.session.finalChecks()) if (a.has(f)) {
+      expect(x, `frame ${f}`).toBe(a.get(f));
+      same++;
+    }
+    expect(same).toBeGreaterThan(5);
+  });
+
+  it('someone joins the lobby while a match is on: they go straight into it (watching), and play from its next round', () => {
+    const setup = defaultBattle();
+    setup.slots = setup.slots.map((s, i) => ({ ...s, kind: i < 2 ? 'player' : i < 3 ? 'bot' : 'empty', bot: 'easy' }));
+    const w = hubsOn(['h', 'g', 'late'], setup);
+    const host = w.add('h', true);
+    const guest = w.add('g', false);
+    w.run(2500);
+    host.lobby.start(10);
+    w.run(3000);
+    // In comes someone new: the lobby says a match is on; they ask in (as the online screen does by itself).
+    const late = w.add('late', false);
+    w.run(2000);
+    expect(late.lobby.info?.playing).toBe(true);
+    late.joinMatch();
+    w.run(3000);
+    expect(late.match).toBeTruthy();
+    expect(late.match!.mySeat).toBe(-1);
+    expect(late.match!.seatComing).toBe(true);
+    const seat = host.match!.session.seatAhead('late');
+    expect(seat).toBe(2);
+    // The next round: a cadet of theirs in the bot's seat, on every PC.
+    const round = host.match!.match.round;
+    w.run(240_000, () => [host, guest, late].every((h) => h.match!.match.round > round && h.match!.game.state.phase === 'play'));
+    for (const h of [host, guest, late]) {
+      expect(h.match!.match.seats[2]!.bot).toBeNull();
+      expect(h.match!.match.seats[2]!.label).toBe('LATE');
+    }
+    expect(late.match!.mySeat).toBe(2);
+  });
+
+  it('the host leaves the match (back to the lobby): it goes on for the others, run by the next host; the old host can join it again', () => {
+    const setup = defaultBattle();
+    setup.slots = setup.slots.map((s, i) => ({ ...s, kind: i < 3 ? 'player' : 'empty' }));
+    const w = hubsOn(['h', 'g', 'k'], setup);
+    const host = w.add('h', true);
+    const g = w.add('g', false);
+    const k = w.add('k', false);
+    w.run(2500);
+    host.lobby.start(11);
+    w.run(3000);
+    host.endMatch();
+    w.run(3000);
+    // The match goes on, hosted by the next in line, who runs the lobby now; it still says a match is on.
+    const next = g.match!.session.host;
+    expect(next).not.toBe('h');
+    expect(k.match!.session.host).toBe(next);
+    for (const h of [host, g, k]) {
+      expect(h.lobby.info!.host).toBe(next);
+      expect(h.lobby.info!.playing).toBe(true);
+    }
+    expect(host.leftMatch).toBe(true);
+    expect(g.match!.session.takeovers().map((t) => t.seat)).toEqual([0]);
+    // Back in: its own seat again from the next round (a bot has it meanwhile).
+    host.joinMatch();
+    w.run(3000);
+    expect(host.match).toBeTruthy();
+    expect(g.match!.session.seatAhead('h')).toBe(0);
   });
 });

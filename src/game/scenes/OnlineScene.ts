@@ -16,7 +16,7 @@ import { CSS, UI } from '../config';
 import { NavLayer } from '../nav';
 import { header } from '../screens';
 import { ctx } from '../services';
-import { button, drawPanel, menuBackdrop, text } from '../ui';
+import { type Button, button, dimmer, drawPanel, menuBackdrop, text } from '../ui';
 import { type Row, selector, slider } from '../widgets';
 import { roundsName, TEAM_CSS, TEAM_NAMES, timeName } from './BattleSetupScene';
 import type { PlayData } from './PlayScene';
@@ -56,12 +56,19 @@ const JOIN_ERRORS: Record<string, string> = {
   full: 'That lobby is full.',
   version: 'That lobby runs another version of the game: update to play together.',
   failed: "Steam couldn't do it just now: try again.",
+  taken: "Couldn't find a free lobby code just now: try again.",
   'no-steam': 'Steam is not running.',
 };
 
+/** Letters and digits that can't be mistaken for one another (no O and 0, no I and 1). */
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_LEN = 6;
+/** Tries at a lobby code nobody else's lobby has (Steam says when one is taken). */
+const CODE_TRIES = 6;
+/** Asking to be let into the match that's on, again this often until the host's game comes (ms). */
+const JOIN_AGAIN = 3000;
 
+/** A random lobby code (Steam makes sure no other open lobby has it: electron/steamNet.cts). */
 function newCode(): string {
   let s = '';
   for (let i = 0; i < CODE_LEN; i++) s += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
@@ -83,9 +90,10 @@ export function onlineSlots(setup: BattleSetup, members: number): BattleSetup {
 export class OnlineScene extends Phaser.Scene {
   static readonly KEY = 'Online';
   private data0: OnlineData = {};
-  private shownRev = -1;
   private shownStatus = '';
   private pingTexts = new Map<string, Phaser.GameObjects.Text>();
+  /** When we last asked to be let into the match that's on. */
+  private askedAt = -Infinity;
 
   constructor() {
     super(OnlineScene.KEY);
@@ -113,8 +121,8 @@ export class OnlineScene extends Phaser.Scene {
     }
     const hub = c.net;
     if (hub && hub.lobby.status !== 'left') {
-      // A match on: straight to it (back from a menu, or it started while this screen was coming up).
-      if (hub.match && !hub.match.over && hub.match.mySeat >= 0) {
+      // A match on: straight to it (back from a menu, or it started or let us in while this screen was coming up).
+      if (hub.match && !hub.match.over && !hub.match.session.ended) {
         this.scene.start('Play', { level: 1, online: true } satisfies PlayData);
         return;
       }
@@ -153,16 +161,36 @@ export class OnlineScene extends Phaser.Scene {
       this.scene.restart({ note } satisfies OnlineData);
       return;
     }
-    const status = `${l.status}:${l.info?.rev ?? -1}:${l.info?.host ?? ''}`;
-    if (status !== this.shownStatus && this.shownStatus !== '' && !(l.isHost && l.info && l.info.rev === this.shownRev)) {
+    // A match on that we're not in: someone new goes straight in (owner, 2026-12-18: nobody waits a match out); one
+    // who left it can go back in with JOIN THE MATCH. Asked again now and then until the host's game comes.
+    if (l.status === 'in' && l.info?.playing && !hub.match && !l.isHost) {
+      const t = performance.now();
+      if (!hub.joining && !hub.leftMatch) this.joinMatch(hub);
+      else if (hub.joining && t - this.askedAt > JOIN_AGAIN) this.joinMatch(hub);
+    } else if (hub.joining && !l.info?.playing) hub.joining = false;
+    // Anything shown changed (the host's own edits note the new state themselves: no redraw under the cursor).
+    const status = this.statusKey(hub);
+    if (status !== this.shownStatus && this.shownStatus !== '') {
       this.scene.restart(this.data0);
       return;
     }
-    // Pings change all the time: written in place.
+    // Pings change all the time: written in place (and who can't be heard just now).
     for (const [id, t] of this.pingTexts) {
       const p = l.pings.get(id);
-      t.setText(p === undefined ? '' : `${Math.round(p)} MS`).setColor(p === undefined ? CSS.mute : p > 200 ? CSS.red : p > 110 ? CSS.gold : CSS.lime);
+      if (l.quiet(id)) t.setText('CONNECTION LOST').setColor(CSS.red);
+      else t.setText(p === undefined ? '' : `${Math.round(p)} MS`).setColor(p === undefined ? CSS.mute : p > 200 ? CSS.red : p > 110 ? CSS.gold : CSS.lime);
     }
+  }
+
+  /** What the lobby screen shows, in a word: it is drawn again when this changes. */
+  private statusKey(hub: NetHub): string {
+    const l = hub.lobby;
+    return `${l.status}:${l.info?.rev ?? -1}:${l.info?.host ?? ''}|${l.info?.playing ?? false}:${!!hub.match}:${hub.joining}:${hub.leftMatch}`;
+  }
+
+  private joinMatch(hub: NetHub): void {
+    this.askedAt = performance.now();
+    hub.joinMatch();
   }
 
   private back(): void {
@@ -215,7 +243,6 @@ export class OnlineScene extends Phaser.Scene {
       ...(hosting ? { setup: c.progress.modes.battle, quick } : {}),
     });
     const hub = new NetHub(r.transport, lobby, now);
-    hub.onPlaying = (on) => c.steam?.setOpen(!on);
     hub.keepAlive();
     c.net = hub;
     this.scene.restart({ ...(quick && hosting ? { quickLeft: QUICK_WAIT } : {}) } satisfies OnlineData);
@@ -241,8 +268,16 @@ export class OnlineScene extends Phaser.Scene {
           return;
         }
       }
-      this.steamHub(await link.host(newCode(), buildId(), true), true, true);
+      this.steamHub(await this.hostSteam(true), true, true);
     });
+  }
+
+  /** A new Steam lobby with a code of its own (another lobby has it: a new code). */
+  private async hostSteam(quick: boolean): Promise<Awaited<ReturnType<NonNullable<ReturnType<typeof ctx>['steam']>['host']>>> {
+    const link = ctx().steam!;
+    let r = await link.host(newCode(), buildId(), quick);
+    for (let k = 1; k < CODE_TRIES && r.join.error === 'taken'; k++) r = await link.host(newCode(), buildId(), quick);
+    return r;
   }
 
   // ---- First screen: host or join ----
@@ -281,7 +316,7 @@ export class OnlineScene extends Phaser.Scene {
     const link = c.steam;
     if (link) {
       this.scene.restart({ busy: hosting ? 'MAKING A LOBBY...' : 'LOOKING FOR THE LOBBY...' } satisfies OnlineData);
-      void (hosting ? link.host(code, buildId()) : link.join(code, buildId())).then((r) => this.steamHub(r, hosting));
+      void (hosting ? this.hostSteam(false) : link.join(code, buildId())).then((r) => this.steamHub(r, hosting));
       return;
     }
     const id = `local-${Math.random().toString(36).slice(2, 10)}`;
@@ -323,24 +358,92 @@ export class OnlineScene extends Phaser.Scene {
       if (code.length === CODE_LEN) this.connect(code, false);
     };
     const join = button(this, width / 2, top + 200, 300, 56, 'JOIN', go, { navId: 'go' });
-    text(this, width / 2, top + 250, 'Letters and digits; Backspace to correct.', 14, CSS.dim).setOrigin(0.5);
+    const hint = ['The 6 letters and digits your friend sees in their lobby.', 'Backspace corrects; Ctrl+V pastes a copied code.'].join('\n');
+    text(this, width / 2, top + 250, hint, 14, CSS.dim, { style: { align: 'center' } }).setOrigin(0.5, 0);
+    // Codes never have O, 0, I or 1 (they'd be mistaken for one another): typed or pasted, they mean Q and J.
+    const fit = (ch: string): string => (CODE_CHARS.includes(ch) ? ch : ch === 'O' || ch === '0' ? 'Q' : ch === 'I' || ch === '1' ? 'J' : '');
     const kd = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') return;
       const k = e.key.toUpperCase();
       if (k === 'BACKSPACE') code = code.slice(0, -1);
       else if (k === 'ENTER') go();
       else if (k === 'ESCAPE') back();
-      else if (k.length === 1 && CODE_CHARS.includes(k) && code.length < CODE_LEN) code += k;
-      else if (k.length === 1 && (k === 'O' || k === '0' || k === 'I' || k === '1') && code.length < CODE_LEN) code += k === 'O' || k === '0' ? 'Q' : 'J';
+      else if (k.length === 1 && fit(k) && code.length < CODE_LEN) code += fit(k);
       else return;
       e.preventDefault();
       draw();
     };
+    const paste = (e: ClipboardEvent) => {
+      const got = [...(e.clipboardData?.getData('text') ?? '').toUpperCase()].map(fit).join('');
+      if (!got) return;
+      e.preventDefault();
+      code = got.slice(0, CODE_LEN);
+      draw();
+    };
     window.addEventListener('keydown', kd);
-    this.events.once('shutdown', () => window.removeEventListener('keydown', kd));
+    window.addEventListener('paste', paste);
+    this.events.once('shutdown', () => {
+      window.removeEventListener('keydown', kd);
+      window.removeEventListener('paste', paste);
+    });
     layer.initial(join.nav);
   }
 
   // ---- The lobby ----
+
+  /**
+   * The lobby code, big and clear at the top (owner, 2026-12-18: make it obvious for players), with COPY, and where
+   * friends type it in. Returns its bottom edge and the COPY button.
+   */
+  private codeBanner(code: string, top: number): { bottom: number; copy: Button } {
+    const { width, height } = this.scale;
+    const compact = height < 640;
+    const bh = compact ? 62 : 82;
+    const bw = Math.min(780, width - 40);
+    const bx = (width - bw) / 2;
+    const g = this.add.graphics();
+    drawPanel(g, bx, top, bw, bh, UI.gold, 16, UI.panel, 0.96);
+    const mid = top + bh / 2;
+    text(this, bx + 22, mid - (compact ? 10 : 13), 'LOBBY CODE', compact ? 15 : 18, CSS.gold, { title: true }).setOrigin(0, 0.5);
+    text(this, bx + 22, mid + (compact ? 11 : 15), 'Friends type it in JOIN WITH A CODE', compact ? 11 : 13, CSS.dim).setOrigin(0, 0.5);
+    const shown = text(this, bx + bw * 0.56, mid + 1, code.split('').join(' '), compact ? 36 : 50, CSS.ink, { title: true }).setOrigin(0.5);
+    // A slow shimmer on it, so the eye goes there first.
+    this.tweens.add({ targets: shown, alpha: 0.78, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    const copy: Button = button(this, bx + bw - 86, mid, 140, compact ? 38 : 46, 'COPY', () => {
+      const done = (ok: boolean) => {
+        copy.setText(ok ? 'COPIED!' : 'COPY');
+        if (ok) this.time.delayedCall(1600, () => copy.root.active && copy.setText('COPY'));
+      };
+      const cb = (navigator as Navigator & { clipboard?: Clipboard }).clipboard;
+      if (!cb) return done(false);
+      void cb.writeText(code).then(() => done(true), () => done(false));
+    }, { navId: 'copy', size: 17 });
+    return { bottom: top + bh, copy };
+  }
+
+  /** Starting with nobody else in: a word first (owner, 2026-12-18: the host starts once people have joined). */
+  private confirmAlone(start: () => void): void {
+    const { width, height } = this.scale;
+    const cont = this.add.container(0, 0).setDepth(200);
+    cont.add(dimmer(this, 0.72));
+    const pw = Math.min(560, width - 40);
+    const ph = 230;
+    const g = this.add.graphics();
+    drawPanel(g, (width - pw) / 2, (height - ph) / 2, pw, ph, UI.gold, 20);
+    cont.add(g);
+    cont.add(text(this, width / 2, height / 2 - 72, 'NOBODY HAS JOINED YET', 26, CSS.gold, { title: true }).setOrigin(0.5));
+    const why = ['Start with just you and the bots?', "Anyone who joins later takes a bot's place from the next round."].join('\n');
+    cont.add(text(this, width / 2, height / 2 - 24, why, 15, CSS.dim, { style: { align: 'center', wordWrap: { width: pw - 50 } } }).setOrigin(0.5));
+    const close = () => cont.destroy();
+    const layer = NavLayer.modal(this, cont, { back: close });
+    const wait = button(this, width / 2 - 125, height / 2 + 62, 220, 52, 'WAIT FOR PLAYERS', close, { size: 16 });
+    const go = button(this, width / 2 + 125, height / 2 + 62, 220, 52, 'START WITH BOTS', () => {
+      close();
+      start();
+    }, { size: 16 });
+    cont.add([wait.root, go.root]);
+    layer.initial(wait.nav);
+  }
 
   private lobbyView(hub: NetHub): void {
     const c = ctx();
@@ -348,30 +451,30 @@ export class OnlineScene extends Phaser.Scene {
     const back = () => this.back();
     const layer = new NavLayer(this, { back });
     const { width, height } = this.scale;
+    this.shownStatus = this.statusKey(hub);
     if (l.status === 'joining' || !l.info) {
       header(this, 'JOINING...', back, 'LOOKING FOR THE LOBBY');
       const t = text(this, width / 2, height / 2, 'Waiting for the host...', 22, CSS.dim, { title: true }).setOrigin(0.5);
       this.tweens.add({ targets: t, alpha: 0.4, duration: 700, yoyo: true, repeat: -1 });
-      this.shownStatus = `${l.status}:${l.info?.rev ?? -1}:${l.info?.host ?? ''}`;
       return;
     }
     const info = l.info;
-    this.shownStatus = `${l.status}:${info.rev}:${info.host}`;
-    this.shownRev = info.rev;
     const host = l.isHost;
+    const hostName = info.members.find((m) => m.id === info.host)?.name ?? 'THE HOST';
     // A Quick Match lobby's host (after a match too, or having just taken over as host) counts down to its start.
     if (host && info.quick && !info.playing && this.data0.quickLeft === undefined) this.data0.quickLeft = QUICK_WAIT;
-    const top = header(this, info.quick ? 'QUICK MATCH' : 'ONLINE BATTLE', back, info.quick
-      ? 'RANDOM PLAYERS ON STEAM'
-      : `LOBBY CODE  ${info.code}${host ? '  ·  YOU ARE THE HOST' : ''}`);
+    const head = header(this, info.quick ? 'QUICK MATCH' : 'ONLINE BATTLE', back, info.quick
+      ? `RANDOM PLAYERS ON STEAM${host ? '  ·  YOU ARE THE HOST' : ''}`
+      : host ? 'YOU ARE THE HOST' : `${hostName}'S LOBBY`);
+    const banner = this.codeBanner(info.code, head);
+    const top = banner.bottom + 8;
     const setup = structuredClone(info.setup);
     const members = info.members.length;
     const eff = onlineSlots(setup, members);
     const push = () => {
       if (!host) return;
       l.setSetup(setup);
-      this.shownRev = l.info!.rev;
-      this.shownStatus = `${l.status}:${l.info!.rev}:${l.info!.host}`;
+      this.shownStatus = this.statusKey(hub);
       // The host keeps these rules for next time.
       c.progress.modes.battle = { ...structuredClone(setup), slots: c.progress.modes.battle.slots.map((s, i) => (i === 0 ? s : setup.slots[i] ?? s)) };
       c.commit();
@@ -382,8 +485,8 @@ export class OnlineScene extends Phaser.Scene {
     const x0 = (width - avail) / 2;
     const wS = Math.round(avail * 0.52);
     const wR = avail - wS - gap;
-    const ph = Math.min(460, height - top - 104);
-    const py = top + 6;
+    const ph = Math.min(430, height - top - 100);
+    const py = top;
     const panel = (x: number, w: number, title: string, accent: number) => {
       const g = this.add.graphics();
       drawPanel(g, x, py, w, ph, accent, 18, UI.panel, 0.92);
@@ -476,36 +579,63 @@ export class OnlineScene extends Phaser.Scene {
 
     // ---- Start ----
     const problem = battleProblem(eff);
-    const by = Math.min(height - 34, py + ph + 64);
+    const by = Math.min(height - 34, py + ph + 62);
     const bots = eff.slots.filter((s) => s.kind === 'bot').length;
-    const line = info.playing
-      ? 'A match is on: you play in the next one.'
-      : problem ?? `${members} ${members === 1 ? 'player' : 'players'}${bots ? ` and ${bots} ${bots === 1 ? 'bot' : 'bots'}` : ''}  ·  ${roundsName(setup.firstTo).toLowerCase()}`;
+    const lineY = py + ph + 20;
     // Steam: invite friends (Steam's own invite window), whoever you are in the lobby.
     const steam = !!c.steam;
     if (steam) button(this, width - 150, by, 220, 50, 'INVITE FRIENDS', () => c.steam?.invite(), { navId: 'invite', size: 16 });
+    const say = (s: string, color: string, pulse = false) => {
+      const t = text(this, width / 2, lineY, s, 16, color, { title: true }).setOrigin(0.5);
+      if (pulse) this.tweens.add({ targets: t, alpha: 0.45, duration: 750, yoyo: true, repeat: -1 });
+      return t;
+    };
+    // A match is on, and we're not in it: in we go (someone new does at once), or JOIN THE MATCH (one who left it).
+    if (info.playing && !hub.match) {
+      if (hub.joining) say('JOINING THE MATCH...', CSS.gold, true);
+      else {
+        say('A MATCH IS ON: JOIN IT AND PLAY FROM ITS NEXT ROUND', CSS.gold);
+        const join = button(this, width / 2, by, 320, 54, 'JOIN THE MATCH', () => {
+          c.sfx('uiClick');
+          this.joinMatch(hub);
+          this.scene.restart(this.data0);
+        }, { navId: 'joinMatch' });
+        layer.initial(join.nav);
+      }
+      return;
+    }
     if (info.quick && !info.playing) {
       // Quick Match: it starts by itself (owner: bots fill the empty seats after a while; WAIT LONGER for people).
       if (host) {
-        this.quickText = text(this, width / 2, py + ph + 18, this.quickLine(), 15, CSS.gold).setOrigin(0.5);
+        this.quickText = text(this, width / 2, lineY, this.quickLine(), 15, CSS.gold).setOrigin(0.5);
         const now = button(this, width / 2 - 160, by, 280, 54, 'START NOW', () => this.startQuick(), { navId: 'start' });
         button(this, width / 2 + 150, by, 260, 54, 'WAIT LONGER', () => {
           this.data0.quickLeft = (this.data0.quickLeft ?? 0) + QUICK_MORE;
           this.quickText?.setText(this.quickLine());
         }, { navId: 'wait' });
         layer.initial(now.nav);
-      } else text(this, width / 2, py + ph + 18, 'Starting soon: bots fill the empty seats.', 15, CSS.dim).setOrigin(0.5);
+      } else say('STARTING SOON: BOTS FILL THE EMPTY SEATS', CSS.dim);
       return;
     }
-    text(this, width / 2, py + ph + 18, host ? line : info.playing ? line : `${line}  ·  waiting for the host to start`, 15, problem ? CSS.red : CSS.dim).setOrigin(0.5);
-    if (host) {
-      const start = button(this, width / 2, by, 300, 54, 'START BATTLE', () => {
-        if (battleProblem(onlineSlots(l.info!.setup, l.info!.members.length))) return;
-        c.sfx('uiClick');
-        l.start();
-      }, { navId: 'start' });
-      start.setEnabled(!problem && !info.playing);
-      layer.initial(problem ? firstNav?.nav ?? null : start.nav);
-    } else if (firstNav) layer.initial(firstNav.nav);
+    if (!host) {
+      // Waiting for the host (owner, 2026-12-18: people join, the host starts when everyone's in).
+      say(`WAITING FOR ${hostName} TO START THE MATCH...`, CSS.dim, true);
+      // Keys start on COPY (a stray press never leaves the lobby).
+      layer.initial(banner.copy.nav);
+      return;
+    }
+    const alone = members === 1;
+    if (problem) say(alone ? 'WAITING FOR PLAYERS TO JOIN...  (OR ADD A BOT TO PLAY NOW)' : problem.toUpperCase(), alone ? CSS.gold : CSS.red, alone);
+    else if (alone) say('WAITING FOR PLAYERS TO JOIN...', CSS.gold, true);
+    else say(`${members} PLAYERS${bots ? ` AND ${bots} ${bots === 1 ? 'BOT' : 'BOTS'}` : ''}  ·  ${roundsName(setup.firstTo)}  ·  START WHEN EVERYONE IS IN`, CSS.lime);
+    const go = () => {
+      if (battleProblem(onlineSlots(l.info!.setup, l.info!.members.length))) return;
+      c.sfx('uiClick');
+      l.start();
+    };
+    // Never the button a key lands on first: a stray press must not start the match before anyone is in.
+    const start = button(this, width / 2, by, 300, 54, 'START BATTLE', () => (l.info!.members.length === 1 ? this.confirmAlone(go) : go()), { navId: 'start' });
+    start.setEnabled(!problem);
+    layer.initial(firstNav?.nav ?? banner.copy.nav);
   }
 }

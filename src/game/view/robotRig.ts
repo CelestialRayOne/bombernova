@@ -486,7 +486,8 @@ export class RobotRig {
     t.base = this.base;
     t.root.setPosition(this.root.x + (Math.random() - 0.5) * 1.2, this.root.y).setDepth(this.root.depth + 0.01);
     t.update({
-      dir: r.dir, moving: walking, anim: r.anim, kick: r.state === 'attack' ? Math.max(0.001, 0.3 * (1 - a)) : 0,
+      // Its kick lands as the swing hits (the leg fully out at the end of the wind-up), then follows through.
+      dir: r.dir, moving: walking, anim: r.anim, kick: 0, ...(r.state === 'attack' ? { kickK: 0.42 * a } : {}),
       flash: r.flash, ghost: false, dead: false, deadT: 0, won: false, wonT: 0, time,
     });
     const aura = this.p.aura!;

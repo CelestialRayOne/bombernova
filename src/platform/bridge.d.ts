@@ -24,7 +24,7 @@ export interface SteamInfo {
 /** How joining or hosting a Steam lobby went (electron/steamNet.cts). */
 export interface NetJoin {
   ok: boolean;
-  error?: 'no-steam' | 'none' | 'full' | 'version' | 'failed';
+  error?: 'no-steam' | 'none' | 'full' | 'version' | 'failed' | 'taken';
   lobby?: string;
   /** This player's Steam ID, the lobby's owner and its code. */
   self?: string;

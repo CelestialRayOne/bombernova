@@ -14,8 +14,14 @@ import type { Transport } from './transport';
 export const MSG_LOBBY = 3;
 /** Battle's seats. */
 export const LOBBY_MAX = 8;
-/** A member silent this long has gone (ms; pings keep everyone heard). */
-const LOBBY_TIMEOUT = 6000;
+/**
+ * A member silent this long has gone from the lobby (ms; pings keep everyone heard). Long (owner, 2026-12-18: a
+ * frozen window or a dropped connection mustn't throw anyone out): Steam says at once when someone really leaves.
+ * Never while a match is on for them (the match waits for them instead).
+ */
+const LOBBY_TIMEOUT = 45_000;
+/** The host silent this long (no match on): the next member runs the lobby. */
+const HOST_TIMEOUT = 6000;
 const PING_EVERY = 1000;
 const HELLO_EVERY = 1000;
 
@@ -29,11 +35,13 @@ export interface Member {
 export interface LobbyInfo {
   code: string;
   host: PeerId;
+  /** Counts the hosts (the one who takes over from one gone starts the next): the newer one's word wins. */
+  term: number;
   /** Everyone in, in the order they came, the host first: seats fill in this order, and hosts take over in it. */
   members: Member[];
   /** The host's Battle rules; slots past the members' are bots or empty, as the host sets them. */
   setup: BattleSetup;
-  /** A match is on (whoever comes now plays in the next one). */
+  /** A match is on: whoever comes now joins it, and plays from its next round. */
   playing: boolean;
   /** Quick Match: random players; it starts by itself, bots in the empty seats (owner). */
   quick: boolean;
@@ -52,6 +60,8 @@ export type Refusal = 'version' | 'full';
 
 type Msg =
   | { t: 'hello'; name: string; suit: number | null; build: string }
+  /** A member asks the host to let them into the match that's on. */
+  | { t: 'join' }
   | { t: 'info'; info: LobbyInfo }
   | { t: 'refuse'; why: Refusal }
   | { t: 'bye' }
@@ -97,7 +107,8 @@ function parseInfo(v: unknown): LobbyInfo | null {
   // The rules go through the same checks a save does.
   const setup = sanitizeModes({ battle: v.setup }).battle;
   if (typeof v.rev !== 'number' || !Number.isFinite(v.rev)) return null;
-  return { code: v.code, host: v.host, members, setup, playing: v.playing === true, quick: v.quick === true, rev: v.rev };
+  const term = typeof v.term === 'number' && Number.isInteger(v.term) && v.term >= 0 ? v.term : 0;
+  return { code: v.code, host: v.host, term, members, setup, playing: v.playing === true, quick: v.quick === true, rev: v.rev };
 }
 
 function parseStart(v: unknown): StartInfo | null {
@@ -144,6 +155,8 @@ function parse(buf: Uint8Array): Msg | null {
       return raw.why === 'version' || raw.why === 'full' ? { t: 'refuse', why: raw.why } : null;
     case 'bye':
       return { t: 'bye' };
+    case 'join':
+      return { t: 'join' };
     case 'start': {
       const start = parseStart(raw.start);
       return start ? { t: 'start', start } : null;
@@ -180,6 +193,12 @@ export class Lobby {
   readonly pings = new Map<PeerId, number>();
   /** The host started a match (every member, the host included). */
   onStart?: (s: StartInfo) => void;
+  /** The host: a member asks to be let into the match that's on. */
+  onJoinAsk?: (id: PeerId, who: Member) => void;
+  /** A member said goodbye (left on purpose). */
+  onBye?: (id: PeerId) => void;
+  /** Whether this PC is in the match that's on (its members aren't timed out by the lobby: the match waits). */
+  inMatch?: (id: PeerId) => boolean;
   private readonly t: Transport;
   private readonly me: { name: string; suit: number | null };
   private readonly build: string;
@@ -197,7 +216,7 @@ export class Lobby {
     this.now = o.now;
     this.hostHint = o.host ?? null;
     if (o.setup) {
-      this.info = { code: o.code, host: this.self, members: [{ id: this.self, ...this.me }], setup: structuredClone(o.setup), playing: false, quick: !!o.quick, rev: 1 };
+      this.info = { code: o.code, host: this.self, term: 0, members: [{ id: this.self, ...this.me }], setup: structuredClone(o.setup), playing: false, quick: !!o.quick, rev: 1 };
       this.status = 'in';
     }
   }
@@ -218,19 +237,36 @@ export class Lobby {
         return;
       case 'info': {
         // Only a host's own word about its lobby: while joining, the host we asked (or the first to answer us);
-        // once in, the host we know (after a host leaves, the next member in line, who then speaks for it).
+        // once in, our host's next word, or a newer host's (one who took over from a host gone quiet or gone).
         if (m.info.host !== from) return;
-        if (this.status === 'joining' ? this.hostHint !== null && from !== this.hostHint : from !== this.info?.host) return;
+        const mine = this.info;
+        if (this.status === 'joining' && this.hostHint !== null && from !== this.hostHint && !(mine && m.info.term > mine.term)) return;
+        if (mine && this.status !== 'joining') {
+          // Only someone in our lobby can be its host (one who took over from a host gone).
+          if (!mine.members.some((x) => x.id === from) || m.info.term < mine.term) return;
+          if (m.info.term === mine.term && from !== mine.host) {
+            // Two took over at once: the one who came first is host.
+            const order = mine.members.map((x) => x.id);
+            if (order.indexOf(from) > order.indexOf(mine.host) && order.indexOf(mine.host) >= 0) return;
+          }
+          if (m.info.term === mine.term && from === mine.host && m.info.rev < mine.rev) return;
+        }
         if (!m.info.members.some((x) => x.id === this.self)) {
-          // Not (or no longer) in it.
-          if (this.status === 'in') this.status = 'left';
+          // Not in it (any more: the host lost us for a while): ask to come back in, as we came.
+          if (this.status === 'in') {
+            this.status = 'joining';
+            this.hostHint = from;
+            this.lastHello = -Infinity;
+          }
           return;
         }
-        if (this.info && m.info.host === this.info.host && m.info.rev < this.info.rev) return;
         this.info = m.info;
         this.status = 'in';
         return;
       }
+      case 'join':
+        if (this.isHost && this.info!.members.some((x) => x.id === from)) this.onJoinAsk?.(from, this.info!.members.find((x) => x.id === from)!);
+        return;
       case 'refuse':
         if (this.status === 'joining') {
           this.status = 'refused';
@@ -239,6 +275,7 @@ export class Lobby {
         return;
       case 'bye':
         this.gone(from);
+        this.onBye?.(from);
         return;
       case 'start':
         if (this.info && from === this.info.host && m.start.seats.includes(this.self)) {
@@ -287,9 +324,22 @@ export class Lobby {
     const wasHost = info.host === id;
     info.members = info.members.filter((x) => x.id !== id);
     this.pings.delete(id);
-    // The next member in order takes over as host.
-    if (wasHost && info.members.length) info.host = info.members[0]!.id;
+    this.heard.delete(id);
+    // The next member in order takes over as host (the next host's term).
+    if (wasHost && info.members.length) {
+      info.host = info.members[0]!.id;
+      info.term++;
+    }
     if (this.isHost) this.changed();
+  }
+
+  /** Runs the lobby from now on (the next host's term): the match's host took over, or the host went quiet. */
+  takeHost(): void {
+    const info = this.info;
+    if (!info || this.status !== 'in' || info.host === this.self) return;
+    info.host = this.self;
+    info.term++;
+    this.changed();
   }
 
   /** The transport says a peer's connection closed. */
@@ -316,8 +366,29 @@ export class Lobby {
     for (const x of [...info.members]) {
       if (x.id === this.self) continue;
       if (!this.heard.has(x.id)) this.heard.set(x.id, t);
+      // In the match: it waits for them, never the lobby.
+      if (this.inMatch?.(x.id)) continue;
       if (t - this.heard.get(x.id)! > LOBBY_TIMEOUT) this.gone(x.id);
     }
+    // The host quiet a while, no match on for us: the first member still heard runs the lobby.
+    if (!this.isHost && !this.inMatch?.(this.self)) {
+      const quiet = (id: PeerId) => t - (this.heard.get(id) ?? t) > HOST_TIMEOUT;
+      if (quiet(info.host)) {
+        const next = info.members.find((x) => x.id === this.self || (x.id !== info.host && !quiet(x.id)));
+        if (next?.id === this.self) this.takeHost();
+      }
+    }
+  }
+
+  /** Whether a member hasn't been heard for a while (their connection is in trouble): shown in the lobby. */
+  quiet(id: PeerId): boolean {
+    return id !== this.self && this.now() - (this.heard.get(id) ?? this.now()) > HOST_TIMEOUT;
+  }
+
+  /** Ask the host to be let into the match that's on (it plays from its next round). */
+  askJoin(): void {
+    if (this.status !== 'in' || !this.info || this.isHost) return;
+    this.t.send(this.info.host, encode({ t: 'join' }), true);
   }
 
   /** The host: change the rules (a slot's bot, a team, the setup's options). */

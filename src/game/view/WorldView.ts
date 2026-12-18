@@ -1254,6 +1254,9 @@ export class WorldView {
     this.eased.set(id, e);
   }
 
+  /** Online: seats whose players' PCs can't be heard just now (their cadets wait for them). */
+  away: ReadonlySet<number> = new Set();
+
   private syncPlayer(time: number): void {
     const many = this.w.players.length > 1;
     const fade = Math.exp(-(this.lastDt * 1000) / WorldView.EASE_MS);
@@ -1287,6 +1290,12 @@ export class WorldView {
           const col = CADET_COLORS[this.colors[p.id] ?? p.id]!.plate;
           h.tag = this.scene.add.text(0, 0, this.labels?.[p.id] ?? `P${p.id + 1}`, { fontFamily: FONT_UI, fontSize: '44px', fontStyle: 'bold', color: `rgb(${col[0]},${col[1]},${col[2]})`, stroke: '#060a1c', strokeThickness: 6 })
             .setOrigin(0.5, 1).setDepth(9601);
+        }
+        // Online, a player whose PC can't be heard just now: their cadet stands waiting for them, and says so.
+        const away = this.away.has(p.id);
+        if (h.tag.getData('away') !== away) {
+          const name = this.labels?.[p.id] ?? `P${p.id + 1}`;
+          h.tag.setText(away ? `${name} (NO SIGNAL)` : name).setAlpha(away ? 0.6 : 1).setData('away', away);
         }
         // Kept below the top edge, so a cadet on the first row still shows its tag.
         h.tag.setPosition(x, Math.max(T * 0.72, downed ? y - 216 : y - 196)).setVisible((!p.dead || downed) && !p.won);

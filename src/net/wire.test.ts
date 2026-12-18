@@ -3,7 +3,7 @@ import { Rng } from '../core/rng';
 import type { GameEvent, Input } from '../core/world';
 import { canonical, NEUTRAL, NEUTRAL_INPUT, packInput, predictNext, unpackInput, validInput } from './inputs';
 import { EventLedger } from './ledger';
-import { decodeControl, decodeInput, encodeControl, encodeInput, type InputPacket, MAX_RUN, parseControl } from './protocol';
+import { decodeControl, decodeInput, encodeControl, encodeInput, type InputPacket, MAX_RUN, parseControl, type Sched, type SeatSpan } from './protocol';
 
 const every = (): Input[] => {
   const out: Input[] = [];
@@ -48,7 +48,8 @@ describe('online play: packets (src/net/protocol.ts)', () => {
     frame: r.int(0, 2_000_000), advantage: Math.round((r.next() - 0.5) * 40 * 16) / 16, ping: r.int(1, 2 ** 31), pong: r.int(0, 2 ** 31), pongHold: r.int(0, 60000),
     acks: Array.from({ length: r.int(0, 8) }, (_, k) => ({ seat: k, frame: r.chance(0.1) ? -1 : r.int(0, 1_000_000) })),
     runs: Array.from({ length: r.int(0, 3) }, (_, k) => ({ seat: k, start: r.int(0, 1_000_000), inputs: Array.from({ length: r.int(0, MAX_RUN) }, () => r.pick(all)) })),
-    ...(r.chance(0.5) ? { check: { frame: r.int(0, 1_000_000), hash: r.int(0, 2 ** 32 - 1), epoch: r.int(0, 7) } } : {}),
+    term: r.int(0, 65535), version: r.int(0, 65535),
+    ...(r.chance(0.5) ? { check: { frame: r.int(0, 1_000_000), hash: r.int(0, 2 ** 32 - 1), term: r.int(0, 9), version: r.int(0, 300) } } : {}),
   });
 
   it('input packets read back exactly; a typical one is small', () => {
@@ -56,8 +57,8 @@ describe('online play: packets (src/net/protocol.ts)', () => {
       const p = packet();
       expect(decodeInput(encodeInput(p))).toEqual(p);
     }
-    const typical: InputPacket = { frame: 5000, advantage: 0.5, ping: 1234, pong: 1200, pongHold: 3, acks: [{ seat: 0, frame: 4990 }, { seat: 1, frame: 4996 }], runs: [{ seat: 1, start: 4995, inputs: [1, 1, 1, 2, 2, 130] }], check: { frame: 4980, hash: 77, epoch: 0 } };
-    expect(encodeInput(typical).length).toBeLessThan(64);
+    const typical: InputPacket = { frame: 5000, advantage: 0.5, ping: 1234, pong: 1200, pongHold: 3, acks: [{ seat: 0, frame: 4990 }, { seat: 1, frame: 4996 }], runs: [{ seat: 1, start: 4995, inputs: [1, 1, 1, 2, 2, 130] }], term: 0, version: 2, check: { frame: 4980, hash: 77, term: 0, version: 2 } };
+    expect(encodeInput(typical).length).toBeLessThan(72);
   });
 
   it('junk, cut-off and padded packets read as nothing, never as something wrong (and never throw)', () => {
@@ -76,17 +77,36 @@ describe('online play: packets (src/net/protocol.ts)', () => {
   });
 
   it('control messages: checked field by field; anything off is refused', () => {
-    const drop = { t: 'drop' as const, peer: 'abc', epoch: 1, seats: [{ seat: 2, cut: 10, from: 8, inputs: [1, 2, 3] }] };
-    expect(decodeControl(encodeControl(drop))).toEqual(drop);
+    const seats = Array.from({ length: 8 }, (_, i): SeatSpan[] => (i < 2 ? [{ from: 0, mode: 'play', peer: i ? 'b' : 'a' }] : [{ from: 0, mode: 'none', peer: null }]));
+    seats[1]!.push({ from: 300, mode: 'away', peer: 'b' }, { from: 420, mode: 'play', peer: 'b' });
+    const sched: Sched = { term: 1, version: 4, host: 'a', order: ['a', 'b', 'c'], left: ['c'], seats, who: { a: { name: 'ALICE', suit: null }, b: { name: 'BOB', suit: 3 } } };
+    const msg = { t: 'sched' as const, sched, cuts: [{ seat: 1, from: 280, inputs: [1, 2, 3] }] };
+    expect(decodeControl(encodeControl(msg))).toEqual(msg);
     expect(decodeControl(encodeControl({ t: 'leave' }))).toEqual({ t: 'leave' });
+    expect(decodeControl(encodeControl({ t: 'synced', term: 1, version: 4 }))).toEqual({ t: 'synced', term: 1, version: 4 });
+    const resync = { t: 'resync' as const, frame: 600, now: 612, hash: 99, state: '{}', runs: [{ seat: 0, start: 600, inputs: [0, 0, 1] }], sched };
+    expect(decodeControl(encodeControl(resync))).toEqual(resync);
+    const spans = (s: SeatSpan[]) => ({ ...sched, seats: [s, ...seats.slice(1)] });
     for (const bad of [
-      null, 7, 'drop', [], {}, { t: 'nope' },
-      { ...drop, seats: [{ seat: 9, cut: 10, from: 8, inputs: [1, 2, 3] }] },
-      { ...drop, seats: [{ seat: 2, cut: 10, from: 8, inputs: [1, 2] }] },
-      { ...drop, seats: [{ seat: 2, cut: 10, from: 8, inputs: [1, 2, 7] }] },
-      { ...drop, peer: 'x'.repeat(65) },
-      { t: 'resync', frame: -5, epoch: 0, hash: 1, state: '', runs: [], dropped: [] },
-      { t: 'resync', frame: 5, epoch: 0, hash: 1, state: 3, runs: [], dropped: [] },
+      null, 7, 'sched', [], {}, { t: 'nope' }, { t: 'drop', peer: 'a', epoch: 1, seats: [] },
+      { ...msg, cuts: [{ seat: 9, from: 8, inputs: [1, 2, 3] }] },
+      { ...msg, cuts: [{ seat: 2, from: 8, inputs: [1, 2, 7] }] },
+      { ...msg, sched: { ...sched, host: 'zed' } },
+      { ...msg, sched: { ...sched, order: ['a', 'a'] } },
+      { ...msg, sched: { ...sched, left: ['q'] } },
+      { ...msg, sched: { ...sched, seats: seats.slice(1) } },
+      // Spans: in frame order from 0, a player for play and away, nobody for bot and none, a player in the order.
+      { ...msg, sched: spans([{ from: 5, mode: 'play', peer: 'a' }]) },
+      { ...msg, sched: spans([{ from: 0, mode: 'play', peer: 'a' }, { from: 0, mode: 'away', peer: 'a' }]) },
+      { ...msg, sched: spans([{ from: 0, mode: 'play', peer: null }]) },
+      { ...msg, sched: spans([{ from: 0, mode: 'bot', peer: 'a' }]) },
+      { ...msg, sched: spans([{ from: 0, mode: 'play', peer: 'nobody' }]) },
+      { ...msg, sched: spans([{ from: 0, mode: 'dance' as SeatSpan['mode'], peer: null }]) },
+      { ...msg, sched: { ...sched, term: 70000 } },
+      { ...resync, frame: -5 },
+      { ...resync, state: 3 },
+      { ...resync, sched: { ...sched, who: { a: { name: 7, suit: null } } } },
+      { t: 'synced', term: -1, version: 0 },
     ]) expect(parseControl(bad)).toBeNull();
     expect(decodeControl(new Uint8Array([2, 0xff, 0xfe]))).toBeNull();
     expect(decodeControl(new Uint8Array([2]))).toBeNull();

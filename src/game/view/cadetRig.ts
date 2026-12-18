@@ -26,6 +26,11 @@ export interface CadetPose {
   time: number;
   /** Co-op: down and waiting for a teammate (owner: the wreck sits there powered down until it is revived). */
   downed?: boolean;
+  /**
+   * A kick driven from outside, 0-1 of the way through it (the void twin's swing, timed to its hit). Without it, a
+   * kick starts when `kick` (the cadet's kick timer) jumps up, and plays on the rig's own clock.
+   */
+  kickK?: number;
 }
 
 /** Two-segment limb: `root` sits at the hip/shoulder, `joint` at the knee/elbow. */
@@ -78,6 +83,25 @@ const WRECK_LEAN = 0.55;
 const WRECK_SINK = 10;
 /** How dark the wreck's lights are (the power-down death goes on from here to fully dark). */
 const WRECK_DARK = 0.55;
+/** The kick's length on screen (s): a touch longer than the game's 0.3, for the pull back and the follow-through. */
+export const KICK_ANIM = 0.36;
+
+const smooth = (a: number, b: number, x: number): number => {
+  const u = Phaser.Math.Clamp((x - a) / (b - a), 0, 1);
+  return u * u * (3 - 2 * u);
+};
+
+/**
+ * The kick (owner, 2026-12-18: livelier, bent slightly forward, the leg out further), `k` 0-1 through it: how much
+ * it takes over from the walk (`w`), the quick pull back with the knee up (`wind`), and the leg snapping out straight
+ * with a little overshoot, held a moment, then back (`ext`).
+ */
+export function kickShape(k: number): { w: number; wind: number; ext: number } {
+  const w = smooth(0, 0.1, k) * (1 - smooth(0.72, 1, k));
+  const wind = smooth(0, 0.17, k) * (1 - smooth(0.17, 0.3, k));
+  const ext = Phaser.Math.Easing.Back.Out(Phaser.Math.Clamp((k - 0.18) / 0.16, 0, 1)) * (1 - smooth(0.6, 0.95, k));
+  return { w, wind, ext };
+}
 
 function facingOf(d: Dir): Facing {
   return d === 2 ? 'front' : d === 0 ? 'back' : 'side';
@@ -138,6 +162,14 @@ export class CadetRig {
   /** How far into the downed slump it is (0 standing, 1 slumped), and whether its death started from the slump. */
   private downK = 0;
   private fromWreck = false;
+  /**
+   * The kick being played: how far into it (0-1; -1 none), the way it kicks, and the kick timer last seen (a jump
+   * up is a new kick). It runs to its end whatever else happens (owner, 2026-12-18: walking on, turning or stopping
+   * never cuts it short); only dying, going down or winning do.
+   */
+  private kickK = -1;
+  private kickDir: Dir = 2;
+  private lastKick = 0;
 
   constructor(scene: Phaser.Scene, prefix = 'cadet') {
     this.scene = scene;
@@ -228,18 +260,39 @@ export class CadetRig {
     const t = pose.time;
     const dt = this.lastT < 0 ? 0 : Phaser.Math.Clamp(t - this.lastT, 0, 0.1);
     this.lastT = t;
-    this.idleT = pose.moving || pose.won || pose.kick > 0 || pose.downed ? 0 : this.idleT + dt;
+    // The kick plays on its own clock once it starts (owner: nothing else cuts it short), facing the way it kicked.
+    if (pose.kickK !== undefined) {
+      if (this.kickK < 0) this.kickDir = pose.dir;
+      this.kickK = Phaser.Math.Clamp(pose.kickK, 0, 1);
+    } else if (pose.kick > this.lastKick + 1e-4) {
+      this.kickK = 0;
+      this.kickDir = pose.dir;
+    } else if (this.kickK >= 0) {
+      this.kickK += dt / KICK_ANIM;
+      if (this.kickK >= 1) this.kickK = -1;
+    }
+    this.lastKick = pose.kick;
+    if (pose.won || pose.downed) this.kickK = -1;
+    const K = this.kickK >= 0 ? kickShape(this.kickK) : null;
+    const kw = K?.w ?? 0;
+    const wind = K?.wind ?? 0;
+    const ext = K?.ext ?? 0;
+    const dir = K ? this.kickDir : pose.dir;
+    this.idleT = pose.moving || pose.won || K || pose.downed ? 0 : this.idleT + dt;
     this.downK = pose.downed ? Math.min(1, this.downK + dt / WRECK_DOWN) : Math.max(0, this.downK - dt / WRECK_UP);
-    let f = facingOf(pose.dir);
+    let f = facingOf(dir);
     // Standing around for a while: turn to the camera and start fidgeting.
     if (this.idleT > 1.6) f = 'front';
     if (pose.won && pose.wonT >= 0.3) f = 'front';
     this.arrange(f);
     const r = this.root;
-    r.scaleX = (f === 'side' && pose.dir === 3 ? -1 : 1) * this.base;
+    r.scaleX = (f === 'side' && dir === 3 ? -1 : 1) * this.base;
     r.scaleY = this.base;
     r.rotation = 0;
     const mv = pose.moving ? 1 : 0;
+    // The limbs' walk gives way to the kick while it plays; a little hop into it, a dip at the pull back.
+    const mvL = mv * (1 - kw);
+    const hop = 1.8 * wind - 2.8 * ext;
     // Stride clock with a little drift, and swing sizes that wander, so no two steps are quite the same.
     const ph = pose.anim * Math.PI * 2 * 1.7 + Math.sin(t * 1.3) * 0.18;
     const sn = Math.sin(ph);
@@ -252,7 +305,6 @@ export class CadetRig {
       lift = -Math.abs(Math.sin(pose.wonT * Math.PI * 2.4)) * 22;
       armUp = 1;
     }
-    const kick = pose.kick > 0 ? Math.sin((1 - pose.kick / 0.3) * Math.PI) : 0;
     for (const img of this.imgs) {
       img.rotation = 0;
       img.setScale(1);
@@ -263,20 +315,27 @@ export class CadetRig {
     }
 
     if (f === 'side') {
-      // Runs leaning into it; weight shift instead of a bounce; shoulders roll with the arms.
-      const lean = 0.17 * mv - kick * 0.12;
+      // Runs leaning into it; weight shift instead of a bounce; shoulders roll with the arms. Kicking: bent forward
+      // over the kick (a touch back at the pull back).
+      const lean = 0.17 * mv * (1 - kw) + 0.27 * ext - 0.08 * wind;
       const leanX = 31 * Math.sin(lean);
-      const bodyY = -mv * Math.abs(co) * 1.4 + (1 - mv) * breathe * 0.5 + lift;
+      const bodyY = -mvL * Math.abs(co) * 1.4 + (1 - mv) * breathe * 0.5 + lift + hop;
       const legs: [Limb, number, number][] = [[this.legN, 2, ph], [this.legF, -3, ph + Math.PI]];
       for (const [l, x, p] of legs) {
-        l.root.setPosition(x + mv * 1.5, HIP_Y + lift);
+        l.root.setPosition(x + mv * 1.5, HIP_Y + lift + hop);
         // Thigh swings; the knee folds during the swing so the foot clears the floor, and kicks back at push-off.
-        l.root.rotation = -0.62 * Math.sin(p) * mv;
-        l.joint.rotation = mv * (1.15 * Math.max(0, Math.cos(p)) ** 1.3 + 0.25 * Math.max(0, -Math.sin(p - 0.6)));
+        l.root.rotation = -0.62 * Math.sin(p) * mvL;
+        l.joint.rotation = mvL * (1.15 * Math.max(0, Math.cos(p)) ** 1.3 + 0.25 * Math.max(0, -Math.sin(p - 0.6)));
       }
-      if (kick) {
-        this.legN.root.rotation = -1.25 * kick;
-        this.legN.joint.rotation = 0.15 * kick;
+      if (K) {
+        // The near leg: drawn back with the knee up, then snapped out straight, nearly level; the other one plants
+        // and bends to take the weight.
+        const N = this.legN;
+        const F = this.legF;
+        N.root.rotation = Phaser.Math.Linear(N.root.rotation, -0.6 * wind - 1.58 * ext, kw);
+        N.joint.rotation = Phaser.Math.Linear(N.joint.rotation, 1.75 * wind - 0.08 * ext, kw);
+        F.root.rotation = Phaser.Math.Linear(F.root.rotation, 0.1 * wind + 0.24 * ext, kw);
+        F.joint.rotation = Phaser.Math.Linear(F.joint.rotation, 0.3 * wind + 0.24 * ext, kw);
       }
       this.pelvis.setPosition(mv * 1.5, -29 + bodyY).setScale(0.62, 1);
       this.torso.setPosition(mv * 1.5, -27 + bodyY).setRotation(lean);
@@ -286,67 +345,103 @@ export class CadetRig {
       const arms: [Limb, number, number][] = [[this.armN, 3, ph], [this.armF, -4, ph + Math.PI]];
       for (const [l, x, p] of arms) {
         const sw = Math.sin(p);
-        l.root.setPosition(x + leanX + mv * 1.5 - sw * 1.6 * mv, -58 + bodyY + Math.abs(sw) * 1.2 * mv);
-        l.root.rotation = 0.68 * swingAmp * sw * mv + (1 - mv) * (0.06 + breathe * 0.03) - armUp * 2.6;
-        l.joint.rotation = -(0.45 + 0.6 * Math.max(0, -sw)) * mv - (1 - mv) * 0.15 - armUp * 0.3;
+        l.root.setPosition(x + leanX + mv * 1.5 - sw * 1.6 * mvL, -58 + bodyY + Math.abs(sw) * 1.2 * mvL);
+        l.root.rotation = 0.68 * swingAmp * sw * mvL + (1 - mv) * (0.06 + breathe * 0.03) - armUp * 2.6;
+        l.joint.rotation = -(0.45 + 0.6 * Math.max(0, -sw)) * mvL - (1 - mv) * 0.15 - armUp * 0.3;
       }
-      if (kick) this.armN.root.rotation += kick * 0.8;
-      this.padN.setPosition(this.armN.root.x, -60 + bodyY + Math.abs(Math.sin(ph)) * 1.2 * mv).setRotation(lean + this.armN.root.rotation * 0.3);
+      if (K) {
+        // Arms fling out for balance: the near one back, the far one forward, elbows bent.
+        const N = this.armN;
+        const F = this.armF;
+        N.root.rotation = Phaser.Math.Linear(N.root.rotation, 1.05 * ext - 0.35 * wind, kw);
+        N.joint.rotation = Phaser.Math.Linear(N.joint.rotation, -0.55 * ext - 0.2 * wind, kw);
+        F.root.rotation = Phaser.Math.Linear(F.root.rotation, -0.9 * ext + 0.25 * wind, kw);
+        F.joint.rotation = Phaser.Math.Linear(F.joint.rotation, -0.75 * ext - 0.2 * wind, kw);
+      }
+      this.padN.setPosition(this.armN.root.x, -60 + bodyY + Math.abs(Math.sin(ph)) * 1.2 * mvL).setRotation(lean + this.armN.root.rotation * 0.3);
       this.padF.setPosition(this.armF.root.x, -60 + bodyY).setRotation(lean + this.armF.root.rotation * 0.3);
       this.headLag += (bodyY - this.headLag) * 0.25;
       this.head.setPosition(2 + leanX * 1.05 + mv * 1.5, -59 + this.headLag)
-        .setRotation(0.06 * mv + Math.sin(ph * 2 - 1) * 0.025 * mv + (1 - mv) * Math.sin(t * 0.8) * 0.03);
+        .setRotation(0.06 * mv + Math.sin(ph * 2 - 1) * 0.025 * mvL + (1 - mv) * Math.sin(t * 0.8) * 0.03 + 0.14 * ext);
       this.crack.setPosition(this.head.x, this.head.y).setRotation(this.head.rotation);
-      this.pack.setPosition(-17 + leanX * 0.6, -62 + bodyY).setRotation(lean * 0.8 + Math.sin(ph * 2 - 0.8) * 0.035 * mv);
-      this.jets.forEach((j, i) => j.setVisible(i === 0 && mv > 0).setPosition(-17 + leanX * 0.3, -26 + bodyY).setRotation(0.6)
-        .setScale(0.8 + Math.random() * 0.35, 0.7 + Math.random() * 0.5).setAlpha(0.85));
+      this.pack.setPosition(-17 + leanX * 0.6, -62 + bodyY).setRotation(lean * 0.8 + Math.sin(ph * 2 - 0.8) * 0.035 * mvL);
+      // The jetpack puffs as the leg snaps out.
+      const puff = Math.max(0, ext - 0.25);
+      this.jets.forEach((j, i) => j.setVisible(i === 0 && (mv > 0 || puff > 0)).setPosition(-17 + leanX * 0.3, -26 + bodyY).setRotation(0.6)
+        .setScale(0.8 + Math.random() * 0.35 + puff * 0.6, 0.7 + Math.random() * 0.5 + puff * 0.8).setAlpha(0.85));
     } else {
       const back = f === 'back';
       // Limbs swing towards and away from the camera; the hips shift onto the planted foot while the shoulders
       // dip and twist the other way; the head follows a beat later.
-      const sway = mv * sn * 2;
-      const bodyY = -mv * Math.abs(sn) * 1.1 + (1 - mv) * breathe * 0.5 + lift;
+      const sway = mvL * sn * 2;
+      const bodyY = -mvL * Math.abs(sn) * 1.1 + (1 - mv) * breathe * 0.5 + lift + hop;
       [this.legF, this.legN].forEach((l, i) => {
         const p = ph + i * Math.PI;
-        const up = mv * Math.max(0, Math.sin(p));
+        const up = mvL * Math.max(0, Math.sin(p));
         const side = i === 0 ? -1 : 1;
-        l.root.setPosition(side * 8 + sway * 0.3, HIP_Y + lift);
+        l.root.setPosition(side * 8 + sway * 0.3, HIP_Y + lift + hop);
         l.a.scaleY = 1 - up * 0.55;
         l.joint.y = CADET_LIMBS.thigh * l.a.scaleY;
         l.b.setScale(1 + up * (back ? -0.06 : 0.1), 1 - up * 0.12);
         l.root.rotation = -side * up * 0.07;
       });
-      if (kick) {
-        this.legN.a.scaleY = 1 - kick * 0.6;
-        this.legN.joint.y = CADET_LIMBS.thigh * this.legN.a.scaleY;
-        this.legN.b.setScale(1 + kick * 0.2, 1 + kick * 0.15);
+      // Bent forward over the kick: towards the camera kicking down, away from it kicking up.
+      const bend = ext * (back ? 2.2 : 3.4);
+      if (K) {
+        // Kicking down the screen the foot shoots out at the camera (bigger, lower); up the screen it goes away
+        // from it (smaller, higher, behind the body). Either way the knee comes up first (the thigh looks short).
+        const N = this.legN;
+        const near = back ? -1 : 1;
+        N.a.scaleY = Phaser.Math.Linear(N.a.scaleY, 1 - 0.5 * wind - (back ? 0.6 : 0.62) * ext, kw);
+        N.joint.y = CADET_LIMBS.thigh * N.a.scaleY;
+        N.b.setScale(Phaser.Math.Linear(N.b.scaleX, 1 + near * (back ? 0.16 : 0.42) * ext, kw), Phaser.Math.Linear(N.b.scaleY, 1 - 0.3 * wind + near * (back ? 0.25 : 0.3) * ext, kw));
+        // The whole leg reaches down the screen at the camera (or up it, away and behind the body).
+        N.root.y += (back ? -9 : 9) * ext - 2.5 * wind;
+        N.root.x += 2 * ext;
+        // The other leg takes the weight, knee bent a little.
+        const F = this.legF;
+        F.a.scaleY = Phaser.Math.Linear(F.a.scaleY, 1 - 0.1 * (wind + ext), kw);
+        F.joint.y = CADET_LIMBS.thigh * F.a.scaleY;
+        F.root.x -= 1.5 * ext;
       }
       // Running toward/away from the camera reads as a lean: the chest drops a touch.
-      this.pelvis.setPosition(sway, -29 + bodyY).setRotation(sn * 0.06 * mv).setScale(1);
-      this.torso.setPosition(sway * 0.8, -27 + bodyY + mv * 1.5).setRotation(-sn * 0.06 * mv);
-      this.torso.scaleY = 1 - mv * 0.04 + (1 - mv) * breathe * 0.015;
+      this.pelvis.setPosition(sway, -29 + bodyY).setRotation(sn * 0.06 * mvL).setScale(1);
+      this.torso.setPosition(sway * 0.8, -27 + bodyY + mv * 1.5 + bend).setRotation(-sn * 0.06 * mvL);
+      this.torso.scaleY = (1 - mv * 0.04 + (1 - mv) * breathe * 0.015) * (1 - 0.09 * ext);
       [this.armF, this.armN].forEach((l, i) => {
         const side = i === 0 ? -1 : 1;
-        const fwd = mv * swingAmp * Math.sin(ph + i * Math.PI + Math.PI);
+        const fwd = mvL * swingAmp * Math.sin(ph + i * Math.PI + Math.PI);
         const toward = Math.max(0, back ? -fwd : fwd);
         // Shoulders rise and fall against each other with the stride.
-        const shoulder = side * sn * 2 * mv;
-        l.root.setPosition(side * 23 + sway * 0.8, -58 + bodyY + mv * 1.5 - toward * 2.5 + shoulder);
+        const shoulder = side * sn * 2 * mvL;
+        l.root.setPosition(side * 23 + sway * 0.8, -58 + bodyY + mv * 1.5 - toward * 2.5 + shoulder + bend);
         l.a.scaleY = 1 - Math.abs(fwd) * 0.35;
         l.joint.y = CADET_LIMBS.upperArm * l.a.scaleY;
         l.root.rotation = -side * (0.14 + (1 - mv) * breathe * 0.03) + side * Math.max(0, fwd) * 0.14 - side * armUp * 2.7;
         l.b.scaleY = 1 - toward * 0.4;
-        l.joint.rotation = side * 0.1 * mv;
+        l.joint.rotation = side * 0.1 * mvL;
+        if (K) {
+          // Arms a little out for balance: the kicking side's swung back, the other forward (towards the camera
+          // looks longer, away from it shorter).
+          l.root.rotation = Phaser.Math.Linear(l.root.rotation, -side * (0.26 * ext + 0.1 * wind), kw);
+          l.joint.rotation = Phaser.Math.Linear(l.joint.rotation, -side * 0.35 * ext, kw);
+          const toCamera = (i === 1) === back;
+          l.a.scaleY *= 1 + (toCamera ? 0.08 : -0.3) * ext;
+          l.b.scaleY *= 1 + (toCamera ? 0.1 : -0.25) * ext;
+          l.joint.y = CADET_LIMBS.upperArm * l.a.scaleY;
+          l.root.y -= (toCamera ? 2 : 0) * ext;
+        }
       });
-      this.padF.setPosition(-23 + sway * 0.8, -60 + bodyY + mv * 1.5 - sn * 2 * mv).setRotation(this.armF.root.rotation * 0.3 - sn * 0.06 * mv);
-      this.padN.setPosition(23 + sway * 0.8, -60 + bodyY + mv * 1.5 + sn * 2 * mv).setRotation(this.armN.root.rotation * 0.3 - sn * 0.06 * mv);
+      this.padF.setPosition(-23 + sway * 0.8, -60 + bodyY + mv * 1.5 - sn * 2 * mvL + bend).setRotation(this.armF.root.rotation * 0.3 - sn * 0.06 * mvL);
+      this.padN.setPosition(23 + sway * 0.8, -60 + bodyY + mv * 1.5 + sn * 2 * mvL + bend).setRotation(this.armN.root.rotation * 0.3 - sn * 0.06 * mvL);
       this.headLag += (sway - this.headLag) * 0.2;
-      this.head.setPosition(this.headLag * 0.7, -59 + bodyY * 0.7 + mv * 1.5)
-        .setRotation(-Math.sin(ph - 0.6) * 0.045 * mv + (1 - mv) * Math.sin(t * 0.8) * 0.03);
+      this.head.setPosition(this.headLag * 0.7, -59 + bodyY * 0.7 + mv * 1.5 + bend * 1.5)
+        .setRotation(-Math.sin(ph - 0.6) * 0.045 * mvL + (1 - mv) * Math.sin(t * 0.8) * 0.03);
       this.crack.setPosition(this.head.x, this.head.y).setRotation(this.head.rotation);
-      this.pack.setPosition(sway * 0.8, back ? -62 + bodyY : -55 + bodyY).setRotation(back ? Math.sin(ph - 0.7) * 0.04 * mv : 0);
-      this.jets.forEach((j, i) => j.setVisible(back && mv > 0).setPosition(sway * 0.8 + (i ? 11 : -11), -27 + bodyY).setRotation(0)
-        .setScale(0.75 + Math.random() * 0.3, 0.6 + Math.random() * 0.5).setAlpha(0.85));
+      this.pack.setPosition(sway * 0.8, (back ? -62 : -55) + bodyY + bend).setRotation(back ? Math.sin(ph - 0.7) * 0.04 * mvL : 0);
+      const puff = Math.max(0, ext - 0.25);
+      this.jets.forEach((j, i) => j.setVisible(back && (mv > 0 || puff > 0)).setPosition(sway * 0.8 + (i ? 11 : -11), -27 + bodyY + bend).setRotation(0)
+        .setScale(0.75 + Math.random() * 0.3 + puff * 0.5, 0.6 + Math.random() * 0.5 + puff * 0.7).setAlpha(0.85));
       if (f === 'front' && this.idleT > 2.6) this.fidget(this.idleT - 2.6, t);
     }
     this.shadow.setPosition(0, 2).setScale(1 + lift / 60, 1).setVisible(true);

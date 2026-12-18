@@ -68,7 +68,7 @@ const KEY_CODE = 'code';
 const KEY_QUICK = 'quick';
 const KEY_OPEN = 'open';
 
-export type JoinError = 'no-steam' | 'none' | 'full' | 'version' | 'failed';
+export type JoinError = 'no-steam' | 'none' | 'full' | 'version' | 'failed' | 'taken';
 
 export interface NetJoin {
   ok: boolean;
@@ -131,10 +131,16 @@ export class SteamNet {
 
   // ---- Lobbies ----
 
-  /** A new lobby, searchable by its code (and by Quick Match when `quick`); friends see it in their friends list. */
+  /**
+   * A new lobby, searchable by its code (and by Quick Match when `quick`); friends see it in their friends list. The
+   * code is the lobby's alone (owner, 2026-12-18): if any open lobby of the game, of any version, has it, 'taken' (the
+   * game picks another); checked again once ours is made, in case two were made with it at the same moment: the older
+   * lobby (the smaller Steam ID) keeps it.
+   */
   async host(code: string, build: string, quick = false): Promise<NetJoin> {
     this.leave();
     const mm = this.sdk.matchmaking;
+    if ((await this.withCode(code)).length) return { ok: false, error: 'taken' };
     const r = await mm.createLobby(LOBBY_PUBLIC, MAX_MEMBERS);
     if (!r.success || !r.lobbyId) return { ok: false, error: 'failed' };
     const id = r.lobbyId;
@@ -143,21 +149,36 @@ export class SteamNet {
     mm.setLobbyData(id, KEY_CODE, code);
     mm.setLobbyData(id, KEY_QUICK, quick ? '1' : '0');
     mm.setLobbyData(id, KEY_OPEN, '1');
+    if ((await this.withCode(code)).some((l) => l !== id && less(l, id))) {
+      mm.leaveLobby(id);
+      return { ok: false, error: 'taken' };
+    }
     this.enter(id);
     return { ok: true, lobby: id, self: this.self, owner: this.self, code };
+  }
+
+  /** The game's lobbies with this code, anywhere in the world (null on a failed search: none known). */
+  private async withCode(code: string): Promise<string[]> {
+    const mm = this.sdk.matchmaking;
+    mm.addRequestLobbyListStringFilter(KEY_GAME, '1', CMP_EQUAL);
+    mm.addRequestLobbyListStringFilter(KEY_CODE, code, CMP_EQUAL);
+    mm.addRequestLobbyListDistanceFilter(DISTANCE_WORLDWIDE);
+    mm.addRequestLobbyListResultCountFilter(10);
+    try {
+      const list = await mm.requestLobbyList();
+      return list.success ? list.lobbies : [];
+    } catch {
+      return [];
+    }
   }
 
   /** The lobby with this code, wherever in the world, if it runs this build and has room. */
   async joinCode(code: string, build: string): Promise<NetJoin> {
     const mm = this.sdk.matchmaking;
-    mm.addRequestLobbyListStringFilter(KEY_GAME, '1', CMP_EQUAL);
-    mm.addRequestLobbyListStringFilter(KEY_CODE, code, CMP_EQUAL);
-    mm.addRequestLobbyListDistanceFilter(DISTANCE_WORLDWIDE);
-    mm.addRequestLobbyListResultCountFilter(5);
-    const list = await mm.requestLobbyList();
-    if (!list.success || !list.lobbies.length) return { ok: false, error: 'none' };
-    // Of several (a code made twice), one with this build.
-    const id = list.lobbies.find((l) => mm.getLobbyData(l, KEY_BUILD) === build) ?? list.lobbies[0]!;
+    const list = await this.withCode(code);
+    if (!list.length) return { ok: false, error: 'none' };
+    // Codes are one lobby's each; should two ever share one for a moment, the older (the one that keeps it).
+    const id = [...list].sort((x, y) => (less(x, y) ? -1 : less(y, x) ? 1 : 0)).find((l) => mm.getLobbyData(l, KEY_BUILD) === build) ?? list[0]!;
     return this.joinLobby(id, build);
   }
 
@@ -203,7 +224,7 @@ export class SteamNet {
     this.sync(true);
   }
 
-  /** Whether others may still come in (the host closes it during a match, and opens it after). */
+  /** Whether Quick Match may still find it (it always may now: people join a match that's on, owner 2026-12-18). */
   setOpen(open: boolean): void {
     if (!this.lobby) return;
     this.sdk.matchmaking.setLobbyData(this.lobby, KEY_OPEN, open ? '1' : '0');

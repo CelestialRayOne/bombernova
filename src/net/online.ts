@@ -4,8 +4,9 @@ import { type Input, NO_INPUT, type World } from '../core/world';
 import { type BattleMatch } from '../game/match';
 import { NetBattle } from './battle';
 import { Lobby, MSG_LOBBY, type StartInfo } from './lobby';
-import { MSG_CONTROL, MSG_INPUT } from './protocol';
-import { inputDelay, type PeerId, Session, type SessionStats, type TickResult } from './session';
+import { type Control, decodeControl, MSG_CONTROL, MSG_INPUT } from './protocol';
+import { inputDelay, type PeerId, type SeatNews, Session, type SessionStats, type TickResult } from './session';
+import { decodeValue } from './state';
 import type { Transport } from './transport';
 
 /** The round card as every peer will see it (its frame has everyone's input: it can't be undone). */
@@ -17,21 +18,48 @@ export interface RoundCard {
   left: number;
 }
 
-export class OnlineMatch {
-  readonly game: NetBattle;
-  readonly session: Session;
-  /** This PC's seat. */
-  readonly mySeat: number;
+type Resync = Extract<Control, { t: 'resync' }>;
 
-  constructor(transport: Transport, readonly start: StartInfo, delay: number, now: () => number) {
-    this.game = new NetBattle(start.match);
-    this.mySeat = start.seats.indexOf(transport.self);
-    this.session = new Session(this.game, {
-      self: transport.self, seats: start.seats, order: start.order, delay, now,
+export class OnlineMatch {
+  /** What a new schedule said (who went quiet, came back, left, joined), for the screen to tell; taken by it. */
+  private news: SeatNews[] = [];
+  /** This PC has just taken the host's game (it came in, came back after its connection dropped, or was put right). */
+  resynced = 0;
+
+  private constructor(readonly game: NetBattle, readonly session: Session, readonly self: PeerId) {
+    // Never meant to happen (the game is deterministic): if it ever does, it goes in the log, to be put right.
+    session.onDesync = (frame, mine, host) => console.warn(`online: out of step at frame ${frame} (${mine.toString(16)} vs the host's ${host.toString(16)}): taking the host's game`);
+    session.onSeats = (n) => this.news.push(n);
+    session.onResync = () => this.resynced++;
+  }
+
+  /** The match START began, on every PC. */
+  static start(transport: Transport, start: StartInfo, delay: number, now: () => number): OnlineMatch {
+    const game = new NetBattle(start.match);
+    const who = Object.fromEntries(Object.entries(start.names).map(([id, name]) => [id, { name, suit: null }]));
+    const session = new Session(game, {
+      self: transport.self, seats: start.seats, order: start.order, who, delay, now,
       send: (to, data, reliable) => transport.send(to, data, reliable),
     });
-    // Never meant to happen (the game is deterministic): if it ever does, it goes in the log, to be put right.
-    this.session.onDesync = (frame, mine, host) => console.warn(`online: out of step at frame ${frame} (${mine.toString(16)} vs the host's ${host.toString(16)}): taking the host's game`);
+    return new OnlineMatch(game, session, transport.self);
+  }
+
+  /** Into a match already on, from the host's game (null: it didn't make sense). */
+  static join(transport: Transport, welcome: Resync, delay: number, now: () => number): OnlineMatch | null {
+    let game: NetBattle;
+    try {
+      const v = decodeValue(welcome.state) as { state?: { match?: BattleMatch } } | null;
+      if (!v?.state?.match) return null;
+      game = new NetBattle(v.state.match);
+    } catch {
+      return null;
+    }
+    const session = new Session(game, { self: transport.self, delay, now, send: (to, data, reliable) => transport.send(to, data, reliable), welcome });
+    // The host's game didn't take (it never does unless the message was broken).
+    if (session.frame < welcome.frame) return null;
+    const m = new OnlineMatch(game, session, transport.self);
+    m.resynced = 1;
+    return m;
   }
 
   /** This round's world (a new one each round). */
@@ -42,6 +70,30 @@ export class OnlineMatch {
   /** The match as it stands (this round's seats and type, the rounds won). */
   get match(): BattleMatch {
     return this.game.state.match;
+  }
+
+  /** The seat whose cadet this PC plays in this round (-1: watching, as a newcomer does until the next round). */
+  get mySeat(): number {
+    const s = this.session.seatOf(this.self);
+    const p = s >= 0 ? this.world.players[s] : undefined;
+    return p && !p.bot ? s : -1;
+  }
+
+  /** A newcomer with a seat from the next round (watching this one). */
+  get seatComing(): boolean {
+    return this.mySeat < 0 && this.session.seatAhead(this.self) >= 0 && !this.over;
+  }
+
+  /** A player's name, as the match has it. */
+  nameOf(id: PeerId): string {
+    return this.session.who(id)?.name ?? 'A PLAYER';
+  }
+
+  /** What has happened to whom since last asked (gone quiet, back, left, joined). */
+  takeNews(): SeatNews[] {
+    const n = this.news;
+    this.news = [];
+    return n;
   }
 
   /** The round card, once it is certain (null while the round is on, or while it might still be undone). */
@@ -65,25 +117,76 @@ export class OnlineMatch {
   }
 }
 
+/**
+ * A steady tick that keeps going in a background tab (a browser slows a hidden page's own timers to one a second or
+ * less; a worker's are left alone), or a plain timer where workers can't be made.
+ */
+function metronome(ms: number, fn: () => void): () => void {
+  try {
+    const url = URL.createObjectURL(new Blob([`setInterval(() => postMessage(0), ${ms});`], { type: 'text/javascript' }));
+    const w = new Worker(url);
+    URL.revokeObjectURL(url);
+    w.onmessage = () => fn();
+    return () => w.terminate();
+  } catch {
+    const id = setInterval(fn, ms);
+    return () => clearInterval(id);
+  }
+}
+
 export class NetHub {
   match: OnlineMatch | null = null;
-  /** A match has just started (the screen showing the lobby goes to it). */
+  /** A match has just started, or been joined (the screen showing the lobby goes to it). */
   onMatch?: (m: OnlineMatch) => void;
-  /** A match starts or ends here (Steam: the lobby takes no newcomers meanwhile). */
+  /** A match starts or ends here. */
   onPlaying?: (on: boolean) => void;
+  /** Asked to be let into the match that's on (waiting for the host's game). */
+  joining = false;
+  /** Left a match that goes on without us (we may join it again). */
+  leftMatch = false;
   private closed = false;
 
   constructor(readonly transport: Transport, readonly lobby: Lobby, private readonly now: () => number = () => performance.now()) {
     lobby.onStart = (s) => this.begin(s);
+    // The host lets a member into the match that's on (they play from its next round).
+    lobby.onJoinAsk = (id, m) => {
+      if (this.match && !this.match.over && !this.match.session.ended) this.match.session.admit(id, { name: m.name, suit: m.suit });
+    };
+    // A member who said goodbye left on purpose: a bot plays their cadet.
+    lobby.onBye = (id) => this.match?.session.peerLeft(id);
+    // Those in the match are never timed out by the lobby (the match waits for them: owner, never replaced).
+    lobby.inMatch = (id) => {
+      const m = this.match;
+      if (!m || m.session.ended) return false;
+      return id === this.lobby.self || m.session.remotes.includes(id);
+    };
   }
 
   private begin(start: StartInfo): void {
     // A new match ends any old one (it was over: the host can only start from the lobby).
     this.match?.leave();
     const delay = inputDelay(this.lobby.worstPing());
-    this.match = new OnlineMatch(this.transport, start, delay, this.now);
+    this.setMatch(OnlineMatch.start(this.transport, start, delay, this.now));
+  }
+
+  private setMatch(m: OnlineMatch): void {
+    this.match = m;
+    this.joining = false;
+    this.leftMatch = false;
+    // The match's host runs the lobby too: one who took over from a host gone quiet or gone says so to everyone.
+    m.session.onHost = (h) => {
+      if (h === this.lobby.self) this.lobby.takeHost();
+    };
+    if (m.session.host === this.lobby.self && !this.lobby.isHost) this.lobby.takeHost();
     this.onPlaying?.(true);
-    this.onMatch?.(this.match);
+    this.onMatch?.(m);
+  }
+
+  /** Ask to be let into the match that's on (owner, 2026-12-18: nobody waits a whole match out). */
+  joinMatch(): void {
+    if (this.match && !this.match.session.ended) return;
+    this.joining = true;
+    this.lobby.askJoin();
   }
 
   /**
@@ -99,45 +202,65 @@ export class NetHub {
     for (const { from, data } of this.transport.poll()) {
       const kind = data[0];
       if (kind === MSG_LOBBY) this.lobby.receive(from, data);
-      else if ((kind === MSG_INPUT || kind === MSG_CONTROL) && this.match) this.match.session.receive(from, data);
+      else if (kind === MSG_INPUT || kind === MSG_CONTROL) {
+        const m = this.match;
+        if (m && !m.session.ended) m.session.receive(from, data);
+        else if (kind === MSG_CONTROL && this.joining) this.welcome(from, data);
+      }
     }
     this.lobby.tick();
+    // The host: a match won is over for the lobby (whoever comes now waits for the next START).
+    if (this.match?.over && this.lobby.isHost && this.lobby.info?.playing) this.lobby.setPlaying(false);
     if (!this.match || !sample) return null;
     return this.match.session.tick(dtMs, sample);
   }
 
-  /** Done with the match (back to the lobby). */
+  /** The host's game, sent us after we asked to come into the match: we're in it. */
+  private welcome(from: PeerId, data: Uint8Array): void {
+    const c = decodeControl(data);
+    if (!c || c.t !== 'resync' || c.sched.host !== from || !c.sched.order.includes(this.lobby.self)) return;
+    const m = OnlineMatch.join(this.transport, c, inputDelay(this.lobby.worstPing()), this.now);
+    if (m) this.setMatch(m);
+  }
+
+  /** Done with the match (back to the lobby): if others play on without us, it is still on (we may join it again). */
   endMatch(): void {
-    this.match?.leave();
+    const m = this.match;
+    if (!m) return;
+    const goingOn = !m.over && !m.session.ended && m.session.remotes.some((id) => m.session.seatAhead(id) >= 0);
+    m.leave();
     this.match = null;
-    this.lobby.setPlaying(false);
+    this.leftMatch = goingOn;
+    // A match that goes on gets its own host (the next player in it), who runs the lobby; one over is over.
+    if (!goingOn) this.lobby.setPlaying(false);
     this.onPlaying?.(false);
   }
 
-  private keep: ReturnType<typeof setInterval> | null = null;
+  private stopKeep: (() => void) | null = null;
 
   /**
-   * While the window is hidden (minimised, another app in front) the screen stops drawing, and with it the frames
-   * that tick the match: a timer keeps the lobby and the match going meanwhile (nothing pressed, as you're away), so
-   * the others don't wait for this PC or drop it (the desktop app doesn't slow timers in the background).
+   * While the window is hidden (minimised, another app or tab in front) the screen stops drawing, and with it the
+   * frames that tick the match: a steady timer keeps the lobby and the match going meanwhile (nothing pressed, as
+   * you're away), so the others don't wait for this PC (the desktop app doesn't slow timers in the background; a
+   * browser tab gets a worker's timer, which it doesn't slow either).
    */
   keepAlive(): void {
-    if (this.keep || typeof document === 'undefined') return;
+    if (this.stopKeep || typeof document === 'undefined') return;
     let last = this.now();
-    this.keep = setInterval(() => {
+    this.stopKeep = metronome(16, () => {
       const t = this.now();
       const dt = t - last;
       last = t;
-      if (!document.hidden) return;
+      if (!document.hidden || this.closed) return;
       this.tick(dt, this.match ? () => NO_INPUT : undefined);
-    }, 16);
+    });
   }
 
   /** Leave online play altogether. */
   close(): void {
     if (this.closed) return;
-    if (this.keep) clearInterval(this.keep);
-    this.keep = null;
+    this.stopKeep?.();
+    this.stopKeep = null;
     this.match?.leave();
     this.lobby.leave();
     // Let the goodbyes go before the channel shuts.

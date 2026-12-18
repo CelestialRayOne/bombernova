@@ -651,7 +651,7 @@ describe('kick and leaving your bomb', () => {
     for (let i = 0; i < 20; i++) step(v, { dir: 2, mx: 0, my: 1, bomb: false, specialDown: false, specialHeld: false, specialUp: false });
     expect(v.player.y).toBeCloseTo(4.1);
   });
-  it('your own bomb can be kicked once you are 0.3 off its middle (owner, 2026-12-18: it took 70% off its cell)', () => {
+  it('your own bomb can be kicked once your middle is off its tile, more than 0.5 off (owner, 2026-12-18: 0.3 was too soon)', () => {
     const at = (d: number, bot = false) => {
       const w = setup();
       const p = w.player;
@@ -663,11 +663,48 @@ describe('kick and leaving your bomb', () => {
       drive(press(-1));
       return { kicked: b.slideDir === 3, still: p.passBombs.has(b.id) };
     };
-    expect(at(0.2)).toEqual({ kicked: false, still: true });
-    expect(at(0.3).kicked).toBe(true);
-    expect(at(0.5).kicked).toBe(true);
+    expect(at(0.3)).toEqual({ kicked: false, still: true });
+    expect(at(0.45)).toEqual({ kicked: false, still: true });
+    // Exactly on the edge of its tile: not yet.
+    expect(at(0.5).kicked).toBe(false);
+    expect(at(0.55).kicked).toBe(true);
+    expect(at(0.6).kicked).toBe(true);
     // Bots walk back over theirs instead (their escapes count on it staying put).
-    expect(at(0.5, true)).toEqual({ kicked: false, still: true });
+    expect(at(0.6, true)).toEqual({ kicked: false, still: true });
+  });
+  it('a bomb you lay walking along is never kicked by walking on: holding the button, or laid at the very edge of its tile (owner, 2026-12-18)', () => {
+    for (const dir of [1, 3] as const) {
+      const w = setup();
+      const p = w.player;
+      p.x = dir === 1 ? 2 : 12;
+      // Holding the button (after the first press) lays a bomb on every tile walked onto: a row of them, none kicked.
+      const go = (bomb: boolean): Input => ({ ...press(dir === 1 ? 1 : -1), bomb, bombHeld: true });
+      step(w, go(true));
+      let kicks = 0;
+      for (let i = 0; i < 150; i++) {
+        step(w, go(false));
+        kicks += w.events.filter((e) => e.e === 'kick').length;
+        w.events.length = 0;
+        // Room for every bomb: plenty in hand, none going off.
+        p.load.bombs = 20;
+        for (const b of w.bombs) b.fuse = 99;
+      }
+      expect(w.bombs.length).toBeGreaterThan(5);
+      expect(kicks).toBe(0);
+      for (const b of w.bombs) expect(b.kicked).toBe(false);
+    }
+    // Laid with the cadet's middle exactly on the edge between two tiles (it goes on the tile ahead): walking on
+    // doesn't kick it either.
+    for (const x of [4.5, 4.5 + 1e-12, 4.5 - 1e-12]) {
+      const w = setup();
+      const p = w.player;
+      p.x = x;
+      playerLayBomb(w, p);
+      const b = w.bombs[0]!;
+      for (let i = 0; i < 30; i++) step(w, press(1));
+      expect(b.kicked, `laid at ${x}`).toBe(false);
+      expect(p.x).toBeGreaterThan(b.x + 0.5);
+    }
   });
   it('a bomb riding a belt can be kicked; a kicked bomb sliding into flames goes off', () => {
     const w = setup();

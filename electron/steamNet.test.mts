@@ -253,6 +253,27 @@ describe('online play over Steam (electron/steamNet.cts, a pretend Steam)', () =
     expect(pumpAll()[1]!.msgs.map((m) => m.data[0])).toEqual([4]);
   });
 
+  it("a lobby code is one lobby's alone: one another open lobby has is taken; two made at once, the older keeps it", async () => {
+    const { steam, nets } = setup();
+    const [a, b] = nets;
+    const first = await a!.host('SAME11', 'build-1');
+    expect(first.ok).toBe(true);
+    // Another version's lobby counts too (the code finds one lobby, whatever its version).
+    expect(await b!.host('SAME11', 'build-2')).toEqual({ ok: false, error: 'taken' });
+    expect([...steam.lobbies.values()].filter((l) => l.data.code === 'SAME11').length).toBe(1);
+    // Made at the very same moment (each search before the other's lobby was there): the newer one gives way.
+    const steam2 = new FakeSteam();
+    const x = new SteamNet(steam2.sdkFor(ids[0]!), ids[0]!, quiet);
+    const y = new SteamNet(steam2.sdkFor(ids[1]!), ids[1]!, quiet);
+    const [rx, ry] = await Promise.all([x.host('TWIN22', 'b'), y.host('TWIN22', 'b')]);
+    expect([rx.ok, ry.ok].filter(Boolean).length).toBe(1);
+    const kept = (rx.ok ? rx : ry).lobby!;
+    expect([...steam2.lobbies.entries()].filter(([, l]) => l.data.code === 'TWIN22').map(([id]) => id)).toEqual([kept]);
+    // And the code finds it.
+    const z = new SteamNet(steam2.sdkFor(ids[2]!), ids[2]!, quiet);
+    expect(await z.joinCode('TWIN22', 'b')).toMatchObject({ ok: true, lobby: kept });
+  });
+
   it("a friend's invite or Join Game arrives as a lobby to join", async () => {
     const { steam, nets } = setup();
     steam.handlers.get(ids[1]!)!.join!({ lobbyId: '9123', friendSteamId: ids[0]! });

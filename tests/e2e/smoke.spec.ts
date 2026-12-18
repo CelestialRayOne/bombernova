@@ -18,8 +18,13 @@ type G = {
   give(gold: number): void;
   audio(): { music: string | null; rate: number };
   net(): {
-    lobby: { info: { code: string; members: { name: string }[] } | null; start(seed?: number): unknown };
-    match: { mySeat: number; stats(): { frame: number; desyncs: number; stalls: number } } | null;
+    lobby: { status: string; info: { code: string; host: string; playing: boolean; members: { id: string; name: string }[] } | null; start(seed?: number): unknown };
+    match: {
+      mySeat: number; seatComing: boolean;
+      stats(): { frame: number; desyncs: number; stalls: number; resyncs: number; away: string[]; waitingFor: string[] };
+      session: { host: string; ended: boolean; takeovers(): unknown[] };
+      world: { players: { bot?: unknown }[] };
+    } | null;
   } | null;
   netChecks(): [number, number][];
 };
@@ -1010,5 +1015,102 @@ test.describe('online battle (netcode, 2026-12-18)', () => {
     for (const p of [host, guest]) expect(await p.evaluate(() => window.__game.net()!.match!.stats().desyncs)).toBe(0);
     expect(errs).toEqual([]);
     await context.close();
+  });
+
+  /** Two pages of one browser, each on the online screen (BroadcastChannel play between them). */
+  async function twoWindows(browser: import('@playwright/test').Browser, query = '') {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const errs: string[] = [];
+    const open = async (name: string) => {
+      const page = await context.newPage();
+      page.on('pageerror', (e) => errs.push(`${name}: ${String(e.stack ?? e)}`));
+      page.on('console', (m) => {
+        if (m.type() === 'error') errs.push(`${name}: ${m.text()}`);
+      });
+      await page.goto(`?debug=1&name=${name}${query}`);
+      await page.waitForFunction(() => !!window.__game && window.__game.game.scene.isActive('Title'), null, { timeout: 30_000 });
+      await page.evaluate(() => {
+        const g = window.__game.game as unknown as { scene: { getScenes(a: boolean): { scene: { key: string } }[]; stop(k: string): void; start(k: string, d?: object): void } };
+        for (const sc of g.scene.getScenes(true)) g.scene.stop(sc.scene.key);
+        g.scene.start('Online', {});
+      });
+      await page.waitForFunction(() => window.__game.game.scene.isActive('Online'));
+      await page.waitForTimeout(300);
+      return page;
+    };
+    const joinWithCode = async (page: Page, code: string) => {
+      await clickLabel(page, 'Online', 'JOIN WITH A CODE');
+      await page.waitForFunction(() => {
+        const sc = window.__game.game.scene.getScene('Online') as unknown as { data0?: { entering?: boolean } };
+        return window.__game.game.scene.isActive('Online') && !!sc.data0?.entering;
+      });
+      await page.waitForTimeout(300);
+      await page.keyboard.type(code);
+      await page.keyboard.press('Enter');
+    };
+    return { context, errs, open, joinWithCode };
+  }
+
+  test("the host's window stops 5 s mid-match (another tab in front): the guest waits and says so; back, the same match, nobody a bot (owner, 2026-12-18)", async ({ browser }) => {
+    const w = await twoWindows(browser, '&netlag=20&netjitter=5');
+    const host = await w.open('ALICE');
+    const guest = await w.open('BOB');
+    await clickLabel(host, 'Online', 'HOST A LOBBY');
+    await host.waitForFunction(() => !!window.__game.net()?.lobby.info);
+    const code = await host.evaluate(() => window.__game.net()!.lobby.info!.code);
+    await w.joinWithCode(guest, code);
+    await host.waitForFunction(() => window.__game.net()!.lobby.info!.members.length === 2, null, { timeout: 15_000 });
+    await clickLabel(host, 'Online', 'START BATTLE');
+    for (const p of [host, guest]) await p.waitForFunction(() => window.__game.game.scene.isActive('Play') && (window.__game.net()?.match?.stats().frame ?? 0) > 90, null, { timeout: 15_000 });
+    // The host's page stops dead (its scripts paused, as a frozen background tab's are).
+    const cdp = await w.context.newCDPSession(host);
+    await cdp.send('Debugger.enable');
+    void cdp.send('Debugger.pause');
+    await guest.waitForTimeout(5000);
+    // Two can't tell which is cut off: the guest waits for the host, saying who it waits for.
+    const waiting = await guest.evaluate(() => window.__game.net()!.match!.stats().waitingFor);
+    expect(waiting.length).toBe(1);
+    expect(await guest.evaluate(() => window.__game.game.scene.isActive('Play'))).toBe(true);
+    await cdp.send('Debugger.resume');
+    await guest.waitForTimeout(4000);
+    for (const p of [host, guest]) {
+      const s = await p.evaluate(() => {
+        const n = window.__game.net()!;
+        const m = n.match!;
+        return { play: window.__game.game.scene.isActive('Play'), ended: m.session.ended, takeovers: m.session.takeovers().length, bots: m.world.players.filter((x) => x.bot).length, waiting: m.stats().waitingFor.length, members: n.lobby.info!.members.length, status: n.lobby.status, desyncs: m.stats().desyncs };
+      });
+      expect(s).toEqual({ play: true, ended: false, takeovers: 0, bots: 2, waiting: 0, members: 2, status: 'in', desyncs: 0 });
+    }
+    const frames = await Promise.all([host, guest].map((p) => p.evaluate(() => window.__game.net()!.match!.stats().frame)));
+    expect(Math.abs(frames[0]! - frames[1]!)).toBeLessThan(12);
+    expect(w.errs).toEqual([]);
+    await w.context.close();
+  });
+
+  test('typing the code while a match is on goes straight into it: watching, with a seat from the next round (owner, 2026-12-18)', async ({ browser }) => {
+    const w = await twoWindows(browser);
+    const host = await w.open('ALICE');
+    const late = await w.open('CARL');
+    await clickLabel(host, 'Online', 'HOST A LOBBY');
+    await host.waitForFunction(() => !!window.__game.net()?.lobby.info);
+    const code = await host.evaluate(() => window.__game.net()!.lobby.info!.code);
+    // Alone: START asks first; START WITH BOTS (the setup has bots).
+    await clickLabel(host, 'Online', 'START BATTLE');
+    await host.waitForTimeout(300);
+    await clickLabel(host, 'Online', 'START WITH BOTS');
+    await host.waitForFunction(() => window.__game.game.scene.isActive('Play') && (window.__game.net()?.match?.stats().frame ?? 0) > 60, null, { timeout: 15_000 });
+    await w.joinWithCode(late, code);
+    await late.waitForFunction(() => window.__game.game.scene.isActive('Play') && !!window.__game.net()?.match, null, { timeout: 20_000 });
+    await late.waitForTimeout(2500);
+    const s = await late.evaluate(() => ({ seat: window.__game.net()!.match!.mySeat, coming: window.__game.net()!.match!.seatComing, desyncs: window.__game.net()!.match!.stats().desyncs }));
+    expect(s).toEqual({ seat: -1, coming: true, desyncs: 0 });
+    // In step with the host (the same game, checksum for checksum).
+    const [ca, cb] = await Promise.all([host, late].map((p) => p.evaluate(() => window.__game.netChecks())));
+    const other = new Map(cb);
+    const common = ca!.filter(([f]) => other.has(f));
+    expect(common.length).toBeGreaterThan(1);
+    for (const [f, h] of common) expect(other.get(f), `frame ${f}`).toBe(h);
+    expect(w.errs).toEqual([]);
+    await w.context.close();
   });
 });

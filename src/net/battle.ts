@@ -5,12 +5,33 @@ import { sanitizeModes } from '../core/modes';
 import { step } from '../core/sim';
 import type { GameEvent, Input, World } from '../core/world';
 import { type BattleMatch, matchWinner, nextRound } from '../game/match';
+import { SUIT_COUNT } from '../core/skins';
 import { TAKEOVER_BOT } from './game';
-import type { NetGame } from './session';
+import { MAX_SEATS } from './protocol';
+import type { NetGame, SeatMode, Who } from './session';
 import { asWorld, decodeValue, encodeValue, hashValue, hashWorld, restore, snapshot, type Snapshot, worldOf } from './state';
 
 /** The round card between rounds, as on one PC: 4 s. */
 export const CARD_FRAMES = 240;
+
+/** A newcomer takes a seat in a match: a bot's (it keeps its team), or a new one at the end. */
+function claim(m: BattleMatch, seat: number, who: Who): void {
+  const st = m.seats[seat];
+  if (st && !st.bot) return;
+  // Their suit (or the first colour nobody else wears), their name.
+  const used = new Set(m.seats.filter((_, i) => i !== seat).map((x) => x.color));
+  let color = who.suit ?? st?.color ?? -1;
+  if (color < 0 || (who.suit === null && used.has(color))) {
+    color = 0;
+    while (color < SUIT_COUNT - 1 && used.has(color)) color++;
+  }
+  if (st) m.seats[seat] = { ...st, bot: null, label: who.name, color };
+  else if (seat === m.seats.length) {
+    // A new seat: on the team with the fewest cadets (teams on).
+    const count = [0, 1].map((t) => m.seats.filter((x) => x.team === t).length);
+    m.seats.push({ color, team: m.setup.teams ? count.indexOf(Math.min(...count)) : 0, bot: null, label: who.name });
+  }
+}
 
 export interface NetBattleState {
   /** The match as it stands: this round's seats, type, seed, and the rounds won so far. */
@@ -26,6 +47,8 @@ export interface NetBattleState {
   cardFrom: number;
   /** The frame this round began on. */
   roundFrom: number;
+  /** Seats newcomers have taken, from the next round (this one plays on as it began). */
+  claims?: { seat: number; who: Who }[];
 }
 
 /** The world for a round of a match (what PlayScene.createBattle makes on one PC). */
@@ -77,6 +100,9 @@ export class NetBattle implements NetGame {
       if (this.world.status !== 'play') {
         const winner = this.world.battle?.winner ?? null;
         const next = nextRound(s.match, winner);
+        // Newcomers' seats, from this next round on.
+        for (const c of s.claims ?? []) claim(next, c.seat, c.who);
+        delete s.claims;
         const champion = matchWinner(next);
         s.last = { winner, next, champion };
         s.phase = champion !== null ? 'over' : 'card';
@@ -149,16 +175,46 @@ export class NetBattle implements NetGame {
     } else this.world = world;
   }
 
-  takeOver(seat: number): void {
+  /**
+   * A seat changes hands: 'bot', its player left, and a bot plays its cadet from now on, this round and every round
+   * after; 'play' for someone new (one who joined the match while it was on), who takes a bot's seat (or a seat of
+   * their own, new) from the next round: this round plays on as it was (owner, 2026-12-18: people join a match that
+   * is on). Away and back change nothing here: the cadet just gets nothing pressed meanwhile.
+   */
+  seatChange(seat: number, mode: SeatMode, who: Who | null): void {
     const s = this.state;
-    // From now on, this round and every round after.
-    const bot = (m: BattleMatch) => {
-      const st = m.seats[seat];
-      if (st && !st.bot) m.seats[seat] = { ...st, bot: TAKEOVER_BOT, label: 'CPU' };
+    const each = (fn: (m: BattleMatch) => void) => {
+      fn(s.match);
+      if (s.last) fn(s.last.next);
     };
-    bot(s.match);
-    if (s.last) bot(s.last.next);
-    const p = this.world.players[seat];
-    if (p && !p.bot && !p.dead) p.bot = { level: TAKEOVER_BOT, think: 0.3 + seat * 0.05, path: [], goal: 'idle', layAtEnd: false, fled: false };
+    if (mode === 'bot') {
+      each((m) => {
+        const st = m.seats[seat];
+        if (st && !st.bot) m.seats[seat] = { ...st, bot: TAKEOVER_BOT, label: 'CPU' };
+      });
+      const p = this.world.players[seat];
+      if (p && !p.bot && !p.dead) p.bot = { level: TAKEOVER_BOT, think: 0.3 + seat * 0.05, path: [], goal: 'idle', layAtEnd: false, fled: false };
+      return;
+    }
+    if (mode !== 'play' || !who || s.phase === 'over') return;
+    // The round on plays on as it began (its bot, its tags): the seat is theirs from the next round; a card already
+    // up is that next round's.
+    if (s.last) claim(s.last.next, seat, who);
+    else (s.claims ??= []).push({ seat, who: { ...who } });
+  }
+
+  /**
+   * Seats a newcomer could take, best first: a bot's (in the order they come), then a new one; none past eight, or
+   * once the match is won. One already claimed for the next round isn't free.
+   */
+  freeSeats(): number[] {
+    const s = this.state;
+    if (s.phase === 'over') return [];
+    const m = s.last?.next ?? s.match;
+    const taken = new Set((s.claims ?? []).map((c) => c.seat));
+    const out = m.seats.flatMap((x, i) => (x.bot && !taken.has(i) ? [i] : []));
+    const fresh = m.seats.length + (s.claims ?? []).filter((c) => c.seat >= m.seats.length).length;
+    if (fresh < MAX_SEATS) out.push(fresh);
+    return out;
   }
 }

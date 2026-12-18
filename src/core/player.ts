@@ -24,11 +24,14 @@ const LEAVE_BOMB = 0.66;
  */
 export const KICK_REACH = 0.5;
 /**
- * Your own bomb (or one laid where you stood): kickable once you are this far off its middle and press back
- * towards it (owner, 2026-12-18: much sooner; it took the 70% off its cell, 0.66, that lets you walk back over it).
- * Bots walk back over theirs instead (choice: their escapes count on it staying where it is).
+ * Your own bomb (or one laid where you stood): kickable once your middle is more than this far off its middle (out
+ * of its tile) and you press back towards it (owner, 2026-12-18: sooner than the 70% off its cell, 0.66, that lets
+ * you walk back over it; 0.3 was too soon, 0.5). A bomb is laid on the tile your middle is in, never more than half a
+ * tile off it, so one you lay while walking (holding the button lays one on every tile) is never kicked by walking
+ * on: you have to have left its tile and come back. Bots walk back over theirs instead (choice: their escapes count
+ * on it staying where it is).
  */
-export const KICK_OWN = 0.3;
+export const KICK_OWN = 0.5;
 /** How fast a kick puts the cadet onto the bomb's line (tiles/s): a quick step across, not a jump. */
 export const KICK_SNAP = 10;
 
@@ -212,7 +215,8 @@ function kickTarget(w: World, p: Player, d: Dir, touch: number): Bomb | null {
     const ahead = (horiz ? bx - p.x : by - p.y) * s;
     if (ahead <= 0) continue;
     if (p.passBombs.has(b.id)) {
-      if (p.bot || ahead < KICK_OWN - 1e-9) continue;
+      // Strictly more: laid at the very edge of its tile (half a tile ahead), it still isn't kicked walking on.
+      if (p.bot || ahead <= KICK_OWN + 1e-6) continue;
     } else if (ahead - 0.5 - PLAYER_R > touch) continue;
     // A bomb with a wall, brick, bomb or robot right behind it can't move: no kick at all (owner).
     if (ahead < near && kickable(w, b, d)) {

@@ -160,7 +160,7 @@ export function webAudio(): AudioService {
     currentMusic = { id, src, gain };
   }
 
-  return {
+  const api: AudioService = {
     unlock() {
       if (!ctx) {
         try {
@@ -308,6 +308,14 @@ export function webAudio(): AudioService {
       return { music: currentMusic?.id ?? null, rate: ctx?.sampleRate ?? 0 };
     },
   };
+  // Back from the background (another tab or app in front): if the music asked for meanwhile never started (a hidden
+  // page may not get to start it), it does now: a screen never keeps the last screen's music.
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && wantedMusic && currentMusic?.id !== wantedMusic) api.music(wantedMusic);
+    });
+  }
+  return api;
 }
 
 const PRIORITY: SfxId[] = ['bombPlace', 'explode', 'brickBreak', 'gold', 'footstep', 'uiClick', 'robotHurt', 'robotDeath', 'playerHurt'];

@@ -8,6 +8,7 @@ import type { BattleMatch } from '../game/match';
 import { CARD_FRAMES, NetBattle } from './battle';
 import { canonical, NEUTRAL_INPUT, packInput, unpackInput } from './inputs';
 import { LoopbackNet } from './loopback';
+import { decodeControl } from './protocol';
 import { CHECK_EVERY, FRAME_MS, Session } from './session';
 import { hashWorld } from './state';
 import { inputStream } from './testkit';
@@ -70,10 +71,19 @@ function online(people: number, bots: number, firstTo = 2, seed = 21) {
     for (let t = Math.floor(net.time) + 1; t <= end; t++) {
       net.advance(t, (to, from, d) => {
         const p = byId.get(to);
-        if (p && !p.gone) p.session.receive(from, d);
+        if (!p || p.gone) return;
+        if (p.session) p.session.receive(from, d);
+        else {
+          // Joining: the host's game makes the session (as the hub does).
+          const c = decodeControl(d);
+          if (c?.t === 'resync') {
+            p.session = new Session(p.game, { self: p.id, delay: 2, now: () => net.time, send: (to2, d2, r2) => net.send(p.id, to2, d2, r2), welcome: c });
+            p.rounds.set(p.game.state.match.round, p.game.state.roundFrom);
+          }
+        }
       });
       for (const p of peers) {
-        if (p.gone || t < p.nextTick) continue;
+        if (p.gone || !p.session || t < p.nextTick) continue;
         const dt = t - p.lastTick;
         p.lastTick = t;
         p.nextTick = t + FRAME_MS + (rng.next() - 0.5) * 2;
@@ -87,7 +97,19 @@ function online(people: number, bots: number, firstTo = 2, seed = 21) {
       if (until?.()) return;
     }
   };
-  return { peers, run, match, seats, net };
+  /** Someone new on the network, linked to everyone (the host lets them in: admit). */
+  const newcomer = () => {
+    const id = `p${peers.length}`;
+    for (const q of peers) net.link(q.id, id, { latency: 35, jitter: 10, loss: 0.03, duplicate: 0 });
+    const p: Peer = {
+      id, game: new QuickBattle(match), next: inputStream(seed * 10 + peers.length, 1), pressed: new Map(), nextTick: net.time, lastTick: net.time, gone: false,
+      rounds: new Map(), session: null as unknown as Session,
+    };
+    peers.push(p);
+    byId.set(id, p);
+    return p;
+  };
+  return { peers, run, match, seats, net, newcomer };
 }
 
 describe('online play: a Battle match, round after round (src/net/battle.ts)', { timeout: 300_000 }, () => {
@@ -142,6 +164,45 @@ describe('online play: a Battle match, round after round (src/net/battle.ts)', {
       same++;
     }
     expect(same).toBeGreaterThan(10);
+  });
+
+  it('someone joins a match already on (owner, 2026-12-18): they watch this round, and play from the next in a bot\'s seat or a new one', () => {
+    for (const bots of [1, 0]) {
+      const m = online(2, bots, 3, 41 + bots);
+      m.run(3000);
+      const j = m.newcomer();
+      m.peers[0]!.session.admit(j.id, { name: 'JOE', suit: 4 });
+      m.run(2500);
+      // In, in step, watching: a seat for them from a frame to come (the bot's, or a new one), the same everywhere.
+      expect(j.session).toBeTruthy();
+      for (const p of m.peers) expect(p.session.seatAhead('p2')).toBe(2);
+      const round = m.peers[0]!.game.state.match.round;
+      // This round plays on as it began: no cadet of theirs in it (the bot's, if there was one, still plays, under its
+      // own tag on the screen).
+      if (m.peers[0]!.game.state.phase === 'play') {
+        expect(j.game.world.players.length).toBe(2 + bots);
+        for (const p of m.peers) expect(p.game.state.match.seats[2]?.label ?? null).toBe(bots ? 'CPU' : null);
+      }
+      // The next round: their cadet, their name and suit, the same on every PC.
+      m.run(60_000, () => m.peers.every((p) => p.game.state.match.round > round && p.game.state.phase === 'play' && p.game.world.time > 1));
+      for (const p of m.peers) {
+        expect(p.game.state.match.seats[2]).toEqual({ color: 4, team: 0, bot: null, label: 'JOE' });
+        expect(p.game.world.players.length).toBe(3);
+        expect(p.game.world.players[2]!.bot).toBeUndefined();
+      }
+      expect(j.session.seatOf()).toBe(2);
+      m.run(8000);
+      const fa = m.peers[0]!.session.finalChecks();
+      let same = 0;
+      for (const p of m.peers.slice(1)) {
+        for (const [f, h] of p.session.finalChecks()) if (fa.has(f)) {
+          expect(h, `${p.id} frame ${f}`).toBe(fa.get(f));
+          same++;
+        }
+        expect(p.session.getStats().desyncs).toBe(0);
+      }
+      expect(same).toBeGreaterThan(10);
+    }
   });
 
   it('a snapshot from one round put back in the next: the match and that round\'s world both come back', () => {

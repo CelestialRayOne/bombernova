@@ -112,6 +112,8 @@ export class PlayScene extends Phaser.Scene {
   online: OnlineMatch | null = null;
   /** Online: the round card is up (shown once its frame was certain). */
   private cardShown = false;
+  /** Online: resyncs already said on screen (the first is the one that let us in, said by the lobby). */
+  private resyncShown = 0;
   /** Who plays each cadet on what, by player id (null: a bot, or the one player on every device). */
   private devices: (LocalPlayer | null)[] = [];
   level = 1;
@@ -144,6 +146,7 @@ export class PlayScene extends Phaser.Scene {
     this.level = Phaser.Math.Clamp(Math.floor(data.level ?? 1), 1, LEVEL_COUNT);
     this.online = data.online ? ctx().net?.match ?? null : null;
     this.cardShown = false;
+    this.resyncShown = this.online?.resynced ?? 0;
     this.match = this.online ? this.online.match : data.battle ?? null;
     this.run = data.survival ?? null;
     this.sdShown = false;
@@ -209,9 +212,10 @@ export class PlayScene extends Phaser.Scene {
       : m
         ? m.seats.map((s, i) => (s.bot ? new PlayerInput(null, { pad: null }) : people > 1 && this.devices[i] ? this.inputFor(this.devices[i]!) : new PlayerInput(prog.settings.keys)))
         : this.locals ? this.locals.map((l) => this.inputFor(l)) : [new PlayerInput(prog.settings.keys)];
-    this.input2 = this.inputs[online ? online.mySeat : m ? Math.max(0, m.seats.findIndex((s) => !s.bot)) : 0]!;
+    // Online, watching this round (just in: a seat from the next one): your keys still open the menu.
+    this.input2 = online && online.mySeat < 0 ? new PlayerInput(prog.settings.keys) : this.inputs[online ? online.mySeat : m ? Math.max(0, m.seats.findIndex((s) => !s.bot)) : 0]!;
     // Asleep while the Gear Shop is open: the pause key does nothing. Anyone's pause key pauses.
-    for (const inp of this.inputs) {
+    for (const inp of new Set([...this.inputs, this.input2])) {
       inp.onPause = () => {
         if (this.scene.isActive()) this.togglePause();
       };
@@ -409,8 +413,26 @@ export class PlayScene extends Phaser.Scene {
       this.leaveOnline('lobby');
       return true;
     }
-    const r = hub.tick(deltaMs, (seat) => (seat === om.mySeat ? this.input2.consume() : NO_INPUT));
+    const mine = om.mySeat;
+    const r = hub.tick(deltaMs, (seat) => (seat === mine && mine >= 0 ? this.input2.consume() : NO_INPUT));
+    if (mine < 0) this.input2.consume();
     for (const ev of r?.events ?? []) this.onEvent(ev);
+    // What happened to whom: said on screen (owner, 2026-12-18: nobody is replaced for a dropped connection).
+    for (const n of om.takeNews()) {
+      for (const id of n.away) {
+        const seat = om.session.seatOf(id);
+        const cadet = seat >= 0 && !!this.world.players[seat] && !this.world.players[seat]!.bot;
+        hud?.toastPublic(`${om.nameOf(id)} LOST CONNECTION: THEIR ${cadet ? 'CADET' : 'SEAT'} WAITS FOR THEM`, CSS.gold);
+      }
+      for (const id of n.back) hud?.toastPublic(`${om.nameOf(id)} IS BACK`, CSS.lime);
+      for (const id of n.left) hud?.toastPublic(`${om.nameOf(id)} LEFT: A BOT PLAYS FOR THEM`, CSS.dim);
+      for (const id of n.joined) hud?.toastPublic(`${om.nameOf(id)} JOINED: PLAYS FROM THE NEXT ROUND`, CSS.cyan);
+    }
+    if (om.resynced > this.resyncShown) {
+      // Our connection dropped and came back (or we just came in): the match as it is now.
+      if (this.resyncShown > 0) hud?.toastPublic('RECONNECTED: BACK IN THE MATCH', CSS.lime);
+      this.resyncShown = om.resynced;
+    }
     // Cadets a late input moved: drawn gliding over to where they really are.
     for (const m of r?.moved ?? []) this.view.nudge(m.seat, m.dx, m.dy);
     if (om.world !== this.world) {
@@ -429,6 +451,9 @@ export class PlayScene extends Phaser.Scene {
       hud?.showRound(null, null, null, true);
     }
     hud?.netStatus(om, r?.stalled ?? false);
+    // Cadets waiting for their players' PCs to be heard again: tagged.
+    const away = om.stats().away;
+    this.view.away = new Set(away.map((id) => om.session.seatOf(id)).filter((s) => s >= 0 && !!this.world.players[s] && !this.world.players[s]!.bot));
     if (om.session.ended && !om.over) {
       hud?.toastPublic('DISCONNECTED FROM THE MATCH', CSS.red);
       this.leaveOnline('lobby');

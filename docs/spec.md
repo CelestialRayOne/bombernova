@@ -424,16 +424,23 @@ levels, pricier than basic upgrades **(owner)**.
       round it, and you step across onto the bomb's line as it goes **(owner: you're put in the cell you'd have
       kicked it from)**; choice: a quick step at 10 tiles/s, not a jump. More than half off, you're in the next lane
       and go round it along that. A diagonal press kicks the way of the key pressed last (a D-pad: the sideways one).
-    - Your own bomb (or one laid where you stood) can be kicked once you're 0.3 tiles off its middle, pressing back
-      towards it **(owner, 2026-12-18: much sooner; it took 70% of you off its square)**. Choice: bots walk back over
-      theirs instead (their escapes count on it staying put).
+    - Your own bomb (or one laid where you stood) can be kicked once your middle is more than half a tile off its
+      middle (out of its square), pressing back towards it **(owner, 2026-12-18: sooner than the 70% of you off its
+      square it took; 0.3 was too soon, 0.5)**. A bomb is laid on the square your middle is in, so one you lay while
+      walking (holding the button lays one on every square) is never kicked by walking on **(owner: that should never
+      happen)**: you have to leave its square and come back. Choice: bots walk back over theirs instead (their escapes
+      count on it staying put).
     Bombs riding a conveyor can be kicked, and the belt still acts on a kicked bomb
     **(owner)**: it follows the belt's direction, and the belt's speed adds to the kick's (with the belt) or eats it
     (against it; if the belt wins, the bomb just rides along). Across a belt, it turns with it keeping all of the
     kick's speed **(owner)**. A bomb sliding into live flames goes off like any bomb caught in a blast **(owner)**. Every
     kick slides the bomb at 8 tiles/s; only the damage scales: a bomb you kicked deals less damage, and the upgrades
     bring it up to 100% **(owner, 2026-12-16)**; choice: 50% with no upgrade, +10% per category level. Kicking has its
-    own animation **(owner)**.
+    own animation **(owner)**, livelier and never cut short **(owner, 2026-12-18: bent slightly forward, the leg out
+    further; not cancellable by other animations)**: a quick pull back with the knee up, the leg snapped out straight
+    and nearly level with the body bent over it (a little hop, the arms flung out for balance, the jetpack puffing),
+    held a moment, then back (choice: 0.36 s). It plays on its own clock in the way it kicked: walking on, turning or
+    stopping never cut it short; only being downed, dying or winning do (choice).
   - Flame shield: less damage from your own flames, 30/40/50/60/70% at category levels 1-5 **(owner, 2026-12-16)**
     (choice: 20% with no upgrade yet).
   - Regeneration: very slow healing over time **(owner)**, 0.4% of max HP per second plus 0.2% per level.
@@ -890,16 +897,40 @@ Survival (built 2026-12-16; choices on the owner's rules):
     when two players can't reach each other, the host passes their inputs on.
   - The clocks are kept level: a PC that runs ahead slows down by up to 10% until it is level (choice: GGPO waits
     whole frames, a visible hitch).
-  - A player who leaves (or is silent for 4 s: choice) is played by a Normal bot from a frame the host settles, the
-    same frame on every PC. When the host leaves, the next player in line is host and settles it.
-  - Packets from other players are never trusted: anything malformed is dropped; only the host may say who left or
-    pass on another player's inputs.
+  - Nobody is ever replaced for standing still **(owner, 2026-12-18: "AFK players should never be replaced or kicked
+    by bots")**: an idle player's PC sends its inputs like any other. The host keeps a seat schedule, the same on
+    every PC: who plays each seat from which frame.
+    - A PC that goes quiet (its connection drops, the window freezes) is waited for 3 s (the HUD says "WAITING FOR",
+      counting down), then the match goes on with that cadet standing and waiting for its player, nothing pressed
+      (choice: 3 s covers most connection blips; never a bot); the moment their PC is heard again the host sends it
+      the game as it is, and once it has taken it, its cadet is theirs again (from a frame a third of a second on, so
+      every PC has the word first). The others are told ("ALICE LOST CONNECTION: THEIR CADET WAITS FOR THEM", "ALICE
+      IS BACK"), and the waiting cadet's tag says NO SIGNAL. The lobby keeps them too (45 s, or until Steam says they
+      left the lobby; during a match, never).
+    - Only a player who leaves the match on purpose (LEAVE MATCH, QUIT, closing the game) is played by a Normal bot,
+      from a frame the host settles, the same on every PC.
+    - The game never waits for inputs that can't change anything (choice): a cadet out of the round, a seat a bot
+      plays this round (a newcomer's, before their round), the card between rounds. A dead player's hitching PC holds
+      nobody up.
+  - When the host goes quiet or leaves, the next player in line takes over (a new "term", so an old host coming back
+    finds the new one in charge and takes its game). A PC that hears nobody else may be the one cut off, so it waits
+    for the host instead of starting a game of its own, unless the host has been gone 15 s, said it was leaving, or
+    Steam closed its connection (choice: with two players, either could be the one cut off; this keeps one game).
+  - Someone who joins a match already on watches the round, in step, and plays from the next one **(owner,
+    2026-12-18: "a match is on, you have to wait" is out)**, in the first bot's seat (or a new seat, up to eight); a
+    player who left and comes back gets their own seat again if a bot still has it. Choice: the round being played
+    stays as it began (its bots and tags); the seat changes hands at the next round.
+  - Packets from other players are never trusted: anything malformed is dropped; only the host may say who plays
+    what or pass on another player's inputs, and only someone in the match may take over as host.
   - A frame played again doesn't play its sounds and effects again (nor one a frame or two off, when a late input
     moved it); what is drawn from the game's state corrects itself. A cadet a late input moved glides over to
     where it really is (most of the way in 60 ms) instead of jumping: the roll back says exactly how far it moved
     each one, so a cadet's own walk and teleport pads are never smoothed.
   - Minimised or behind another window, the game keeps the lobby and the match going (nothing pressed while you're
-    away), so the others never wait for you or drop you. A desync, should one ever happen, goes in the log file.
+    away), so the others never wait for you: the desktop app doesn't slow its timers in the background, and a browser
+    tab (testing) ticks from a worker's timer, which browsers don't slow either. A window that comes back to the
+    front restarts the music it should be playing if it missed the change. A desync, should one ever happen, goes in
+    the log file.
   - Measured with 2 players and 6 Hard bots, 100 ms apart: a screen frame costs about 0.6 ms (p99 5 ms), roll backs
     included; one frame in 3,500 went over 16.7 ms on the dev PC (bots' planning is the cost: the first thing to make
     cheaper for the Steam Deck).
@@ -907,10 +938,15 @@ Survival (built 2026-12-16; choices on the owner's rules):
     back 0.19 ms, a checksum 0.13 ms; the whole game as text (for a resync) 17 KB. So a roll back of 10 frames costs
     about 3 ms.
   - Built and tested on a pretend network (src/net: 1 to 8 players, delay, jitter, lost, doubled and reordered
-    packets, a clock running fast, players leaving, the host leaving twice, a broken link, a forced desync): every PC
-    ends up with exactly the game the players' real inputs make.
+    packets, a clock running fast, players leaving, the host leaving twice, a broken link, a forced desync, an idle
+    player, a frozen window, a frozen host, a line between two players down a while, a newcomer mid-match): every PC
+    ends up with exactly the game the players' real inputs make, and in a real browser (two windows, one frozen).
 - Online Battle (built 2026-12-18; Steam's networking still to come, it needs the Steamworks SDK): BATTLE > ONLINE
-  PLAY. HOST A LOBBY gives a lobby code; JOIN WITH A CODE types it in. The lobby lists everyone in the order they came
+  PLAY. HOST A LOBBY gives a lobby code, shown big at the top of the lobby with COPY **(owner, 2026-12-18: make it
+  obvious)**; JOIN WITH A CODE types it in (or pastes it; codes have no O, 0, I or 1). The host waits for people to
+  join and starts when everyone is in **(owner: "like in any game ever")**: START is never where a key press lands
+  first, and starting alone asks first (START WITH BOTS / WAIT FOR PLAYERS). The others' screens say WAITING FOR (the
+  host) TO START THE MATCH. The lobby lists everyone in the order they came
   (the host first, with each one's ping) and the host's rules: arena, hazards, rounds, sudden death, teams, the two
   power-up sliders, and a bot or nothing for each seat no player took (choice: the host's rules are kept as their
   Battle setup). Players take the first seats in that order, each in the suit they wear from Cosmetics (owner: two
@@ -923,8 +959,11 @@ Survival (built 2026-12-16; choices on the owner's rules):
   - The top bar shows the worst ping (green, yellow over 110 ms, red over 200 ms); after a quarter second of waiting,
     "WAITING FOR" whoever's inputs are late.
   - A lobby refuses another version of the game (the build's commit must match: a different simulation would drift)
-    and a ninth player; when the host leaves the lobby, the next one who came is host.
-  - Testing without Steam: with ?debug=1 the same lobby joins windows of the game on one PC (open it in two tabs); add
+    and a ninth player; when the host leaves the lobby (or goes quiet 6 s with no match on), the next one who came is
+    host; one lost a while is let back in, not thrown out. During a match the match's host runs the lobby. A host who
+    leaves the match goes back to the lobby while the others play on (JOIN THE MATCH takes them back in).
+  - Testing without Steam: with ?debug=1 the same lobby joins windows of the game on one PC (two windows side by
+    side are easiest; tabs work too, a background tab keeps ticking); add
     ?netlag=60&netjitter=20&netloss=0.03 for a bad pretend network. Measured that way (about 190 ms round trip):
     2 frames of input delay, roll backs of at most 4 frames, every checksum the same on both.
 - Over Steam (built 2026-12-18, tested against a pretend Steam: it needs the Steamworks SDK files and a Steam
@@ -940,7 +979,12 @@ Survival (built 2026-12-16; choices on the owner's rules):
   - QUICK MATCH joins the nearest open Quick Match lobby of the same build with room, or makes one for others to find.
     It starts by itself 40 s after the lobby opens once someone else is in, bots filling the empty seats up to four
     (owner: "Quick Match fills empty seats with bots after a while, and players can choose to wait longer for
-    people"): WAIT LONGER adds 30 s, START NOW starts at once. A lobby takes no newcomers while its match is on.
+    people"): WAIT LONGER adds 30 s, START NOW starts at once. Newcomers join a match that's on (from its next round).
+  - Lobby codes are one lobby's alone **(owner asked how)**: hosting first searches Steam for an open lobby of the game
+    (any version) with that code, and picks another code if there is one; once its lobby is made it searches again,
+    in case another was made with the same code at the very same moment, and the older lobby keeps it (the newer one
+    picks another). Six letters and digits from 32 make about a billion codes, so a clash is all but never, and never
+    lasts.
   Still to come: Survival online; the co-op campaign online.
 - Co-op campaign: up to 4 cadets **(owner)**. Everyone plays the host's level; everyone keeps their scraps and found
   upgrades, but a clear only counts in a player's own save if they had reached that level **(owner)**. Upgrades are

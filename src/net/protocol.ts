@@ -4,7 +4,7 @@
 import { validInput } from './inputs';
 
 /** Bumped whenever a message changes shape: peers with different versions can't play together. */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /** Unreliable, every frame: a peer's inputs, its acks of yours, and what keeps the clocks in step. */
 export const MSG_INPUT = 1;
@@ -32,9 +32,15 @@ export interface InputPacket {
   acks: { seat: number; frame: number }[];
   /** The sender's own inputs the receiver hasn't acknowledged. */
   runs: InputRun[];
-  /** A checksum of the game at the start of frame `frame` (once that frame's inputs are all known), and how many
-   * players had left by then (peers compare only like with like). */
-  check?: { frame: number; hash: number; epoch: number };
+  /**
+   * The seat schedule the sender has (its host's term, and that host's version of it): inputs from a peer that has a
+   * newer one than ours wait until we have it too.
+   */
+  term: number;
+  version: number;
+  /** The host: a checksum of the game at the start of frame `frame` (once that frame's inputs are all known), and
+   * the schedule it was played with (peers compare only like with like). */
+  check?: { frame: number; hash: number; term: number; version: number };
 }
 
 /** Most inputs in one run (2 s at 60 fps): more than that and the receiver is so far behind it has stopped anyway. */
@@ -43,9 +49,9 @@ export const MAX_RUN = 120;
 const U32 = 0x100000000;
 
 export function encodeInput(p: InputPacket): Uint8Array {
-  let size = 1 + 4 + 2 + 4 + 4 + 2 + 1 + p.acks.length * 5 + 1 + 1;
+  let size = 1 + 4 + 2 + 4 + 4 + 2 + 2 + 2 + 1 + p.acks.length * 5 + 1 + 1;
   for (const r of p.runs) size += 1 + 4 + 1 + Math.min(MAX_RUN, r.inputs.length) * 2;
-  if (p.check) size += 4 + 4 + 2;
+  if (p.check) size += 4 + 4 + 2 + 2;
   const buf = new Uint8Array(size);
   const v = new DataView(buf.buffer);
   let o = 0;
@@ -61,6 +67,9 @@ export function encodeInput(p: InputPacket): Uint8Array {
   o += 4;
   v.setUint16(o, Math.max(0, Math.min(65535, Math.round(p.pongHold))));
   o += 2;
+  v.setUint16(o, p.term & 0xffff);
+  v.setUint16(o + 2, p.version & 0xffff);
+  o += 4;
   v.setUint8(o, p.acks.length);
   o += 1;
   for (const a of p.acks) {
@@ -87,7 +96,8 @@ export function encodeInput(p: InputPacket): Uint8Array {
   if (p.check) {
     v.setUint32(o, p.check.frame >>> 0);
     v.setUint32(o + 4, p.check.hash >>> 0);
-    v.setUint16(o + 8, p.check.epoch & 0xffff);
+    v.setUint16(o + 8, p.check.term & 0xffff);
+    v.setUint16(o + 10, p.check.version & 0xffff);
   }
   return buf;
 }
@@ -111,6 +121,9 @@ export function decodeInput(buf: Uint8Array): InputPacket | null {
     o += 4;
     const pongHold = v.getUint16(o);
     o += 2;
+    const term = v.getUint16(o);
+    const version = v.getUint16(o + 2);
+    o += 4;
     const nAcks = v.getUint8(o);
     o += 1;
     if (nAcks > MAX_SEATS) return null;
@@ -145,11 +158,11 @@ export function decodeInput(buf: Uint8Array): InputPacket | null {
     o += 1;
     let check: InputPacket['check'];
     if (hasCheck === 1) {
-      check = { frame: v.getUint32(o), hash: v.getUint32(o + 4), epoch: v.getUint16(o + 8) };
-      o += 10;
+      check = { frame: v.getUint32(o), hash: v.getUint32(o + 4), term: v.getUint16(o + 8), version: v.getUint16(o + 10) };
+      o += 12;
     } else if (hasCheck !== 0) return null;
     if (o !== buf.byteLength) return null;
-    return { frame, advantage, ping, pong, pongHold, acks, runs, ...(check ? { check } : {}) };
+    return { frame, advantage, ping, pong, pongHold, acks, runs, term, version, ...(check ? { check } : {}) };
   } catch {
     // Read past the end: a short packet.
     return null;
@@ -159,31 +172,117 @@ export function decodeInput(buf: Uint8Array): InputPacket | null {
 // ---------------------------------------------------------------------------------------------------------------
 // Control messages (reliable)
 
-/** A seat's inputs up to where a player who left stopped, and from when it is a bot's. */
-export interface DropSeat {
+/**
+ * How a seat is played from a frame on (owner, 2026-12-18: nobody is ever replaced by a bot for standing still, or
+ * for a connection that drops): 'play', by its player's input; 'away', its player's PC can't be heard, so its cadet
+ * stands and waits for them (nothing pressed) until they're back; 'bot', its player left the match on purpose and a
+ * bot plays it; 'none', nobody (a bot of the game's own from the start, or no cadet at all).
+ */
+export type SeatMode = 'play' | 'away' | 'bot' | 'none';
+
+export interface SeatSpan {
+  /** From this frame on (the first span of a seat is from 0). */
+  from: number;
+  mode: SeatMode;
+  /** Whose seat it is ('play' and 'away'). */
+  peer: string | null;
+}
+
+/** A player as the match shows them: their name, and the suit they wear (null: the seat's colour). */
+export interface Who {
+  name: string;
+  suit: number | null;
+}
+
+/**
+ * The host's word on who plays what, from which frame: every peer plays by it. `term` counts the hosts (one that
+ * takes over from a host that went quiet or left starts the next), `version` that host's changes; the newer wins.
+ */
+export interface Sched {
+  term: number;
+  version: number;
+  host: string;
+  /** Everyone who has been in the match, in the order they'd be host (newcomers at the end; never reordered). */
+  order: string[];
+  /** Of those, who has left for good. */
+  left: string[];
+  /** Each seat's spans (MAX_SEATS seats), in frame order. */
+  seats: SeatSpan[][];
+  who: Record<string, Who>;
+}
+
+/** A seat's inputs up to where a new span begins (frames `from`.. on), so every peer has them all. */
+export interface Cut {
   seat: number;
-  /** The last frame the leaver's input counts for; from the next one its cadet is a bot's (or nobody's). */
-  cut: number;
-  /** Its inputs for frames `from`..`cut`, so every peer has them all. */
   from: number;
   inputs: number[];
 }
 
 export type Control =
-  /** A peer leaves the match on purpose (quit to the menu, closed the game). */
+  /** A peer leaves the match on purpose (quit to the menu, left the match). */
   | { t: 'leave' }
-  /** The host: a peer has gone; its seats are played by bots from the frame after each cut. */
-  | { t: 'drop'; peer: string; epoch: number; seats: DropSeat[] }
+  /** The host's schedule, and the inputs up to its newest cuts. */
+  | { t: 'sched'; sched: Sched; cuts: Cut[] }
   /** A peer out of step asks the host for the game as it is. */
   | { t: 'resyncAsk'; frame: number }
-  /** The host's answer: the game at the start of `frame`, its checksum, and every input it knows from then on. */
-  | { t: 'resync'; frame: number; epoch: number; hash: number; state: string; runs: InputRun[]; dropped: { seat: number; from: number }[] };
+  /**
+   * The host's game at the start of `frame` (its checksum, every input it knows from then on, its schedule, and the
+   * frame it is at itself): for a peer out of step, one coming back after its PC went quiet, or one joining the match.
+   */
+  | { t: 'resync'; frame: number; now: number; hash: number; state: string; runs: InputRun[]; sched: Sched }
+  /** A peer has taken the host's game (it plays in step from now on). */
+  | { t: 'synced'; term: number; version: number };
 
 const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isFrame = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= -1 && v < U32;
 const isSeat = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < MAX_SEATS;
 const isInputs = (v: unknown, max = 4096): v is number[] => Array.isArray(v) && v.length <= max && v.every((x) => typeof x === 'number' && validInput(x));
 const isRun = (v: unknown): v is InputRun => isRec(v) && isSeat(v.seat) && isFrame(v.start) && v.start >= 0 && isInputs(v.inputs);
+const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 64;
+const isU16 = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < 65536;
+const MODES: readonly string[] = ['play', 'away', 'bot', 'none'];
+/** Most people a match ever sees (they come and go: Battle's eight seats, twice over). */
+export const MAX_ORDER = 32;
+
+function parseSpans(v: unknown): SeatSpan[] | null {
+  if (!Array.isArray(v) || v.length < 1 || v.length > 256) return null;
+  const out: SeatSpan[] = [];
+  for (const x of v) {
+    if (!isRec(x) || !isFrame(x.from) || x.from < 0 || typeof x.mode !== 'string' || !MODES.includes(x.mode)) return null;
+    const mode = x.mode as SeatMode;
+    const peer = x.peer === null ? null : isId(x.peer) ? x.peer : undefined;
+    if (peer === undefined || (mode === 'play' || mode === 'away') !== (peer !== null)) return null;
+    // In frame order, the first from the start.
+    if (out.length ? x.from <= out[out.length - 1]!.from : x.from !== 0) return null;
+    out.push({ from: x.from, mode, peer });
+  }
+  return out;
+}
+
+/** A schedule checked field by field. */
+export function parseSched(v: unknown): Sched | null {
+  if (!isRec(v) || !isU16(v.term) || !isU16(v.version) || !isId(v.host)) return null;
+  if (!Array.isArray(v.order) || v.order.length > MAX_ORDER || !v.order.every(isId) || new Set(v.order).size !== v.order.length) return null;
+  const order = v.order as string[];
+  if (!order.includes(v.host)) return null;
+  if (!Array.isArray(v.left) || !v.left.every((x) => isId(x) && order.includes(x))) return null;
+  if (!Array.isArray(v.seats) || v.seats.length !== MAX_SEATS) return null;
+  const seats: SeatSpan[][] = [];
+  for (const sp of v.seats) {
+    const x = parseSpans(sp);
+    if (!x || x.some((s) => s.peer !== null && !order.includes(s.peer))) return null;
+    seats.push(x);
+  }
+  if (!isRec(v.who)) return null;
+  const who: Record<string, Who> = {};
+  for (const [k, w] of Object.entries(v.who)) {
+    if (!isId(k) || !isRec(w) || typeof w.name !== 'string' || w.name.length > 64) return null;
+    const suit = w.suit === null ? null : typeof w.suit === 'number' && Number.isInteger(w.suit) && w.suit >= 0 && w.suit < 64 ? w.suit : undefined;
+    if (suit === undefined) return null;
+    who[k] = { name: w.name, suit };
+  }
+  return { term: v.term, version: v.version, host: v.host, order: [...order], left: [...(v.left as string[])], seats, who };
+}
 
 /** A control message checked field by field (another peer's message is never trusted). */
 export function parseControl(raw: unknown): Control | null {
@@ -191,29 +290,27 @@ export function parseControl(raw: unknown): Control | null {
   switch (raw.t) {
     case 'leave':
       return { t: 'leave' };
-    case 'drop': {
-      if (typeof raw.peer !== 'string' || raw.peer.length > 64 || !isFrame(raw.epoch) || !Array.isArray(raw.seats) || raw.seats.length > MAX_SEATS) return null;
-      const seats: DropSeat[] = [];
-      for (const s of raw.seats) {
-        if (!isRec(s) || !isSeat(s.seat) || !isFrame(s.cut) || !isFrame(s.from) || !isInputs(s.inputs)) return null;
-        if (s.from > s.cut + 1 || s.inputs.length !== Math.max(0, s.cut - s.from + 1)) return null;
-        seats.push({ seat: s.seat, cut: s.cut, from: s.from, inputs: s.inputs });
+    case 'sched': {
+      const sched = parseSched(raw.sched);
+      if (!sched || !Array.isArray(raw.cuts) || raw.cuts.length > MAX_SEATS * 2) return null;
+      const cuts: Cut[] = [];
+      for (const c of raw.cuts) {
+        if (!isRec(c) || !isSeat(c.seat) || !isFrame(c.from) || c.from < 0 || !isInputs(c.inputs, 1024)) return null;
+        cuts.push({ seat: c.seat, from: c.from, inputs: c.inputs });
       }
-      return { t: 'drop', peer: raw.peer, epoch: raw.epoch, seats };
+      return { t: 'sched', sched, cuts };
     }
     case 'resyncAsk':
       return isFrame(raw.frame) ? { t: 'resyncAsk', frame: raw.frame } : null;
     case 'resync': {
-      if (!isFrame(raw.frame) || raw.frame < 0 || !isFrame(raw.epoch) || typeof raw.hash !== 'number' || typeof raw.state !== 'string') return null;
+      if (!isFrame(raw.frame) || raw.frame < 0 || !isFrame(raw.now) || typeof raw.hash !== 'number' || typeof raw.state !== 'string') return null;
       if (!Array.isArray(raw.runs) || raw.runs.length > MAX_SEATS || !raw.runs.every(isRun)) return null;
-      if (!Array.isArray(raw.dropped) || raw.dropped.length > MAX_SEATS) return null;
-      const dropped: { seat: number; from: number }[] = [];
-      for (const d of raw.dropped) {
-        if (!isRec(d) || !isSeat(d.seat) || !isFrame(d.from)) return null;
-        dropped.push({ seat: d.seat, from: d.from });
-      }
-      return { t: 'resync', frame: raw.frame, epoch: raw.epoch, hash: raw.hash >>> 0, state: raw.state, runs: raw.runs, dropped };
+      const sched = parseSched(raw.sched);
+      if (!sched) return null;
+      return { t: 'resync', frame: raw.frame, now: Math.max(raw.frame, raw.now), hash: raw.hash >>> 0, state: raw.state, runs: raw.runs, sched };
     }
+    case 'synced':
+      return isU16(raw.term) && isU16(raw.version) ? { t: 'synced', term: raw.term, version: raw.version } : null;
     default:
       return null;
   }

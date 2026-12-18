@@ -2,7 +2,7 @@
 import { step } from '../core/sim';
 import type { BotLevel } from '../core/modes';
 import type { GameEvent, Input, World } from '../core/world';
-import type { NetGame } from './session';
+import type { NetGame, SeatMode } from './session';
 import { adopt, decodeWorld, encodeWorld, hashWorld, restore, snapshot, type Snapshot } from './state';
 
 /** A player who left: its cadet is played by a bot this good from then on (choice: Normal, like Quick Match's). */
@@ -51,10 +51,11 @@ export class WorldGame implements NetGame {
     return this.world.players.map((p) => ({ x: p.x, y: p.y }));
   }
 
-  takeOver(seat: number): void {
+  /** A player who left: a bot plays their cadet (Battle; elsewhere it just stands). Nothing else changes a world. */
+  seatChange(seat: number, mode: SeatMode): void {
+    if (mode !== 'bot') return;
     const p = this.world.players[seat];
     if (!p || p.bot) return;
-    // Battle has bots; elsewhere the cadet just stands (Survival's leavers: see the online modes).
     if (this.world.mode === 'battle') p.bot = { level: TAKEOVER_BOT, think: 0.3 + seat * 0.05, path: [], goal: 'idle', layAtEnd: false, fled: false };
   }
 }

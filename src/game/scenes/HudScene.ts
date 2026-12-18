@@ -80,6 +80,13 @@ export class HudScene extends Phaser.Scene {
     this.stickId = null;
     this.btns = [];
     this.bossShownAt = -1;
+    // Online: the connection line, the waiting and watching notes, the round card's countdown (new each round).
+    this.netText = null;
+    this.waitText = null;
+    this.watchText = null;
+    this.roundNote = null;
+    this.netShown = '';
+    this.stalledFor = 0;
   }
 
   create(): void {
@@ -1116,9 +1123,23 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
     }
     if (this.waitText) {
       this.waitText.setVisible(waiting);
-      if (waiting) this.waitText.setText(`WAITING FOR ${st.waitingFor.map((id) => om.start.names[id] ?? 'A PLAYER').join(', ')}...`);
+      // Who, and how long until the match goes on without them (their cadets standing, waiting for them).
+      const left = Math.ceil(st.goesOnIn / 1000);
+      if (waiting) this.waitText.setText(`WAITING FOR ${st.waitingFor.map((id) => om.nameOf(id)).join(', ')}...${left > 0 ? `  ${left}` : ''}`);
+    }
+    // Just in (watching this round): when you play (owner, 2026-12-18: people join a match that's on).
+    const watching = om.mySeat < 0 && !om.over && !om.card;
+    if (watching && !this.watchText) {
+      this.watchText = text(this, width / 2, height - 46, '', 22, CSS.cyan, { title: true }).setOrigin(0.5).setDepth(60);
+      this.tweens.add({ targets: this.watchText, alpha: 0.5, duration: 800, yoyo: true, repeat: -1 });
+    }
+    if (this.watchText) {
+      this.watchText.setVisible(watching).setPosition(width / 2, height - 46);
+      if (watching) this.watchText.setText(om.seatComing ? "YOU'RE IN! YOU PLAY FROM THE NEXT ROUND" : 'WATCHING: EVERY SEAT IS TAKEN');
     }
   }
+
+  private watchText: Phaser.GameObjects.Text | null = null;
 
   private drawIcon(_g: Phaser.GameObjects.Graphics, _id: string, x: number, y: number): void {
     if (!this.hpIcon) this.hpIcon = this.add.image(x, y, 'icon_hp').setScale(0.55);
