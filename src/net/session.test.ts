@@ -43,6 +43,8 @@ interface SimPeer {
   lastTick: number;
   gone: boolean;
   stalls: number;
+  /** Roll backs' corrections, by seat (what the screen eases over). */
+  moved: { seat: number; dx: number; dy: number }[];
 }
 
 /** The match's world, the same on every pretend PC and in the one-machine check. */
@@ -70,7 +72,7 @@ function match(o: Opts) {
     const game = new WorldGame(arena(o.people, bots, seed, o.immortal));
     const drift = o.drift?.[k] ?? 0;
     const p: SimPeer = {
-      id, k, game, next: inputStream(seed * 100 + k, 1), pressed: new Map(), nextTick: rng.range(0, FRAME_MS), lastTick: 0, gone: false, stalls: 0,
+      id, k, game, next: inputStream(seed * 100 + k, 1), pressed: new Map(), nextTick: rng.range(0, FRAME_MS), lastTick: 0, gone: false, stalls: 0, moved: [],
       session: new Session(game, {
         self: id, seats, order: ids, delay: o.delay ?? 2, now: () => net.time * (1 + drift), maxPrediction: o.maxPrediction ?? MAX_PREDICTION,
         send: (to, data, reliable) => {
@@ -103,6 +105,7 @@ function match(o: Opts) {
           return x;
         });
         if (r.stalled) p.stalls++;
+        p.moved.push(...r.moved);
       }
       if (until?.()) return;
     }
@@ -218,6 +221,21 @@ describe('online play: the rollback session (src/net/session.ts)', { timeout: 12
       // The round trip as measured: 100 ms and the jitter.
       expect(s.pings[0]!.rtt).toBeGreaterThan(95);
       expect(s.pings[0]!.rtt).toBeLessThan(140);
+    }
+  });
+
+  it('a roll back tells the screen how far it moved each cadet (eased over, not jumped): mostly the remote one, a little', () => {
+    const m = match({ immortal: true, people: 2, bots: 0, delay: 1, link: () => ({ latency: 60, jitter: 10, loss: 0.02, duplicate: 0 }) });
+    m.run(20_000);
+    verify(m, 'corrections');
+    for (const p of m.peers) {
+      const remote = p.moved.filter((x) => x.seat !== p.k);
+      const own = p.moved.filter((x) => x.seat === p.k);
+      expect(remote.length).toBeGreaterThan(20);
+      // Your own cadet follows your own input: a guess about the other player can move it only through them.
+      expect(own.length).toBeLessThan(remote.length / 4);
+      // A few frames of a cadet's walk at most (it never moves a tile in a frame or two).
+      for (const x of p.moved) expect(Math.abs(x.dx) + Math.abs(x.dy)).toBeLessThan(1);
     }
   });
 

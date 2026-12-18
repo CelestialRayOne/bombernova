@@ -748,8 +748,12 @@ export class WorldView {
     for (const c of this.scene.cameras.cameras) if (c.visible) c.shake(duration, intensity);
   }
 
+  /** The last update's dt (s). */
+  private lastDt = 0;
+
   update(dt: number): void {
     this.time += dt;
+    this.lastDt = dt;
     const w = this.w;
     const time = this.time;
 
@@ -1230,12 +1234,41 @@ export class WorldView {
     this.cadets[id] = rig;
   }
 
+  /**
+   * Online: how far each cadet is drawn off where the game has it (tiles), after a roll back moved it: the jump is
+   * taken up here and fades out over a few frames, so a correction is a quick glide, not a jump (choice, 2026-12-18).
+   */
+  private eased = new Map<number, { x: number; y: number }>();
+  /** A correction's glide: most of it gone in 60 ms. */
+  private static readonly EASE_MS = 60;
+
+  /** A roll back moved cadet `id` by (dx, dy) tiles: draw it where it was, gliding over. Big jumps (a pad) don't. */
+  nudge(id: number, dx: number, dy: number): void {
+    if (Math.abs(dx) + Math.abs(dy) > 1.5) return;
+    const e = this.eased.get(id) ?? { x: 0, y: 0 };
+    e.x -= dx;
+    e.y -= dy;
+    // Never drawn more than a tile from where it is.
+    e.x = Math.max(-1, Math.min(1, e.x));
+    e.y = Math.max(-1, Math.min(1, e.y));
+    this.eased.set(id, e);
+  }
+
   private syncPlayer(time: number): void {
     const many = this.w.players.length > 1;
+    const fade = Math.exp(-(this.lastDt * 1000) / WorldView.EASE_MS);
     for (const p of this.w.players) {
       if (!this.cadets[p.id]) this.addCadet(p.id);
       const rig = this.cadets[p.id]!;
-      const { x, y } = this.playerPx(p.id);
+      const px = this.playerPx(p.id);
+      const e = this.eased.get(p.id);
+      if (e) {
+        e.x *= fade;
+        e.y *= fade;
+        if (Math.abs(e.x) + Math.abs(e.y) < 0.002) this.eased.delete(p.id);
+      }
+      const x = px.x + (e?.x ?? 0) * T;
+      const y = px.y + (e?.y ?? 0) * T;
       rig.root.setPosition(x, y).setDepth(row(p.y) - 11);
       const downed = p.downed === true;
       rig.update({

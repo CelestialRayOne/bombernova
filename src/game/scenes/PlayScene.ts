@@ -411,6 +411,8 @@ export class PlayScene extends Phaser.Scene {
     }
     const r = hub.tick(deltaMs, (seat) => (seat === om.mySeat ? this.input2.consume() : NO_INPUT));
     for (const ev of r?.events ?? []) this.onEvent(ev);
+    // Cadets a late input moved: drawn gliding over to where they really are.
+    for (const m of r?.moved ?? []) this.view.nudge(m.seat, m.dx, m.dy);
     if (om.world !== this.world) {
       this.scene.stop(HudScene.KEY);
       this.scene.restart({ level: 1, online: true } satisfies PlayData);

@@ -107,6 +107,10 @@ export class NetBattle implements NetGame {
     return !!p && !p.dead && !p.bot;
   }
 
+  positions(): { x: number; y: number }[] {
+    return this.world.players.map((p) => ({ x: p.x, y: p.y }));
+  }
+
   save(): Save {
     return { state: structuredClone(this.state), world: snapshot(this.world), round: this.state.match.round };
   }

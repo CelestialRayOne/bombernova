@@ -1,6 +1,6 @@
 // Online play as the game's screens see it: the hub keeps the connection, the lobby and the match going (whatever
 // screen is up), and the match is a NetBattle run by a rollback Session.
-import type { Input, World } from '../core/world';
+import { type Input, NO_INPUT, type World } from '../core/world';
 import { type BattleMatch } from '../game/match';
 import { NetBattle } from './battle';
 import { Lobby, MSG_LOBBY, type StartInfo } from './lobby';
@@ -30,6 +30,8 @@ export class OnlineMatch {
       self: transport.self, seats: start.seats, order: start.order, delay, now,
       send: (to, data, reliable) => transport.send(to, data, reliable),
     });
+    // Never meant to happen (the game is deterministic): if it ever does, it goes in the log, to be put right.
+    this.session.onDesync = (frame, mine, host) => console.warn(`online: out of step at frame ${frame} (${mine.toString(16)} vs the host's ${host.toString(16)}): taking the host's game`);
   }
 
   /** This round's world (a new one each round). */
@@ -112,9 +114,30 @@ export class NetHub {
     this.onPlaying?.(false);
   }
 
+  private keep: ReturnType<typeof setInterval> | null = null;
+
+  /**
+   * While the window is hidden (minimised, another app in front) the screen stops drawing, and with it the frames
+   * that tick the match: a timer keeps the lobby and the match going meanwhile (nothing pressed, as you're away), so
+   * the others don't wait for this PC or drop it (the desktop app doesn't slow timers in the background).
+   */
+  keepAlive(): void {
+    if (this.keep || typeof document === 'undefined') return;
+    let last = this.now();
+    this.keep = setInterval(() => {
+      const t = this.now();
+      const dt = t - last;
+      last = t;
+      if (!document.hidden) return;
+      this.tick(dt, this.match ? () => NO_INPUT : undefined);
+    }, 16);
+  }
+
   /** Leave online play altogether. */
   close(): void {
     if (this.closed) return;
+    if (this.keep) clearInterval(this.keep);
+    this.keep = null;
     this.match?.leave();
     this.lobby.leave();
     // Let the goodbyes go before the channel shuts.

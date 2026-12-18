@@ -216,6 +216,7 @@ export class OnlineScene extends Phaser.Scene {
     });
     const hub = new NetHub(r.transport, lobby, now);
     hub.onPlaying = (on) => c.steam?.setOpen(!on);
+    hub.keepAlive();
     c.net = hub;
     this.scene.restart({ ...(quick && hosting ? { quickLeft: QUICK_WAIT } : {}) } satisfies OnlineData);
   }
@@ -289,6 +290,7 @@ export class OnlineScene extends Phaser.Scene {
     const me = { name: localName(), suit: wornSuit(c.progress) };
     const lobby = new Lobby({ transport, me, build: buildId(), code, now, ...(hosting ? { setup: c.progress.modes.battle } : {}) });
     const hub = new NetHub(transport, lobby, now);
+    hub.keepAlive();
     // Leaving the page says goodbye at once (the others don't wait out a timeout).
     const bye = () => hub.close();
     window.addEventListener('pagehide', bye, { once: true });

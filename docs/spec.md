@@ -895,7 +895,14 @@ Survival (built 2026-12-16; choices on the owner's rules):
   - Packets from other players are never trusted: anything malformed is dropped; only the host may say who left or
     pass on another player's inputs.
   - A frame played again doesn't play its sounds and effects again (nor one a frame or two off, when a late input
-    moved it); what is drawn from the game's state corrects itself.
+    moved it); what is drawn from the game's state corrects itself. A cadet a late input moved glides over to
+    where it really is (most of the way in 60 ms) instead of jumping: the roll back says exactly how far it moved
+    each one, so a cadet's own walk and teleport pads are never smoothed.
+  - Minimised or behind another window, the game keeps the lobby and the match going (nothing pressed while you're
+    away), so the others never wait for you or drop you. A desync, should one ever happen, goes in the log file.
+  - Measured with 2 players and 6 Hard bots, 100 ms apart: a screen frame costs about 0.6 ms (p99 5 ms), roll backs
+    included; one frame in 3,500 went over 16.7 ms on the dev PC (bots' planning is the cost: the first thing to make
+    cheaper for the Steam Deck).
   - Measured on the dev PC: a Battle step with 8 bots 0.25 ms (rarely 3), a copy of the game 0.13 ms, putting one
     back 0.19 ms, a checksum 0.13 ms; the whole game as text (for a resync) 17 KB. So a roll back of 10 frames costs
     about 3 ms.

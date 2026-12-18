@@ -39,6 +39,8 @@ export interface NetGame {
    * a guess that was wrong where it couldn't matter needs no roll back. Missing: always.
    */
   inputMatters?(seat: number): boolean;
+  /** Every seat's cadet's position (tiles), to tell the screen how far a roll back moved each one (smoothing). */
+  positions?(): { x: number; y: number }[];
 }
 
 export interface SessionOptions {
@@ -132,6 +134,8 @@ export interface TickResult {
   events: GameEvent[];
   /** Couldn't go on: someone's inputs are too far behind. */
   stalled: boolean;
+  /** How far roll backs moved cadets, at the same frame (the screen eases them over instead of jumping). */
+  moved: { seat: number; dx: number; dy: number }[];
 }
 
 export class Session {
@@ -586,12 +590,13 @@ export class Session {
    */
   tick(dtMs: number, sample: (seat: number) => Input): TickResult {
     const events: GameEvent[] = [];
-    if (this.ended) return { frames: 0, events, stalled: false };
+    const moved: TickResult['moved'] = [];
+    if (this.ended) return { frames: 0, events, stalled: false, moved };
     const t = this.now();
     for (const peer of this.peers.values()) {
       if (!peer.gone && t - peer.lastHeard > this.dropAfter && (this.isHost || peer.id === this.host)) this.lose(peer);
     }
-    if (this.rollTo < this.frame) this.rollback(events);
+    if (this.rollTo < this.frame) this.rollback(events, moved);
     // Time: a peer ahead of the others slows down a little until they're level (time sync).
     this.acc += Math.min(dtMs, 250) * this.rate();
     let frames = 0;
@@ -612,11 +617,11 @@ export class Session {
     if (this.acc > FRAME_MS * MAX_STEPS_PER_TICK) this.acc = FRAME_MS;
     // At most 60 packets a second each, whatever the screen's rate; still one now and then while waiting.
     if (frames > 0 || t - this.lastSent >= FRAME_MS) this.sendInputs(t);
-    return { frames, events, stalled };
+    return { frames, events, stalled, moved };
   }
 
   /** Back to the first frame whose input turned out different, then every frame since again. */
-  private rollback(events: GameEvent[]): void {
+  private rollback(events: GameEvent[], moved: TickResult['moved'] = []): void {
     const to = this.rollTo;
     this.rollTo = Infinity;
     if (this.snapAt[to % SNAP_RING] !== to) {
@@ -628,12 +633,22 @@ export class Session {
       return;
     }
     const target = this.frame;
+    const before = this.game.positions?.();
     this.game.load(this.snaps[to % SNAP_RING]);
     this.frame = to;
     this.stats.rollbacks++;
     this.stats.rolledFrames += target - to;
     this.stats.maxRollback = Math.max(this.stats.maxRollback, target - to);
     while (this.frame < target) events.push(...this.play(this.frame));
+    // Where each cadet is now against where the guess had it, at the same frame.
+    const after = this.game.positions?.();
+    if (before && after && before.length === after.length) {
+      after.forEach((a, seat) => {
+        const dx = a.x - before[seat]!.x;
+        const dy = a.y - before[seat]!.y;
+        if (Math.abs(dx) + Math.abs(dy) > 1e-3) moved.push({ seat, dx, dy });
+      });
+    }
   }
 
   /** Plays frame f (it must be this.frame): saves the state at its start, then one step. */

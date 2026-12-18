@@ -47,6 +47,10 @@ export class WorldGame implements NetGame {
     return this.world.status === 'play' && !!p && (!p.dead || !!p.downed) && !p.won && !p.bot;
   }
 
+  positions(): { x: number; y: number }[] {
+    return this.world.players.map((p) => ({ x: p.x, y: p.y }));
+  }
+
   takeOver(seat: number): void {
     const p = this.world.players[seat];
     if (!p || p.bot) return;
