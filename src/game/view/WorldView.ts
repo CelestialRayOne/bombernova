@@ -4,6 +4,7 @@ import { nearestPlayer, SCRAP_BURST } from '../../core/combat';
 import { BLEED_OUT, REVIVE_TIME } from '../../core/coop';
 import { inAirAt, oxygenOf } from '../../core/hazards';
 import { CURSE_NAMES, isUpgradePower, type PowerId } from '../../core/powers';
+import { beamCells } from '../../core/robots';
 import { SPECIAL_NUMBERS, SPECIALS } from '../../core/progress';
 import type { Look } from '../../core/skins';
 import { DX, DY, hasSpecial, Tile } from '../../core/types';
@@ -57,6 +58,16 @@ export class WorldView {
   private beamImgs: Img[] = [];
   private padImgs: { pad: Img; swirl: Img }[] = [];
   private trackWarn = new Map<number, Img[]>();
+  private trackImgs: Img[] = [];
+  private toxicImgs: Img[] = [];
+  private blackIceG: Phaser.GameObjects.Graphics | null = null;
+  /** Escalating hazards (grow.ts): the growth list as last drawn, what had landed, every cell it touched. */
+  private growKey = '';
+  private growLanded = new Set<string>();
+  private growCells = new Set<number>();
+  /** Their warnings, redrawn every frame, and the sprites tinted for them this frame. */
+  private growWarnG: Phaser.GameObjects.Graphics | null = null;
+  private growTinted: Img[] = [];
   private bombs = new Map<number, { img: Img; label: Phaser.GameObjects.Text | null; spark: Img | null; fuse: Phaser.GameObjects.Graphics | null }>();
   private flames = new Map<number, FlameView>();
   private pickups = new Map<number, Img>();
@@ -156,28 +167,10 @@ export class WorldView {
         this.belts.push(img);
       }
     }
-    if (hz.trains) {
-      for (const tr of hz.trains.tracks) {
-        for (let x = 1; x < w.W - 1; x++) scene.add.image(wx(x), wy(tr.row), 'track').setDepth(D_OVER);
-        this.trackWarn.set(tr.row, Array.from({ length: w.W - 2 }, (_, k) => scene.add.image(wx(k + 1), wy(tr.row), 'track_warn').setDepth(D_OVER + 0.5).setVisible(false)));
-      }
-    }
-    if (hz.toxic) this.drawToxicPools(hz.toxic);
-    for (const pd of hz.pads) {
-      const col = toInt(PAD_COLORS[pd.pair % PAD_COLORS.length]!);
-      const pad = scene.add.image(wx(pd.x), wy(pd.y), 'pad').setTint(col).setDepth(D_OVER);
-      const swirl = scene.add.image(wx(pd.x), wy(pd.y), 'swirl').setTint(col).setDepth(D_OVER + 0.2).setBlendMode(Phaser.BlendModes.ADD);
-      this.padImgs.push({ pad, swirl });
-    }
-    for (const b of hz.beams) {
-      const horiz = b.y0 === b.y1;
-      const n = horiz ? Math.abs(b.x1 - b.x0) - 1 : Math.abs(b.y1 - b.y0) - 1;
-      for (let k = 1; k <= n; k++) {
-        const x = horiz ? Math.min(b.x0, b.x1) + k : b.x0;
-        const y = horiz ? b.y0 : Math.min(b.y0, b.y1) + k;
-        this.beamImgs.push(scene.add.image(wx(x), wy(y) - 18, 'beam_red').setAngle(horiz ? 0 : 90).setDepth(row(y) + 5).setBlendMode(Phaser.BlendModes.ADD));
-      }
-    }
+    this.drawTracks();
+    this.drawToxic();
+    this.drawPads();
+    this.drawBeams();
     // Portal (under its brick; shown when revealed).
     this.portalImg = scene.add.image(wx(w.portal.x), wy(w.portal.y), 'portal_locked').setDepth(D_OVER + 0.3).setVisible(false);
     this.portalSwirl = scene.add.image(wx(w.portal.x), wy(w.portal.y), 'swirl').setDepth(D_OVER + 0.4).setVisible(false).setBlendMode(Phaser.BlendModes.ADD);
@@ -241,51 +234,11 @@ export class WorldView {
       .setBlendMode(Phaser.BlendModes.ADD).setTint(0x7ff6ff);
 
     // Walls, crates, quantum.
-    for (let y = 0; y < w.H; y++) {
-      for (let x = 0; x < w.W; x++) {
-        const i = y * w.W + x;
-        const t = w.tiles[i] as Tile;
-        const bx = wx(x);
-        const by = wy(y) + T / 2;
-        if (t === Tile.Border) {
-          const tunnel = hz.trains?.tracks.some((tr) => tr.row === y) && (x === 0 || x === w.W - 1);
-          // The frame lines up with the floor grid (owner): the top border keeps the 3/4 rise, so its front face ends
-          // where the first row starts, but the side and bottom borders sit flush on their tiles. Their panels match
-          // the rows, and the bottom wall no longer covers part of the last row. Train tunnels keep the rise: they
-          // hide a train that stands as tall as a wall.
-          const flush = y > 0 && !tunnel;
-          this.walls.set(i, scene.add.image(bx, flush ? by + WALL_RISE : by, tunnel ? 'tunnel' : `border_${type}_${(x + y) % 5 === 0 ? 1 : 0}`)
-            .setOrigin(0.5, 1).setDepth(row(y)));
-        } else if (t === Tile.Hard) {
-          this.walls.set(i, scene.add.image(bx, by, `wall_${type}_${(x * 5 + y * 3) % WALL_VARIANTS}`).setOrigin(0.5, 1).setDepth(row(y)));
-        } else if (t === Tile.Emitter) {
-          this.walls.set(i, scene.add.image(bx, by, 'emitter').setOrigin(0.5, 1).setDepth(row(y)));
-        } else if (t === Tile.Quantum) {
-          const ghost = scene.add.image(wx(x), wy(y), 'quantum_ghost').setDepth(D_OVER);
-          const wall = scene.add.image(bx, by, 'quantum').setOrigin(0.5, 1).setDepth(row(y));
-          this.quantum.set(i, { wall, ghost });
-        } else if (t === Tile.Soft) {
-          this.addCrate(x, y);
-        }
-      }
+    for (let i = 0; i < w.tiles.length; i++) {
+      if (w.tiles[i] === Tile.Soft) this.addCrate(i % w.W, Math.floor(i / w.W));
+      else this.addStatic(i);
     }
-
-    // Black ice (owner, later ice levels): dark, glossy patches.
-    if (hz.blackIce) {
-      const g = scene.add.graphics().setDepth(D_OVER + 0.2);
-      for (let i = 0; i < hz.blackIce.length; i++) {
-        if (!hz.blackIce[i]) continue;
-        const x = i % w.W;
-        const y = (i - x) / w.W;
-        const px = wx(x) - T / 2;
-        const py = wy(y) - T / 2;
-        g.fillStyle(0x070b18, 0.82).fillRect(px, py, T, T);
-        g.lineStyle(3, 0xbfe6ff, 0.28);
-        g.lineBetween(px + T * 0.15, py + T * 0.55, px + T * 0.45, py + T * 0.25);
-        g.lineBetween(px + T * 0.5, py + T * 0.85, px + T * 0.85, py + T * 0.5);
-        g.lineStyle(2, 0x6fa8ff, 0.18).strokeRect(px + 1, py + 1, T - 2, T - 2);
-      }
-    }
+    this.drawBlackIce();
     // Air bubbles (owner, later water levels): a glowing dome with bubbles streaming up.
     for (const a of hz.water?.pockets ?? []) {
       const cx = wx(a.x + (a.w - 1) / 2);
@@ -328,6 +281,240 @@ export class WorldView {
       lifespan: { min: 200, max: 420 }, speed: { min: 10, max: 60 }, scale: { start: 1.3, end: 0.2 }, alpha: { start: 0.7, end: 0 },
       tint: [0xffb02e, 0xff6a1a, 0xffe08a], blendMode: 'ADD', emitting: false,
     }).setDepth(9450);
+  }
+
+  /** The steel, frame, emitter or quantum wall on cell i, as the tiles have it now (the cell's old sprites go). */
+  private addStatic(i: number): void {
+    const w = this.w;
+    const scene = this.scene;
+    const type = w.info.type;
+    const x = i % w.W;
+    const y = (i - x) / w.W;
+    this.walls.get(i)?.destroy();
+    this.walls.delete(i);
+    const q = this.quantum.get(i);
+    if (q) {
+      q.wall.destroy();
+      q.ghost.destroy();
+      this.quantum.delete(i);
+    }
+    const t = w.tiles[i] as Tile;
+    const bx = wx(x);
+    const by = wy(y) + T / 2;
+    if (t === Tile.Border) {
+      const tunnel = this.tunnelAt(x, y);
+      // The frame lines up with the floor grid (owner): the top border keeps the 3/4 rise, so its front face ends
+      // where the first row starts, but the side and bottom borders sit flush on their tiles. Their panels match
+      // the rows, and the bottom wall no longer covers part of the last row. Train tunnels keep the rise: they
+      // hide a train that stands as tall as a wall.
+      const flush = y > 0 && !tunnel;
+      this.walls.set(i, scene.add.image(bx, flush ? by + WALL_RISE : by, tunnel ? 'tunnel' : `border_${type}_${(x + y) % 5 === 0 ? 1 : 0}`)
+        .setOrigin(0.5, 1).setDepth(row(y)));
+    } else if (t === Tile.Hard) {
+      this.walls.set(i, scene.add.image(bx, by, `wall_${type}_${(x * 5 + y * 3) % WALL_VARIANTS}`).setOrigin(0.5, 1).setDepth(row(y)));
+    } else if (t === Tile.Emitter) {
+      this.walls.set(i, scene.add.image(bx, by, 'emitter').setOrigin(0.5, 1).setDepth(row(y)));
+    } else if (t === Tile.Quantum) {
+      const ghost = scene.add.image(wx(x), wy(y), 'quantum_ghost').setDepth(D_OVER);
+      const wall = scene.add.image(bx, by, 'quantum').setOrigin(0.5, 1).setDepth(row(y));
+      this.quantum.set(i, { wall, ghost });
+    }
+  }
+
+  private tunnelAt(x: number, y: number): boolean {
+    return (x === 0 || x === this.w.W - 1) && !!this.w.hazards.trains?.tracks.some((tr) => tr.row === y);
+  }
+
+  /** Cell i's sprites match its tile (a sudden-death drop or a growth may have changed it, a rollback undone it). */
+  private refreshStatic(i: number): void {
+    const t = this.w.tiles[i] as Tile;
+    const wall = this.walls.get(i);
+    const key = wall?.texture.key ?? '';
+    const have = this.quantum.has(i) ? Tile.Quantum : !wall ? Tile.Floor : key === 'emitter' ? Tile.Emitter
+      : key.startsWith('wall_') ? Tile.Hard : Tile.Border;
+    const want = t === Tile.Soft ? Tile.Floor : t;
+    const x = i % this.w.W;
+    if (have === want && (t !== Tile.Border || (key === 'tunnel') === this.tunnelAt(x, (i - x) / this.w.W))) return;
+    this.addStatic(i);
+  }
+
+  private drawTracks(): void {
+    const w = this.w;
+    for (const img of this.trackImgs) img.destroy();
+    this.trackImgs = [];
+    for (const imgs of this.trackWarn.values()) for (const img of imgs) img.destroy();
+    this.trackWarn.clear();
+    for (const tr of w.hazards.trains?.tracks ?? []) {
+      for (let x = 1; x < w.W - 1; x++) this.trackImgs.push(this.scene.add.image(wx(x), wy(tr.row), 'track').setDepth(D_OVER));
+      this.trackWarn.set(tr.row, Array.from({ length: w.W - 2 }, (_, k) => this.scene.add.image(wx(k + 1), wy(tr.row), 'track_warn').setDepth(D_OVER + 0.5).setVisible(false)));
+    }
+  }
+
+  private drawPads(): void {
+    for (const p of this.padImgs) {
+      p.pad.destroy();
+      p.swirl.destroy();
+    }
+    this.padImgs = [];
+    for (const pd of this.w.hazards.pads) {
+      const col = toInt(PAD_COLORS[pd.pair % PAD_COLORS.length]!);
+      const pad = this.scene.add.image(wx(pd.x), wy(pd.y), 'pad').setTint(col).setDepth(D_OVER);
+      const swirl = this.scene.add.image(wx(pd.x), wy(pd.y), 'swirl').setTint(col).setDepth(D_OVER + 0.2).setBlendMode(Phaser.BlendModes.ADD);
+      this.padImgs.push({ pad, swirl });
+    }
+  }
+
+  private drawBeams(): void {
+    for (const img of this.beamImgs) img.destroy();
+    this.beamImgs = [];
+    for (const b of this.w.hazards.beams) {
+      const horiz = b.y0 === b.y1;
+      const n = horiz ? Math.abs(b.x1 - b.x0) - 1 : Math.abs(b.y1 - b.y0) - 1;
+      for (let k = 1; k <= n; k++) {
+        const x = horiz ? Math.min(b.x0, b.x1) + k : b.x0;
+        const y = horiz ? b.y0 : Math.min(b.y0, b.y1) + k;
+        this.beamImgs.push(this.scene.add.image(wx(x), wy(y) - 18, 'beam_red').setAngle(horiz ? 0 : 90).setDepth(row(y) + 5).setBlendMode(Phaser.BlendModes.ADD));
+      }
+    }
+  }
+
+  private drawToxic(): void {
+    for (const img of this.toxicImgs) {
+      const key = img.texture.key;
+      img.destroy();
+      this.scene.textures.remove(key);
+    }
+    this.toxicImgs = [];
+    if (this.w.hazards.toxic) this.drawToxicPools(this.w.hazards.toxic);
+  }
+
+  /** Black ice (owner, later ice levels): dark, glossy patches. */
+  private drawBlackIce(): void {
+    this.blackIceG?.destroy();
+    this.blackIceG = null;
+    const w = this.w;
+    const bi = w.hazards.blackIce;
+    if (!bi) return;
+    const g = (this.blackIceG = this.scene.add.graphics().setDepth(D_OVER + 0.2));
+    for (let i = 0; i < bi.length; i++) {
+      if (!bi[i]) continue;
+      const x = i % w.W;
+      const y = (i - x) / w.W;
+      const px = wx(x) - T / 2;
+      const py = wy(y) - T / 2;
+      g.fillStyle(0x070b18, 0.82).fillRect(px, py, T, T);
+      g.lineStyle(3, 0xbfe6ff, 0.28);
+      g.lineBetween(px + T * 0.15, py + T * 0.55, px + T * 0.45, py + T * 0.25);
+      g.lineBetween(px + T * 0.5, py + T * 0.85, px + T * 0.85, py + T * 0.5);
+      g.lineStyle(2, 0x6fa8ff, 0.18).strokeRect(px + 1, py + 1, T - 2, T - 2);
+    }
+  }
+
+  /**
+   * Escalating hazards (grow.ts): when the growth list changes, the arena's features are drawn again from the world
+   * (so a rollback that takes one back takes its sprites too), and what has just landed gets its burst.
+   */
+  private syncGrowth(): void {
+    const w = this.w;
+    const list = w.hazards.growth ?? [];
+    this.drawGrowWarnings(list);
+    const id = (it: (typeof list)[number]) => `${it.kind}:${it.cells[0]}:${it.cells.length}`;
+    const key = list.map((it) => `${id(it)}${it.done ? '+' : '-'}`).join(',');
+    if (key === this.growKey) return;
+    this.growKey = key;
+    const landed = new Set<string>();
+    const kinds = new Set<string>();
+    for (const it of list) {
+      for (const c of it.cells) this.growCells.add(c);
+      if (it.kind === 'track' && it.row !== undefined) {
+        this.growCells.add(it.row * w.W);
+        this.growCells.add(it.row * w.W + w.W - 1);
+      }
+      if (!it.done) continue;
+      landed.add(id(it));
+      if (!this.growLanded.has(id(it))) this.growBurst(it);
+    }
+    for (const it of list) kinds.add(it.kind);
+    // Kinds landed before and maybe taken back.
+    for (const k of this.growLanded) kinds.add(k.split(':')[0]!);
+    this.growLanded = landed;
+    if (kinds.has('blackIce')) this.drawBlackIce();
+    if (kinds.has('toxic')) this.drawToxic();
+    if (kinds.has('pads')) this.drawPads();
+    if (kinds.has('beam')) this.drawBeams();
+    if (kinds.has('track')) this.drawTracks();
+    for (const c of this.growCells) this.refreshStatic(c);
+  }
+
+  /** The moment a feature lands: sparks (and dust for steel giving way to rails) over its cells. */
+  private growBurst(it: { kind: string; cells: number[] }): void {
+    const w = this.w;
+    const tint: Record<string, number> = { blackIce: 0xbfe6ff, quantum: 0xb48cff, beam: 0xff4a4a, pads: 0x7ff6ff, toxic: 0x9cff4a, track: 0xffd23a };
+    const step = Math.max(1, Math.floor(it.cells.length / 12));
+    for (let k = 0; k < it.cells.length; k += step) {
+      const c = it.cells[k]!;
+      const x = wx(c % w.W);
+      const y = wy(Math.floor(c / w.W));
+      this.sparks.setParticleTint(tint[it.kind] ?? 0xffffff);
+      this.sparks.explode(4, x, y);
+      if (it.kind === 'track' || it.kind === 'quantum') this.smoke.explode(2, x, y);
+    }
+    this.sparks.setParticleTint(0xffffff);
+    if (it.kind === 'track') this.shake(0.004, 260);
+  }
+
+  /** What is on its way: its cells pulse in the feature's colour, quicker as it gets closer (GROW_WARN). */
+  private drawGrowWarnings(list: readonly { kind: string; cells: number[]; from: number; at: number; done: boolean }[]): void {
+    for (const img of this.growTinted) img.clearTint();
+    this.growTinted = [];
+    const pend = list.filter((it) => !it.done);
+    if (!pend.length) {
+      this.growWarnG?.clear();
+      return;
+    }
+    const w = this.w;
+    // Over bricks and walls too: what is coming must always show (below the effects).
+    const g = (this.growWarnG ??= this.scene.add.graphics().setDepth(8800));
+    g.clear();
+    const tint = (img: Img | undefined, col: number, on: boolean) => {
+      if (!img || !on) return;
+      img.setTint(col);
+      this.growTinted.push(img);
+    };
+    for (const it of pend) {
+      const k = Phaser.Math.Clamp((w.time - it.from) / Math.max(0.01, it.at - it.from), 0, 1);
+      const pulse = 0.5 + 0.5 * Math.sin(w.time * (7 + 12 * k));
+      const on = pulse > 0.5;
+      const at = (c: number) => [wx(c % w.W), wy(Math.floor(c / w.W))] as const;
+      if (it.kind === 'blackIce' || it.kind === 'toxic' || it.kind === 'track') {
+        const [fill, edge] = it.kind === 'blackIce' ? [0x0a1430, 0xbfe6ff] : it.kind === 'toxic' ? [0x60c822, 0xcdff82] : [0xffd23a, 0xfff2b0];
+        for (const c of it.cells) {
+          const [x, y] = at(c);
+          g.fillStyle(fill, (0.18 + 0.5 * k) * (0.55 + 0.45 * pulse)).fillRect(x - T / 2, y - T / 2, T, T);
+          g.lineStyle(3, edge, 0.25 + 0.6 * pulse * (0.4 + 0.6 * k)).strokeRect(x - T / 2 + 4, y - T / 2 + 4, T - 8, T - 8);
+          // Rails come across steel and bricks too: they flash as well.
+          if (it.kind === 'track') {
+            tint(this.walls.get(c), 0xffc060, on);
+            tint(this.quantum.get(c)?.wall, 0xffc060, on);
+            tint(this.crates.get(c), 0xffc060, on);
+          }
+        }
+      } else if (it.kind === 'beam') {
+        const [a, b] = [at(it.cells[0]!), at(it.cells[it.cells.length - 1]!)];
+        g.lineStyle(16, 0xff3a4a, (0.25 + 0.35 * k) * (0.5 + 0.5 * pulse)).lineBetween(a[0], a[1] - 18, b[0], b[1] - 18);
+        g.lineStyle(5, 0xffd0d0, 0.45 + 0.5 * pulse).lineBetween(a[0], a[1] - 18, b[0], b[1] - 18);
+        tint(this.walls.get(it.cells[0]!), 0xff6a6a, on);
+        tint(this.walls.get(it.cells[it.cells.length - 1]!), 0xff6a6a, on);
+      } else if (it.kind === 'pads') {
+        for (const c of it.cells) {
+          const [x, y] = at(c);
+          g.lineStyle(5, 0x7ff6ff, 0.35 + 0.55 * pulse).strokeCircle(x, y, T * (0.95 - 0.5 * k));
+          g.fillStyle(0x7ff6ff, 0.1 + 0.3 * k).fillCircle(x, y, T * 0.4);
+        }
+      } else if (it.kind === 'quantum') {
+        for (const c of it.cells) tint(this.walls.get(c), 0xc8a0ff, on);
+      }
+    }
   }
 
   private addCrate(x: number, y: number): void {
@@ -408,7 +595,7 @@ export class WorldView {
         }
       }
       tex.refresh();
-      this.scene.add.image(wx(minX) - T / 2 - pad, wy(minY) - T / 2 - pad, key).setOrigin(0, 0).setDepth(D_OVER);
+      this.toxicImgs.push(this.scene.add.image(wx(minX) - T / 2 - pad, wy(minY) - T / 2 - pad, key).setOrigin(0, 0).setDepth(D_OVER));
     }
   }
 
@@ -771,6 +958,7 @@ export class WorldView {
       this.caustics.tilePositionY = Math.sin(time * 0.5) * 20;
     }
 
+    this.syncGrowth();
     // Quantum walls.
     const q = w.hazards.quantum;
     if (q) {
@@ -1194,14 +1382,9 @@ export class WorldView {
         imgs.push(this.scene.add.image(wx(c.x), wy(c.y) - 30, 'beam_red').setAngle(horiz ? 0 : 90).setBlendMode(Phaser.BlendModes.ADD).setDepth(row(c.y) + 6).setScale(1, 1.3));
       }
     } else {
-      // Aim line while charging.
-      let x = Math.round(r.x);
-      let y = Math.round(r.y);
-      for (let k = 0; k < 10; k++) {
-        x += DX[r.dir]!;
-        y += DY[r.dir]!;
-        const t = this.w.tiles[y * this.w.W + x];
-        if (t === undefined || t === Tile.Hard || t === Tile.Border || t === Tile.Soft || t === Tile.Emitter || (t === Tile.Quantum && this.w.qSolid[y * this.w.W + x])) break;
+      // Aim line while charging: the very cells the shot will cover if it went off now (robots.ts beamCells), so the
+      // outline and the beam always match (owner, 2026-12-18: the line stopped 2 tiles short of the beam).
+      for (const { x, y } of beamCells(this.w, r, r.dir)) {
         imgs.push(this.scene.add.image(wx(x), wy(y) - 30, 'beam_red').setAngle(horiz ? 0 : 90).setBlendMode(Phaser.BlendModes.ADD).setDepth(row(y) + 6).setScale(1, 0.18).setAlpha(0.6));
       }
     }

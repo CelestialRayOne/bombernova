@@ -7,7 +7,7 @@ import { updatePlayer } from './player';
 import { asteroidKnockRadius, asteroidSize } from './hazards';
 import { updateAttacks } from './boss';
 import { damageBoss } from './boss';
-import { dangerMap, HOOK_RANGE, inView, LASER_RANGE, makeRobot } from './robots';
+import { beamCells, dangerMap, HOOK_RANGE, inView, LASER_RANGE, laserRange, makeRobot, robotAnimPace } from './robots';
 import { aiSmarts, isBossLevel, levelInfo, levelType, TYPE_INTRO } from './levels';
 import { moveAlong, moveAxis, PLAYER_R, robotBlocked } from './physics';
 import { BASIC, CATEGORY_MAX, defaultProgress, frontier, lastOpenLevel, loadoutOf, pickHiddenUpgrade, SPECIAL_NUMBERS, toggleCheat } from './progress';
@@ -1381,11 +1381,13 @@ describe('round: hook, charger overrun, scrap piles (owner)', () => {
     }
     expect(closest).toBeLessThan(1.6);
   });
-  it('the hook reaches as far as the laser bot\'s beam: it throws from 10 tiles, not from 11 (owner)', () => {
+  it('the hook reaches as far as the laser bot\'s beam (owner), which grows with the level: short early on (owner, 2026-12-18)', () => {
     expect(HOOK_RANGE).toBe(LASER_RANGE);
-    const aimsFrom = (gap: number) => {
-      const w = open(30);
-      w.robots = [makeRobot(w, 'walker', 4 + gap, 5, false)];
+    // 4 tiles to level 14, one more every 15 levels, 10 from level 90.
+    expect([1, 10, 14, 15, 30, 45, 60, 75, 89, 90, 150].map(laserRange)).toEqual([4, 4, 4, 5, 6, 7, 8, 9, 9, 10, 10]);
+    const aimsFrom = (gap: number, level: number, kind: 'walker' | 'laser') => {
+      const w = open(level);
+      w.robots = [makeRobot(w, kind, 4 + gap, 5, false)];
       const r = w.robots[0]!;
       r.cooldown = 0;
       r.aggro = Infinity;
@@ -1394,13 +1396,32 @@ describe('round: hook, charger overrun, scrap piles (owner)', () => {
       // The first decision at its starting cell, before it has walked any closer.
       for (let i = 0; i < 3; i++) {
         step(w, NO_INPUT);
-        if (w.events.some((e) => e.e === 'hookAim')) return Math.abs(r.x - w.player.x);
+        if (w.events.some((e) => e.e === (kind === 'walker' ? 'hookAim' : 'laserCharge'))) return Math.abs(r.x - w.player.x);
         w.events.length = 0;
       }
       return null;
     };
-    expect(aimsFrom(LASER_RANGE)).toBe(LASER_RANGE);
-    expect(aimsFrom(LASER_RANGE + 1)).toBeNull();
+    for (const level of [30, 90]) {
+      expect(aimsFrom(laserRange(level), level, 'walker')).toBe(laserRange(level));
+      expect(aimsFrom(laserRange(level) + 1, level, 'walker')).toBeNull();
+    }
+    for (const level of [5, 10, 60, 100]) {
+      expect(aimsFrom(laserRange(level), level, 'laser')).toBe(laserRange(level));
+      expect(aimsFrom(laserRange(level) + 1, level, 'laser')).toBeNull();
+    }
+  });
+  it('a laser shot covers exactly the cells it aims over, up to its reach, and walls stop it', () => {
+    for (const level of [5, 100]) {
+      const w = open(level);
+      const r = makeRobot(w, 'laser', 2, 5, false);
+      const cells = beamCells(w, r, 1);
+      const free = cells.length;
+      expect(free).toBeLessThanOrEqual(laserRange(level));
+      for (const c of cells) expect(c.y).toBe(5);
+    }
+  });
+  it('robot animations run 80% as fast on level 1, back to full pace by level 50 (owner, 2026-12-18), the walk itself unchanged', () => {
+    expect([1, 25, 50, 100].map((l) => Math.round(robotAnimPace(l) * 1000) / 1000)).toEqual([0.8, 0.898, 1, 1]);
   });
   it('walkers on level 20 and below never hook', () => {
     const w = open(20);
@@ -1989,6 +2010,25 @@ describe('round: echoes through broken bricks, line bombs, lingering fire, bosse
     w.robots = [r];
     explode(w, { ...bomb(1, 6, 5), line: true, by: 0 });
     expect(1000 - r.hp).toBe(20);
+  });
+
+  it('no line bomb from a press while a direction is held (owner, 2026-12-18: "I died so many times because of this")', () => {
+    const second = (held: Partial<typeof NO_INPUT>) => {
+      const w = arena('line', null, 5);
+      w.player.load.bombs = 6;
+      w.player.x = 2;
+      w.player.y = 5;
+      w.player.facing = 1;
+      step(w, { ...NO_INPUT, bomb: true });
+      step(w, NO_INPUT);
+      // Pressed again on the bomb at the very moment of moving off it (the cadet hasn't left its cell yet).
+      step(w, { ...NO_INPUT, ...held, bomb: true });
+      return w.bombs.length;
+    };
+    expect(second({})).toBe(6);
+    expect(second({ dir: 1 })).toBe(1);
+    expect(second({ dir: 3 })).toBe(1);
+    expect(second({ dir: null, mx: 0.7, my: -0.7 })).toBe(1);
   });
 
   it('lingering fire burns 2 s, never hurts you, and provokes no one: a phantom in it does not rush you (owner)', () => {

@@ -146,7 +146,8 @@ export function updatePlayer(w: World, inputIn: Input, dt: number, p: Player = w
   } else if (p.curse === 'drop' && !bombAt(w, Math.round(p.x), Math.round(p.y))) {
     playerLayBomb(w, p);
   } else if (input.bomb) {
-    playerLayBomb(w, p);
+    // A direction held as you press: no line bomb (owner, 2026-12-18).
+    playerLayBomb(w, p, input.dir !== null || !!input.mx || !!input.my);
     p.bombHoldT = bombRepeat(p.load.speed);
   } else if (input.bombHeld && p.bombHoldT <= 0 && !bombAt(w, Math.round(p.x), Math.round(p.y))) {
     playerLayBomb(w, p);

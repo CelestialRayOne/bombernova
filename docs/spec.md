@@ -208,8 +208,8 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
 |---|---|---|---|---|---|
 | Walker | yellow **(owner)** | 1 | 0.85 **(owner: a bit faster)** | 20 | Walks towards the player on a slightly random, clumsy path **(owner)**. From level 21 it has a hook **(owner)**: lined up with you, it charges as long as the laser bot (shorter on later levels), then throws a claw on a chain along the lane; if it reaches you, it pulls you right up to the robot (no damage of its own). While charging it slowly reaches its arm out along the lane, with a thin continuous
   yellow aim line like the laser bot's, and it cranks the chain in hand over hand, leaning back, while it reels you in
-  **(owner)**. It reaches as far as the laser bot's beam, 10 tiles, at every level **(owner)**. Choice: the claw flies 14 tiles/s and is stopped by walls, bricks and bombs; 4 s before the next throw (all faster with the level's pace). After level 20 walkers are as common as the other kinds **(owner)** (choice: the average of the other kinds' shares) |
-| Laser | red **(owner)** | 3 | 0.85, same as the walker **(owner)** | 20 | Lined up with the player and ready: charges up (visible), then fires a laser. The beam is blocked by walls and bricks, passes bombs, damages nothing but the player **(owner)**. Creeps towards the player during cooldown **(owner)** |
+  **(owner)**. It reaches as far as the laser bot's beam at every level **(owner)**. Choice: the claw flies 14 tiles/s and is stopped by walls, bricks and bombs; 4 s before the next throw (all faster with the level's pace). After level 20 walkers are as common as the other kinds **(owner)** (choice: the average of the other kinds' shares) |
+| Laser | red **(owner)** | 3 | 0.85, same as the walker **(owner)** | 20 | Lined up with the player and ready: charges up (visible), then fires a laser. The beam is blocked by walls and bricks, passes bombs, damages nothing but the player **(owner)**. Short reach early on, in every mode **(owner, 2026-12-18: no shooting from off screen on level 10)**: choice: 4 tiles up to level 14, one more every 15 levels, 10 from level 90 (it was 10 to aim, 12 for the beam); the beam reaches exactly as far as it aims, and its aim line shows exactly the cells it will cover (owner: they didn't match) Creeps towards the player during cooldown **(owner)** |
 | Hunter | green **(owner)** | 6 | wander 0.75, chase 1.5 (1/2) **(owner)** | 32 | Wanders until it sees the player (shorter sight than other bots) or takes damage **(owner)**, then rushes in |
 | Charger | orange | 16 | 1.0, dash 10 (faster with the level) **(owner)** | 28 | Lined up with the player with nothing in between, from up to 12 tiles away (owner: from a distance, not just up close): revs up, then dashes in a straight line to where you stood plus 3 tiles, or until it hits something **(owner: no more charging across the whole level)**. Dash hit = 2.5x melee (25 base) **(owner)**. No stun after the dash; 2 s before it can charge again **(owner)** |
 | Phantom | purple | 31 | 1.0 | 24 | Floats through bricks and bombs **(owner)**. Evasive: keeps out of blast lines, hiding in bricks **(owner)**. Hurt, it rushes straight at you through everything for 1 s at double speed, then drops back onto the grid **(owner)**. A blast hit also gives it double speed for 0.5 s **(owner)** |
@@ -227,7 +227,9 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
 - Bosses that shoot projectiles charge up visibly first **(owner)**; choice: 0.65 s of a swelling, pulsing orb,
   shorter when enraged.
 - Later levels speed robots up: walking, animations and every ability (wind-ups, laser charge, rev, stun,
-  cooldowns) **(owner)**; choice: +0.5% per level number. Melee swings come faster too **(owner)**: 0.65 s between
+  cooldowns) **(owner)**; choice: +0.5% per level number. Early levels' robots animate more slowly **(owner,
+  2026-12-18: level 1 was too fast, "not by too much")**: choice: walk cycles and swings at 80% on level 1, back to full
+  by level 50; how fast they walk and act is unchanged. Melee swings come faster too **(owner)**: 0.65 s between
   swings (was 1.0), also scaled by the level.
 - Robots only lock on when the player comes close **(owner)**; choice: within 5 steps, and they keep chasing for 3 s
   after losing you. Damaging a robot in any way makes it chase you for good **(owner)**.
@@ -389,7 +391,8 @@ levels, pricier than basic upgrades **(owner)**.
     of your bomb count with no upgrade, 60/70/80/90/100% at category levels 1-5, the bomb underfoot included **(owner,
     2026-12-17: the upgrades only lengthen it, no damage bonus)**; choice: rounded, at least two, never more than you
     have left. A wall, brick or bomb ends it; a robot in the way doesn't: its cell is skipped and the line goes on
-    past it **(owner)**.
+    past it **(owner)**. Only standing still: the second press while a direction is held lays no line **(owner,
+    2026-12-18: "I died so many times because of this")**.
 - **Movement** **(owner)**
   - Magnet skates: immune to ice. Upgrades reduce knockback (12% per level) **(owner: no speed bonus)**.
   - Wall passer **(owner, 2026-12-17)**: always on, no button and no cooldown: you walk through bricks whenever you
@@ -767,7 +770,18 @@ Battle (built 2026-12-16; choices on the owner's rules):
   MENU. Pause: RESTART MATCH, SETTINGS, MATCH SETUP, QUIT (no Gear Shop). Every flame hurts everyone, teammates too;
   teams show as a ring at the cadets' feet. Sudden death: a block every 0.15 s, its cell marked 0.75 s before it lands,
   ring by ring until the whole arena is steel, so a round always ends (about a minute after 3:00). Escalating hazards
-  grow from the type's first campaign level to level 149's version by 3:00.
+  grow from the type's first campaign level to level 149's version by 3:00. The arena grows with them **(owner, 2026-12-18:
+  "extra train tracks do not spawn", nor black ice or more quantum walls)**, Battle and Survival alike: as the hazards
+  reach a level, the arena gains what that level has more of, by the campaign's own numbers: black ice patches (from
+  level 50), quantum walls (40% of the steel growing to 60%), laser beams (2 + 3 + one per 30 columns), a teleport pad
+  pair more, four toxic pools more and bigger, a third and a fourth train track (levels 62 and 70: the bottom row, then
+  the top one). Choices: one thing at a time, its cells pulsing in its colour for 2 s before it lands (over bricks and
+  walls too) with a shimmer, then its own sound, 3 s before the next; never on a cadet or a portal, never cutting part
+  of the arena off; new rails and beams break the bricks on their way (dropping what they held) and rails take the
+  steel off their row; black ice and sludge may lie under bricks; the full-height gates, rifts and moats and the later
+  belt layouts stay out; nothing new once the walls close in. Bots keep off sludge and beams on their way. The
+  asteroid whistle is lower the bigger the rock **(owner, 2026-12-18)**: choice: about 3 and 6 semitones down for 2x2
+  and 3x3.
 - No bot, Easy included, ever dies to a bomb of its own by itself **(owner, 2026-12-17: "Ever. If they get surprised
   by the player, that's okay")**: a way out it took can still be cut off by someone else's bomb, a kick or a curse
   passed on by touch, and that's all.
@@ -844,8 +858,13 @@ Survival (built 2026-12-16; choices on the owner's rules):
   for the few power-ups you have by then)**: its kinds, HP, damage, speed and wits; past level 150 they keep growing on
   the same curves (speed tops out at 1.9 times).
 - Difficulty **(owner, 2026-12-17)**: Easy, Normal or Hard on the setup (Normal by default). Easy: the robots grow a
-  level every 10 s and the bricks hide 50% more basic power-ups; Normal: 8 s, as above; Hard: 6 s and 50% fewer (the
-  specials in the bricks stay one of each kind). Choice: Easy scores half, Hard half again; the setup describes each in
+  level every 10 s; Normal: 8 s, as above; Hard: 6 s. The bricks hide as many basic power-ups on every difficulty as
+  Easy did (1.5 times Normal's), and then 25% more **(owner, 2026-12-18: "clearing walls on hard is extremely
+  pointless"; it was 50% more on Easy, 50% fewer on Hard)**: 26 alone, 23% of all the basic power (the specials in the
+  bricks stay one of each kind).
+- Remote Control does not turn up in the first 2 minutes of a run **(owner, 2026-12-18: by far the strongest special,
+  it trivialised Survival when it came early)**: no robot drops it, and its brick broken sooner gives Echo Bombs or Line
+  Bombs instead (choice). Choice: Easy scores half, Hard half again; the setup describes each in
   words (owner, 2026-12-16: it gives no numbers on how the robots grow).
 - No Wall Passer in Survival at all **(owner, 2026-12-17)**: neither the bricks nor the robots hand it out.
 - Past the campaign's top (level 150) **(owner, 2026-12-17)**: void bots come out too, a few at first, as many as any

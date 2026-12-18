@@ -4,7 +4,7 @@ import { aiSmarts } from './levels';
 import { BASIC, brickGold, robotGold, SPECIAL_NUMBERS } from './progress';
 import { bombAt, isSoft, isWall } from './physics';
 import { type PowerId, SCATTER_DELAY } from './powers';
-import { DROP_CHANCE, DRY_MAX, robotPoints, SPECIAL_DROP, SURVIVAL_SPECIALS } from './survivalRules';
+import { DROP_CHANCE, DRY_MAX, heldBack, robotPoints, SPECIAL_DROP, SURVIVAL_SPECIALS } from './survivalRules';
 import { BASIC_UPGRADES, type BasicUpgrade, DX, DY, hasSpecial, specialLv, Tile } from './types';
 import type { Dir } from './types';
 import type { DeathKind, Pickup, Player, Robot, World } from './world';
@@ -331,7 +331,11 @@ const DROP_WEIGHTS: Readonly<Record<BasicUpgrade, number>> = { damage: 0.32, hp:
  */
 function rollDrop(w: World): PowerId | null {
   // Any special Survival hands out (no Wall Passer: owner, 2026-12-17).
-  if (w.rng.chance(SPECIAL_DROP)) return SURVIVAL_SPECIALS[w.rng.int(0, SURVIVAL_SPECIALS.length - 1)]!;
+  // Not Remote Control in the first two minutes (owner, 2026-12-18: heldBack).
+  if (w.rng.chance(SPECIAL_DROP)) {
+    const can = SURVIVAL_SPECIALS.filter((s) => !heldBack(s, w.time));
+    return can[w.rng.int(0, can.length - 1)]!;
+  }
   const open = BASIC_UPGRADES.filter((u) => w.players.some((p) => (p.ups?.[u] ?? 0) < BASIC[u].max));
   if (!open.length) return null;
   return `up_${w.rng.weighted(open, open.map((u) => DROP_WEIGHTS[u]))}`;

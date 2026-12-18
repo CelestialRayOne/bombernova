@@ -3,6 +3,7 @@ import { damagePlayer, damageRobot, dropBrickGold, knockPlayer, spawnPickup } fr
 import { bombAt, isSoft, isWall } from './physics';
 import { battlePower, burnPowers, POWER_CODE, POWER_HIDDEN, POWER_LIST, WALL_BASIC, WALL_SPECIAL, wallPower } from './powers';
 import { SPECIAL_NUMBERS } from './progress';
+import { wallSpecialNow } from './survivalRules';
 import { bossCovers, damageBoss } from './boss';
 import { DX, DY, type Dir, hasSpecial, specialLv, type Loadout, SPECIAL_IDS, Tile } from './types';
 import type { Bomb, BombKind, Explosion, FlameCell, PendingEcho, Player, World } from './world';
@@ -69,14 +70,17 @@ export function addBomb(w: World, x: number, y: number, kind: BombKind, opts: Pa
   return b;
 }
 
-/** Player lays a bomb (bomb button). Handles the line-bomb double press. */
-export function playerLayBomb(w: World, p: Player = w.player): void {
+/**
+ * Player lays a bomb (bomb button). Handles the line-bomb double press, which needs you standing still: a press while
+ * a direction is held never lays a line (owner, 2026-12-18: "I died so many times because of this").
+ */
+export function playerLayBomb(w: World, p: Player = w.player, moving = false): void {
   const cx = Math.round(p.x);
   const cy = Math.round(p.y);
   const cell = cy * w.W + cx;
   const here = bombAt(w, cx, cy);
   if (here) {
-    if (hasSpecial(p.load, 'line') && here.owner === 'player' && (here.by ?? 0) === p.id && p.lastBombCell === cell) layLine(w, p, cx, cy);
+    if (!moving && hasSpecial(p.load, 'line') && here.owner === 'player' && (here.by ?? 0) === p.id && p.lastBombCell === cell) layLine(w, p, cx, cy);
     return;
   }
   if (playerBombCount(w, p) >= p.load.bombs || !canPlaceAt(w, cx, cy)) return;
@@ -458,7 +462,8 @@ export function breakBrick(w: World, x: number, y: number): void {
     if (power) spawnPickup(w, 'power', x, y, 0).power = power;
   } else if (h !== undefined && h >= WALL_SPECIAL && h < WALL_SPECIAL + SPECIAL_IDS.length) {
     // Survival: one of the round's specials (one of each kind, owner).
-    spawnPickup(w, 'power', x, y, 0).power = SPECIAL_IDS[h - WALL_SPECIAL]!;
+    // Remote Control's brick broken in the first two minutes gives another bomb special (owner, 2026-12-18).
+    spawnPickup(w, 'power', x, y, 0).power = wallSpecialNow(SPECIAL_IDS[h - WALL_SPECIAL]!, w.time, () => w.rng.next());
   } else if (h !== undefined && h >= POWER_CODE) {
     // A given power-up (tests).
     const power = POWER_LIST[h - POWER_CODE];

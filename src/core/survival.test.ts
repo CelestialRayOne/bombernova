@@ -11,7 +11,7 @@ import { createSurvival, openPortal, START_ESCAPE, startEscape, survivalArena, s
 import {
   CAMPAIGN_TOP, DIFFICULTY_SCORE, DROP_LEVELS, DRY_MAX, ESCALATING_SCORE, LEVEL_SECONDS, OVERDRIVE_AFTER, PACE_SECONDS, PORTAL_EVERY,
   PORTALS_START, robotCap, ROBOT_POINTS, robotPoints, SECONDS_PER_LEVEL, spawnInterval, SURVIVAL_SPECIALS, survivalLevel, survivalMix,
-  survivalPace, survivalScales, wallDeck, wallSpecials, SURVIVAL_DIFFICULTIES, SPECIAL_DROP, DROP_CHANCE,
+  survivalPace, survivalScales, wallDeck, wallSpecials, SURVIVAL_DIFFICULTIES, SPECIAL_DROP, DROP_CHANCE, REMOTE_FROM,
 } from './survivalRules';
 import { levelInfo } from './levels';
 import { makeRobot, ROBOT_DEFS } from './robots';
@@ -123,7 +123,7 @@ describe('Survival (game modes, milestone 6)', () => {
     expect(robotPoints('walker', 20, false)).toBe(200);
   });
 
-  it("difficulty (owner, 2026-12-17): Easy a level every 10 s and half again the bricks' power-ups, Hard every 6 s and half of them", () => {
+  it("difficulty (owner, 2026-12-17): Easy a level every 10 s, Hard every 6 s; the bricks' power-ups the same on all (owner, 2026-12-18)", () => {
     expect(LEVEL_SECONDS).toEqual({ easy: 10, normal: 8, hard: 6 });
     const level = (difficulty: 'easy' | 'normal' | 'hard') => {
       const w = createSurvival(spec({ difficulty }));
@@ -133,10 +133,10 @@ describe('Survival (game modes, milestone 6)', () => {
       return Math.floor(w.survival!.level);
     };
     expect([level('easy'), level('normal'), level('hard')]).toEqual([31, 38, 51]);
-    // The bricks' basic power-ups, alone: 21, 14 and 7.
+    // The bricks' basic power-ups, alone: Easy's 21 on every difficulty (it was 21, 14 and 7), then 25% more: 26.
     const deck = (difficulty: 'easy' | 'normal' | 'hard') => createSurvival(spec({ difficulty, seed: 3 })).survival!.deck!.length;
-    expect([deck('easy'), deck('normal'), deck('hard')]).toEqual([21, 14, 7]);
-    expect(wallDeck(1, () => 0.5, 'easy').length).toBe(21);
+    expect([deck('easy'), deck('normal'), deck('hard')]).toEqual([26, 26, 26]);
+    expect(wallDeck(1, () => 0.5, 'hard').length).toBe(26);
     // Scores: half on Easy, half again on Hard.
     expect(robotPoints('walker', 10, false, 'easy')).toBe(Math.round(100 * DIFFICULTY_SCORE.easy));
     expect(robotPoints('walker', 10, true, 'hard')).toBe(Math.round(100 * ESCALATING_SCORE * DIFFICULTY_SCORE.hard));
@@ -167,6 +167,40 @@ describe('Survival (game modes, milestone 6)', () => {
     }
     expect(seen.size).toBeGreaterThan(3);
     expect(seen.has('wallpass')).toBe(false);
+  });
+
+  it('no Remote Control in the first two minutes (owner, 2026-12-18): no robot drops it, its brick gives another bomb special', () => {
+    expect(REMOTE_FROM).toBe(120);
+    const drops = (time: number) => {
+      const w = createSurvival(spec({ seed: 6 }));
+      untouchable(w);
+      w.time = time;
+      const seen = new Map<string, number>();
+      for (let i = 0; i < 1500; i++) {
+        const r = makeRobot(w, 'walker', 5, 5, false);
+        w.robots.push(r);
+        const before = w.pickups.length;
+        killRobot(w, r);
+        for (const pk of w.pickups.slice(before)) if (pk.power && !pk.power.startsWith('up_')) seen.set(pk.power, (seen.get(pk.power) ?? 0) + 1);
+        w.pickups.length = 0;
+      }
+      return seen;
+    };
+    const early = drops(REMOTE_FROM - 0.5);
+    expect(early.size).toBeGreaterThan(5);
+    expect(early.has('remote')).toBe(false);
+    expect(drops(REMOTE_FROM).has('remote')).toBe(true);
+    // Its brick, broken before 2:00 and after.
+    for (const [time, want] of [[REMOTE_FROM - 1, false], [REMOTE_FROM, true]] as const) {
+      const w = createSurvival(spec({ seed: 6 }));
+      const i = w.hidden.findIndex((h) => h >= WALL_SPECIAL && SPECIAL_CATEGORY[SPECIAL_IDS[h - WALL_SPECIAL]!] === 'bomb');
+      w.hidden[i] = WALL_SPECIAL + SPECIAL_IDS.indexOf('remote');
+      w.time = time;
+      breakBrick(w, i % w.W, Math.floor(i / w.W));
+      const got = w.pickups.find((pk) => Math.round(pk.y) * w.W + Math.round(pk.x) === i)!.power!;
+      expect(got === 'remote').toBe(want);
+      expect(SPECIAL_CATEGORY[got as 'remote']).toBe('bomb');
+    }
   });
 
   it("past the campaign's top the void bots come too (owner, 2026-12-17), from a few to as many as any other kind", () => {
@@ -432,7 +466,7 @@ describe('Survival (game modes, milestone 6)', () => {
     }
   });
 
-  it('the bricks hide basic power-ups worth 10-15% of all the basic power, and one special of each kind (owner)', () => {
+  it('the bricks hide basic power-ups worth about 23% of all the basic power (owner: 12.5%, then Easy 1.5x on every difficulty and 25% more, 2026-12-18), and one special of each kind (owner)', () => {
     const seen = new Set<string>();
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const w = createSurvival(spec({ seed }));
@@ -445,25 +479,23 @@ describe('Survival (game modes, milestone 6)', () => {
       const specials = codes.filter((h) => h >= WALL_SPECIAL).map((h) => SPECIAL_IDS[h - WALL_SPECIAL]!);
       for (const s of specials) seen.add(s);
       expect(specials.map((s) => SPECIAL_CATEGORY[s]).sort()).toEqual([...CATEGORIES].sort());
-      expect(codes.filter((h) => h === WALL_BASIC).length).toBe(14);
+      expect(codes.filter((h) => h === WALL_BASIC).length).toBe(26);
       // Every brick broken and everything taken: the cadet is that much stronger.
       const p = w.player;
       for (let i = 0; i < w.tiles.length; i++) if (w.tiles[i] === Tile.Soft) breakBrick(w, i % w.W, Math.floor(i / w.W));
       const got = w.pickups.filter((pk) => pk.kind === 'power').map((pk) => pk.power!);
-      expect(got.length).toBe(18);
+      expect(got.length).toBe(30);
       for (const pw of got) applyPower(w, p, pw);
       const ups = p.ups!;
       const levels = BASIC_UPGRADES.reduce((a, u) => a + ups[u], 0) / BASIC_UPGRADES.reduce((a, u) => a + BASIC[u].max, 0);
       const pickups = BASIC_UPGRADES.reduce((a, u) => a + ups[u] / DROP_LEVELS[u], 0) / BASIC_UPGRADES.reduce((a, u) => a + BASIC[u].max / DROP_LEVELS[u], 0);
       const each = BASIC_UPGRADES.reduce((a, u) => a + ups[u] / BASIC[u].max, 0) / BASIC_UPGRADES.length;
       for (const share of [levels, pickups, each]) {
-        expect(share).toBeGreaterThanOrEqual(0.1);
-        expect(share).toBeLessThanOrEqual(0.15);
+        expect(share).toBeGreaterThanOrEqual(0.2);
+        expect(share).toBeLessThanOrEqual(0.26);
       }
-      // Some of each: damage and HP 10 levels (5 power-ups of 2), one or two of each of the others.
-      expect([ups.damage, ups.hp]).toEqual([10, 10]);
-      for (const u of ['range', 'speed', 'bombs'] as const) expect([1, 2]).toContain(ups[u]);
-      expect(ups.range + ups.speed + ups.bombs).toBe(4);
+      // Some of each: damage and HP 20 levels (10 power-ups of 2), two of each of the others.
+      expect([ups.damage, ups.hp, ups.range, ups.speed, ups.bombs]).toEqual([20, 20, 2, 2, 2]);
       expect(SPECIAL_IDS.filter((s) => hasSpecial(p.load, s)).sort()).toEqual([...specials].sort());
       expect(w.survival!.deck).toEqual([]);
     }
@@ -473,17 +505,15 @@ describe('Survival (game modes, milestone 6)', () => {
 
   it('with friends the bricks hide 50% more basic power-ups for each extra player (as the robots drop), still one special of each kind', () => {
     const rng = new Rng(7);
-    expect([1, 2, 3, 4].map((n) => wallDeck(n, () => rng.next()).length)).toEqual([14, 21, 28, 34]);
+    expect([1, 2, 3, 4].map((n) => wallDeck(n, () => rng.next()).length)).toEqual([26, 39, 52, 64]);
     for (let k = 0; k < 20; k++) {
       const deck = wallDeck(1, () => rng.next());
       const n = (u: string) => deck.filter((d) => d === u).length;
-      expect([n('damage'), n('hp')]).toEqual([5, 5]);
-      expect(Math.min(n('range'), n('speed'), n('bombs'))).toBe(1);
-      expect(Math.max(n('range'), n('speed'), n('bombs'))).toBe(2);
+      expect([n('damage'), n('hp'), n('range'), n('speed'), n('bombs')]).toEqual([10, 10, 2, 2, 2]);
       expect(wallSpecials(() => rng.next()).map((s) => SPECIAL_CATEGORY[s])).toEqual([...CATEGORIES]);
     }
     const w = createSurvival(spec({ players: 3 }));
-    expect(Array.from(w.hidden).filter((h) => h === WALL_BASIC).length).toBe(28);
+    expect(Array.from(w.hidden).filter((h) => h === WALL_BASIC).length).toBe(52);
     expect(Array.from(w.hidden).filter((h) => h >= WALL_SPECIAL).length).toBe(4);
   });
 
@@ -493,7 +523,7 @@ describe('Survival (game modes, milestone 6)', () => {
     p.ups = { damage: BASIC.damage.max, hp: BASIC.hp.max, range: BASIC.range.max, speed: 0, bombs: BASIC.bombs.max };
     for (let i = 0; i < w.tiles.length; i++) if (w.tiles[i] === Tile.Soft) breakBrick(w, i % w.W, Math.floor(i / w.W));
     const basic = w.pickups.map((pk) => pk.power!).filter((pw) => pw.startsWith('up_'));
-    expect(basic.length).toBe(14);
+    expect(basic.length).toBe(26);
     expect(new Set(basic)).toEqual(new Set(['up_speed']));
     // The walls keep their mix: of what they still hide, one that can grow comes out first.
     for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {

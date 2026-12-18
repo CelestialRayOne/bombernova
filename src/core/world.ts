@@ -525,12 +525,37 @@ export interface Hazards {
   toxic: Uint8Array | null;
   puddles: { x: number; y: number; t: number }[];
   slime: { x: number; y: number; t: number; lv?: number }[];
+  /**
+   * Escalating hazards (grow.ts): what the arena gains as they grow, the way later campaign levels have more of it
+   * (black ice, quantum walls, laser beams, teleport pads, toxic pools, train tracks). Each shows its warning first and
+   * lands at `at`. Absent until the first one.
+   */
+  growth?: Growth[];
+  /** grow.ts: no planning before this time (it found nothing to add a moment ago). */
+  growWait?: number;
+}
+
+export type GrowKind = 'blackIce' | 'quantum' | 'beam' | 'pads' | 'toxic' | 'track';
+
+/** One thing the arena gains (grow.ts): its cells (a track: the whole row), shown as a warning until `at`. */
+export interface Growth {
+  kind: GrowKind;
+  cells: number[];
+  /** When it lands (world time). */
+  at: number;
+  /** When its warning started. */
+  from: number;
+  done: boolean;
+  /** A track: its row. */
+  row?: number;
 }
 
 export type GameEvent =
   | { e: 'bomb'; x: number; y: number; kind: BombKind }
   | { e: 'explode'; id: number; x: number; y: number; golden: boolean; size: number; owner: 'player' | 'boss'; echo?: boolean }
   | { e: 'brick'; x: number; y: number }
+  /** Escalating hazards: something new on its way to the arena (warn) or there now (grow.ts). */
+  | { e: 'grow'; kind: GrowKind; x: number; y: number; warn: boolean }
   | { e: 'reveal'; what: 'gold' | 'portal' | 'upgrade'; x: number; y: number }
   /** The cadet picked up the level's hidden upgrade (the game layer applies it to the save). */
   | { e: 'upgrade'; x: number; y: number; upgrade?: BasicUpgrade; bonus?: boolean }
@@ -572,7 +597,8 @@ export type GameEvent =
   | { e: 'ghost'; on: boolean; pid?: number }
   | { e: 'teleport'; fromX: number; fromY: number; toX: number; toY: number; pair: number }
   | { e: 'quantum'; group: number; solid: boolean }
-  | { e: 'asteroidWarn'; x: number; y: number }
+  /** size: the rock's footprint, 1 to 3 tiles across. */
+  | { e: 'asteroidWarn'; x: number; y: number; size: 1 | 2 | 3 }
   | { e: 'impact'; x: number; y: number; style: Telegraph['style'] }
   | { e: 'trainWarn'; row: number }
   | { e: 'trainGo'; row: number }

@@ -1,9 +1,11 @@
 // Escalating hazards (owner, 2026-12-16): in Battle and Survival a special level type can stay at its simplest all
 // round (Classic) or grow along the campaign's own progression, up to its hardest campaign version (Escalating): after
-// 3 minutes in Battle, after 500 seconds in Survival. The arena keeps the layout of the type's simplest version (no
-// gates across it; choice), and what can change while you play grows: belt and train speed, how often trains and
-// meteors come and how big the meteors are, ice grip, how fast quantum walls switch, the oxygen tank.
+// 3 minutes in Battle, after 500 seconds in Survival. The arena starts as the type's simplest version (no gates across
+// it; choice), and what can change while you play grows: belt and train speed, how often trains and meteors come and
+// how big the meteors are, ice grip, how fast quantum walls switch, the oxygen tank; and the arena gains the black ice,
+// quantum walls, beams, pads, pools and tracks of the levels they have reached (grow.ts; owner, 2026-12-18).
 import { trainSpeed, waterTank } from './gen';
+import { growHazards } from './grow';
 import { TYPE_INTRO, typeIntensity } from './levels';
 import type { LevelType } from './types';
 import type { World } from './world';
@@ -61,4 +63,6 @@ export function setHazardLevel(w: World, level: number): void {
 export function escalate(w: World, from: number, k: number): void {
   const lv = Math.round(from + (HARDEST_LEVEL - from) * Math.max(0, Math.min(1, k)));
   if (lv !== w.hazardLevel) setHazardLevel(w, lv);
+  // And the arena gains what those levels have more of (owner, 2026-12-18): grow.ts.
+  growHazards(w, from);
 }

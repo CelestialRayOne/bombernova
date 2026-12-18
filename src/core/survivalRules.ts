@@ -14,8 +14,11 @@ export const SURVIVAL_DIFFICULTIES: readonly SurvivalDifficulty[] = ['easy', 'no
 export const LEVEL_SECONDS: Readonly<Record<SurvivalDifficulty, number>> = { easy: 10, normal: 8, hard: 6 };
 /** Normal's (the default). */
 export const SECONDS_PER_LEVEL = LEVEL_SECONDS.normal;
-/** The basic power-ups the bricks hide, against Normal's (owner, 2026-12-17: Easy 50% more, Hard 50% fewer). */
-export const WALL_POWER: Readonly<Record<SurvivalDifficulty, number>> = { easy: 1.5, normal: 1, hard: 0.5 };
+/**
+ * The basic power-ups the bricks hide, against the first Normal's (owner, 2026-12-17: Easy 50% more, Hard 50% fewer;
+ * 2026-12-18: every difficulty as many as Easy, "clearing walls on hard is extremely pointless", then 25% more on all).
+ */
+export const WALL_POWER: Readonly<Record<SurvivalDifficulty, number>> = { easy: 1.875, normal: 1.875, hard: 1.875 };
 /** The score, against Normal's (choice, 2026-12-17: half on Easy, half again on Hard). */
 export const DIFFICULTY_SCORE: Readonly<Record<SurvivalDifficulty, number>> = { easy: 0.5, normal: 1, hard: 1.5 };
 /**
@@ -76,6 +79,23 @@ export function wallDeck(players: number, rnd: () => number, difficulty: Surviva
   const order = want.map((_, k) => k).sort((a, b) => (want[b]!.n % 1) - (want[a]!.n % 1) || want[a]!.tie - want[b]!.tie);
   for (let k = 0; left > 0; k++, left--) counts[order[k % order.length]!]!++;
   return BASIC_UPGRADES.flatMap((u, k) => Array.from({ length: counts[k]! }, () => u));
+}
+
+/**
+ * Remote Control turns up from this many seconds into a run, not before (owner, 2026-12-18: by far the strongest
+ * special, it made Survival too easy when it came early): no robot drops it sooner, and a brick hiding it that breaks
+ * sooner gives another bomb special instead (choice).
+ */
+export const REMOTE_FROM = 120;
+/** A special held back at this time of the run (REMOTE_FROM). */
+export function heldBack(s: SpecialId, time: number): boolean {
+  return s === 'remote' && time < REMOTE_FROM;
+}
+/** What a brick hiding `s` gives at this time: `s`, or another special of its category when it is held back. */
+export function wallSpecialNow(s: SpecialId, time: number, rnd: () => number): SpecialId {
+  if (!heldBack(s, time)) return s;
+  const of = SURVIVAL_SPECIALS.filter((o) => SPECIAL_CATEGORY[o] === SPECIAL_CATEGORY[s] && !heldBack(o, time));
+  return of[Math.min(of.length - 1, Math.floor(rnd() * of.length))] ?? s;
 }
 
 /** Specials that never turn up in Survival (owner, 2026-12-17: no Wall Passer there at all). */

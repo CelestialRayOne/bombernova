@@ -264,7 +264,7 @@ function updateAsteroids(w: World, dt: number): void {
     kbRadius: asteroidKnockRadius(lv) * ASTEROID_KB_SCALE[size - 1]!, kbDist: asteroidKnockDist(lv) + (size - 1) * 1.2, kbWalls: true,
   });
   const c = (size - 1) / 2;
-  w.events.push({ e: 'asteroidWarn', x: target[0] + c, y: target[1] + c });
+  w.events.push({ e: 'asteroidWarn', x: target[0] + c, y: target[1] + c, size });
 }
 
 function updateTrains(w: World, dt: number): void {

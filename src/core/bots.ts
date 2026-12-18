@@ -12,6 +12,7 @@
 // numbers, so every peer of an online match gets the same bot moves.
 import { SD_INTERVAL, SD_WARN } from './battle';
 import { blastSide, CHAIN_DELAY, FLAME_LIFE, FUSE, loadOf, type Slide, slideTurn, TOXIC_BOMB_SLOW } from './bombs';
+import { deadlyIn } from './grow';
 import { inAirAt, oxygenOf, quantumOnIn, quantumSolidIn } from './hazards';
 import { isWall, lineOfSight } from './physics';
 import { TOXIC_SLOW } from './player';
@@ -339,6 +340,8 @@ function hazardFuse(w: World, x: number, y: number): number {
   }
   if (w.tiles[i] === Tile.Quantum) t = Math.min(t, quantumOnIn(w, i));
   if (w.hazards.beamCells?.[i]) t = 0;
+  // A beam on its way (Escalating hazards, grow.ts) sets it off when it lands.
+  t = Math.min(t, deadlyIn(w, i, true));
   return t;
 }
 
@@ -717,6 +720,8 @@ function blockedFor(w: World, p: Player, i: number): boolean {
   if (t === Tile.Soft && !phase) return true;
   if (w.collapse.has(i) && !phase) return true;
   if (w.hazards.toxic?.[i] || w.hazards.beamCells?.[i]) return true;
+  // Sludge or a beam about to land there (grow.ts): stay off it.
+  if (deadlyIn(w, i) < Infinity) return true;
   const pad = padAt(w, i);
   if (pad !== undefined && pad !== p.padLock) return true;
   const x = i % w.W;

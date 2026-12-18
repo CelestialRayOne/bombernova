@@ -76,6 +76,8 @@ export interface LevelResult {
 
 /** Special-level hazard sounds peak at 70% of their old loudness (owner). */
 const HAZARD_MAX = 0.7;
+/** Playback rate of the asteroid whistle for 1x1, 2x2 and 3x3 rocks: lower for the bigger ones (owner, 2026-12-18). */
+const ASTEROID_PITCH = [1, 0.84, 0.7] as const;
 /** Each level type's track (owner, 2026-12-16: one per special type; Space Station levels keep musicLevel). */
 const LEVEL_MUSIC: Readonly<Record<LevelType, MusicId>> = {
   regular: 'musicLevel', ice: 'musicIce', conveyor: 'musicConveyor', teleport: 'musicTeleport', quantum: 'musicQuantum',
@@ -597,9 +599,9 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /** A sound from a point in the arena: only heard nearby, louder as the cadet gets closer. */
-  private sfxAt(id: SfxId, vol: number, x: number, y: number, range = 8): { stop(): void } | null {
+  private sfxAt(id: SfxId, vol: number, x: number, y: number, range = 8, rate?: number): { stop(): void } | null {
     const k = falloff(this.ear((p) => Math.hypot(x - p.x, y - p.y)), range);
-    return k > 0.02 ? this.sfx(id, vol * k, x) : null;
+    return k > 0.02 ? this.sfx(id, vol * k, x, rate) : null;
   }
 
   private robotAt(id: number): { x: number; y: number } | null {
@@ -817,8 +819,23 @@ export class PlayScene extends Phaser.Scene {
         }
         break;
       case 'asteroidWarn':
-        this.sfxAt('asteroidWarn', 0.6 * HAZARD_MAX, ev.x, ev.y);
+        // The bigger the rock, the lower its whistle (owner, 2026-12-18; choice: about 3 and 6 semitones down for the
+        // 2x2 and 3x3 rocks), with a little variation so no two sound quite alike.
+        this.sfxAt('asteroidWarn', 0.6 * HAZARD_MAX, ev.x, ev.y, 8, ASTEROID_PITCH[ev.size - 1]! * (0.97 + Math.random() * 0.06));
         break;
+      case 'grow': {
+        // Escalating hazards (grow.ts): a shimmer as something new is on its way, then its own sound as it lands.
+        if (ev.warn) this.sfxAt('portalReveal', 0.5 * HAZARD_MAX, ev.x, ev.y, 14);
+        else {
+          const land: Record<string, [SfxId, number]> = {
+            blackIce: ['wallPass', 0.6], quantum: ['quantum', 0.8], beam: ['laserFire', 0.6], pads: ['teleport', 0.7],
+            toxic: ['bubbles', 0.8], track: ['brickBreak', 1],
+          };
+          const [id, vol] = land[ev.kind] ?? ['portalReveal', 0.5];
+          this.sfxAt(id, vol * HAZARD_MAX, ev.x, ev.y, 14);
+        }
+        break;
+      }
       case 'impact':
         // Asteroids and the Meteor Caller's meteors hit the ground with the Golden Flame's blast (owner, 2026-12-16).
         if (ev.style === 'asteroid') this.sfxAt('explodeBig', HAZARD_MAX, ev.x, ev.y, 12);

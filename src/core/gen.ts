@@ -58,6 +58,41 @@ export function trainSpeed(level: number): number {
   return 13 + 7 * Math.min(1, Math.max(0, (level - 26) / 120));
 }
 
+// How much of each type's feature a campaign level has: the generator's numbers, shared with Escalating hazards
+// (grow.ts), which add the difference to an arena as they grow. I = the type's intensity (levels.ts typeIntensity).
+/** Black ice patches (ice, from level 50): 2 + 1 per 20 columns + 1 per 30 levels. */
+export function blackIcePatches(level: number, width: number): number {
+  return level >= 50 ? 2 + Math.floor(width / 20) + Math.floor((level - 50) / 30) : 0;
+}
+/** The biggest black ice patch, in tiles: 4 + 1 per 15 levels past 50, at most 14. */
+export function blackIceMax(level: number): number {
+  return Math.min(14, 4 + Math.floor((level - 50) / 15));
+}
+/** The share of steel walls that are quantum walls. */
+export function quantumShare(I: number): number {
+  return 0.4 + 0.2 * I;
+}
+/** Laser beams (gates apart). */
+export function laserBeams(I: number, width: number): number {
+  return 2 + Math.round(I * 3) + Math.floor(width / 30);
+}
+/** Teleport pad pairs (rifts and the sealed pocket apart). */
+export function padPairs(I: number, width: number): number {
+  return 2 + Math.floor(width / 22) + Math.round(I);
+}
+/** Toxic pools (moats apart). */
+export function toxicPools(I: number, width: number): number {
+  return 4 + Math.floor(width / 8) + Math.round(I * 4);
+}
+/** The biggest toxic pool, in tiles (the smallest is 4). */
+export function toxicMax(I: number): number {
+  return 7 + Math.round(I * 4);
+}
+/** Train tracks: two, a third from intensity 0.45, a fourth from level 70 (not on boss levels). */
+export function trainTracks(level: number, I: number, boss = false): number {
+  return level >= 70 && !boss ? 4 : I >= 0.45 ? 3 : 2;
+}
+
 export function generate(info: LevelInfo, load: Loadout): World {
   const W = info.width;
   const H = ROWS;
@@ -155,9 +190,9 @@ export function generate(info: LevelInfo, load: Loadout): World {
   let trackRows: number[] = [];
   if (info.type === 'train') {
     // Counted from the top and from the bottom, so they sit where they did with 13 rows (2, 9, 11 then).
-    trackRows = info.intensity >= 0.45 ? [2, H - 4, H - 2] : [3, H - 4];
-    // Owner: later levels make you deal with the trains more. Choice: a fourth track from level 70.
-    if (info.level >= 70 && !info.boss) trackRows = [2, 4, H - 4, H - 2];
+    // Owner: later levels make you deal with the trains more. Choice: a fourth track from level 70 (trainTracks).
+    const n = trainTracks(info.level, info.intensity, !!info.boss);
+    trackRows = n >= 4 ? [2, 4, H - 4, H - 2] : n === 3 ? [2, H - 4, H - 2] : [3, H - 4];
     for (const r of trackRows) for (let x = 1; x < W - 1; x++) reserved[idx(x, r)] = 1;
   }
 
@@ -328,8 +363,8 @@ export function generate(info: LevelInfo, load: Loadout): World {
     // 4 + (level - 50) / 15 tiles (at most 14); strips one tile wide, one from level 70 and two from 110.
     if (info.level >= 50) {
       const bi = new Uint8Array(N);
-      const patches = 2 + Math.floor(W / 20) + Math.floor((info.level - 50) / 30);
-      const maxSize = Math.min(14, 4 + Math.floor((info.level - 50) / 15));
+      const patches = blackIcePatches(info.level, W);
+      const maxSize = blackIceMax(info.level);
       const okCell = (x: number, y: number) => interior(x, y) && tiles[idx(x, y)] === Tile.Floor && !reserved[idx(x, y)] &&
         Math.abs(x - START_X) + Math.abs(y - START_Y) > 3 && x < bossArenaX - 1;
       for (let k2 = 0; k2 < patches; k2++) {
@@ -365,7 +400,7 @@ export function generate(info: LevelInfo, load: Loadout): World {
   if (info.type === 'quantum') {
     const group = new Int8Array(N).fill(-1);
     const nGroups = info.intensity > 0.5 ? 3 : 2;
-    const share = 0.4 + 0.2 * info.intensity;
+    const share = quantumShare(info.intensity);
     for (let y = 1; y < H - 1; y++) {
       for (let x = 1; x < W - 1; x++) {
         const i = idx(x, y);
@@ -427,7 +462,7 @@ export function generate(info: LevelInfo, load: Loadout): World {
       }
       hz.beams.push({ x0: gx, y0: 1, x1: gx, y1: H - 2 });
     }
-    const wanted = 2 + Math.round(info.intensity * 3) + Math.floor(W / 30);
+    const wanted = laserBeams(info.intensity, W);
     const segs: { x0: number; y0: number; x1: number; y1: number }[] = [];
     const isWall = (x: number, y: number) => interior(x, y) && tiles[idx(x, y)] === Tile.Hard;
     const okCell = (x: number, y: number) =>
@@ -533,7 +568,7 @@ export function generate(info: LevelInfo, load: Loadout): World {
     return seen;
   };
   if (info.type === 'teleport') {
-    const pairs = 2 + Math.floor(W / 22) + Math.round(info.intensity);
+    const pairs = padPairs(info.intensity, W);
     const used: number[] = [];
     const far = Math.max(6, Math.floor(W / 4));
     let pid = 0;
@@ -651,7 +686,7 @@ export function generate(info: LevelInfo, load: Loadout): World {
     // Owner: more and bigger pools, spread over the whole level, and never in the way: every open cell stays
     // reachable without wading, and there are still two ways across.
     const toxic = new Uint8Array(N);
-    const pools = 4 + Math.floor(W / 8) + Math.round(info.intensity * 4);
+    const pools = toxicPools(info.intensity, W);
     const x0 = 5;
     const x1 = bossArenaX - 2;
     const sealsOff = (): boolean => {
@@ -682,7 +717,7 @@ export function generate(info: LevelInfo, load: Loadout): World {
       const sx1 = x0 + Math.floor(((k + 1) * (x1 - x0)) / pools);
       const cand = rng.shuffle(freeFloor(sx0, sx1)).filter((c) => !toxic[c] && Math.abs((c % W) - START_X) + Math.abs(Math.floor(c / W) - START_Y) > 3);
       for (const seed of cand.slice(0, 6)) {
-        const size = rng.int(4, 7 + Math.round(info.intensity * 4));
+        const size = rng.int(4, toxicMax(info.intensity));
         const blob = [seed];
         toxic[seed] = 1;
         for (let t = 0; t < size * 4 && blob.length < size; t++) {

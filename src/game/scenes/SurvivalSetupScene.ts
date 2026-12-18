@@ -24,9 +24,9 @@ export function arenaName(t: ArenaType): string {
 
 /** What each difficulty means, in words (owner, 2026-12-16: the setup gives no numbers on how the robots grow). */
 const DIFFICULTY_TEXT: Readonly<Record<SurvivalDifficulty, string>> = {
-  easy: `Easy: the robots grow stronger more slowly, and the bricks hide more power-ups. Scores x${DIFFICULTY_SCORE.easy}.`,
+  easy: `Easy: the robots grow stronger more slowly. Scores x${DIFFICULTY_SCORE.easy}.`,
   normal: 'Normal: the robots grow at the pace Survival was made for.',
-  hard: `Hard: the robots grow stronger faster, and the bricks hide fewer power-ups. Scores x${DIFFICULTY_SCORE.hard}.`,
+  hard: `Hard: the robots grow stronger faster. Scores x${DIFFICULTY_SCORE.hard}.`,
 };
 
 const HOW = [

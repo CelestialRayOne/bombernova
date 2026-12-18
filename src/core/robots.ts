@@ -51,7 +51,24 @@ export const CHARGER_OVERRUN = 3;
 /** Splitter bomb kick: cooldown and kick speed at level 1 (owner: kicks bombs at you). */
 export const ROBOT_KICK_CD = 3;
 export const ROBOT_KICK_SPEED = 7;
+/** The laser bot's reach at its longest (from level 90). */
 export const LASER_RANGE = 10;
+/**
+ * The laser bot's reach on a level (owner, 2026-12-18: "no business for that guy to shoot from offscreen on level 10";
+ * it was 10 to aim and 12 for the beam everywhere). Choice: 4 tiles up to level 14, one more every 15 levels, 10 from
+ * level 90; the beam reaches exactly as far as it aims. Survival goes by the robots' level.
+ */
+export function laserRange(level: number): number {
+  return Math.min(LASER_RANGE, 4 + Math.floor(Math.max(1, level) / 15));
+}
+/**
+ * Robot animations (walk cycles, arm swings) on a level, against the full pace (owner, 2026-12-18: level 1 was too
+ * fast, "not by too much though"). Choice: 80% at level 1, back to 100% by level 50. Looks only: walking speed and
+ * every attack's timing are as they were.
+ */
+export function robotAnimPace(level: number): number {
+  return 0.8 + 0.2 * Math.min(1, Math.max(0, (level - 1) / 49));
+}
 export const LASER_CHARGE = 0.8;
 export const LASER_FIRE = 0.3;
 export const LASER_COOLDOWN = 3.2;
@@ -60,7 +77,7 @@ export const HOOK_LEVEL = 21;
 /** Claw speed out (tiles/s at level 1 pace; back 1.5x as fast) and the pause before it can throw again. */
 export const HOOK_SPEED = 14;
 export const HOOK_COOLDOWN = 4;
-/** Hook reach: the same as the laser bot's beam (owner), at every level. */
+/** Hook reach at its longest: the same as the laser bot's beam (owner), at every level (laserRange). */
 export const HOOK_RANGE = LASER_RANGE;
 
 /** A random personality; later levels deal out more flankers, ambushers and dodgers (owner: smarter robots). */
@@ -505,11 +522,12 @@ function hunterSees(w: World, r: Robot): boolean {
   return lineOfSight(w, r.x, r.y, p.x, p.y, true);
 }
 
-function beamCells(w: World, r: Robot, d: Dir): { x: number; y: number }[] {
+/** The cells a laser bot's shot covers from where it stands (the view's aim line draws exactly these). */
+export function beamCells(w: World, r: Robot, d: Dir): { x: number; y: number }[] {
   const out: { x: number; y: number }[] = [];
   let x = Math.round(r.x);
   let y = Math.round(r.y);
-  for (let k = 0; k < LASER_RANGE + 2; k++) {
+  for (let k = 0, n = laserRange(w.info.level); k < n; k++) {
     x += DX[d]!;
     y += DY[d]!;
     if (blocksFire(w, x, y)) break; // bricks and walls stop it, bombs do not (owner)
@@ -524,7 +542,7 @@ export function updateRobots(w: World, dt: number): void {
     if (r.aggro !== Infinity) r.aggro = Math.max(0, r.aggro - dt);
     // Faster on later levels: walking, animations and every ability (owner).
     const pace = w.info.speedScale;
-    r.anim += dt * pace;
+    r.anim += dt * pace * robotAnimPace(w.info.level);
     r.boostT = Math.max(0, r.boostT - dt);
     r.kickCd -= dt;
     r.kickT = Math.max(0, r.kickT - dt);
@@ -721,7 +739,7 @@ export function updateRobots(w: World, dt: number): void {
       const cx = r.tx;
       const cy = r.ty;
       if (r.kind === 'laser' && r.cooldown <= 0) {
-        const d = alignedDir(w, r, LASER_RANGE, true);
+        const d = alignedDir(w, r, laserRange(w.info.level), true);
         if (d !== null) {
           r.dir = d;
           r.state = 'charge';
@@ -754,11 +772,12 @@ export function updateRobots(w: World, dt: number): void {
       }
       // Walker hook (owner, past level 20): lined up with you, it charges up, then throws its claw.
       if (r.kind === 'walker' && w.info.level >= HOOK_LEVEL && r.cooldown <= 0 && !p.dead) {
-        const d = alignedDir(w, r, HOOK_RANGE, false);
+        const reach = laserRange(w.info.level);
+        const d = alignedDir(w, r, reach, false);
         if (d !== null && playerDist(w, r) >= 1.6) {
           r.dir = d;
           r.state = 'aim';
-          r.hookMax = HOOK_RANGE;
+          r.hookMax = reach;
           r.timer = r.stateTotal = LASER_CHARGE / pace;
           w.events.push({ e: 'hookAim', id: r.id });
           continue;
