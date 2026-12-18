@@ -900,6 +900,46 @@ export function leviathanParts() {
       seam(ctx, s * 30, -150, s * 90, -120);
     }
     rivets(ctx, -96, -128, 96, -128, 9, 2.6, GOLD);
+    // The keel down its stern between the thrusters, gold-studded.
+    ctx.beginPath();
+    ctx.moveTo(-12, -150);
+    ctx.lineTo(12, -150);
+    ctx.lineTo(15, -44);
+    ctx.lineTo(0, -32);
+    ctx.lineTo(-15, -44);
+    ctx.closePath();
+    fillLine(ctx, metal(ctx, NAVY, -15, -150, 15, -32, 1.2), INK, 3);
+    rivets(ctx, 0, -138, 0, -52, 4, 2.6, GOLD);
+    // The exhaust grille under the thrusters, glowing.
+    for (const s of [-1, 1]) {
+      rr(ctx, s > 0 ? 22 : -84, -56, 62, 13, 6);
+      fillLine(ctx, rgba(DEEP), INK, 2.5);
+      ctx.save();
+      rr(ctx, s > 0 ? 22 : -84, -56, 62, 13, 6);
+      ctx.clip();
+      glow(ctx, s * 53, -50, 40, GLOW, 0.55);
+      ctx.fillStyle = rgba(shade(NAVY, -0.2));
+      for (let x = 26; x < 82; x += 8) ctx.fillRect(s > 0 ? x : -x - 3, -56, 3, 13);
+      ctx.restore();
+    }
+    // Gills on its flanks, glowing slits under armoured lips.
+    for (const s of [-1, 1]) {
+      for (let k = 0; k < 3; k++) {
+        const x = s * (78 + k * 10);
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x, -114 + k * 3);
+        ctx.quadraticCurveTo(x + s * 6, -98, x, -80 - k * 3);
+        ctx.stroke();
+        ctx.strokeStyle = rgba(GLOW, 0.95);
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      }
+    }
+    // Hull lines round its stern.
+    for (const s of [-1, 1]) seam(ctx, s * 20, -40, s * 96, -64);
   });
   // The tail rising from behind, its fluke spread wide.
   at(add, 'tailB', -80, -356, 80, -200, (ctx) => {

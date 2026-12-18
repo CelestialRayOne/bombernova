@@ -244,7 +244,12 @@ Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } })
       text(this, x + 56, top + 18, CATEGORY_NAMES[cat].toUpperCase(), 18, CSS.ink, { title: true });
       const cl = p.cat[cat];
       text(this, x + 56, top + 42, `Category level ${cl} / ${CATEGORY_MAX}`, 13, CSS.dim);
-      const items = SPECIAL_IDS.filter((s) => SPECIAL_CATEGORY[s] === cat);
+      // In the order the bosses give them (owner: Piercing Flame comes before Golden Flame).
+      const order = (s: SpecialId) => {
+        const k = BOSSES.findIndex((bs) => bs.reward === s);
+        return k < 0 ? 99 : k;
+      };
+      const items = SPECIAL_IDS.filter((s) => SPECIAL_CATEGORY[s] === cat).sort((a, b) => order(a) - order(b));
       const onTap = (s: SpecialId, eq: boolean) => this.guard(() => {
         equip(p, eq ? null : s, cat);
         c.sfx('uiClick');

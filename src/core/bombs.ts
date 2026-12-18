@@ -1,10 +1,10 @@
 // Bombs: laying, fuses, sliding (kick, belts), explosions, chain reactions, flame damage, lingering fire.
-import { damagePlayer, damageRobot, dropBrickGold, knockPlayer, ROBOT_IFRAMES, spawnPickup } from './combat';
+import { damagePlayer, damageRobot, dropBrickGold, killPlayer, knockPlayer, ROBOT_IFRAMES, spawnPickup } from './combat';
 import { bombAt, isSoft, isWall } from './physics';
 import { battlePower, burnPowers, maxedForAll, POWER_CODE, POWER_HIDDEN, POWER_LIST, WALL_BASIC, WALL_SPECIAL, wallPower } from './powers';
 import { SPECIAL_NUMBERS } from './progress';
 import { wallSpecialNow } from './survivalRules';
-import { bossCovers, damageBoss } from './boss';
+import { bossOnCell, flameBoss } from './boss';
 import { DX, DY, type Dir, hasSpecial, specialLv, type Loadout, SPECIAL_IDS, Tile } from './types';
 import type { Bomb, BombKind, Explosion, FlameCell, PendingEcho, Player, World } from './world';
 
@@ -158,7 +158,7 @@ function cellBlockedForBomb(w: World, x: number, y: number, self: Bomb): boolean
   const other = bombAt(w, x, y);
   if (other && other !== self) return true;
   for (const p of w.players) if (!p.dead && Math.abs(p.x - x) < 0.9 && Math.abs(p.y - y) < 0.9 && !p.passBombs.has(self.id)) return true;
-  if (w.boss && !w.boss.dead && w.boss.visible && bossCovers(w.boss, x, y)) return true;
+  if (bossOnCell(w, x, y)) return true;
   return false;
 }
 
@@ -376,7 +376,8 @@ function blastCells(
 
 /** Where a bomb's flames would reach if it went off now (nothing set off): the Inferno Core's remote bombs. */
 export function bombReach(w: World, b: Bomb): { x: number; y: number }[] {
-  const range = b.golden ? w.W : b.range;
+  // A golden bomb's flames, and the Void Reaper's black ones, run to the walls.
+  const range = b.golden || b.bossVoid ? w.W : b.range;
   return blastCells(w, Math.round(b.x), Math.round(b.y), range, 0, b, false, blastSide(b.owner, b.by), false).cells;
 }
 
@@ -393,7 +394,8 @@ export function explode(w: World, b: Bomb): void {
   // Whose specials shape it: its cadet's.
   const lo = loadOf(w, b.owner === 'player' ? (b.by ?? 0) : undefined);
   const pierceMax = b.owner === 'player' && hasSpecial(lo, 'pierce') ? SPECIAL_NUMBERS.pierce(specialLv(lo, 'pierce')) : 0;
-  const range = b.golden ? w.W : b.range;
+  // A golden bomb's flames, and the Void Reaper's black ones, run to the walls.
+  const range = b.golden || b.bossVoid ? w.W : b.range;
   const side = blastSide(b.owner, b.by);
   const { cells, broken } = blastCells(w, cx, cy, range, pierceMax, b, false, side);
   // Kick (owner): a bomb you kicked deals a share of its damage, which upgrades bring back up to 100%.
@@ -402,6 +404,7 @@ export function explode(w: World, b: Bomb): void {
   const ex: Explosion = {
     id: w.nextId++, x: cx, y: cy, damage, owner: b.owner, golden: b.golden, t: FLAME_LIFE, life: FLAME_LIFE,
     cells, hit: new Set(), playerHit: false, ...(b.by !== undefined ? { by: b.by } : {}), ...(b.bossLinger ? { bossLinger: true } : {}),
+    ...(b.bossVoid ? { lethal: true, tone: 'void' as const } : {}),
   };
   w.explosions.push(ex);
   w.events.push({ e: 'explode', id: ex.id, x: cx, y: cy, golden: b.golden, size: cells.length, owner: b.owner });
@@ -502,6 +505,11 @@ function applyFlames(w: World, ex: Explosion): void {
     // A moment's grace after a flame hit, as robots have (owner, 2026-12-18: a line of bombs going off in your face
     // was fatal): no flame hurts or pushes this cadet again for ROBOT_IFRAMES, an echo's included (choice: the point is
     // one hit from one string of blasts); this blast then has had its go at it, as with robots.
+    // The Void Reaper's black flames kill outright (owner, 2026-12-18), grace or not.
+    if (ex.lethal) {
+      killPlayer(w, w.boss?.name ?? 'a black bomb', 'burn', p);
+      continue;
+    }
     if (p.flameAt !== undefined && w.time - p.flameAt < ROBOT_IFRAMES) continue;
     p.flameAt = w.time;
     const own = ex.owner === 'player' && (ex.by ?? 0) === p.id;
@@ -549,11 +557,8 @@ function applyFlames(w: World, ex: Explosion): void {
       w.events.push({ e: 'curseBreak', x: w.portal.x, y: w.portal.y });
     }
   }
-  const boss = w.boss;
-  if (boss && !boss.dead && !ex.hit.has(-1) && ex.cells.some((c) => bossCovers(boss, c.x, c.y))) {
-    ex.hit.add(-1);
-    damageBoss(w, ex.golden ? ex.damage * GOLDEN_BOSS_MULT : ex.damage);
-  }
+  // The boss: its parts, its body, or (split) its bots, each once a blast.
+  flameBoss(w, ex.cells, ex.golden ? ex.damage * GOLDEN_BOSS_MULT : ex.damage, 'blast', ex.hit);
 }
 
 export function updateExplosions(w: World, dt: number): void {
@@ -620,10 +625,7 @@ export function updateExplosions(w: World, dt: number): void {
     for (const r of w.robots) if (r.state !== 'dying' && Math.round(r.x) === l.x && Math.round(r.y) === l.y) damageRobot(w, r, l.damage, false, false);
     // A boss burns as one: one tick every 0.5 s however many burning cells it covers (it used to take one per cell,
     // so a single bomb's fire could hurt it several times at once).
-    if (boss && !boss.dead && (boss.lingerCd ?? 0) <= 0 && bossCovers(boss, l.x, l.y)) {
-      damageBoss(w, l.damage * 0.5, 'linger');
-      boss.lingerCd = 0.45;
-    }
+    if (boss && !boss.dead && (boss.lingerCd ?? 0) <= 0 && flameBoss(w, [l], l.damage * 0.5, 'linger')) boss.lingerCd = 0.45;
   }
   w.lingers = w.lingers.filter((l) => l.t > 0);
 }

@@ -1,14 +1,23 @@
 // Bosses: hovering 2x2 machines. The first ten (levels 10 to 100) are each their own fight (bossBrains.ts, owner
 // 2026-12-18); the rest are built from a shared attack toolkit here. Every boss enrages at 50%.
-import { BRAINS, flickerCatch, type HurtSource } from './bossBrains';
-import { floorNear, shoot, telegraph } from './bossKit';
+import { type Brain, BRAINS, FLICKER, flickerCatch, type HurtSource } from './bossBrains';
+import { BRAINS2 } from './bossBrains2';
+import { floorNear, half, shoot, telegraph } from './bossKit';
 import { damagePlayer, killPlayer, knockPlayer, nearestPlayer, spawnPickup } from './combat';
 import { bossName } from './levels';
 import { isSoft, isWall, lineOfSight, nearestCell } from './physics';
 import { bossGold, SPECIAL_NUMBERS } from './progress';
 import { inView, makeRobot } from './robots';
 import { DX, DY, type BossKind, type Dir, type RobotKind, Tile } from './types';
-import type { BossState, Telegraph, World } from './world';
+import type { BossPart, BossState, Telegraph, World } from './world';
+
+/** A boss's own brain, if it has one (every boss up to level 150 now: owner, 2026-12-18). */
+export function brainOf(k: BossKind): Brain | undefined {
+  return BRAINS[k] ?? BRAINS2[k];
+}
+
+/** Cells to a side (owner, 2026-12-18: the Nano Hive is 4x4, and Omega Prime "needs to be way bigger"). */
+const SIZES: Partial<Record<BossKind, number>> = { hive: 4, omega: 4 };
 
 type Attack =
   | { a: 'stomp'; w: number; cd: number }
@@ -91,35 +100,12 @@ export const BOSS_DEFS: Readonly<Record<BossKind, BossDef>> = {
     attacks: [{ a: 'bombs', w: 3, cd: 5, n: 5, range: 3 }, { a: 'cross', w: 2, cd: 6 }, { a: 'ring', w: 2, cd: 5, n: 12, style: 'spark' }],
     rage: [{ a: 'summon', w: 1, cd: 12, kind: 'hunter', n: 2 }],
   },
-  hydra: {
-    hp: 1.3, speed: 0.9, move: 'patrol', think: 1.3,
-    attacks: [{ a: 'aimed', w: 3, cd: 3, n: 3, spread: 0.3, bursts: 3 }, { a: 'beams', w: 2, cd: 5 }, { a: 'summon', w: 1, cd: 14, kind: 'laser', n: 2 }],
-    rage: [{ a: 'cross', w: 2, cd: 6 }],
-  },
-  hive: {
-    hp: 1.35, speed: 1.0, move: 'hover', think: 1.4,
-    attacks: [{ a: 'summon', w: 3, cd: 8, kind: 'mini', n: 4 }, { a: 'heal', w: 1, cd: 12 }, { a: 'ring', w: 2, cd: 5, n: 10 }],
-    rage: [{ a: 'summon', w: 2, cd: 10, kind: 'splitter', n: 2 }],
-  },
-  solar: {
-    hp: 1.4, speed: 0.9, move: 'hover', think: 1.4,
-    attacks: [{ a: 'bombs', w: 2, cd: 6, n: 3, range: 30, golden: true }, { a: 'cross', w: 2, cd: 5 }, { a: 'strike', w: 3, cd: 4, n: 6 }],
-    rage: [{ a: 'meteor', w: 2, cd: 5, n: 6 }],
-  },
-  reaper: {
-    hp: 1.45, speed: 1.4, move: 'chase', think: 1.2,
-    attacks: [{ a: 'teleport', w: 2, cd: 5, near: true }, { a: 'dash', w: 3, cd: 5, speed: 13 }, { a: 'summon', w: 1, cd: 12, kind: 'phantom', n: 2 }, { a: 'strike', w: 2, cd: 4, n: 5 }],
-    rage: [{ a: 'ring', w: 2, cd: 5, n: 12, style: 'spark' }],
-  },
-  omega: {
-    hp: 1.6, speed: 1.1, move: 'hover', think: 1.1,
-    attacks: [
-      { a: 'stomp', w: 2, cd: 6 }, { a: 'beams', w: 2, cd: 5 }, { a: 'ring', w: 2, cd: 5, n: 12 },
-      { a: 'bombs', w: 2, cd: 6, n: 4, range: 4 }, { a: 'meteor', w: 2, cd: 6, n: 6 },
-      { a: 'summon', w: 1, cd: 12, kind: ['hunter', 'charger', 'phantom', 'splitter'], n: 2 },
-    ],
-    rage: [{ a: 'dash', w: 2, cd: 5, speed: 14 }, { a: 'teleport', w: 1, cd: 6, near: false }, { a: 'cross', w: 2, cd: 6 }],
-  },
+  // Bosses 11 to 15 fight their own way (bossBrains2.ts, owner 2026-12-18): no moves from the old toolkit.
+  hydra: { hp: 1.3, speed: 0.9, move: 'patrol', think: 1.3, attacks: [], rage: [] },
+  hive: { hp: 1.35, speed: 1.0, move: 'hover', think: 1.4, attacks: [], rage: [] },
+  solar: { hp: 1.4, speed: 0.9, move: 'hover', think: 1.4, attacks: [], rage: [] },
+  reaper: { hp: 1.45, speed: 1.4, move: 'chase', think: 1.2, attacks: [], rage: [] },
+  omega: { hp: 1.6, speed: 1.1, move: 'hover', think: 1.1, attacks: [], rage: [] },
 };
 
 /**
@@ -135,25 +121,116 @@ export function createBoss(w: World, kind: BossKind, x: number, y: number, arena
   const idx = w.info.bossIndex;
   // Bosses grow 5% of base per level (robots use 7%): fights stay around 8 single hits at level 10 and ~26 at level 150.
   const hp = Math.round(BOSS_BASE_HP * (1 + (w.info.level - 1) * 0.05) * def.hp * (1 + 0.03 * idx));
+  const size = SIZES[kind] ?? 2;
+  const h = size / 2;
   return {
+    ...(size !== 2 ? { size } : {}),
     kind, name: bossName(kind), x: x + 0.5, y: y + 0.5, hp, maxHp: hp, phase: 1, action: 'idle', timer: 0, cds: {},
     think: 1.5, vx: 0, vy: 0, gx: x + 0.5, gy: y + 0.5, flash: 0, invulnerable: false, visible: true, contactCd: 0,
     awake: false, dead: false, anim: 0, dashDir: null, dashSpeed: 0, dashHit: false, hits: new Set(), enraged: false,
-    minX: arenaX + 0.5, maxX: w.W - 2.5, power: Math.round(14 * w.info.dmgScale), step: 0,
+    minX: arenaX + 0.5, maxX: w.W - 1.5 - h, power: Math.round(14 * w.info.dmgScale), step: 0,
   };
 }
 
-/** Cells covered by the 2x2 body. */
+/** Cells covered by the body (2x2, or 4x4 for the big ones). */
 export function bossCovers(b: BossState, x: number, y: number): boolean {
   if (!b.visible) return false;
-  return Math.abs(x - b.x) < 1 && Math.abs(y - b.y) < 1;
+  const h = half(b);
+  return Math.abs(x - b.x) < h && Math.abs(y - b.y) < h;
+}
+
+/** Is the cell under the boss, or (split) under one of its bots? */
+export function bossOnCell(w: World, x: number, y: number): boolean {
+  const b = w.boss;
+  if (!b || b.dead) return false;
+  if (b.bodies) return b.bodies.some((q) => !q.dead && bossCovers(q, x, y));
+  return bossCovers(b, x, y);
+}
+
+/** Is the cell inside the part? */
+export function inPart(pt: BossPart, x: number, y: number): boolean {
+  return Math.abs(x - pt.x) < pt.hw && Math.abs(y - pt.y) < pt.hh;
+}
+
+/**
+ * Flames (a blast, or burning fire) on these cells, reaching the boss: each part they touch, then its body, unless a
+ * guarding part still stands over those cells; once split, each of its bots. `seen` keeps one blast from hurting the
+ * same thing twice. Returns whether anything of the boss was reached.
+ */
+export function flameBoss(w: World, cells: readonly { x: number; y: number }[], dmg: number, source: HurtSource, seen?: Set<number>): boolean {
+  const b = w.boss;
+  if (!b || b.dead) return false;
+  const on = (test: (x: number, y: number) => boolean) => cells.some((c) => test(c.x, c.y));
+  let any = false;
+  if (b.bodies) {
+    b.bodies.forEach((q, k) => {
+      if (q.dead || seen?.has(-20 - k) || !on((x, y) => bossCovers(q, x, y))) return;
+      seen?.add(-20 - k);
+      hurtBot(w, b, q, dmg);
+      any = true;
+    });
+    return any;
+  }
+  if (!b.visible) return false;
+  // Guarded as it was when the flames came: the blast that breaks its last pillar hasn't reached the body yet.
+  const guarded = !!b.parts?.some((pt) => pt.guard && !pt.dead);
+  b.parts?.forEach((pt, k) => {
+    if (pt.dead || seen?.has(-10 - k) || !on((x, y) => inPart(pt, x, y))) return;
+    seen?.add(-10 - k);
+    hurtPart(w, b, pt, dmg);
+    any = true;
+  });
+  if (seen?.has(-1)) return any;
+  const under = (x: number, y: number) => guarded && !!b.parts?.some((pt) => pt.guard && inPart(pt, x, y));
+  if (on((x, y) => bossCovers(b, x, y) && !under(x, y))) {
+    seen?.add(-1);
+    damageBoss(w, dmg, source);
+    any = true;
+  }
+  return any;
+}
+
+function hurtPart(w: World, b: BossState, pt: BossPart, dmg: number): void {
+  const d = Math.max(1, Math.round(dmg));
+  pt.hp -= d;
+  pt.flash = 0.15;
+  w.events.push({ e: 'bossHurt', dmg: d });
+  if (pt.hp > 0) return;
+  pt.hp = 0;
+  pt.dead = true;
+  w.events.push({ e: 'bossFx', what: 'partBreak', x: pt.x, y: pt.y });
+  brainOf(b.kind)?.partBroken?.(w, b, pt);
+}
+
+/** One of the Hydra's bots hurt: the bar is all three together; the last one down is the boss's death. */
+function hurtBot(w: World, b: BossState, q: BossState, dmg: number): void {
+  if (q.invulnerable) return;
+  const d = Math.max(1, Math.round(dmg));
+  q.hp -= d;
+  q.flash = 0.15;
+  b.flash = 0.15;
+  w.events.push({ e: 'bossHurt', dmg: d });
+  if (q.hp <= 0) {
+    q.hp = 0;
+    q.dead = true;
+    q.action = 'dead';
+    q.timer = 0;
+    q.hook = undefined;
+    w.events.push({ e: 'bossFx', what: 'botDie', x: q.x, y: q.y });
+  }
+  b.hp = b.bodies!.reduce((s, o) => s + o.hp, 0);
+  if (b.bodies!.every((o) => o.dead)) {
+    b.x = q.x;
+    b.y = q.y;
+    killBoss(w);
+  }
 }
 
 /** Hurts the boss: `source` is what hurt it (the Flicker flickers out for a blast, not for lingering fire). */
 export function damageBoss(w: World, dmg: number, source: HurtSource = 'blast'): void {
   const b = w.boss;
   if (!b || b.dead || b.invulnerable || !b.visible || dmg <= 0) return;
-  const brain = BRAINS[b.kind];
+  const brain = brainOf(b.kind);
   const real = brain?.hurt ? brain.hurt(w, b, dmg, source) : dmg;
   if (real <= 0) return;
   const d = Math.max(1, Math.round(real));
@@ -174,15 +251,26 @@ function killBoss(w: World): void {
   b.dead = true;
   b.action = 'dead';
   b.timer = 0;
-  const cx = Math.round(b.x - 0.5);
-  const cy = Math.round(b.y - 0.5);
   w.events.push({ e: 'bossDie', x: b.x, y: b.y });
   w.telegraphs = [];
   w.projectiles = [];
   b.visible = true;
   b.invulnerable = false;
   b.hook = undefined;
-  BRAINS[b.kind]?.die?.(w, b);
+  brainOf(b.kind)?.die?.(w, b);
+}
+
+/**
+ * How long a boss takes to die (owner, 2026-12-18: "way more spectacular", at least 3 s): its lights, small blasts,
+ * big blasts, beams and chains play out first; only then do its scraps (and special) drop.
+ */
+export const BOSS_DEATH = 4;
+
+function dropLoot(w: World): void {
+  const b = w.boss!;
+  b.looted = true;
+  const cx = Math.round(b.x - 0.5);
+  const cy = Math.round(b.y - 0.5);
   // Its summoned robots outlive it (owner): they have to be cleared like the rest.
   const spot = nearestCell(w, cx, cy, (x, y) => !isWall(w, x, y) && !isSoft(w, x, y)) ?? [cx, cy];
   const special = !!w.info.reward && !w.rewardOwned;
@@ -427,6 +515,7 @@ export function updateBoss(w: World, dt: number): void {
   b.flash = Math.max(0, b.flash - dt);
   if (b.dead) {
     b.timer += dt;
+    if (!b.looted && b.timer >= BOSS_DEATH) dropLoot(w);
     return;
   }
   const wasAwake = b.awake;
@@ -441,10 +530,22 @@ export function updateBoss(w: World, dt: number): void {
   const def = BOSS_DEFS[b.kind];
   for (const k of Object.keys(b.cds)) b.cds[k] = (b.cds[k] ?? 0) - dt;
   b.contactCd -= dt;
-  const brain = BRAINS[b.kind];
+  const brain = brainOf(b.kind);
   if (brain) {
+    for (const pt of b.parts ?? []) pt.flash = Math.max(0, pt.flash - dt);
     brain.update(w, b, p, dt);
-    if (brain.touch?.(b) ?? true) touch(w, b);
+    // A brain that has finished its boss off (the Void Reaper back from its second realm).
+    if (b.mem?.die) {
+      killBoss(w);
+      return;
+    }
+    if (b.bodies) {
+      for (const q of b.bodies) {
+        q.flash = Math.max(0, q.flash - dt);
+        q.contactCd -= dt;
+        if (!q.dead && (brain.touch?.(q) ?? true)) touch(w, q);
+      }
+    } else if (brain.touch?.(b) ?? true) touch(w, b);
     return;
   }
 
@@ -632,12 +733,26 @@ export function updateBoss(w: World, dt: number): void {
 /** Contact damage, to whoever touches it (once a second). */
 function touch(w: World, b: BossState): void {
   if (!b.visible || b.contactCd > 0) return;
+  const r = half(b) + 0.1;
   for (const q of w.players) {
-    if (q.dead || q.won || Math.abs(q.x - b.x) >= 1.1 || Math.abs(q.y - b.y) >= 1.1) continue;
+    if (q.dead || q.won || Math.abs(q.x - b.x) >= r || Math.abs(q.y - b.y) >= r) continue;
     b.contactCd = 1;
     damagePlayer(w, b.power, b.name, undefined, q);
     knockPlayer(w, b.x, b.y, 2.5, 1.8, q);
   }
+}
+
+/**
+ * The Flicker's bolts fly through walls within 2 cells of it (owner, 2026-12-18), and on out of one they entered
+ * that way (so a bolt only ever sticks on open floor).
+ */
+function boltPasses(w: World, boss: BossState | null, cx: number, cy: number, x0: number, y0: number): boolean {
+  const px = Math.round(x0);
+  const py = Math.round(y0);
+  if (isWall(w, px, py) || isSoft(w, px, py)) return true;
+  if (!boss) return false;
+  const r = half(boss) - 0.5 + FLICKER.near;
+  return Math.abs(cx - boss.x) <= r + 1e-6 && Math.abs(cy - boss.y) <= r + 1e-6;
 }
 
 /** Boss projectiles and telegraphed strikes (also used by asteroids). */
@@ -685,7 +800,7 @@ export function updateAttacks(w: World, dt: number): void {
     }
     const cx = Math.round(pr.x);
     const cy = Math.round(pr.y);
-    if (!pr.through && (isWall(w, cx, cy) || isSoft(w, cx, cy))) {
+    if (!pr.through && (isWall(w, cx, cy) || isSoft(w, cx, cy)) && !(pr.style === 'hex' && boltPasses(w, boss, cx, cy, x0, y0))) {
       if (pr.style === 'hex') {
         // The Flicker's bolts stick where they hit (owner), just out of the wall.
         pr.x = x0;
@@ -734,17 +849,27 @@ export function updateAttacks(w: World, dt: number): void {
             w.bombs.some((b) => Math.round(b.x) === c.x && Math.round(b.y) === c.y) ||
             w.pickups.some((pk) => Math.round(pk.x) === c.x && Math.round(pk.y) === c.y) ||
             w.robots.some((r) => r.state !== 'dying' && Math.round(r.x) === c.x && Math.round(r.y) === c.y) ||
-            (w.boss !== null && bossCovers(w.boss, c.x, c.y));
+            bossOnCell(w, c.x, c.y);
           if (!occupied && w.tiles[c.y * w.W + c.x] === Tile.Floor) w.tiles[c.y * w.W + c.x] = Tile.Soft;
         }
       }
       if (t.style === 'asteroid' || t.style === 'meteor') {
         for (const c of t.cells) for (const b of w.bombs) if (Math.round(b.x) === c.x && Math.round(b.y) === c.y) b.fuse = Math.min(b.fuse, 0);
       }
+      if (t.linger) bossFire(w, t.cells, t.damage);
       if (t.hold > 0) continue; // beams damage during the hold
       for (const p of w.players) {
         if (p.dead || p.won) continue;
-        const onIt = t.cells.some((c) => c.x === Math.round(p.x) && c.y === Math.round(p.y));
+        let onIt = t.cells.some((c) => c.x === Math.round(p.x) && c.y === Math.round(p.y));
+        // Behind steel, out of a shockwave's reach (owner: Omega Prime's stomp; hide behind hard walls).
+        if (onIt && t.sight && !lineOfSight(w, t.sight.x, t.sight.y, p.x, p.y, false)) onIt = false;
+        // A wave hurts each cadet once, however many of its rings they're in (owner: it rolls outward ring by ring).
+        if (onIt && t.wave !== undefined && boss) {
+          const k = `wave${t.wave}_${p.id}`;
+          const m = (boss.mem ??= {});
+          if (m[k]) onIt = false;
+          else m[k] = 1;
+        }
         // Owner: a direct asteroid hit kills outright.
         if (onIt && t.style === 'asteroid') killPlayer(w, 'an asteroid', undefined, p);
         // The Meteor Caller's meteors kill outright too (owner, 2026-12-18).
@@ -825,6 +950,19 @@ function homeIn(w: World, pr: World['projectiles'][number], dt: number): void {
   pr.vx = Math.cos(cur + turn) * sp;
   pr.vy = Math.sin(cur + turn) * sp;
 }
+
+/** A boss's burning fire left on these cells (the Solar Tyrant's beams): it burns cadets, as the Inferno Core's does. */
+export function bossFire(w: World, cells: readonly { x: number; y: number }[], damage: number): void {
+  for (const c of cells) {
+    if (isWall(w, c.x, c.y) || isSoft(w, c.x, c.y)) continue;
+    const l = w.lingers.find((q) => q.x === c.x && q.y === c.y && q.boss);
+    if (l) l.t = Math.max(l.t, BOSS_FIRE_TIME);
+    else w.lingers.push({ x: c.x, y: c.y, t: BOSS_FIRE_TIME, tick: 0.5, damage: Math.max(1, Math.round(damage * 0.3)), boss: true });
+  }
+}
+
+/** How long a boss's imprinted fire burns. */
+export const BOSS_FIRE_TIME = 4;
 
 function addPuddle(w: World, x: number, y: number): void {
   if (isWall(w, x, y) || isSoft(w, x, y)) return;

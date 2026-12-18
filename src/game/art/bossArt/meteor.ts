@@ -215,6 +215,216 @@ function headPath(ctx: C2D): void {
   ctx.closePath();
 }
 
+// --- Its back and its profile (owner, 2026-12-18: four sides, like the cadets'). The same parts in the same places,
+// seen from behind (left and right swapped) and side-on facing +x (its front).
+
+/** The asteroid from behind: the front's outline mirrored. */
+function baseBackPath(ctx: C2D): void {
+  ctx.save();
+  ctx.translate(BASE_W, 0);
+  ctx.scale(-1, 1);
+  basePath(ctx);
+  ctx.restore();
+}
+function baseBackRunes(ctx: C2D): void {
+  const cx = BASE_W / 2;
+  ctx.beginPath();
+  ctx.moveTo(cx - 74, 44);
+  ctx.lineTo(cx - 44, 58);
+  ctx.lineTo(cx - 8, 50);
+  ctx.lineTo(cx + 30, 64);
+  ctx.lineTo(cx + 64, 50);
+  ctx.moveTo(cx - 8, 50);
+  ctx.lineTo(cx - 16, 82);
+  ctx.lineTo(cx - 6, 106);
+  ctx.moveTo(cx + 30, 64);
+  ctx.lineTo(cx + 26, 86);
+  glyph(ctx, cx - 46, 76, 5, 2);
+  glyph(ctx, cx + 50, 76, 5, 1);
+}
+
+/** The asteroid side-on: deeper at the back, a keel of rock under its front. */
+function baseSidePath(ctx: C2D): void {
+  const cx = BASE_W / 2;
+  ctx.beginPath();
+  ctx.moveTo(cx - 96, 22);
+  ctx.lineTo(cx - 62, 8);
+  ctx.lineTo(cx - 14, 14);
+  ctx.lineTo(cx + 36, 6);
+  ctx.lineTo(cx + 88, 14);
+  ctx.lineTo(cx + 100, 30);
+  ctx.lineTo(cx + 84, 52);
+  ctx.lineTo(cx + 62, 74);
+  ctx.lineTo(cx + 40, 96);
+  ctx.lineTo(cx + 18, 110);
+  ctx.lineTo(cx + 6, 124);
+  ctx.lineTo(cx - 10, 110);
+  ctx.lineTo(cx - 40, 94);
+  ctx.lineTo(cx - 66, 76);
+  ctx.lineTo(cx - 88, 50);
+  ctx.closePath();
+}
+function baseSideRunes(ctx: C2D): void {
+  const cx = BASE_W / 2;
+  ctx.beginPath();
+  ctx.moveTo(cx - 76, 44);
+  ctx.lineTo(cx - 42, 56);
+  ctx.lineTo(cx - 8, 50);
+  ctx.lineTo(cx + 28, 62);
+  ctx.lineTo(cx + 62, 48);
+  ctx.moveTo(cx - 8, 50);
+  ctx.lineTo(cx + 4, 80);
+  ctx.lineTo(cx + 2, 104);
+  glyph(ctx, cx - 48, 76, 5, 0);
+  glyph(ctx, cx + 40, 80, 5, 2);
+}
+
+/** The chest from behind: two carved shoulder blades either side of a bronze spine. */
+function torsoBackRunes(ctx: C2D): void {
+  const cx = TORSO_W / 2;
+  ctx.beginPath();
+  for (const s of [-1, 1]) {
+    ctx.moveTo(cx + s * 22, 66);
+    ctx.lineTo(cx + s * 50, 62);
+    ctx.lineTo(cx + s * 72, 46);
+    ctx.moveTo(cx + s * 50, 62);
+    ctx.lineTo(cx + s * 58, 84);
+    ctx.moveTo(cx + s * 22, 108);
+    ctx.lineTo(cx + s * 48, 110);
+    ctx.lineTo(cx + s * 60, 126);
+    ctx.lineTo(cx + s * 40, 146);
+  }
+  glyph(ctx, cx - 42, 92, 5, 0);
+  glyph(ctx, cx + 42, 92, 5, 1);
+}
+
+/** The chest side-on, facing +x: the disc's rim bulging at the front, the instrument rack at the back. */
+const TORSO_S = { disc: { x: 64, y: 80 } } as const;
+function torsoSidePath(ctx: C2D): void {
+  const cx = TORSO_W / 2;
+  ctx.beginPath();
+  ctx.moveTo(cx - 46, 10);
+  ctx.lineTo(cx + 30, 10);
+  ctx.lineTo(cx + 60, 28);
+  ctx.quadraticCurveTo(cx + 84, 70, cx + 66, 108);
+  ctx.lineTo(cx + 44, 142);
+  ctx.lineTo(cx + 32, 160);
+  ctx.lineTo(cx - 36, 160);
+  ctx.lineTo(cx - 52, 140);
+  ctx.lineTo(cx - 64, 96);
+  ctx.lineTo(cx - 70, 34);
+  ctx.closePath();
+}
+function torsoSideRunes(ctx: C2D): void {
+  const cx = TORSO_W / 2;
+  ctx.beginPath();
+  ctx.moveTo(cx + 52, 56);
+  ctx.lineTo(cx + 36, 46);
+  ctx.lineTo(cx + 22, 50);
+  ctx.moveTo(cx + 52, 104);
+  ctx.lineTo(cx + 36, 114);
+  ctx.lineTo(cx + 36, 132);
+  ctx.lineTo(cx + 24, 148);
+  ctx.moveTo(cx - 28, 48);
+  ctx.lineTo(cx - 46, 62);
+  ctx.lineTo(cx - 52, 98);
+  ctx.lineTo(cx - 38, 128);
+  glyph(ctx, cx + 38, 80, 5, 1);
+  glyph(ctx, cx - 40, 88, 5, 2);
+}
+
+/** The helm from behind and side-on (facing +x). */
+function headBackRunes(ctx: C2D): void {
+  const cx = HEAD_W / 2;
+  ctx.beginPath();
+  for (const s of [-1, 1]) {
+    ctx.moveTo(cx + s * 22, 26);
+    ctx.lineTo(cx + s * 28, 44);
+    ctx.lineTo(cx + s * 22, 58);
+  }
+  glyph(ctx, cx - 24, 36, 4, 2);
+  glyph(ctx, cx + 24, 36, 4, 0);
+}
+function headSidePath(ctx: C2D): void {
+  const cx = HEAD_W / 2;
+  ctx.beginPath();
+  ctx.moveTo(cx - 28, 12);
+  ctx.quadraticCurveTo(cx + 6, -2, cx + 30, 14);
+  ctx.quadraticCurveTo(cx + 42, 26, cx + 42, 42);
+  ctx.lineTo(cx + 40, 70);
+  ctx.lineTo(cx + 32, 88);
+  ctx.lineTo(cx + 10, 96);
+  ctx.lineTo(cx - 22, 94);
+  ctx.lineTo(cx - 40, 82);
+  ctx.lineTo(cx - 44, 50);
+  ctx.quadraticCurveTo(cx - 44, 24, cx - 28, 12);
+  ctx.closePath();
+}
+function headSideRunes(ctx: C2D): void {
+  const cx = HEAD_W / 2;
+  ctx.beginPath();
+  ctx.moveTo(cx - 34, 30);
+  ctx.lineTo(cx - 20, 40);
+  ctx.lineTo(cx - 16, 52);
+  glyph(ctx, cx - 6, 56, 4, 1);
+}
+
+/** The asteroid base, its band and its crystals (each view's own outline, cracks and runes). */
+function asteroid(ctx: C2D, path: Path, seed: number, band: [number, number, number, number], crystals: readonly (readonly [number, number, number, number])[], cracks: [number, number][][], runes: Path, clasp: number | null): void {
+  const cx = BASE_W / 2;
+  for (const [x, y, l, a] of crystals) {
+    ctx.save();
+    ctx.translate(cx + x, y);
+    ctx.rotate(a);
+    ctx.beginPath();
+    ctx.moveTo(-7, 0);
+    ctx.lineTo(7, 0);
+    ctx.lineTo(3, l);
+    ctx.lineTo(0, l + 6);
+    ctx.lineTo(-3, l);
+    ctx.closePath();
+    fillLine(ctx, lgrad(ctx, -7, 0, 7, l, [[0, hex('#f2e6ff')], [0.5, hex('#b49ae0')], [1, hex('#5e4890')]]), INK, 2.5);
+    ctx.restore();
+  }
+  stone(ctx, path, cx - 108, 4, cx + 108, 124, seed, STONE_D);
+  for (const c of cracks) crack(ctx, c.map(([x, y]) => [cx + x, y] as [number, number]));
+  const [l, yl, r, yr] = band;
+  ctx.beginPath();
+  ctx.moveTo(cx + l, yl);
+  ctx.lineTo(cx + r, yr);
+  ctx.lineTo(cx + r - 8, yr + 14);
+  ctx.lineTo(cx + l + 8, yl + 14);
+  ctx.closePath();
+  fillLine(ctx, metal(ctx, BRONZE, cx + l, yl, cx + l + 40, yl + 14), INK, 3);
+  rivets(ctx, cx + l + 16, yl + 8, cx + r - 16, yr + 7, 7, 2.5, shade(BRONZE, 0.2));
+  if (clasp !== null) {
+    // The band's clasp: an iron block with a bronze star (at the back).
+    rr(ctx, cx + clasp - 14, (yl + yr) / 2 - 2, 28, 20, 4);
+    fillLine(ctx, metal(ctx, IRON, cx + clasp - 14, yl, cx + clasp + 14, yl + 20), INK, 3);
+    star(ctx, cx + clasp, (yl + yr) / 2 + 8, 3, 7, 4, 0);
+    fillLine(ctx, metal(ctx, BRONZE, cx + clasp - 7, yl, cx + clasp + 7, yl + 16), INK, 1.8);
+  }
+  runeStroke(ctx, runes, false, 4);
+}
+
+/** A stone finger with an iron knuckle band and a bronze claw (pointing +y from (x, y)); `dark` for the far one. */
+function finger(ctx: C2D, x: number, y: number, a: number, l: number, dark = false): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(a);
+  rr(ctx, -6.5, 0, 13, l, 6.5);
+  fillLine(ctx, metal(ctx, dark ? STONE_D : STONE, -6.5, 0, 6.5, l), INK, 3);
+  ctx.fillStyle = rgba(shade(IRON, 0.15));
+  ctx.fillRect(-6.5, l * 0.4, 13, 4);
+  ctx.beginPath();
+  ctx.moveTo(-5, l - 4);
+  ctx.lineTo(5, l - 4);
+  ctx.lineTo(0, l + 9);
+  ctx.closePath();
+  fillLine(ctx, metal(ctx, BRONZE, -5, l - 4, 5, l + 9), INK, 2.2);
+  ctx.restore();
+}
+
 export function meteorParts() {
   const { out, add } = partList('bme');
 
@@ -757,6 +967,420 @@ export function meteorParts() {
     ctx.stroke();
     ctx.restore();
   });
+  // ---- Its back ----------------------------------------------------------------------------------------------
+  // The asteroid from behind: the band's iron clasp, its own cracks, crystals and runes.
+  add('baseB', BASE_W, BASE_H, 0.5, 0.1, (ctx) => asteroid(ctx, baseBackPath, 13, [-104, 22, 100, 18],
+    [[40, 84, 28, 0.3], [-34, 90, 26, -0.35], [6, 104, 22, -0.05], [-64, 68, 16, -0.5]],
+    [[[-80, 30], [-70, 42], [-76, 54]], [[58, 40], [72, 36], [86, 46]], [[-22, 74], [-12, 88]]], baseBackRunes, 0));
+  add('baseBRunes', BASE_W, BASE_H, 0.5, 0.1, (ctx) => runeStroke(ctx, baseBackRunes, true, 4));
+
+  // The chest from behind: carved shoulder blades, a bronze spine, the rack that holds its instruments.
+  add('torsoB', TORSO_W, TORSO_H, 0.5, 0.95, (ctx) => {
+    const cx = TORSO_W / 2;
+    stone(ctx, torsoPath, cx - 104, 10, cx + 104, 160, 27);
+    ctx.save();
+    torsoPath(ctx);
+    ctx.clip();
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + s * 104, 30);
+      ctx.lineTo(cx + s * 86, 26);
+      ctx.lineTo(cx + s * 80, 96);
+      ctx.lineTo(cx + s * 54, 146);
+      ctx.lineTo(cx + s * 66, 150);
+      ctx.lineTo(cx + s * 98, 92);
+      ctx.closePath();
+      fillLine(ctx, metal(ctx, IRON, cx + s * 104, 26, cx + s * 60, 150), INK, 3);
+      rivets(ctx, cx + s * 92, 40, cx + s * 88, 88, 4, 2.5);
+      // A shoulder blade and a lower back plate, carved.
+      const blade: Path = (c) => {
+        c.beginPath();
+        c.moveTo(cx + s * 16, 40);
+        c.lineTo(cx + s * 72, 40);
+        c.lineTo(cx + s * 78, 74);
+        c.lineTo(cx + s * 58, 98);
+        c.lineTo(cx + s * 18, 92);
+        c.closePath();
+      };
+      stone(ctx, blade, cx - 80, 40, cx + 80, 98, 34 + s, STONE, 3);
+      const low: Path = (c) => {
+        c.beginPath();
+        c.moveTo(cx + s * 18, 102);
+        c.lineTo(cx + s * 56, 104);
+        c.lineTo(cx + s * 64, 126);
+        c.lineTo(cx + s * 44, 146);
+        c.lineTo(cx + s * 18, 146);
+        c.closePath();
+      };
+      stone(ctx, low, cx - 66, 102, cx + 66, 146, 38 + s, STONE_D, 3);
+    }
+    ctx.restore();
+    // The spine: bronze vertebrae down the middle.
+    for (let y = 36; y < 140; y += 15) {
+      rr(ctx, cx - 11, y, 22, 11, 4);
+      fillLine(ctx, metal(ctx, BRONZE, cx - 11, y, cx + 11, y + 11), INK, 2.5);
+      rivet(ctx, cx, y + 5.5, 2, shade(BRONZE, 0.3));
+    }
+    // The collar, from behind.
+    ctx.beginPath();
+    ctx.moveTo(cx - 66, 8);
+    ctx.lineTo(cx + 66, 8);
+    ctx.lineTo(cx + 54, 26);
+    ctx.lineTo(cx - 54, 26);
+    ctx.closePath();
+    fillLine(ctx, metal(ctx, BRONZE, cx - 66, 8, cx - 30, 26), INK, 3);
+    rivets(ctx, cx - 48, 17, cx + 48, 17, 6, 2.5, shade(BRONZE, 0.3));
+    // The rack: a bronze bar over the shoulders, iron sockets for the dish, the mast and the telescope.
+    rr(ctx, cx - 96, 24, 192, 12, 5);
+    fillLine(ctx, metal(ctx, BRONZE, cx - 96, 24, cx - 40, 36), INK, 3);
+    for (const x of [-72, 58, 82]) {
+      rr(ctx, cx + x - 10, 12, 20, 26, 4);
+      fillLine(ctx, metal(ctx, IRON, cx + x - 10, 12, cx + x + 10, 38), INK, 2.5);
+      rivet(ctx, cx + x, 30, 2.4, hex('#a6a2c4'));
+    }
+    // Cables from the rack down its back, into the belt.
+    for (const s of [-1, 1]) {
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(cx + s * 30, 36);
+      ctx.bezierCurveTo(cx + s * 26, 70, cx + s * 14, 100, cx + s * 18, 134);
+      ctx.stroke();
+      ctx.strokeStyle = rgba(shade(IRON, 0.25));
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
+    // The belt and its rear plate.
+    ctx.beginPath();
+    ctx.moveTo(cx - 62, 132);
+    ctx.lineTo(cx + 62, 132);
+    ctx.lineTo(cx + 46, 152);
+    ctx.lineTo(cx - 46, 152);
+    ctx.closePath();
+    fillLine(ctx, metal(ctx, IRON, cx - 62, 132, cx, 152), INK, 3);
+    rr(ctx, cx - 20, 129, 40, 26, 5);
+    fillLine(ctx, metal(ctx, BRONZE, cx - 20, 129, cx + 20, 155), INK, 2.5);
+    rivets(ctx, cx - 12, 142, cx + 12, 142, 3, 2.4, shade(BRONZE, 0.3));
+    crack(ctx, [[cx + 40, 46], [cx + 30, 56], [cx + 36, 66]], 2);
+    crack(ctx, [[cx - 54, 116], [cx - 44, 124]], 2);
+    runeStroke(ctx, torsoBackRunes, false, 4);
+  });
+  add('torsoBRunes', TORSO_W, TORSO_H, 0.5, 0.95, (ctx) => runeStroke(ctx, torsoBackRunes, true, 4));
+
+  // The back of the helm: an iron neck guard of lames, a bronze crest, cable sockets, two glyphs.
+  add('headB', HEAD_W * 1.18, HEAD_H * 1.18, 0.5, 0.55, (ctx) => {
+    ctx.scale(1.18, 1.18);
+    const cx = HEAD_W / 2;
+    stone(ctx, headPath, cx - 42, 6, cx + 42, 94, 35);
+    ctx.beginPath();
+    ctx.moveTo(cx - 41, 58);
+    ctx.lineTo(cx + 41, 58);
+    ctx.lineTo(cx + 36, 84);
+    ctx.lineTo(cx + 18, 94);
+    ctx.lineTo(cx - 18, 94);
+    ctx.lineTo(cx - 36, 84);
+    ctx.closePath();
+    fillLine(ctx, metal(ctx, IRON, cx - 40, 58, cx, 94), INK, 2.5);
+    seam(ctx, cx - 38, 70, cx + 38, 70);
+    seam(ctx, cx - 34, 81, cx + 34, 81);
+    rivets(ctx, cx - 32, 64, cx + 32, 64, 5, 2.2, hex('#a6a2c4'));
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(cx + s * 18, 88, 4.5, 0, Math.PI * 2);
+      fillLine(ctx, rgba(DEEP), INK, 2);
+    }
+    ctx.beginPath();
+    ctx.moveTo(cx - 5, 7);
+    ctx.quadraticCurveTo(cx, 3, cx + 5, 7);
+    ctx.lineTo(cx + 6, 58);
+    ctx.lineTo(cx - 6, 58);
+    ctx.closePath();
+    fillLine(ctx, metal(ctx, BRONZE, cx - 6, 4, cx + 6, 58), INK, 2.5);
+    rivets(ctx, cx, 16, cx, 50, 4, 1.8, shade(BRONZE, 0.3));
+    runeStroke(ctx, headBackRunes, false, 2.5);
+  });
+  add('headBRunes', HEAD_W * 1.18, HEAD_H * 1.18, 0.5, 0.55, (ctx) => {
+    ctx.scale(1.18, 1.18);
+    runeStroke(ctx, headBackRunes, true, 2.5);
+  });
+
+  // The back of the hand: knuckle plates, a bronze star boss (no fire rune: that's in the palm).
+  add('handB', 96, 96, 0.5, 0.1, (ctx, w) => {
+    const cx = w / 2;
+    const fan = [[0.95, 30], [0.32, 40], [-0.32, 40], [-0.95, 30]] as const;
+    for (const [a, l] of fan) finger(ctx, cx - Math.sin(a) * 22, 38 + Math.cos(a) * 14, a, l);
+    finger(ctx, cx + 26, 20, -1.5, 24, true);
+    const p: Path = (c) => {
+      c.beginPath();
+      c.moveTo(cx - 20, 6);
+      c.lineTo(cx + 20, 6);
+      c.lineTo(cx + 30, 34);
+      c.quadraticCurveTo(cx, 60, cx - 30, 34);
+      c.closePath();
+    };
+    stone(ctx, p, cx - 30, 6, cx + 30, 52, 65, STONE_D, 3.5);
+    for (const [a] of fan) {
+      const x = cx - Math.sin(a) * 19;
+      const y = 36 + Math.cos(a) * 9;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(a);
+      rr(ctx, -7, -5, 14, 10, 3);
+      fillLine(ctx, metal(ctx, IRON, -7, -5, 7, 5), INK, 2);
+      ctx.restore();
+    }
+    star(ctx, cx, 22, 4, 9, 4, 0);
+    fillLine(ctx, metal(ctx, BRONZE, cx - 9, 13, cx + 9, 31), INK, 2);
+    rr(ctx, cx - 18, 2, 36, 10, 4);
+    fillLine(ctx, metal(ctx, BRONZE, cx - 18, 2, cx, 12), INK, 2.5);
+  });
+
+  // The rear of the radio dish (seen from the front, behind its shoulder): a ribbed shell round an iron hub.
+  add('dishR', 86, 86, 0.5, 0.86, (ctx, w, h) => {
+    const cx = w / 2;
+    rr(ctx, cx - 5, h - 34, 10, 30, 3);
+    fillLine(ctx, metal(ctx, IRON, cx - 5, 0, cx + 5, 0), INK, 2.5);
+    ctx.beginPath();
+    ctx.ellipse(cx, 36, 36, 30, 0, 0, Math.PI * 2);
+    fillLine(ctx, radial(ctx, cx - 12, 24, 2, 42, [[0, hex('#c4bed8')], [0.6, hex('#8a84a4')], [1, hex('#4a4464')]]), INK, 3);
+    ctx.strokeStyle = 'rgba(30,20,60,0.55)';
+    ctx.lineWidth = 2;
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * 9, 36 + Math.sin(a) * 8);
+      ctx.lineTo(cx + Math.cos(a) * 34, 36 + Math.sin(a) * 28);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.ellipse(cx, 36, 22, 18, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, 36, 9, 0, Math.PI * 2);
+    fillLine(ctx, metal(ctx, IRON, cx - 9, 27, cx + 9, 45), INK, 2.5);
+    rivet(ctx, cx, 36, 3, hex('#a6a2c4'));
+  });
+
+  // ---- Its profile (facing +x) ---------------------------------------------------------------------------------
+  add('baseS', BASE_W, BASE_H, 0.5, 0.1, (ctx) => asteroid(ctx, baseSidePath, 17, [-94, 24, 98, 20],
+    [[-34, 86, 30, -0.25], [26, 94, 26, 0.3], [56, 70, 16, 0.55], [-2, 106, 20, 0.08]],
+    [[[84, 28], [74, 40], [80, 52]], [[-84, 34], [-70, 42], [-66, 54]], [[30, 76], [40, 86]]], baseSideRunes, null));
+  add('baseSRunes', BASE_W, BASE_H, 0.5, 0.1, (ctx) => runeStroke(ctx, baseSideRunes, true, 4));
+
+  // The chest side-on: the iron frame down its flank, the disc's bronze rim at the front, the rack at the back.
+  add('torsoS', TORSO_W, TORSO_H, 0.5, 0.95, (ctx) => {
+    const cx = TORSO_W / 2;
+    const d = TORSO_S.disc;
+    // The rack, behind its back: a bronze box with an iron socket, a cable looping down to the belt.
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(cx - 70, 60);
+    ctx.bezierCurveTo(cx - 88, 92, cx - 76, 126, cx - 46, 138);
+    ctx.stroke();
+    ctx.strokeStyle = rgba(shade(IRON, 0.25));
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    rr(ctx, cx - 84, 12, 34, 54, 6);
+    fillLine(ctx, metal(ctx, BRONZE, cx - 84, 12, cx - 50, 66), INK, 3);
+    rr(ctx, cx - 80, 16, 24, 18, 4);
+    fillLine(ctx, metal(ctx, IRON, cx - 80, 16, cx - 56, 34), INK, 2.5);
+    rivets(ctx, cx - 76, 46, cx - 58, 46, 3, 2.2, shade(BRONZE, 0.3));
+    rivets(ctx, cx - 76, 58, cx - 58, 58, 3, 2.2, shade(BRONZE, 0.3));
+    stone(ctx, torsoSidePath, cx - 70, 10, cx + 82, 160, 37);
+    ctx.save();
+    torsoSidePath(ctx);
+    ctx.clip();
+    ctx.beginPath();
+    ctx.moveTo(cx - 20, 22);
+    ctx.lineTo(cx + 14, 22);
+    ctx.lineTo(cx + 20, 96);
+    ctx.lineTo(cx + 6, 150);
+    ctx.lineTo(cx - 26, 150);
+    ctx.lineTo(cx - 24, 96);
+    ctx.closePath();
+    fillLine(ctx, metal(ctx, IRON, cx - 24, 22, cx + 20, 150), INK, 3);
+    rivets(ctx, cx - 4, 40, cx - 2, 92, 4, 2.5);
+    seam(ctx, cx - 22, 104, cx + 16, 104);
+    // The lower back plate, carved.
+    const low: Path = (c) => {
+      c.beginPath();
+      c.moveTo(cx - 30, 104);
+      c.lineTo(cx - 60, 100);
+      c.lineTo(cx - 52, 136);
+      c.lineTo(cx - 30, 140);
+      c.closePath();
+    };
+    stone(ctx, low, cx - 60, 100, cx - 30, 140, 41, STONE_D, 3);
+    ctx.restore();
+    ctx.beginPath();
+    ctx.moveTo(cx - 48, 8);
+    ctx.lineTo(cx + 32, 8);
+    ctx.lineTo(cx + 26, 26);
+    ctx.lineTo(cx - 42, 26);
+    ctx.closePath();
+    fillLine(ctx, metal(ctx, BRONZE, cx - 48, 8, cx - 10, 26), INK, 3);
+    rivets(ctx, cx - 34, 17, cx + 18, 17, 4, 2.5, shade(BRONZE, 0.3));
+    ctx.beginPath();
+    ctx.moveTo(cx - 52, 132);
+    ctx.lineTo(cx + 46, 132);
+    ctx.lineTo(cx + 34, 152);
+    ctx.lineTo(cx - 38, 152);
+    ctx.closePath();
+    fillLine(ctx, metal(ctx, IRON, cx - 52, 132, cx, 152), INK, 3);
+    star(ctx, cx + 36, 142, 4, 9, 4, 0);
+    fillLine(ctx, metal(ctx, BRONZE, cx + 27, 133, cx + 45, 151), INK, 2.2);
+    // The star disc's socket, bulging from the chest: a studded bronze rim round a deep well.
+    ellipse(ctx, cx + d.x, d.y, 17, 47);
+    fillLine(ctx, metal(ctx, BRONZE, cx + d.x - 17, d.y - 47, cx + d.x + 17, d.y + 47), INK, LW);
+    ellipse(ctx, cx + d.x + 2, d.y, 10, 39);
+    fillLine(ctx, radial(ctx, cx + d.x + 2, d.y, 2, 40, [[0, DEEP], [1, shade(SPACE, 0.2)]]), INK, 3);
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+      if (Math.cos(a) < -0.5) continue;
+      rivet(ctx, cx + d.x + Math.cos(a) * 13.5, d.y + Math.sin(a) * 43, 2.6, shade(BRONZE, 0.25));
+    }
+    crack(ctx, [[cx - 50, 40], [cx - 40, 48], [cx - 44, 58]], 2);
+    crack(ctx, [[cx + 40, 120], [cx + 30, 128]], 2);
+    runeStroke(ctx, torsoSideRunes, false, 4);
+  });
+  add('torsoSRunes', TORSO_W, TORSO_H, 0.5, 0.95, (ctx) => runeStroke(ctx, torsoSideRunes, true, 4));
+
+  // The helm side-on: the bronze brow jutting over the visor, an ear boss, the jaw guard, the neck lames.
+  add('headS', HEAD_W * 1.18, HEAD_H * 1.18, 0.5, 0.55, (ctx) => {
+    ctx.scale(1.18, 1.18);
+    const cx = HEAD_W / 2;
+    stone(ctx, headSidePath, cx - 44, 4, cx + 42, 96, 39);
+    ctx.beginPath();
+    ctx.moveTo(cx + 14, 46);
+    ctx.lineTo(cx + 42, 44);
+    ctx.lineTo(cx + 40, 68);
+    ctx.lineTo(cx + 20, 66);
+    ctx.closePath();
+    fillLine(ctx, lgrad(ctx, 0, 44, 0, 68, [[0, hex('#0c0a1e')], [1, hex('#2a2048')]]), INK, 3);
+    ctx.beginPath();
+    ctx.moveTo(cx + 2, 40);
+    ctx.quadraticCurveTo(cx + 24, 30, cx + 48, 37);
+    ctx.lineTo(cx + 47, 45);
+    ctx.quadraticCurveTo(cx + 24, 40, cx + 4, 48);
+    ctx.closePath();
+    fillLine(ctx, metal(ctx, BRONZE, cx + 2, 30, cx + 30, 48), INK, 2.5);
+    star(ctx, cx + 34, 22, 3, 8, 4, 0);
+    fillLine(ctx, radial(ctx, cx + 34, 22, 0, 8, [[0, [255, 250, 230]], [1, MC_FIRE]]), INK, 2);
+    // Crest along the dome.
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(cx - 36, 22);
+    ctx.quadraticCurveTo(cx - 4, -1, cx + 26, 12);
+    ctx.stroke();
+    ctx.strokeStyle = rgba(BRONZE);
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx + 8, 66);
+    ctx.lineTo(cx + 40, 70);
+    ctx.lineTo(cx + 32, 88);
+    ctx.lineTo(cx + 12, 94);
+    ctx.closePath();
+    fillLine(ctx, metal(ctx, IRON, cx + 8, 66, cx + 40, 94), INK, 2.5);
+    rivet(ctx, cx + 24, 80, 2.5, hex('#9c98b8'));
+    ctx.strokeStyle = 'rgba(20,8,36,0.6)';
+    ctx.lineWidth = 2;
+    for (const x of [18, 26]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + x, 76);
+      ctx.lineTo(cx + x + 2, 88);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(cx - 44, 58);
+    ctx.lineTo(cx - 20, 64);
+    ctx.lineTo(cx - 20, 94);
+    ctx.lineTo(cx - 40, 82);
+    ctx.closePath();
+    fillLine(ctx, metal(ctx, IRON, cx - 44, 58, cx - 20, 94), INK, 2.5);
+    seam(ctx, cx - 41, 70, cx - 21, 74);
+    seam(ctx, cx - 40, 80, cx - 21, 84);
+    ctx.beginPath();
+    ctx.arc(cx - 6, 56, 11, 0, Math.PI * 2);
+    fillLine(ctx, metal(ctx, BRONZE, cx - 17, 45, cx + 5, 67), INK, 2.5);
+    runeStroke(ctx, headSideRunes, false, 2.5);
+  });
+  add('headSRunes', HEAD_W * 1.18, HEAD_H * 1.18, 0.5, 0.55, (ctx) => {
+    ctx.scale(1.18, 1.18);
+    runeStroke(ctx, headSideRunes, true, 2.5);
+  });
+  // The visor's eye side-on: one slanted slit (white, tinted).
+  add('eyesS', 44, 30, 0.5, 0.5, (ctx, w, h) => {
+    ctx.save();
+    ctx.shadowColor = 'white';
+    ctx.shadowBlur = 6;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(w / 2 - 11, h / 2 - 1);
+    ctx.lineTo(w / 2 + 12, h / 2 - 6);
+    ctx.lineTo(w / 2 + 11, h / 2 + 1);
+    ctx.lineTo(w / 2 - 9, h / 2 + 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  });
+
+  // The hand side-on, its palm (and the fire rune in it) to the front, the fingers curling forward.
+  add('handS', 80, 96, 0.5, 0.1, (ctx, w) => {
+    const cx = w / 2;
+    finger(ctx, cx + 2, 40, -0.12, 40, true);
+    finger(ctx, cx + 8, 42, -0.34, 36);
+    const p: Path = (c) => {
+      c.beginPath();
+      c.moveTo(cx - 14, 6);
+      c.lineTo(cx + 12, 6);
+      c.lineTo(cx + 20, 30);
+      c.quadraticCurveTo(cx + 18, 50, cx + 2, 52);
+      c.lineTo(cx - 14, 46);
+      c.quadraticCurveTo(cx - 20, 26, cx - 14, 6);
+      c.closePath();
+    };
+    stone(ctx, p, cx - 20, 6, cx + 20, 52, 63, STONE, 3.5);
+    rr(ctx, cx - 19, 20, 9, 24, 3);
+    fillLine(ctx, metal(ctx, IRON, cx - 19, 20, cx - 10, 44), INK, 2);
+    ellipse(ctx, cx + 16, 30, 4.5, 12);
+    fillLine(ctx, radial(ctx, cx + 16, 30, 0, 12, [[0, [255, 252, 236]], [0.5, MC_FIRE], [1, shade(MC_FIRE, -0.55)]]), INK, 2);
+    finger(ctx, cx + 8, 18, -1.0, 22);
+    rr(ctx, cx - 15, 2, 30, 10, 4);
+    fillLine(ctx, metal(ctx, BRONZE, cx - 15, 2, cx, 12), INK, 2.5);
+  });
+
+  // The dish side-on: the bowl seen edge-on, its face lit, the feed on its struts.
+  add('dishS', 86, 86, 0.5, 0.86, (ctx, w, h) => {
+    const cx = w / 2;
+    rr(ctx, cx - 5, h - 42, 10, 38, 3);
+    fillLine(ctx, metal(ctx, IRON, cx - 5, 0, cx + 5, 0), INK, 2.5);
+    ctx.beginPath();
+    ctx.moveTo(cx - 38, 30);
+    ctx.quadraticCurveTo(cx, 70, cx + 38, 30);
+    ctx.closePath();
+    fillLine(ctx, lgrad(ctx, 0, 30, 0, 52, [[0, hex('#a8a2c0')], [1, hex('#4a4464')]]), INK, 3);
+    ellipse(ctx, cx, 30, 38, 7);
+    fillLine(ctx, lgrad(ctx, cx - 38, 0, cx + 38, 0, [[0, hex('#5a5474')], [0.5, hex('#e8e4f4')], [1, hex('#8a84a4')]]), INK, 2.5);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(cx - 28, 30);
+    ctx.lineTo(cx, 8);
+    ctx.lineTo(cx + 28, 30);
+    ctx.moveTo(cx, 30);
+    ctx.lineTo(cx, 8);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, 7, 5.5, 0, Math.PI * 2);
+    fillLine(ctx, radial(ctx, cx, 7, 0, 6, [[0, [255, 250, 230]], [1, MC_FIRE]]), INK, 2);
+  });
+
   add('glow', 128, 128, 0.5, 0.5, softGlow);
   // A soft vertical shaft of light (white, tinted; the rig stretches it up off the screen). Pivot: its foot.
   add('beam', 64, 128, 0.5, 1, (ctx, w, h) => {

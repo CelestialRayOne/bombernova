@@ -2,11 +2,14 @@
 // each boss is many painted parts posed in code every frame from its state in the world (what it is doing, how far
 // along, its claw, its bolts), with its own particles. One subclass per boss (this folder); this is their shared kit.
 import Phaser from 'phaser';
+import type { Dir } from '../../../core/types';
 import type { BossState, World } from '../../../core/world';
 import { T } from '../../config';
 import { ORIGINS } from '../../art/textures';
 
 export type Img = Phaser.GameObjects.Image;
+/** The three drawn views; facing left is the side view mirrored (as the cadets and robots do). */
+export type View = 'front' | 'back' | 'side';
 export type Box = Phaser.GameObjects.Container;
 
 /** Where the boss's 2x2 footprint is, from the rig's root (the root sits a little under the footprint's middle). */
@@ -89,6 +92,17 @@ export abstract class BossLook {
   private prevAction = '';
   /** World time the current action started (by the rig's clock). */
   protected actionAt = 0;
+  /**
+   * Which way it faces (owner, 2026-12-18: four sides, turning the way a cadet or a robot does): 0 up (its back to
+   * us), 1 right, 2 down (facing us), 3 left. It switches at once, never through a squash or a spin.
+   */
+  protected dir: Dir = 2;
+  /** It turned this frame (swap the view's parts now). */
+  protected turned = true;
+  /** Its velocity, world px/s, from how the root moved (smoothed). */
+  protected vel = { x: 0, y: 0 };
+  private lastRoot: { x: number; y: number } | null = null;
+  private dirAt = -1;
 
   constructor(scene: Phaser.Scene, b: BossState, shadow = 2.6) {
     this.scene = scene;
@@ -178,14 +192,70 @@ export abstract class BossLook {
     return time - this.actionAt;
   }
 
+  /** The view for the way it faces. */
+  protected get faceView(): View {
+    return this.dir === 2 ? 'front' : this.dir === 0 ? 'back' : 'side';
+  }
+
+  /** -1 when facing left: the side view is drawn mirrored (scaleX of the body). */
+  protected get faceFlip(): 1 | -1 {
+    return this.dir === 3 ? -1 : 1;
+  }
+
+  /**
+   * The way it must face right now whatever its motion, or null to go by its motion (then by where the cadet is).
+   * By default: along a charge or a claw. A boss overrides it for its own moves (facing the cadet to throw, say).
+   */
+  protected forcedFacing(b: BossState, w: World): Dir | null {
+    void w;
+    if (b.hook) return b.hook.dir;
+    if ((b.action === 'dash' || b.action === 'dashAim') && b.dashDir !== null) return b.dashDir;
+    return null;
+  }
+
+  /** Chooses the way it faces this frame: forced, else the way it walks, else towards the nearest cadet. */
+  private pickFacing(b: BossState, w: World, time: number): void {
+    const before = this.dir;
+    const forced = this.forcedFacing(b, w);
+    if (forced !== null) this.dir = forced;
+    else if (!b.dead) {
+      const sp = Math.hypot(this.vel.x, this.vel.y);
+      let v = this.vel;
+      if (sp < T * 0.35) {
+        // Standing: towards the nearest cadet.
+        const q = nearest(w, b);
+        v = q ? { x: q.x - b.x, y: q.y - b.y } : { x: 0, y: 1 };
+      }
+      const want: Dir = Math.abs(v.x) >= Math.abs(v.y) ? (v.x >= 0 ? 1 : 3) : v.y >= 0 ? 2 : 0;
+      const across = (want % 2) !== (this.dir % 2);
+      // Across to the other axis only when that way clearly wins and not twice within a moment (no flicker on a
+      // diagonal); straight back the other way at once.
+      const clear = across ? Math.max(Math.abs(v.x), Math.abs(v.y)) > Math.min(Math.abs(v.x), Math.abs(v.y)) * 1.3 : true;
+      if (want !== this.dir && clear && (!across || time - this.dirAt > 0.18)) this.dir = want;
+    }
+    if (this.dir !== before) this.dirAt = time;
+    this.turned = this.turned || this.dir !== before;
+  }
+
   update(b: BossState, w: World, time: number): void {
     this.dt = this.lastTime < 0 ? 0 : Math.min(0.05, Math.max(0, time - this.lastTime));
     this.lastTime = time;
     if (b.action !== this.prevAction) this.actionAt = time;
+    // A jump of more than a tile in a frame is a teleport (the Void Reaper's, a warp), not a walk: it doesn't set the
+    // way it faces.
+    if (this.lastRoot && Math.hypot(this.root.x - this.lastRoot.x, this.root.y - this.lastRoot.y) > T * 1.2) this.vel = { x: 0, y: 0 };
+    else if (this.lastRoot && this.dt > 0) {
+      const k = Math.min(1, this.dt * 10);
+      this.vel.x += ((this.root.x - this.lastRoot.x) / this.dt - this.vel.x) * k;
+      this.vel.y += ((this.root.y - this.lastRoot.y) / this.dt - this.vel.y) * k;
+    }
+    this.lastRoot = { x: this.root.x, y: this.root.y };
+    this.pickFacing(b, w, time);
     this.fade = !b.visible ? 0 : 1;
     this.gfx.clear();
     this.under.clear();
     this.pose(b, w, time);
+    this.turned = false;
     this.prevAction = b.action;
     this.tick(this.parts, this.dt);
     this.tick(this.worldParts, this.dt);
@@ -227,6 +297,21 @@ export abstract class BossLook {
     this.worldFx.destroy(true);
     this.root.destroy(true);
   }
+}
+
+/** The cadet nearest to the boss (alive first). */
+function nearest(w: World, b: BossState): { x: number; y: number } | null {
+  let best: { x: number; y: number } | null = null;
+  let bd = Infinity;
+  for (const q of w.players) {
+    if (q.dead) continue;
+    const d = Math.hypot(q.x - b.x, q.y - b.y);
+    if (d < bd) {
+      bd = d;
+      best = q;
+    }
+  }
+  return best ?? w.players[0] ?? null;
 }
 
 /** Points of a chain of `n` links from (x0, y0) to (x1, y1), sagging `sag` px in the middle. */

@@ -1,8 +1,8 @@
 // Every boss, fought headlessly: it wakes, uses its moveset, hurts the player, stays in its arena, enrages at half
 // HP, dies, and the level can then be won (special pickup for bosses 1-13, portal for 14-15).
 import { describe, expect, it } from 'vitest';
-import { BOSS_DEFS, damageBoss } from './boss';
-import { BRAINS } from './bossBrains';
+import { BOSS_DEATH, BOSS_DEFS, brainOf, damageBoss, flameBoss } from './boss';
+import { bodyCells } from './bossKit';
 import { breakBrick } from './bombs';
 import { damageRobot } from './combat';
 import { BOSSES } from './levels';
@@ -93,10 +93,11 @@ describe('bosses', () => {
       expect(b.awake).toBe(true);
       expect(moved, 'boss never moved').toBeGreaterThan(0.5);
       expect(p1.hurt, 'boss never hurt the player').toBeGreaterThan(0);
-      if (BRAINS[def.kind]) {
+      if (brainOf(def.kind)) {
         // Its own moves: at least two kinds of them in a minute.
         const moves = [...p1.used].filter((k) => !k.includes(':') && k !== 'step');
-        expect(moves.length, `phase-1 moves: ${moves.join(',')}`).toBeGreaterThanOrEqual(2);
+        // (The Flicker's bolts now fly through the walls near it, so the passive cadet takes them all: none to recall.)
+        expect(moves.length, `phase-1 moves: ${moves.join(',')}`).toBeGreaterThanOrEqual(def.kind === 'flicker' ? 1 : 2);
       } else {
         const base = BOSS_DEFS[def.kind].attacks.map((a) => a.a);
         const seen = base.filter((a) => [...p1.used].some((k) => k.startsWith(a)));
@@ -105,9 +106,20 @@ describe('bosses', () => {
 
       // Enrage at half HP (wait for a hittable moment: bosses phase / teleport).
       // Damage through the real path, waiting out moments when the boss can't be hit (phasing, teleporting).
+      // The later bosses (owner, 2026-12-18) are fought their own way: weak spots and pillars first (through flames on
+      // their cells), the Hydra's three bots once it has split, the void bots of the Void Reaper's spirit realm.
       const hitTo = (hp: number) => {
-        for (let k = 0; k < 4000 && b.hp > hp; k++) {
-          if (!b.invulnerable && b.visible) damageBoss(w, b.hp - hp);
+        for (let k = 0; k < 8000 && b.hp > hp && !b.dead; k++) {
+          const pt = b.parts?.find((q) => q.guard && !q.dead);
+          if (b.realm) {
+            for (const r of w.robots) if (r.state !== 'dying') damageRobot(w, r, 1e9);
+            run(w, STEP);
+          } else if (pt && b.visible && !b.invulnerable) flameBoss(w, [{ x: Math.round(pt.x), y: Math.round(pt.y) }], 1e9, 'blast');
+          else if (b.bodies) {
+            const q = b.bodies.find((o) => !o.dead)!;
+            flameBoss(w, bodyCells(q), Math.min(q.hp, b.hp - hp), 'blast');
+            run(w, STEP);
+          } else if (!b.invulnerable && b.visible) damageBoss(w, b.hp - hp);
           else run(w, STEP);
         }
       };
@@ -121,6 +133,14 @@ describe('bosses', () => {
       pin = false;
       hitTo(-1);
       expect(b.dead, `status ${w.status} ${w.player.deathCause}`).toBe(true);
+      // Its death plays out first (owner, 2026-12-18: at least 3 s); only then do the scraps and special drop, and
+      // the portal can't open before.
+      expect(w.pickups.some((p) => p.kind === 'special' || p.kind === 'goldBig')).toBe(false);
+      for (const r of w.robots) if (r.state !== 'dying') damageRobot(w, r, 1e9);
+      run(w, BOSS_DEATH - 0.5);
+      expect(w.pickups.some((p) => p.kind === 'special' || p.kind === 'goldBig')).toBe(false);
+      expect(w.portal.open).toBe(false);
+      run(w, 0.6);
       // Walking to the drop and the portal: no more trains (the drop may lie on a track).
       if (w.hazards.trains) {
         w.hazards.trains.list = [];

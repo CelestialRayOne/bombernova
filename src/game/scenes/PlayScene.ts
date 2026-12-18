@@ -27,6 +27,7 @@ import { dayOf } from '../format';
 import { ctx } from '../services';
 import { BASIC_NAMES } from '../strings';
 import { SplitCam } from '../view/splitCam';
+import { DEATH_SHOW } from '../view/bossDeath';
 import { WorldView, wx } from '../view/WorldView';
 import { HudScene } from './HudScene';
 
@@ -113,6 +114,7 @@ const BOSS_FX_SFX: Partial<Record<BossFx, [SfxId, number, number]>> = {
   heal: ['powerup', 0.6, 0.7],
   cageWarn: ['laserCharge', 1, 0.6],
   cage: ['laserFire', 1, 0.6],
+  cageEnd: ['laserCharge', 0.7, 0.4],
   laser: ['laserCharge', 0.8, 0.9],
   meteors: ['asteroidWarn', 0.5, 1.2],
   big2: ['asteroidWarn', 0.8, 0.85],
@@ -123,6 +125,35 @@ const BOSS_FX_SFX: Partial<Record<BossFx, [SfxId, number, number]>> = {
   bombs: ['bombPlace', 0.9, 0.7],
   kickBomb: ['kick', 1, 0.8],
   remote: ['remoteClick', 1, 0.8],
+  // Bosses 11 to 15 (owner, 2026-12-18).
+  split: ['splitterSplit', 1, 0.5],
+  lasers: ['laserCharge', 0.9, 0.8],
+  lift: ['robotSwing', 0.9, 0.45],
+  wave: ['bossStomp', 1, 0.7],
+  shock: ['bossStomp', 1, 0.55],
+  footfall: ['bossStomp', 0.6, 0.6],
+  absorb: ['powerup', 0.8, 0.5],
+  pillar: ['brickBreak', 1, 0.5],
+  partBreak: ['brickBreak', 1, 0.6],
+  zap: ['laserFire', 0.7, 1.6],
+  arms: ['chargerDash', 1, 0.5],
+  immune: ['bombBump', 0.5, 1.4],
+  blue: ['quantum', 0.8, 1.2],
+  yellow: ['quantum', 0.8, 0.8],
+  nova8: ['explodeBig', 0.8, 0.9],
+  flare: ['beamHum', 1, 0.7],
+  sunburn: ['explodeBig', 1, 0.6],
+  tpOut: ['teleport', 0.8, 0.7],
+  tpIn: ['phantomPhase', 0.8, 0.7],
+  reapWarn: ['robotSwing', 1, 0.5],
+  reap: ['robotAttack', 1, 0.6],
+  chaos: ['phantomPhase', 1, 0.5],
+  behind: ['phantomPhase', 1, 0.4],
+  realm: ['bossRoar', 1, 0.6],
+  realmEnd: ['portalOpen', 1, 0.8],
+  nuke: ['asteroidWarn', 1, 0.5],
+  nukeHit: ['explodeBig', 1, 0.45],
+  grab: ['chargerDash', 0.9, 0.75],
 };
 
 export class PlayScene extends Phaser.Scene {
@@ -913,10 +944,17 @@ export class PlayScene extends Phaser.Scene {
         if (ev.what === 'big3') this.sfx('bossRoar', 0.7);
         break;
       }
-      case 'bossDie':
-        this.sfx('bossDeath');
+      case 'bossDie': {
+        // Its death's beats (bossDeath.ts): the blow, blasts crackling on, three big ones, the final one.
+        this.sfx('explodeBig', 0.8, ev.x);
+        for (let k = 0; k < 9; k++) this.time.delayedCall(250 + k * 290 + Math.random() * 120, () => this.sfx('explode', 0.35 + k * 0.03, ev.x, 1.1 + Math.random() * 0.4));
+        for (const at of DEATH_SHOW.big) this.time.delayedCall(at * 1000, () => this.sfx('explodeBig', 1, ev.x, 0.85));
+        this.time.delayedCall(DEATH_SHOW.end * 1000, () => this.sfx('bossDeath'));
+        // The boss track ends with it; the level's own music comes back (owner).
+        ctx().music(LEVEL_MUSIC[this.world.info.type]);
         if (robotsAliveNow(this.world)) (this.scene.get(HudScene.KEY) as HudScene | null)?.toastPublic('BOSS DOWN! CLEAR THE REMAINING BOTS', CSS.gold);
         break;
+      }
       case 'summon':
         this.sfx('teleport', 0.5, ev.x);
         break;
@@ -1115,7 +1153,10 @@ export class PlayScene extends Phaser.Scene {
   debugWin(): void {
     const w = this.world;
     for (const r of w.robots) r.state = 'dying';
-    if (w.boss) w.boss.dead = true;
+    if (w.boss) {
+      w.boss.dead = true;
+      w.boss.looted = true;
+    }
     w.player.won = true;
     w.player.wonT = 99;
     w.rewardTaken = !!w.info.reward;

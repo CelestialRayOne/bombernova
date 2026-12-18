@@ -92,6 +92,92 @@ export function paintBomb(ctx: C2D, kind: 'normal' | 'golden' | 'remote' | 'gold
   ctx.fill();
 }
 
+/**
+ * The Void Reaper's black bomb (owner, 2026-12-18): a bomb of pitch, violet light leaking from its cracks, a pale
+ * crescent (its scythe) on its face. Its flames run without end and kill outright, so it has to read at a glance.
+ */
+export function paintVoidBomb(ctx: C2D): void {
+  const cx = T / 2;
+  const cy = T * 0.56;
+  glow(ctx, cx, cy, 46, hex('#8a3cff'), 0.55);
+  paintBomb(ctx, 'normal', hex('#0a0510'));
+  const r = rng(91);
+  ctx.lineCap = 'round';
+  for (let k = 0; k < 5; k++) {
+    // Cracks from the middle outward, glowing violet.
+    const a = (k / 5) * Math.PI * 2 + r() * 0.6;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * 8, cy + Math.sin(a) * 8);
+    const m = a + (r() - 0.5) * 0.7;
+    ctx.lineTo(cx + Math.cos(m) * 18, cy + Math.sin(m) * 18);
+    ctx.lineTo(cx + Math.cos(a) * 27, cy + Math.sin(a) * 27);
+    ctx.strokeStyle = 'rgba(164,86,255,0.55)';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = '#e2c8ff';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+  }
+  // The crescent.
+  ctx.fillStyle = '#efe4ff';
+  ctx.beginPath();
+  ctx.arc(cx - 2, cy, 13, Math.PI * 0.35, Math.PI * 1.65);
+  ctx.arc(cx + 4, cy - 2, 10, Math.PI * 1.55, Math.PI * 0.45, true);
+  ctx.closePath();
+  ctx.fill();
+  glow(ctx, cx, cy, 10, hex('#c9a0ff'), 0.5);
+}
+
+/** Omega Prime's nuclear missile, nose down (owner, 2026-12-18: they fall slowly, like asteroids). 64 x 160. */
+export function paintNuke(ctx: C2D): void {
+  const w = 64;
+  const cx = w / 2;
+  // Fins.
+  ctx.fillStyle = '#3a4256';
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + s * 12, 10);
+    ctx.lineTo(cx + s * 28, 2);
+    ctx.lineTo(cx + s * 28, 26);
+    ctx.lineTo(cx + s * 12, 40);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#0b0d1c';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+  // Body, a hazard band, the warhead.
+  rr(ctx, cx - 13, 4, 26, 112, 10);
+  fillLine(ctx, '#c9d0dc', '#0b0d1c', 3);
+  ctx.fillStyle = '#ffd23a';
+  ctx.fillRect(cx - 12, 52, 24, 16);
+  ctx.fillStyle = '#1a1a1a';
+  for (let k = 0; k < 4; k++) {
+    ctx.beginPath();
+    ctx.moveTo(cx - 12 + k * 8, 52);
+    ctx.lineTo(cx - 12 + k * 8 + 6, 52);
+    ctx.lineTo(cx - 12 + k * 8, 68);
+    ctx.lineTo(cx - 12 + k * 8 - 6, 68);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.fillStyle = '#1b2034';
+  ctx.beginPath();
+  ctx.moveTo(cx - 13, 110);
+  ctx.quadraticCurveTo(cx - 13, 150, cx, 158);
+  ctx.quadraticCurveTo(cx + 13, 150, cx + 13, 110);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#0b0d1c';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  glow(ctx, cx, 132, 12, hex('#9cff4a'), 0.75);
+  ctx.fillStyle = '#e8ffd0';
+  ctx.beginPath();
+  ctx.arc(cx, 132, 4, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 export function paintSpark(ctx: C2D): void {
   const s = 32;
   glow(ctx, s / 2, s / 2, s / 2, hex('#ffd23a'), 0.95);

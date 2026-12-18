@@ -7,15 +7,16 @@
 // you, after a short pause with its warning, never sliding into line first.
 import { bombReach, breakBrick } from './bombs';
 import {
-  bodyCells, bounds, chargeEnd, circleCells, type Cell, dist, floorNear, halt, lanes, laneCells, lineUp, mem, SCREEN_TILES,
+  bodyCells, bounds, chargeEnd, circleCells, type Cell, dist, halt, lanes, laneCells, lineUp, mem, SCREEN_TILES,
   shoot, solidFor, steer, summon, telegraph,
 } from './bossKit';
 import { damagePlayer, killPlayer, knockPlayer, nearestPlayer } from './combat';
 import { landGrowth } from './grow';
+import { ASTEROID_KB_SCALE, asteroidKnockDist, asteroidKnockRadius } from './hazards';
 import { bombAt, isSoft, isWall, nearestCell } from './physics';
 import { SPECIAL_NUMBERS } from './progress';
 import { DX, DY, type BossKind, type Dir, Tile } from './types';
-import type { BossFx, BossState, Growth, Player, World } from './world';
+import type { BossFx, BossPart, BossState, Growth, Player, World } from './world';
 
 /** What hurt a boss: a blast (any flame, an echo's too) or lingering fire (owner: the Flicker ignores the latter). */
 export type HurtSource = 'blast' | 'linger';
@@ -31,24 +32,26 @@ export interface Brain {
   touch?(b: BossState): boolean;
   /** Tidying up when it dies (the cage goes dark). */
   die?(w: World, b: BossState): void;
+  /** One of its parts has just been destroyed (a pillar, a weak spot). */
+  partBroken?(w: World, b: BossState, pt: BossPart): void;
 }
 
-const fx = (w: World, what: BossFx, x: number, y: number) => w.events.push({ e: 'bossFx', what, x, y });
+export const fx = (w: World, what: BossFx, x: number, y: number) => w.events.push({ e: 'bossFx', what, x, y });
 /** The boss's own clocks: ready once world time reaches it. */
-const ready = (w: World, b: BossState, k: string) => w.time >= (mem(b)[k] ?? 0);
-const arm = (w: World, b: BossState, k: string, cd: number) => {
+export const ready = (w: World, b: BossState, k: string) => w.time >= (mem(b)[k] ?? 0);
+export const arm = (w: World, b: BossState, k: string, cd: number) => {
   mem(b)[k] = w.time + cd;
 };
-const rage = (b: BossState, calm: number, angry: number) => (b.enraged ? angry : calm);
+export const rage = (b: BossState, calm: number, angry: number) => (b.enraged ? angry : calm);
 
 /** Its walking speed now: faster enraged (owner: 15%), slowed in Slime Skates' trail (half as much as a robot). */
-function pace(b: BossState, brain: Brain): number {
+export function pace(b: BossState, brain: Brain): number {
   const slime = b.slowed ? 1 - SPECIAL_NUMBERS.slimeSlow(b.slowLv ?? 0) * 0.5 : 1;
   return brain.speed * (b.enraged ? 1.15 : 1) * slime;
 }
 
 /** A goal `d` tiles from the cadet, on the side the boss is on (it circles a little over time). */
-function keepAway(w: World, b: BossState, p: Player, d: number): { x: number; y: number } {
+export function keepAway(w: World, b: BossState, p: Player, d: number): { x: number; y: number } {
   const m = mem(b);
   if (m.orbit === undefined || w.rng.chance(0.004)) m.orbit = w.rng.range(-0.9, 0.9);
   const a = Math.atan2(b.y - p.y, b.x - p.x) + m.orbit * 0.02;
@@ -60,7 +63,7 @@ function keepAway(w: World, b: BossState, p: Player, d: number): { x: number; y:
  * Where to go to get in line with the cadet (its two rows or columns over theirs) at least `keep` tiles away: across
  * to their row or column, whichever is nearer, backing off along it if too close.
  */
-function lineGoal(w: World, b: BossState, p: Player, keep: number): { x: number; y: number } {
+export function lineGoal(w: World, b: BossState, p: Player, keep: number): { x: number; y: number } {
   const dx = p.x - b.x;
   const dy = p.y - b.y;
   const band = (v: number, own: number) => {
@@ -77,7 +80,7 @@ function lineGoal(w: World, b: BossState, p: Player, keep: number): { x: number;
 }
 
 /** A cell near the cadet for something to fall on: theirs first, then floor within `r` (no bricks, bombs or steel). */
-function aroundCadet(w: World, p: Player, n: number, r: number, own = true): Cell[] {
+export function aroundCadet(w: World, p: Player, n: number, r: number, own = true): Cell[] {
   const px = Math.round(p.x);
   const py = Math.round(p.y);
   const out: Cell[] = own ? [{ x: px, y: py }] : [];
@@ -105,7 +108,7 @@ interface Charge {
  * Lines up a charge along `d`: it stands still for `aim` seconds with its lane outlined, settling onto its two lanes
  * (a fraction of a tile, never sliding into line), then goes.
  */
-function aimCharge(w: World, b: BossState, d: Dir, c: Charge): void {
+export function aimCharge(w: World, b: BossState, d: Dir, c: Charge): void {
   const m = mem(b);
   const horiz = d === 1 || d === 3;
   m.perp = horiz ? Math.round(b.y - 0.5) + 0.5 : Math.round(b.x - 0.5) + 0.5;
@@ -128,7 +131,7 @@ function aimCharge(w: World, b: BossState, d: Dir, c: Charge): void {
 }
 
 /** The pause before a charge. Returns true once it starts. */
-function aiming(w: World, b: BossState, dt: number): boolean {
+export function aiming(w: World, b: BossState, dt: number): boolean {
   const m = mem(b);
   const d = b.dashDir ?? 3;
   halt(b);
@@ -148,7 +151,7 @@ function aiming(w: World, b: BossState, dt: number): boolean {
 }
 
 /** Cadets the charging body runs into (each once a charge). */
-function runInto(w: World, b: BossState): Player[] {
+export function runInto(w: World, b: BossState): Player[] {
   const m = mem(b);
   const out: Player[] = [];
   for (const q of w.players) {
@@ -160,7 +163,7 @@ function runInto(w: World, b: BossState): Player[] {
 }
 
 /** One step of a charge that runs its outlined lane. Returns true when it ends. */
-function charging(w: World, b: BossState, dt: number): boolean {
+export function charging(w: World, b: BossState, dt: number): boolean {
   const m = mem(b);
   const d = b.dashDir ?? 3;
   const to = m.to ?? (d === 1 || d === 3 ? b.x : b.y);
@@ -172,7 +175,7 @@ function charging(w: World, b: BossState, dt: number): boolean {
   return Math.abs(at - to) < 1e-6 || b.timer <= 0;
 }
 
-function endCharge(w: World, b: BossState, rest: number): void {
+export function endCharge(w: World, b: BossState, rest: number): void {
   b.action = 'cast';
   b.timer = rest;
   halt(b);
@@ -183,7 +186,7 @@ function endCharge(w: World, b: BossState, rest: number): void {
 }
 
 /** The cast pose and its countdown (moving a little meanwhile, `slow` of its speed). */
-function casting(w: World, b: BossState, dt: number): boolean {
+export function casting(w: World, b: BossState, dt: number): boolean {
   if (b.action !== 'cast') return false;
   b.timer -= dt;
   if (b.timer <= 0) b.action = 'idle';
@@ -193,7 +196,7 @@ function casting(w: World, b: BossState, dt: number): boolean {
 // ---- 1. Gearhead ---------------------------------------------------------------------------------------------
 
 /** Gearhead's claw: reach (tiles past its body), speed out (back is 1.5x), and the hook's pause, calm and enraged. */
-export const GEAR_HOOK = { reach: 9, speed: 15, cd: 6, cdRage: 3.5, aim: 0.75 } as const;
+export const GEAR_HOOK = { reach: 9, speed: 15, cd: 6, cdRage: 3.5, aim: 0.75, wide: 1.4 } as const;
 /** The stomp after a catch: its circle (tiles from the middle), the warning, damage (of its power). */
 export const GEAR_STOMP = { r: 2.6, warn: 0.85, dmg: 1.5 } as const;
 
@@ -233,6 +236,11 @@ const gearhead: Brain = {
           b.timer = GEAR_HOOK.aim;
           arm(w, b, 'hook', rage(b, GEAR_HOOK.cd, GEAR_HOOK.cdRage));
           fx(w, 'hookAim', b.x, b.y);
+          // Its whole path outlined while it aims (owner, 2026-12-18), walls and all.
+          const along = d === 1 || d === 3 ? b.x : b.y;
+          const sgn = d === 1 || d === 2 ? 1 : -1;
+          telegraph(w, laneCells(w, b, d, along + sgn * (1 + GEAR_HOOK.reach)).filter((c) => Math.abs((d === 1 || d === 3 ? c.x : c.y) - along) > 1),
+            GEAR_HOOK.aim, 0, 'hook');
           return;
         }
       }
@@ -273,6 +281,18 @@ function claw(w: World, b: BossState, dt: number): void {
     h.len = Math.max(0, alongQ);
     if (q.dead || q.kbLeft <= 0 || alongQ <= 0.6) {
       b.hook = undefined;
+      // Reeled in through the walls: set down on the nearest open cell if it ended inside one.
+      q.pulled = false;
+      q.kbLeft = 0;
+      const cx = Math.round(q.x);
+      const cy = Math.round(q.y);
+      if (solidFor(w, cx, cy)) {
+        const to = nearestCell(w, cx, cy, (x, y) => !solidFor(w, x, y));
+        if (to) {
+          q.x = to[0];
+          q.y = to[1];
+        }
+      }
       stomp(w, b);
     }
     return;
@@ -283,25 +303,22 @@ function claw(w: World, b: BossState, dt: number): void {
     return;
   }
   h.len = Math.min(h.max, h.len + GEAR_HOOK.speed * dt);
-  if (!q.dead && !q.won && off < 1.0 && alongQ > -0.3 && alongQ <= h.len + 0.35) {
+  // A wide claw (owner, 2026-12-18: it should catch now and then).
+  if (!q.dead && !q.won && off < GEAR_HOOK.wide && alongQ > -0.3 && alongQ <= h.len + 0.6) {
     h.hit = true;
     h.pid = q.id;
     h.len = Math.max(0, alongQ);
     q.kbDir = ((d + 2) % 4) as Dir;
     q.kbLeft = Math.max(0, alongQ - 0.45);
+    q.pulled = true;
     q.mvx = 0;
     q.mvy = 0;
     q.vel = 0;
     fx(w, 'hooked', q.x, q.y);
     return;
   }
-  // The tip stops at a wall, a brick or a bomb in the lane the cadet is in.
-  const [l0, l1] = lanes(b, d);
-  const lane = horiz ? (Math.round(q.y) === l1 ? l1 : l0) : Math.round(q.x) === l1 ? l1 : l0;
-  const k = Math.round((horiz ? b.x : b.y) + (d === 1 || d === 2 ? 1 : -1) * (1 + h.len - 0.5));
-  const tx = horiz ? k : lane;
-  const ty = horiz ? lane : k;
-  if (h.len >= h.max || solidFor(w, tx, ty) || bombAt(w, tx, ty)) h.back = true;
+  // Through every wall to its full reach (owner, 2026-12-18).
+  if (h.len >= h.max) h.back = true;
 }
 
 function stomp(w: World, b: BossState): void {
@@ -368,11 +385,16 @@ const hauler: Brain = {
 // ---- 3. Warp Weaver ------------------------------------------------------------------------------------------
 
 /**
- * The Warp Weaver's warp (owner, 2026-12-18): first 20 s after the fight starts, then every 20 s (12 enraged), when
+ * The Warp Weaver's warp (owner, 2026-12-18): first 8 s after the fight starts, then every 8 s (5 enraged), when
  * you're within 70% of the screen; a 2 s warning on the four cells it lands on; twice its shots' damage to whoever is
  * still there; then a nova of 20 bolts through every wall, out 70% of the screen and back onto its ring.
  */
-export const WARP = { first: 20, cd: 20, cdRage: 12, warn: 2, reach: 0.7 * SCREEN_TILES, bolts: 20, out: 0.7 * SCREEN_TILES, v: 6, vRage: 8.5 } as const;
+export const WARP = { first: 8, cd: 8, cdRage: 5, warn: 2, reach: 0.7 * SCREEN_TILES, bolts: 20, out: 0.7 * SCREEN_TILES, v: 6, vRage: 8.5 } as const;
+
+/** The Warp Weaver's hunters (owner, 2026-12-18: castable at all times, sooner enraged). */
+export const WEAVER_SUMMON = { cd: 12, cdRage: 8 } as const;
+/** Its ring of orbs (owner, 2026-12-18: sooner; its marked-cell strikes are gone). */
+export const WEAVER_RING = { cd: 3, cdRage: 2 } as const;
 
 const weaver: Brain = {
   speed: 2.0,
@@ -411,7 +433,8 @@ const weaver: Brain = {
         b.timer -= dt;
         if (b.timer <= 0) {
           // Its old ring of orbs (kept: owner, the nova is "similar to the attack he does now").
-          const n = rage(b, 10, 13);
+          // Owner, 2026-12-18: the same ring calm or enraged (enraged it only comes sooner).
+          const n = 13;
           const off = w.rng.range(0, Math.PI);
           for (let k = 0; k < n; k++) shoot(w, b, off + (k / n) * Math.PI * 2, 4.2, 'orb');
           w.events.push({ e: 'bossShot' });
@@ -442,18 +465,14 @@ const weaver: Brain = {
       if (ready(w, b, 'think')) {
         arm(w, b, 'think', rage(b, 1.4, 1.05));
         if (ready(w, b, 'ring')) {
-          arm(w, b, 'ring', rage(b, 5, 3.8));
+          // Its ring of orbs, sooner than at first (owner, 2026-12-18).
+          arm(w, b, 'ring', rage(b, WEAVER_RING.cd, WEAVER_RING.cdRage));
           b.action = 'charge';
           b.timer = 0.65;
           w.events.push({ e: 'bossCharge' });
-        } else if (ready(w, b, 'strike')) {
-          arm(w, b, 'strike', rage(b, 4, 3));
-          const cells = floorNear(w, p.x, p.y, 3, rage(b, 4, 5), true);
-          cells.forEach((c, k) => telegraph(w, [c], 1.1 + k * 0.12, Math.round(b.power * 1.1), 'strike'));
-          b.action = 'cast';
-          b.timer = 0.8;
-        } else if (b.enraged && ready(w, b, 'summon')) {
-          arm(w, b, 'summon', 12);
+        } else if (ready(w, b, 'summon')) {
+          // Its hunters, once only enraged, come at all times (owner, 2026-12-18: enraged it only casts faster).
+          arm(w, b, 'summon', rage(b, WEAVER_SUMMON.cd, WEAVER_SUMMON.cdRage));
           summon(w, b, 'hunter', 2);
           b.action = 'cast';
           b.timer = 0.8;
@@ -472,26 +491,26 @@ const weaver: Brain = {
 // ---- 4. Flicker ----------------------------------------------------------------------------------------------
 
 /**
- * The Flicker (owner, 2026-12-18): one bolt at you every 2 s (1.5 enraged) while you're within half the screen; the
- * bolts are stopped by walls and stick there; every 15 s it calls them back, healed 5% of its HP (once a call, not per
- * bolt). Hurt, it flickers out of existence for 2 s (not for lingering fire), so one hit at a time.
+ * The Flicker (owner, 2026-12-18): one bolt at you every 1.5 s (1 s enraged) while you're within half the screen;
+ * the bolts fly through walls within 2 cells of it, are stopped by the rest and stick there; every 15 s it calls them
+ * back, healed 0.5% of its HP for every bolt that comes home. Hurt, it flickers out of existence for 2 s (not for
+ * lingering fire), so one hit at a time.
  */
-export const FLICKER = { every: 2, everyRage: 1.5, reach: 0.5 * SCREEN_TILES, v: 6.5, call: 15, heal: 0.05, out: 2, back: 9 } as const;
+export const FLICKER = { every: 1.5, everyRage: 1, reach: 0.5 * SCREEN_TILES, v: 6.5, call: 15, heal: 0.005, out: 2, back: 9, near: 2 } as const;
 
 const flicker: Brain = {
   speed: 2.2,
   update(w, b, p, dt) {
     const m = mem(b);
     m.callAt ??= w.time + FLICKER.call;
-    if (b.action === 'flick') {
-      b.timer -= dt;
-      if (b.timer <= 0) {
-        b.visible = true;
-        b.invulnerable = false;
-        b.action = 'idle';
-        fx(w, 'flicker', b.x, b.y);
-      }
-    } else if (b.action === 'recall') {
+    // Flickered out it can't be hurt, but it goes on with what it was doing (owner, 2026-12-18: no cheesing it).
+    if (m.outUntil && w.time >= m.outUntil) {
+      m.outUntil = 0;
+      b.visible = true;
+      b.invulnerable = false;
+      fx(w, 'flicker', b.x, b.y);
+    }
+    if (b.action === 'recall') {
       halt(b);
       b.timer -= dt;
       if (b.timer <= 0) b.action = 'idle';
@@ -516,7 +535,6 @@ const flicker: Brain = {
             pr.through = true;
             pr.life = 12;
           }
-          m.healed = 0;
           b.action = 'recall';
           b.timer = 1.2;
           fx(w, 'recall', b.x, b.y);
@@ -530,42 +548,48 @@ const flicker: Brain = {
       }
     }
     const g = keepAway(w, b, p, 5);
-    steer(w, b, g.x, g.y, pace(b, flicker) * (b.action === 'flick' ? 0.6 : 1), dt);
+    steer(w, b, g.x, g.y, pace(b, flicker) * (m.outUntil ? 0.6 : 1), dt);
   },
   hurt(w, b, dmg, source) {
     if (!b.visible) return 0;
     if (source === 'blast') {
       b.visible = false;
       b.invulnerable = true;
-      b.action = 'flick';
-      b.timer = FLICKER.out;
+      mem(b).outUntil = w.time + FLICKER.out;
       fx(w, 'flicker', b.x, b.y);
     }
     return dmg;
   },
 };
 
-/** A bolt called home reached the Flicker: the call heals it once (owner: per call, not per bolt). */
+/** A bolt called home reached the Flicker: 0.5% of its HP back for each (owner, 2026-12-18). */
 export function flickerCatch(w: World, b: BossState): void {
-  const m = mem(b);
-  if (m.healed) return;
-  m.healed = 1;
   b.hp = Math.min(b.maxHp, b.hp + Math.round(b.maxHp * FLICKER.heal));
   fx(w, 'heal', b.x, b.y);
 }
 
 // ---- 5. Prism ------------------------------------------------------------------------------------------------
 
-/** Prism: a line of laser through you every 3 s (both lines enraged); the cage once you come within 3 of it. */
-export const PRISM = { every: 3, warn: 1.1, cross: 7, near: 3, build: 1.6 } as const;
+/**
+ * Prism: a line of laser through you every 3 s (both lines enraged); the cage once you come within 3 of it, for 15 s
+ * once lit, then 5 s before it can build another (owner, 2026-12-18).
+ */
+export const PRISM = { every: 3, warn: 1.1, cross: 7, near: 3, build: 1.6, life: 15, rest: 5 } as const;
 
 const prism: Brain = {
   speed: 1.8,
   update(w, b, p, dt) {
     const m = mem(b);
     landCage(w, b);
+    if (b.cage && m.lit && w.time >= b.cage.at + PRISM.life) {
+      // Its time is up: the cage goes, pillars and all; a new one only after a rest.
+      dropCage(w, b, false);
+      b.cage = undefined;
+      m.lit = 0;
+      m.cageAt = w.time + PRISM.rest;
+    }
     casting(w, b, dt);
-    if (!b.cage && !p.dead && nearBody(b, p, PRISM.near)) buildCage(w, b, p);
+    if (!b.cage && !p.dead && w.time >= (m.cageAt ?? 0) && nearBody(b, p, PRISM.near)) buildCage(w, b, p);
     if (b.action === 'idle') {
       if (ready(w, b, 'beam')) {
         arm(w, b, 'beam', PRISM.every);
@@ -617,6 +641,12 @@ const prism: Brain = {
   },
   die(w, b) {
     // The cage goes dark with it (its pillars stay): the way out is open.
+    dropCage(w, b, true);
+  },
+};
+
+/** Puts out the cage's lasers; its pillars stay (steel) or go with them. */
+function dropCage(w: World, b: BossState, pillars: boolean): void {
     const c = b.cage;
     if (!c) return;
     const edge = (x: number, y: number) => (x === c.x0 || x === c.x1) && y >= c.y0 && y <= c.y1 || (y === c.y0 || y === c.y1) && x >= c.x0 && x <= c.x1;
@@ -634,12 +664,12 @@ const prism: Brain = {
     // Its four lasers' growth goes too (so the view takes their beams away and puts the pillars' steel back).
     const from = mem(b).cageFrom;
     w.hazards.growth = (w.hazards.growth ?? []).filter((g) => !(g.kind === 'beam' && g.from === from));
-    for (const [x, y] of [[c.x0, c.y0], [c.x1, c.y0], [c.x0, c.y1], [c.x1, c.y1]] as const) w.tiles[y * w.W + x] = Tile.Hard;
+    for (const [x, y] of [[c.x0, c.y0], [c.x1, c.y0], [c.x0, c.y1], [c.x1, c.y1]] as const) w.tiles[y * w.W + x] = pillars ? Tile.Hard : Tile.Floor;
     // A new array, so the view redraws the beams.
     w.hazards.beams = [...w.hazards.beams];
     w.hazards.growth = [...w.hazards.growth];
-  },
-};
+    if (!pillars) fx(w, 'cageEnd', (c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2);
+}
 
 /** Within `n` cells of the boss's body (the square ring of cells around it). */
 function nearBody(b: BossState, p: Player, n: number): boolean {
@@ -652,7 +682,8 @@ function nearBody(b: BossState, p: Player, n: number): boolean {
  * pillars rise at once and the lasers come on after a warning.
  */
 function buildCage(w: World, b: BossState, p: Player): void {
-  const side = w.H - 3;
+  // One cell narrower than it is tall (owner, 2026-12-18).
+  const side = w.H - 4;
   const y0 = 1;
   const y1 = w.H - 2;
   let x0 = Math.round((b.x + p.x) / 2) - Math.floor(side / 2);
@@ -665,7 +696,10 @@ function buildCage(w: World, b: BossState, p: Player): void {
   const idx = (x: number, y: number) => y * w.W + x;
   // Old beams crossing its edges (the laser level's own) give way to it.
   const onEdge = (x: number, y: number) => ((x === x0 || x === x1) && y >= y0 && y <= y1) || ((y === y0 || y === y1) && x >= x0 && x <= x1);
-  const gone = w.hazards.beams.filter((bm) => onEdge(bm.x0, bm.y0) || onEdge(bm.x1, bm.y1));
+  // ...and so do the ones running through it.
+  const meets = (bm: { x0: number; y0: number; x1: number; y1: number }) =>
+    Math.max(bm.x0, bm.x1) >= x0 && Math.min(bm.x0, bm.x1) <= x1 && Math.max(bm.y0, bm.y1) >= y0 && Math.min(bm.y0, bm.y1) <= y1;
+  const gone = w.hazards.beams.filter((bm) => onEdge(bm.x0, bm.y0) || onEdge(bm.x1, bm.y1) || meets(bm));
   if (gone.length) {
     w.hazards.beams = w.hazards.beams.filter((bm) => !gone.includes(bm));
     const cells = w.hazards.beamCells;
@@ -677,6 +711,12 @@ function buildCage(w: World, b: BossState, p: Player): void {
     }
   }
   // The edges are cleared of steel (bricks burn as the light comes on); the corners become its pillars.
+  // Inside, every wall goes, bricks and steel (owner, 2026-12-18: so it's fair to dodge in there).
+  for (let y = y0 + 1; y < y1; y++) for (let x = x0 + 1; x < x1; x++) {
+    const t = w.tiles[idx(x, y)];
+    if (t === Tile.Soft) breakBrick(w, x, y);
+    if (t === Tile.Hard || t === Tile.Emitter || t === Tile.Soft) w.tiles[idx(x, y)] = Tile.Floor;
+  }
   for (let x = x0; x <= x1; x++) for (const y of [y0, y1]) if (w.tiles[idx(x, y)] === Tile.Hard || w.tiles[idx(x, y)] === Tile.Emitter) w.tiles[idx(x, y)] = Tile.Floor;
   for (let y = y0; y <= y1; y++) for (const x of [x0, x1]) if (w.tiles[idx(x, y)] === Tile.Hard || w.tiles[idx(x, y)] === Tile.Emitter) w.tiles[idx(x, y)] = Tile.Floor;
   for (const [x, y] of corners) {
@@ -714,11 +754,12 @@ function landCage(w: World, b: BossState): void {
 // ---- 6. Leviathan --------------------------------------------------------------------------------------------
 
 /**
- * Leviathan (owner, 2026-12-18): always charging, every 2 s (a little less enraged), at half its old speed; it
- * scoops you up and carries you on its snout, and only hurts you if it smashes you into a wall: twice a charge's
- * damage. Hitting a wall stuns it for 2 s, when it takes three times the damage. Three times its old HP.
+ * Leviathan (owner, 2026-12-18): always charging, every 2 s (a little less enraged); it scoops you up and carries
+ * you on its snout, and only hurts you if it smashes you into a wall: twice a charge's damage. It charges through
+ * every wall (owner: 75% faster than at first); only with a cadet caught does it stop at one, the cadet's, and that
+ * stuns it for 2 s, when it takes three times the damage. Three times its old HP.
  */
-export const LEVIATHAN = { cd: 2, cdRage: 1.6, speed: 5.5, speedRage: 6.5, aim: 0.7, stun: 2, stunHurt: 3, smash: 2 * 1.6 } as const;
+export const LEVIATHAN = { cd: 2, cdRage: 1.6, speed: 5.5 * 1.75, speedRage: 6.5 * 1.75, aim: 0.7, stun: 2, stunHurt: 3, smash: 2 * 1.6 } as const;
 
 const leviathan: Brain = {
   speed: 1.8,
@@ -746,7 +787,7 @@ const leviathan: Brain = {
       const d = lineUp(b, p, 40);
       if (d !== null) {
         arm(w, b, 'dash', rage(b, LEVIATHAN.cd, LEVIATHAN.cdRage));
-        aimCharge(w, b, d, { aim: LEVIATHAN.aim, speed: rage(b, LEVIATHAN.speed, LEVIATHAN.speedRage), walls: true, far: 99 });
+        aimCharge(w, b, d, { aim: LEVIATHAN.aim, speed: rage(b, LEVIATHAN.speed, LEVIATHAN.speedRage), walls: false, far: 99 });
         return;
       }
     }
@@ -764,13 +805,15 @@ const leviathan: Brain = {
   },
 };
 
-/** Leviathan's charge: on until a wall stops either lane, carrying whoever it scoops up. */
+/**
+ * Leviathan's charge: through every wall to the end of its lane (owner, 2026-12-18), carrying whoever it scoops up;
+ * with a cadet on its snout it stops at the first wall in front of them and smashes them into it.
+ */
 function ram(w: World, b: BossState, dt: number): void {
   const m = mem(b);
   const d = b.dashDir ?? 3;
   const horiz = d === 1 || d === 3;
   const s = d === 1 || d === 2 ? 1 : -1;
-  const [l0, l1] = lanes(b, d);
   const perpB = horiz ? b.y : b.x;
   // Scooping up: a cadet in its lanes just ahead of it.
   if (!m.carry) {
@@ -788,20 +831,22 @@ function ram(w: World, b: BossState, dt: number): void {
   const carried = m.carry ? w.players[m.carry - 1] : undefined;
   if (carried && (carried.dead || Math.abs((horiz ? carried.y : carried.x) - perpB) > 1.3)) m.carry = 0;
   const q = m.carry ? w.players[m.carry - 1] : undefined;
-  const qLane = q ? Math.round(horiz ? q.y : q.x) : -1;
-  // How far its middle may go before something in front hits a wall: its own edge in a free lane, the cadet's in theirs.
   const at = horiz ? b.x : b.y;
-  const reach = (lane: number) => (lane === qLane ? 1.42 + 0.4 : 1);
-  let limit = Infinity * s;
-  const hitLane = [false, false];
-  for (const [k, lane] of [l0, l1].entries()) {
-    const front = at + s * reach(lane);
+  // Its lane's end (over every wall); with a cadet on its snout, short of the first wall in front of them.
+  let limit = m.to ?? at;
+  let pinned = false;
+  const qLane = q ? Math.round(horiz ? q.y : q.x) : -1;
+  const reach = 1.42 + 0.4;
+  if (q) {
+    const front = at + s * reach;
     let c = s > 0 ? Math.ceil(front + 0.5 - 1e-6) : Math.floor(front - 0.5 + 1e-6);
-    for (let n = 0; n < 60 && !(horiz ? solidFor(w, c, lane) : solidFor(w, lane, c)); n++) c += s;
-    const face = s > 0 ? c - 0.5 : c + 0.5;
-    const most = face - s * reach(lane);
-    if (s > 0 ? most < limit : most > limit) limit = most;
-    hitLane[k] = Math.abs(most - at) <= b.dashSpeed * dt + 1e-6;
+    for (let n = 0; n < 60 && !(horiz ? solidFor(w, c, qLane) : solidFor(w, qLane, c)); n++) c += s;
+    let most = (s > 0 ? c - 0.5 : c + 0.5) - s * reach;
+    if (s > 0 ? most < at : most > at) most = at;
+    if (s > 0 ? most <= limit : most >= limit) {
+      limit = most;
+      pinned = true;
+    }
   }
   const step = b.dashSpeed * dt;
   const next = s > 0 ? Math.min(limit, at + step) : Math.max(limit, at - step);
@@ -817,34 +862,24 @@ function ram(w: World, b: BossState, dt: number): void {
     else q.y = pos;
     q.kbLeft = 0;
   }
-  const wall = Math.abs((horiz ? b.x : b.y) - limit) < 1e-6;
-  const stopped = Math.abs((horiz ? b.x : b.y) - at) < 1e-6 && !wall;
+  const now = horiz ? b.x : b.y;
+  const end = Math.abs(now - limit) < 1e-6 || Math.abs(now - at) < 1e-6;
   b.timer -= dt;
-  if (!wall && !stopped && b.timer > 0) return;
-  // Into the wall: whoever is pinned against it in their lane takes the smash.
-  if (wall && q) {
-    const k = qLane === l0 ? 0 : 1;
-    if (hitLane[k] || Math.abs(limit - ((horiz ? b.x : b.y))) < 1e-6) {
-      const front = (horiz ? b.x : b.y) + s * (reach(qLane) + 0.5);
-      const cell = Math.round(front + s * 0.01);
-      if (horiz ? solidFor(w, cell, qLane) : solidFor(w, qLane, cell)) damagePlayer(w, Math.round(b.power * LEVIATHAN.smash), b.name, 'kinetic', q);
-    }
-  }
-  // Bricks it rams break.
-  if (wall) {
-    for (const lane of [l0, l1]) {
-      const front = (horiz ? b.x : b.y) + s * (reach(lane) + 0.5);
-      const cell = Math.round(front + s * 0.01);
-      const [x, y] = horiz ? [cell, lane] : [lane, cell];
-      if (isSoft(w, x, y)) breakBrick(w, x, y);
-    }
+  if (!end && b.timer > 0) return;
+  // Into the wall: the cadet pinned against it takes the smash, and a brick there breaks.
+  const smashed = pinned && !!q && Math.abs(now - limit) < 1e-6;
+  if (smashed && q) {
+    const cell = Math.round(now + s * (reach + 0.5) + s * 0.01);
+    const [x, y] = horiz ? [cell, qLane] : [qLane, cell];
+    if (horiz ? solidFor(w, cell, qLane) : solidFor(w, qLane, cell)) damagePlayer(w, Math.round(b.power * LEVIATHAN.smash), b.name, 'kinetic', q);
+    if (isSoft(w, x, y)) breakBrick(w, x, y);
   }
   m.carry = 0;
   halt(b);
   b.gx = b.x;
   b.gy = b.y;
   w.events.push({ e: 'bump', x: b.x, y: b.y });
-  if (wall) {
+  if (smashed) {
     b.action = 'stun';
     b.timer = LEVIATHAN.stun;
     fx(w, 'smash', b.x, b.y);
@@ -896,7 +931,7 @@ const meteorCaller: Brain = {
     if (!busy && ready(w, b, 'small') && !p.dead) {
       arm(w, b, 'small', METEOR.every);
       for (const c of aroundCadet(w, p, rage(b, METEOR.n, METEOR.nRage), 2)) {
-        telegraph(w, [c], METEOR.warn, 0, 'meteor', { lethal: true, knockback: true, kbRadius: 1.4, kbDist: 1.6 });
+        telegraph(w, [c], METEOR.warn, 0, 'meteor', meteorKnock(w, 1));
       }
       fx(w, 'meteors', p.x, p.y);
       if (b.action === 'idle') {
@@ -914,6 +949,15 @@ const meteorCaller: Brain = {
   },
 };
 
+/** A meteor's blow (owner, 2026-12-18): it kills on its cells and throws you back as far as an asteroid its size does. */
+function meteorKnock(w: World, size: 1 | 2 | 3) {
+  const lv = w.info.level;
+  return {
+    lethal: true, knockback: true, kbWalls: true,
+    kbRadius: asteroidKnockRadius(lv) * ASTEROID_KB_SCALE[size - 1]!, kbDist: asteroidKnockDist(lv) + (size - 1) * 1.2,
+  };
+}
+
 /** One big meteor near the cadet: a size x size square holding a cell within 2 of them. */
 function bigMeteor(w: World, b: BossState, p: Player, size: 2 | 3, warn: number): void {
   for (let t = 0; t < 20; t++) {
@@ -925,7 +969,7 @@ function bigMeteor(w: World, b: BossState, p: Player, size: 2 | 3, warn: number)
     for (let y = y0; y < y0 + size; y++) for (let x = x0; x < x0 + size; x++) cells.push({ x, y });
     // Over steel is fine (it smashes down beside it), but not all of it.
     if (cells.filter((c) => isWall(w, c.x, c.y)).length > (size * size) / 2) continue;
-    telegraph(w, cells, warn, 0, 'meteor', { lethal: true, knockback: true, kbRadius: size * 0.9 + 0.6, kbDist: 2.2 });
+    telegraph(w, cells, warn, 0, 'meteor', meteorKnock(w, size));
     return;
   }
   void b;

@@ -7,6 +7,11 @@ import { GearheadLook } from './gearhead';
 import { FlickerLook } from './flicker';
 import { HaulerLook } from './hauler';
 import { InfernoLook } from './inferno';
+import { HydraLook } from './hydra';
+import { HiveLook } from './hive';
+import { SolarLook } from './solar';
+import { ReaperLook } from './reaper';
+import { OmegaLook } from './omega';
 import { LeviathanLook } from './leviathan';
 import { LocomotorLook } from './locomotor';
 import { MeteorLook } from './meteor';
@@ -35,6 +40,11 @@ export const LOOKS: Partial<Record<BossKind, LookClass>> = {
   locomotor: LocomotorLook,
   sludge: SludgeLook,
   inferno: InfernoLook,
+  hydra: HydraLook,
+  hive: HiveLook,
+  solar: SolarLook,
+  reaper: ReaperLook,
+  omega: OmegaLook,
 };
 
 export function makeBossView(scene: Phaser.Scene, b: BossState): BossView {

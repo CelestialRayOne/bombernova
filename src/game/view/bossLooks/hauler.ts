@@ -1,18 +1,21 @@
-// Hauler's rig: a tracked cargo hauler seen from the side, the front or the back as it drives (turning through a
-// squash), treads scrolling and road wheels turning with its speed, the body riding its suspension. Its crane lifts a
+// Hauler's rig: a tracked cargo hauler seen from the side, the front or the back as it drives (the view swaps at
+// once when it turns, as the cadets and robots do; facing left is the side view mirrored), treads scrolling and
+// road wheels turning with its speed, the body riding its suspension. Its crane lifts a
 // crate out of the cargo bin, winds up and flings it as each volley of walls goes (mem.walls jumps). Its charge:
 // revving in place (treads spinning, sparks, exhaust fire, the blade dropping, headlights flaring), then raw speed
 // with sparks off the blade, dust and streaks; after it, steam and a lurching stop.
 import Phaser from 'phaser';
-import { DX, DY } from '../../../core/types';
+import { type Dir, DX, DY } from '../../../core/types';
 import type { BossState, World } from '../../../core/world';
 import { HA } from '../../art/bossArt/hauler';
-import { BossLook, type Box, clamp01, FOOT_Y, hump, type Img, lerp, smooth, T } from './look';
+import { BossLook, type Box, clamp01, FOOT_Y, type Img, lerp, smooth, T } from './look';
 
-type View = 'side' | 'front' | 'back';
 const PIV = { x: HA.crane.x, y: HA.crane.y };
 const BOOM = HA.crane.boom;
-const MAST = 104;
+/** The end-on boom's length to its sheave (as painted). */
+const MAST = 108;
+/** How much of a step towards or away from us shows on the screen (the views' depth, foreshortened). */
+const DEPTH = 0.45;
 const PERIOD = 3;
 /** The whole rig's scale (the parts are painted a little smaller than it shows). */
 const SIZE = 1.1;
@@ -36,6 +39,7 @@ interface Rig {
 const ease = (a: number, b: number, k: number): number => lerp(a, b, smooth(k));
 
 export class HaulerLook extends BossLook {
+  /** Holds the three views; its scaleX is the facing (-1 left), set at once. */
   private turner!: Box;
   private side!: Rig;
   private front!: Rig;
@@ -58,14 +62,14 @@ export class HaulerLook extends BossLook {
   private tails: Img[] = [];
   private mastF!: Img;
   private mastB!: Img;
+  /** The front view's crane (boom, magnet, crate): behind the cab, in front of it once it swings over towards us. */
+  private craneF!: Box;
+  private hullF!: Img;
   private visors: Img[] = [];
   private printD = 0;
 
-  private view: View = 'side';
-  private face = 1;
-  private squash = 1;
-  /** Seconds before it may turn again (no flickering between views). */
-  private viewLock = 0;
+  /** The charge it last made (it keeps facing that way while it lurches to a stop). */
+  private lastDash: Dir = 1;
   private lastX = 0;
   private lastY = 0;
   private vx = 0;
@@ -144,12 +148,14 @@ export class HaulerLook extends BossLook {
     const box = this.box(this.turner);
     const body = this.box(box);
     const { stacks, flames } = this.stackPair(body, [{ x: -92, y: -196 }, { x: 92, y: -196 }]);
-    this.mastF = this.part('bha_mastF', body).setPosition(HA.mastF.x, HA.mastF.y);
-    const charge = this.glow(body, 0x7ff6ff, 0.5, 'bha_glow').setAlpha(0);
-    const magnet = this.part('bha_magnet', body);
-    const cargo = this.part('bha_cargo', body);
+    this.craneF = this.box(body);
+    this.mastF = this.part('bha_mastF', this.craneF).setPosition(HA.mastF.x, HA.mastF.y);
+    this.part('bha_mastFoot', this.craneF).setPosition(HA.mastF.x, HA.mastF.y);
+    const charge = this.glow(this.craneF, 0x7ff6ff, 0.5, 'bha_glow').setAlpha(0);
+    const magnet = this.part('bha_magnet', this.craneF);
+    const cargo = this.part('bha_cargo', this.craneF);
     for (const s of [-1, 1]) this.treadsF.push(this.part('bha_treadF0', box).setPosition(s * HA.treadFX, 0));
-    this.part('bha_hullF', body);
+    this.hullF = this.part('bha_hullF', body);
     this.visors.push(this.lit(body, 'bha_visorF', 0x7ff6ff));
     for (const l of HA.lampsF) {
       this.beamsF.push(this.lit(body, 'bha_beam', 0xfff4c0).setPosition(l.x, l.y).setRotation(Math.PI / 2).setAlpha(0));
@@ -163,6 +169,7 @@ export class HaulerLook extends BossLook {
     const box = this.box(this.turner);
     const body = this.box(box);
     this.mastB = this.part('bha_mastF', body).setPosition(HA.mastF.x, HA.mastF.y - 6);
+    this.part('bha_mastFoot', body).setPosition(HA.mastF.x, HA.mastF.y - 6);
     const charge = this.glow(body, 0x7ff6ff, 0.5, 'bha_glow').setAlpha(0);
     const magnet = this.part('bha_magnet', body);
     const cargo = this.part('bha_cargo', body);
@@ -179,7 +186,15 @@ export class HaulerLook extends BossLook {
   }
 
   private rig(): Rig {
-    return this.view === 'side' ? this.side : this.view === 'front' ? this.front : this.back;
+    return this.faceView === 'side' ? this.side : this.faceView === 'front' ? this.front : this.back;
+  }
+
+  /** Along its charge, and still that way while it settles after one. */
+  protected override forcedFacing(b: BossState, w: World): Dir | null {
+    const f = super.forcedFacing(b, w);
+    if (f !== null) return f;
+    if (b.action === 'cast' && this.afterDash) return this.lastDash;
+    return null;
   }
 
   /** A point in the current view's body, in the root's space (for particles and lines). */
@@ -208,52 +223,19 @@ export class HaulerLook extends BossLook {
     const dir = b.dashDir ?? 1;
     const aimK = aiming ? clamp01(1 - b.timer / 0.8) : dashing ? 1 : 0;
 
-    // --- Which way it shows: its charge's way, else where it drives, else towards the cadet.
-    let hx: number;
-    let hy: number;
-    const speed = Math.hypot(this.vx, this.vy);
-    if (aiming || dashing || settling) {
-      hx = DX[dir]!;
-      hy = DY[dir]!;
-    } else if (speed > 40) {
-      hx = this.vx;
-      hy = this.vy;
-    } else {
-      hx = (p.x - b.x) * 1.4;
-      hy = p.y - b.y;
+    // --- Which way it shows (picked by the shared facing): the view swaps at once, the side view mirrored for left.
+    if (dashing || aiming) this.lastDash = dir;
+    if (this.turned) {
+      this.side.box.setVisible(this.faceView === 'side');
+      this.front.box.setVisible(this.faceView === 'front');
+      this.back.box.setVisible(this.faceView === 'back');
+      // The magnet starts the new view hanging as it was, with no jolt from the swap.
+      this.tipV = { x: 0, y: 0 };
     }
-    let goal: View = this.view;
-    let goalFace = this.face;
-    const vert = this.view !== 'side';
-    if (Math.abs(hy) > Math.abs(hx) * (vert ? 0.8 : 1.3) && Math.abs(hy) > 1e-3) goal = hy > 0 ? 'front' : 'back';
-    else if (Math.abs(hx) > 1e-3) {
-      goal = 'side';
-      goalFace = hx > 0 ? 1 : -1;
-    }
-    if (b.dead) goal = this.view;
-    this.viewLock = Math.max(0, this.viewLock - dt);
-    if (this.viewLock > 0 && !aiming && !dashing) {
-      goal = this.view;
-      goalFace = this.face;
-    }
-    const rate = aiming || dashing ? 12 : 7;
-    if (goal !== this.view || (goal === 'side' && goalFace !== this.face)) {
-      this.squash -= dt * rate;
-      if (this.squash <= 0) {
-        this.squash = 0;
-        this.view = goal;
-        this.face = goalFace;
-        this.viewLock = 0.5;
-        this.side.box.setVisible(goal === 'side');
-        this.front.box.setVisible(goal === 'front');
-        this.back.box.setVisible(goal === 'back');
-      }
-    } else this.squash = Math.min(1, this.squash + dt * rate);
-    const sq = lerp(0.06, 1, smooth(this.squash));
-    this.turner.setScale((this.view === 'side' ? this.face : 1) * sq * SIZE, (1 + (1 - sq) * 0.04) * SIZE);
+    this.turner.setScale(this.faceFlip * SIZE, SIZE);
 
     // --- Speed along its heading: the treads' scroll, its acceleration (the body pitches with it).
-    const along = this.view === 'side' ? this.vx * this.face : this.view === 'front' ? this.vy : -this.vy;
+    const along = this.faceView === 'side' ? this.vx * this.faceFlip : this.faceView === 'front' ? this.vy : -this.vy;
     this.along = along;
     if (dt > 0) this.accel = lerp(this.accel, (along - this.alongPrev) / dt, Math.min(1, dt * 6));
     this.alongPrev = along;
@@ -287,13 +269,13 @@ export class HaulerLook extends BossLook {
       sag = smooth(k) * 14;
     }
     const r = this.rig();
-    r.body.setPosition(shakeX, shakeY + lift + sag + (aiming ? smooth(aimK) * 4 : 0)).setRotation(this.view === 'side' ? pitch : 0);
-    if (this.view !== 'side') {
-      // Seen head-on the pitch shows as the body rising or sinking, and a lean when it turns.
-      r.body.y += pitch * (this.view === 'front' ? 160 : -160);
-      r.body.setScale(1 + (this.view === 'front' ? pitch : -pitch) * 0.6, 1);
+    r.body.setPosition(shakeX, shakeY + lift + sag + (aiming ? smooth(aimK) * 4 : 0)).setRotation(this.faceView === 'side' ? pitch : 0);
+    if (this.faceView !== 'side') {
+      // Seen head-on the pitch shows as the body rising or sinking, nearer us as its nose dips.
+      r.body.y += pitch * (this.faceView === 'front' ? 160 : -160);
+      r.body.setScale(1 + (this.faceView === 'front' ? pitch : -pitch) * 0.4);
     }
-    if (this.view === 'side') {
+    if (this.faceView === 'side') {
       this.sideFront.setPosition(r.body.x, r.body.y).setRotation(r.body.rotation);
       this.treads.setPosition(shakeX * 0.3, 0);
       this.track.setTexture(`bha_track${frame}`);
@@ -301,13 +283,13 @@ export class HaulerLook extends BossLook {
       this.idler.setRotation(this.wheelA * (HA.wheelR / HA.idler.r));
       this.wheels.forEach((wh, i) => wh.setRotation(this.wheelA + i * 1.3).setY(HA.wheelY + Math.sin(this.trackS * 0.05 + i * 2) * 0.8));
     } else {
-      for (const t of [...this.treadsF, ...this.treadsB]) t.setTexture(`bha_treadF${this.view === 'front' ? frameF : (HA.frames - frameF) % HA.frames}`);
+      for (const t of [...this.treadsF, ...this.treadsB]) t.setTexture(`bha_treadF${this.faceView === 'front' ? frameF : (HA.frames - frameF) % HA.frames}`);
     }
 
     // --- The blade: carried high, dropped to the floor for the charge, raised again as it settles.
     const bladeDown = aiming ? smooth(aimK * 1.4) : dashing ? 1 : settling ? 1 - smooth(inA / 0.6) : 0;
     this.blade.setRotation(lerp(-0.13, 0, bladeDown) + (b.dead ? 0.1 : 0));
-    if (this.view === 'side') {
+    if (this.faceView === 'side') {
       // The blade's lift ram, from the hull's nose to the lug on the blade.
       const c = Math.cos(this.blade.rotation);
       const sn = Math.sin(this.blade.rotation);
@@ -346,7 +328,7 @@ export class HaulerLook extends BossLook {
       f.setVisible(fire > 0.02).setAlpha(Math.min(1, fire * 1.2)).setScale(0.6 + fire * 0.4, (0.4 + fire * 0.9) * flick)
         .setTint(b.enraged ? 0xff5a20 : aimK > 0.7 ? 0xffe070 : 0xffa040)
         .setPosition(r.stacks[i]!.x, r.stacks[i]!.y - 92);
-      if (this.view === 'side') f.setRotation(dashing ? -0.5 : aiming ? -0.15 : 0);
+      if (this.faceView === 'side') f.setRotation(dashing ? -0.5 : aiming ? -0.15 : 0);
     });
     this.smokeT -= dt;
     if (this.smokeT <= 0 && !(b.dead && b.timer > 0.9)) {
@@ -354,7 +336,7 @@ export class HaulerLook extends BossLook {
       this.smokeT = b.dead ? 0.06 : busy ? 0.045 : b.enraged ? 0.07 : Math.abs(along) > 40 ? 0.16 : 0.3;
       const st = r.stacks[Math.random() < 0.5 ? 0 : 1]!;
       const top = this.toRoot(st.x, st.y - 96);
-      const back = this.view === 'side' ? -this.face : 0;
+      const back = this.faceView === 'side' ? -this.faceFlip : 0;
       const black = b.enraged || b.dead;
       this.puff(black ? 'smoke' : 'puff', top.x, top.y, {
         vx: back * (dashing ? 260 : 60) + (Math.random() - 0.5) * 40, vy: -110 - Math.random() * 60 - aimK * 60, drag: 1.4,
@@ -370,18 +352,18 @@ export class HaulerLook extends BossLook {
     this.vents.forEach((v, i) => v.setAlpha(heat * (0.8 + 0.2 * Math.sin(time * 13 + i))).setTint(b.enraged ? 0xff4a18 : 0xff8a30));
     if (settling || (b.enraged && Math.random() < 0.1)) {
       if (Math.random() < (settling ? 0.7 : 1)) {
-        const v = this.view === 'side' ? HA.vents[Math.random() < 0.5 ? 0 : 1]! : { x: (Math.random() - 0.5) * 160, y: -200 };
+        const v = this.faceView === 'side' ? HA.vents[Math.random() < 0.5 ? 0 : 1]! : { x: (Math.random() - 0.5) * 160, y: -200 };
         const at = this.toRoot(v.x, v.y - 20);
         this.puff('puff', at.x, at.y, { vx: (Math.random() - 0.5) * 80, vy: -150 - Math.random() * 80, drag: 2, life: 0.8, s0: 0.3, s1: 1.2, alpha: 0.6, tint: 0xf0f8ff, world: true });
       }
     }
 
     // --- Spinning in place: sparks and grit thrown back off the treads.
-    const fwd = this.view === 'side' ? { x: this.face, y: 0 } : this.view === 'front' ? { x: 0, y: 1 } : { x: 0, y: -1 };
+    const fwd = this.faceView === 'side' ? { x: this.faceFlip, y: 0 } : this.faceView === 'front' ? { x: 0, y: 1 } : { x: 0, y: -1 };
     if (aiming && !b.dead) {
       const n = Math.random() < aimK ? 2 : 1;
       for (let k = 0; k < n; k++) {
-        const base = this.view === 'side' ? { x: -112 * this.face, y: -4 } : { x: (Math.random() < 0.5 ? -1 : 1) * HA.treadFX, y: this.view === 'front' ? -4 : -10 };
+        const base = this.faceView === 'side' ? { x: -112 * this.faceFlip, y: -4 } : { x: (Math.random() < 0.5 ? -1 : 1) * HA.treadFX, y: this.faceView === 'front' ? -4 : -10 };
         this.puff('spark', base.x, base.y, {
           vx: -fwd.x * (300 + Math.random() * 300) + (Math.random() - 0.5) * 120, vy: -120 - Math.random() * 240 - fwd.y * 200,
           g: 900, life: 0.45, s0: 0.45, s1: 0.1, alpha: 1, tint: aimK > 0.6 ? 0xfff0a0 : 0xffb050, add: true,
@@ -390,14 +372,14 @@ export class HaulerLook extends BossLook {
       this.dustT -= dt;
       if (this.dustT <= 0) {
         this.dustT = 0.05;
-        const base = this.view === 'side' ? { x: -100 * this.face, y: -6 } : { x: (Math.random() < 0.5 ? -1 : 1) * HA.treadFX, y: 0 };
+        const base = this.faceView === 'side' ? { x: -100 * this.faceFlip, y: -6 } : { x: (Math.random() < 0.5 ? -1 : 1) * HA.treadFX, y: 0 };
         this.puff('puff', base.x, base.y, { vx: -fwd.x * 200 + (Math.random() - 0.5) * 60, vy: -30 - fwd.y * 140, drag: 2.5, life: 0.7, s0: 0.4, s1: 1.1, alpha: 0.45, tint: 0xb8b0a0, world: true });
       }
     }
 
     // --- The charge: sparks off the blade, dust behind the treads, speed streaks.
     if (dashing) {
-      const edge = this.view === 'side' ? this.toRoot(HA.blade.x + 100, -2) : this.view === 'front' ? { x: (Math.random() - 0.5) * 280, y: 6 } : { x: (Math.random() - 0.5) * 200, y: -10 };
+      const edge = this.faceView === 'side' ? this.toRoot(HA.blade.x + 100, -2) : this.faceView === 'front' ? { x: (Math.random() - 0.5) * 280, y: 6 } : { x: (Math.random() - 0.5) * 200, y: -10 };
       for (let k = 0; k < 2; k++) {
         this.puff('spark', edge.x, edge.y, {
           vx: -fwd.x * (200 + Math.random() * 300) + (Math.random() - 0.5) * 260, vy: -160 - Math.random() * 260 - fwd.y * 100,
@@ -407,7 +389,7 @@ export class HaulerLook extends BossLook {
       this.dustT -= dt;
       if (this.dustT <= 0) {
         this.dustT = 0.03;
-        const tail = this.view === 'side' ? [{ x: -130 * this.face, y: -4 }] : [{ x: -HA.treadFX, y: this.view === 'front' ? -100 : 0 }, { x: HA.treadFX, y: this.view === 'front' ? -100 : 0 }];
+        const tail = this.faceView === 'side' ? [{ x: -130 * this.faceFlip, y: -4 }] : [{ x: -HA.treadFX, y: this.faceView === 'front' ? -100 : 0 }, { x: HA.treadFX, y: this.faceView === 'front' ? -100 : 0 }];
         for (const t of tail) {
           this.puff('puff', t.x, t.y, { vx: (Math.random() - 0.5) * 50, vy: -20 - Math.random() * 30, drag: 2, life: 1.0, s0: 0.5, s1: 1.5, alpha: 0.5, tint: 0xc0b8a8, world: true });
         }
@@ -431,8 +413,8 @@ export class HaulerLook extends BossLook {
     this.printD += Math.abs(along) * dt;
     if (this.printD > 26 && !b.dead) {
       this.printD = 0;
-      const rot = this.view === 'side' ? 0 : Math.PI / 2;
-      const at = this.view === 'side' ? [{ x: -60 * this.face * SIZE, y: -2 }, { x: 40 * this.face * SIZE, y: -2 }] : [{ x: -HA.treadFX * SIZE, y: -4 }, { x: HA.treadFX * SIZE, y: -4 }];
+      const rot = this.faceView === 'side' ? 0 : Math.PI / 2;
+      const at = this.faceView === 'side' ? [{ x: -60 * this.faceFlip * SIZE, y: -2 }, { x: 40 * this.faceFlip * SIZE, y: -2 }] : [{ x: -HA.treadFX * SIZE, y: -4 }, { x: HA.treadFX * SIZE, y: -4 }];
       for (const q of at) this.puff('bha_print', q.x, q.y, { life: dashing ? 1.2 : 2, s0: SIZE, s1: SIZE, alpha: dashing ? 0.45 : 0.3, rot, world: true, back: true });
     }
 
@@ -444,17 +426,16 @@ export class HaulerLook extends BossLook {
       if (Math.random() < 0.5) this.burst((Math.random() - 0.5) * 220, -60 - Math.random() * 180, 3, 260, 0x7ff6ff);
       if (Math.random() < 0.3) this.puff('smoke', (Math.random() - 0.5) * 180, -200, { vy: -70, life: 1.2, s0: 0.6, s1: 1.8, alpha: 0.6, tint: 0x302830, world: true });
     }
-    this.shadow.setPosition(0, 0).setScale(this.view === 'side' ? 3.6 : 3.4, 1.5).setAlpha(0.6);
+    this.shadow.setPosition(0, 0).setScale(this.faceView === 'side' ? 3.6 : 3.4, 1.5).setAlpha(0.6);
     // Its dust ring where the blade meets the floor as the charge ends.
     if (this.began(b, 'cast') && this.afterDash) {
-      const front = this.view === 'side' ? { x: 150 * this.face, y: -6 } : this.view === 'front' ? { x: 0, y: 4 } : { x: 0, y: -40 };
+      const front = this.faceView === 'side' ? { x: 150 * this.faceFlip, y: -6 } : this.faceView === 'front' ? { x: 0, y: 4 } : { x: 0, y: -40 };
       for (let k = 0; k < 12; k++) {
         const a = (k / 12) * Math.PI * 2;
         this.puff('puff', front.x + Math.cos(a) * 30, front.y + Math.sin(a) * 16, { vx: Math.cos(a) * 260, vy: Math.sin(a) * 120 - 40, drag: 3, life: 0.8, s0: 0.5, s1: 1.3, alpha: 0.55, tint: 0xd0c8b8, world: true });
       }
       this.burst(front.x, front.y - 20, 10, 360, 0xffe080);
     }
-    void hump;
   }
 
   /** The crane's cycle, read from when the next volley is due. */
@@ -479,34 +460,35 @@ export class HaulerLook extends BossLook {
     const crane = this.rig().crane;
     const dead = b.dead ? smooth(clamp01(b.timer / 0.9)) : 0;
 
-    if (this.view === 'side') {
-      // Boom angle (0 along the front, -pi/2 straight up): over the bin, lifted, whipped forward, back.
-      const BIN = -2.104;
-      const HIGH = -1.8;
-      const WHIP = -0.8;
-      let beta: number;
-      let cable: number;
-      if (k < 0.1) {
-        beta = lerp(HIGH, WHIP, 1 - (1 - k / 0.1) ** 3);
-        cable = 6;
-      } else if (k < 0.42) {
-        beta = ease(WHIP, BIN, (k - 0.1) / 0.32);
-        cable = 6;
-      } else if (k < 0.6) {
-        beta = BIN;
-        cable = ease(6, 14, (k - 0.48) / 0.12);
-      } else if (k < 0.8) {
-        beta = ease(BIN, HIGH, (k - 0.6) / 0.2);
-        cable = ease(14, 6, (k - 0.6) / 0.15);
-      } else {
-        beta = HIGH + Math.sin(time * 30) * 0.008 * (k - 0.8) * 5;
-        cable = 6;
-      }
+    // Boom angle (0 along its front, -pi/2 straight up): over the bin, lifted, whipped forward, back.
+    const BIN = -2.104;
+    const HIGH = -1.8;
+    const WHIP = -0.8;
+    let beta: number;
+    let cable: number;
+    if (k < 0.1) {
+      beta = lerp(HIGH, WHIP, 1 - (1 - k / 0.1) ** 3);
+      cable = 6;
+    } else if (k < 0.42) {
+      beta = ease(WHIP, BIN, (k - 0.1) / 0.32);
+      cable = 6;
+    } else if (k < 0.6) {
+      beta = BIN;
+      cable = ease(6, 14, (k - 0.48) / 0.12);
+    } else if (k < 0.8) {
+      beta = ease(BIN, HIGH, (k - 0.6) / 0.2);
+      cable = ease(14, 6, (k - 0.6) / 0.15);
+    } else {
+      beta = HIGH + Math.sin(time * 30) * 0.008 * (k - 0.8) * 5;
+      cable = 6;
+    }
+    if (this.faceView === 'side') {
       beta = lerp(beta, -0.35, dead);
       cable += dead * 40;
       this.boom.setRotation(beta);
       const tip = { x: PIV.x + Math.cos(beta) * BOOM, y: PIV.y + Math.sin(beta) * BOOM };
       // The magnet swings on its cable as the tip and the whole hauler move.
+      if (this.turned) this.tipPrev = tip;
       if (dt > 0) {
         const vx = (tip.x - this.tipPrev.x) / dt + this.along;
         const vy = (tip.y - this.tipPrev.y) / dt;
@@ -554,17 +536,32 @@ export class HaulerLook extends BossLook {
       crane.charge.setPosition(face.x, face.y - 4).setAlpha(this.crackle * (0.5 + Math.random() * 0.3)).setScale(0.5 + this.crackle * 0.4);
       if (this.crackle > 0.3 && Math.random() < this.crackle * 0.5) this.arc(face, 30);
     } else {
-      // Seen end-on: the mast leans to whichever side it throws to, the crate pops back onto the magnet with a spark.
-      const mast = this.view === 'front' ? this.mastF : this.mastB;
+      // Seen end-on: the same boom cycle, foreshortened. It reaches back over the bin, rises, and whips over its
+      // front: towards us (and down the screen) in the front view, away from us in the back view. It slews a little
+      // towards the cadet's side as it throws.
+      const front = this.faceView === 'front';
+      const mast = front ? this.mastF : this.mastB;
       let lean = 0;
-      if (k < 0.1) lean = throwSide * 0.5 * (1 - (1 - k / 0.1) ** 3);
-      else if (k < 0.42) lean = throwSide * 0.5 * (1 - smooth((k - 0.1) / 0.32));
-      else if (k > 0.8) lean = -throwSide * 0.12 * smooth((k - 0.8) / 0.2);
-      lean = lerp(lean, 0.6, dead);
-      if (this.view === 'back') lean = -lean;
-      mast.setRotation(lean + Math.sin(time * 1.7) * 0.02);
+      if (k < 0.1) lean = throwSide * 0.3 * (1 - (1 - k / 0.1) ** 3);
+      else if (k < 0.42) lean = throwSide * 0.3 * (1 - smooth((k - 0.1) / 0.32));
+      else if (k > 0.8) lean = -throwSide * 0.08 * smooth((k - 0.8) / 0.2);
+      lean = lerp(lean, 0.5, dead) + Math.sin(time * 1.7) * 0.02;
+      const el = lerp(beta, -0.35, dead);
+      const up = -Math.sin(el) * MAST;
+      const fwd = Math.cos(el) * MAST * DEPTH * (front ? 1 : -1);
+      const mx = Math.sin(lean) * up;
+      const my = -Math.cos(lean) * up + fwd;
+      const len = Math.max(20, Math.hypot(mx, my));
+      mast.setRotation(Math.atan2(mx, -my)).setScale(1, len / MAST);
+      // Over the cab towards us, it is drawn in front of it.
+      if (front) {
+        if (fwd > 14) this.front.body.moveAbove<Phaser.GameObjects.GameObject>(this.craneF, this.hullF);
+        else this.front.body.moveBelow<Phaser.GameObjects.GameObject>(this.craneF, this.hullF);
+      }
       const foot = { x: mast.x, y: mast.y };
-      const tip = { x: foot.x + Math.sin(lean) * MAST, y: foot.y - Math.cos(lean) * MAST };
+      const tip = { x: foot.x + mx, y: foot.y + my };
+      // The magnet swings side to side on its cable as the boom slews.
+      if (this.turned) this.tipPrev = tip;
       if (dt > 0) {
         const vx = (tip.x - this.tipPrev.x) / dt;
         const ax = Math.max(-9000, Math.min(9000, (vx - this.tipV.x) / dt));
@@ -574,7 +571,7 @@ export class HaulerLook extends BossLook {
         this.swing = Math.max(-1, Math.min(1, this.swing + this.swingV * dt));
       }
       this.tipPrev = tip;
-      const cable = 8 + dead * 30;
+      cable = cable + 2 + dead * 30;
       const mag = { x: tip.x + Math.sin(this.swing) * cable, y: tip.y + Math.cos(this.swing) * cable };
       crane.magnet.setPosition(mag.x, mag.y).setRotation(-this.swing);
       const face = { x: mag.x + Math.sin(this.swing) * HA.magnetFace, y: mag.y + Math.cos(this.swing) * HA.magnetFace };

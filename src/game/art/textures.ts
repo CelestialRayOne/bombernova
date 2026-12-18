@@ -111,6 +111,8 @@ export function registerShared(scene: Phaser.Scene): void {
     add(scene, `bomb_remote_${skin}`, T, T, (c) => FX.paintBomb(c, 'remote', remote));
   }
   add(scene, 'spark', 32, 32, (c) => FX.paintSpark(c));
+  add(scene, 'bomb_void', T, T, (c) => FX.paintVoidBomb(c));
+  add(scene, 'nuke', 64, 160, (c) => FX.paintNuke(c));
   for (const col of ['fire', 'gold', 'boss', 'echo', 'red', 'blue', 'purple', 'black'] as const) {
     for (let f = 0; f < FLAME_FRAMES; f++) {
       for (const part of ['c', 'arm', 'tip'] as const) add(scene, `flame_${col}_${part}_${f}`, T, T, (c) => FX.paintFlame(c, part, col, f));

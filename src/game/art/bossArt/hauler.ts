@@ -974,21 +974,29 @@ export function haulerParts() {
     }
   });
 
-  // The crane seen end-on (front and back views): a mast and its sheave.
+  // The crane seen end-on (front and back views): the boom and its sheave (pivot at its foot, along -y; the rig
+  // foreshortens it as it swings towards or away from us), and the slewing block it stands on.
   at(add, 'mastF', -26, -126, 26, 14, (ctx) => {
     ctx.save();
     ctx.rotate(-Math.PI / 2);
     truss(ctx, 104, 26, AMBER);
     ctx.restore();
-    rr(ctx, -24, -6, 48, 18, 5);
-    fillLine(ctx, metal(ctx, AMBER, -24, -6, 24, 12), INK, 3);
-    hazard(ctx, -18, -2, 36, 8, 2);
+    ctx.beginPath();
+    ctx.arc(0, 0, 10, 0, Math.PI * 2);
+    fillLine(ctx, metal(ctx, GUN, -10, -10, 10, 10), INK, 3);
+    rivet(ctx, 0, 0, 3.5, STEEL);
     ctx.beginPath();
     ctx.arc(0, -108, 13, 0, Math.PI * 2);
     fillLine(ctx, metal(ctx, STEEL, -13, -121, 13, -95), INK, 3);
     ctx.beginPath();
     ctx.arc(0, -108, 5, 0, Math.PI * 2);
     fillLine(ctx, rgba(DEEP), INK, 2);
+  });
+  at(add, 'mastFoot', -28, -10, 28, 16, (ctx) => {
+    rr(ctx, -24, -6, 48, 18, 5);
+    fillLine(ctx, metal(ctx, AMBER, -24, -6, 24, 12), INK, 3);
+    hazard(ctx, -18, -2, 36, 8, 2);
+    for (const x of [-16, 16]) rivet(ctx, x, 8, 2.5, STEEL);
   });
 
   // ---- Back view (driving up the screen, away from us) -------------------------------------------------------

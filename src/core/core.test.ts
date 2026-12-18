@@ -6,7 +6,7 @@ import { trainSpeed, waterTank } from './gen';
 import { updatePlayer } from './player';
 import { asteroidKnockRadius, asteroidSize } from './hazards';
 import { updateAttacks } from './boss';
-import { damageBoss } from './boss';
+import { BOSS_DEATH, damageBoss, updateBoss } from './boss';
 import { beamCells, dangerMap, HOOK_RANGE, inView, LASER_RANGE, laserRange, makeRobot, robotAnimPace, updateRobots } from './robots';
 import { aiSmarts, isBossLevel, levelInfo, levelType, robotWits, TYPE_INTRO } from './levels';
 import { moveAlong, moveAxis, PLAYER_R, robotBlocked } from './physics';
@@ -859,6 +859,7 @@ describe('boss rewards', () => {
       w.boss!.invulnerable = false;
       w.boss!.visible = true;
       damageBoss(w, 1e9);
+      updateBoss(w, BOSS_DEATH);
     }
     const total = (w: World) => w.pickups.filter((p) => p.kind !== 'special').reduce((a, p) => a + p.amount, 0);
     expect(fresh.pickups.some((p) => p.kind === 'special')).toBe(true);
@@ -1006,10 +1007,18 @@ describe('cursed portal (easter egg)', () => {
     expect(reward).toBeTruthy();
     run(5);
     expect(w.portal.open, 'a destroyed portal never reopens').toBe(false);
+    // A scrap far off, out of reach: taking the reward banks it with the rest (owner, 2026-12-19).
+    const far = { ...w.pickups.find((p) => p.kind === 'gold')!, id: w.nextId++, x: 1, y: 1, homing: false, amount: 77 };
+    w.pickups.push(far);
+    const owed = w.roundGold + w.pickups.filter((p) => p.kind === 'gold' || p.kind === 'goldBig').reduce((a, p) => a + p.amount, 0);
     reward.age = 1;
     w.player.x = reward.x;
     w.player.y = reward.y;
-    run(120);
+    run(1);
+    expect(w.player.won).toBe(true);
+    expect(w.pickups.some((p) => p.kind === 'gold' || p.kind === 'goldBig')).toBe(false);
+    expect(w.roundGold).toBe(owed);
+    run(119);
     expect(seen).toContain('curseWarn');
     expect(w.status).toBe('won');
   });
@@ -2596,7 +2605,7 @@ describe('owner round, 2026-12-17: Wall Passer always on, slime and bosses', () 
   });
 
   it('a boss in a Slime Skates trail is slowed half as much as a robot would be (owner: 50% resistant)', () => {
-    // A boss of the old toolkit walking to its goal, and a redesigned one (the Hauler) chasing you.
+    // Two bosses walking with nothing else on their minds: the Hauler chasing you, the Hydra Array keeping its distance.
     const walked = (slimed: boolean, level = 110) => {
       const w = createLevel(level, loadoutOf(defaultProgress()));
       w.robots = [];
@@ -2617,12 +2626,10 @@ describe('owner round, 2026-12-17: Wall Passer always on, slime and bosses', () 
         }
         b.gx = x0 + 3;
         b.think = 99;
-        if (level !== 110) {
-          // Chasing a cadet far to its left, nothing else on its mind.
-          w.player.x = x0 - 12;
-          w.player.y = b.y;
-          b.mem = { walls: 1e9, dash: 1e9, summon: 1e9 };
-        }
+        // A cadet far to its left; every move of its own put off.
+        w.player.x = x0 - 12;
+        w.player.y = b.y;
+        b.mem = { walls: 1e9, dash: 1e9, summon: 1e9, lasers: 1e9, hook: 1e9, charge: 1e9, wake: 0 };
         step(w, NO_INPUT);
       }
       return Math.abs(b.x - x0);

@@ -1,6 +1,7 @@
 // Draws a World: static arena sprites built once, dynamic entities synced every frame, plus effects.
 import Phaser from 'phaser';
 import { bombReach } from '../../core/bombs';
+import { half } from '../../core/bossKit';
 import { nearestPlayer, SCRAP_BURST } from '../../core/combat';
 import { BLEED_OUT, REVIVE_TIME } from '../../core/coop';
 import { inAirAt, oxygenOf } from '../../core/hazards';
@@ -19,6 +20,7 @@ import { toInt } from '../art/paint';
 import { panelKey, PANEL, type PowerArt } from '../art/powerIcons';
 import { CSS, FONT_UI, T, WALL_RISE } from '../config';
 import { formatScore } from '../format';
+import { BossDeath, DEATH_SHOW } from './bossDeath';
 import { type BossView, LOOKS, makeBossView } from './bossLooks';
 import { CadetRig, RobotRig } from './rigs';
 
@@ -41,8 +43,32 @@ const D_FLOOR = 0;
 const D_OVER = 1;
 const row = (y: number) => 10 + wy(y) + T / 2;
 
+/** A boss's warned strike as drawn: its cells, and what some styles add (a falling rock or missile, a bolt, a beam). */
+interface TelegraphView {
+  imgs: Img[];
+  rock: Img | null;
+  tail: Img | null;
+  lit: boolean;
+  ring: Phaser.GameObjects.Graphics | null;
+  /** Omega Prime's falling missile. */
+  nuke?: Img;
+  /** A beam at an angle (Omega Prime's hands), drawn as one line. */
+  beam?: Phaser.GameObjects.Graphics;
+  /** How far through its warning it got (a tesla coil's bolt is drawn as its strike ends). */
+  k: number;
+  style: Telegraph['style'];
+  from?: { x: number; y: number };
+  at: { x: number; y: number };
+}
+
+/** The new bosses' warnings (owner, 2026-12-18), each its own colour. */
+const TG_COLOR: Partial<Record<Telegraph['style'], number>> = {
+  hook: 0xffb020,
+  wave: 0xffa040, blade: 0xff5a3a, zap: 0x7ff6ff, solar: 0xffd23a, sun: 0xffb020, scythe: 0xb56bff, nuke: 0xb4ff3a, foot: 0xff4a2a,
+};
+
 interface FlameView {
-  imgs: { img: Img; glow: Img; dist: number; part: 'c' | 'arm' | 'tip' }[];
+  imgs: { img: Img; glow: Img; dist: number; part: 'c' | 'arm' | 'tip'; sx: number }[];
   col: FlameColor;
   /** Seconds between one cell lighting up and the next along an arm. */
   per: number;
@@ -70,14 +96,14 @@ export class WorldView {
   /** Their warnings, redrawn every frame, and the sprites tinted for them this frame. */
   private growWarnG: Phaser.GameObjects.Graphics | null = null;
   private growTinted: Img[] = [];
-  private bombs = new Map<number, { img: Img; label: Phaser.GameObjects.Text | null; spark: Img | null; fuse: Phaser.GameObjects.Graphics | null }>();
+  private bombs = new Map<number, { img: Img; label: Phaser.GameObjects.Text | null; spark: Img | null; fuse: Phaser.GameObjects.Graphics | null; halo?: Img }>();
   private flames = new Map<number, FlameView>();
   private pickups = new Map<number, Img>();
   private robots = new Map<number, RobotRig>();
   private dyingRobots: RobotRig[] = [];
   private hpBars = new Map<number, Phaser.GameObjects.Graphics>();
   private projectiles = new Map<number, Img>();
-  private telegraphs = new Map<number, { imgs: Img[]; rock: Img | null; tail: Img | null; lit: boolean; ring: Phaser.GameObjects.Graphics | null }>();
+  private telegraphs = new Map<number, TelegraphView>();
   private trains = new Map<number, Img[]>();
   /** Slime Skates: each cadet's trail, the points it passed and when (world px, view time). */
   private slimeTrails = new Map<number, { x: number; y: number; t: number }[]>();
@@ -99,8 +125,15 @@ export class WorldView {
   private portalCracks: Img;
   readonly cadet: CadetRig;
   private boss: BossView | null = null;
+  /** Its death, played out over its last seconds (bossDeath.ts). */
+  private deathShow: BossDeath | null = null;
   /** The bosses' own marks in the world: remote bombs' lines, the Sludge Titan's trail, goo on cadets. */
   private remoteG: Phaser.GameObjects.Graphics | null = null;
+  /** The Nano Hive's trenches, the bosses' weak spots, the spirit realm's veil (owner, 2026-12-18). */
+  private trenchG: Phaser.GameObjects.Graphics | null = null;
+  private partsG: Phaser.GameObjects.Graphics | null = null;
+  private realmVeil: Phaser.GameObjects.Rectangle | null = null;
+  private realmOn = false;
   private trailG: Phaser.GameObjects.Graphics | null = null;
   private toxicSeen: Uint8Array | null = null;
   /** The level's own toxic pools (the trail is what comes on top). */
@@ -760,27 +793,9 @@ export class WorldView {
         }
         break;
       }
-      case 'bossDie': {
-        const x = wx(ev.x);
-        const y = wy(ev.y);
-        for (let k = 0; k < 10; k++) {
-          this.scene.time.delayedCall(k * 110, () => {
-            const ox = x + (Math.random() - 0.5) * 180;
-            const oy = y - 60 + (Math.random() - 0.5) * 160;
-            this.sparks.explode(16, ox, oy);
-            this.embers.explode(10, ox, oy);
-            this.smoke.explode(5, ox, oy);
-            this.shake(0.012, 120);
-          });
-        }
-        this.scene.time.delayedCall(1150, () => {
-          this.boss?.destroy();
-          this.boss = null;
-          this.bossGone = true;
-          this.ring(x, y, 0xffffff, 300);
-        });
+      case 'bossDie':
+        // Its death plays out over the next seconds, by its clock (syncBoss, bossDeath.ts).
         break;
-      }
       case 'bossFx':
         this.bossFx(ev.what, ev.x, ev.y);
         break;
@@ -1070,7 +1085,7 @@ export class WorldView {
         const lk = b.owner === 'player' ? this.looks[b.by ?? 0] : null;
         const skin = lk && lk.bomb !== 'black' ? lk.bomb : null;
         const gold = b.golden && !(skin && !lk!.goldOverBomb);
-        const key = b.kind === 'boss' ? (b.bossRemote !== undefined ? 'bomb_boss_remote' : 'bomb_boss') : b.kind === 'remote' ? (gold ? 'bomb_golden_remote' : skin ? `bomb_remote_${skin}` : 'bomb_remote')
+        const key = b.bossVoid ? 'bomb_void' : b.kind === 'boss' ? (b.bossRemote !== undefined ? 'bomb_boss_remote' : 'bomb_boss') : b.kind === 'remote' ? (gold ? 'bomb_golden_remote' : skin ? `bomb_remote_${skin}` : 'bomb_remote')
           : gold ? 'bomb_golden' : skin ? `bomb_normal_${skin}` : 'bomb_normal';
         const img = this.scene.add.image(0, 0, key);
         const label = b.kind === 'remote' ? this.scene.add.text(0, 0, '2.2', { fontFamily: FONT_UI, fontSize: '20px', fontStyle: 'bold', color: '#ff2a3a', stroke: '#120004', strokeThickness: 3 }).setOrigin(0.5) : null;
@@ -1078,6 +1093,8 @@ export class WorldView {
         // The Inferno Core's remote bombs have a detonator, no fuse: the spark is their blinking antenna light.
         const fuse = b.kind !== 'remote' && b.bossRemote === undefined ? this.scene.add.graphics() : null;
         v = { img, label, spark, fuse };
+        // A black bomb (the Void Reaper's) is ringed by a pulsing violet halo, so it shows on its dark floor.
+        if (b.bossVoid) v.halo = this.scene.add.image(0, 0, 'ring').setTint(0xc070ff).setBlendMode(Phaser.BlendModes.ADD);
         this.bombs.set(b.id, v);
         img.setScale(0.4);
         this.scene.tweens.add({ targets: img, scale: 1, duration: 140, ease: 'Back.easeOut' });
@@ -1088,6 +1105,10 @@ export class WorldView {
       const rate = b.fuse === Infinity ? 3 : 6 + (1 - left) * 22;
       const pulse = 1 + Math.sin(b.age * rate) * (b.fuse === Infinity ? 0.03 : 0.06 + (1 - left) * 0.06);
       v.img.setPosition(x, y).setDepth(row(b.y) - 30);
+      if (v.halo) {
+        const ph = (time * 1.6) % 1;
+        v.halo.setPosition(x, y + 6).setDepth(row(b.y) - 31).setScale(0.75 + ph * 0.7).setAlpha(0.95 * (1 - ph));
+      }
       if (v.img.scale >= 0.99 || !this.scene.tweens.isTweening(v.img)) v.img.setScale(pulse);
       if (b.fuse !== Infinity && left < 0.3 && Math.floor(time * 16) % 2 === 0) {
         v.img.setTint(0xff6060);
@@ -1143,6 +1164,7 @@ export class WorldView {
     for (const [id, v] of this.bombs) {
       if (seen.has(id)) continue;
       v.img.destroy();
+      v.halo?.destroy();
       v.label?.destroy();
       v.spark?.destroy();
       v.fuse?.destroy();
@@ -1165,7 +1187,7 @@ export class WorldView {
         const s = appear * (0.55 + vanish * 0.45);
         f.img.setTexture(`flame_${v.col}_${f.part}_${frame}`);
         if (f.part === 'c') f.img.setScale(s * (1 + Math.sin(age * 40) * 0.05));
-        else f.img.setScale(1, s);
+        else f.img.setScale(f.sx, s);
         f.img.setAlpha(appear);
         f.glow.setAlpha(appear * vanish * 0.55).setScale(1.6 * s);
       }
@@ -1186,19 +1208,22 @@ export class WorldView {
     // default).
     const lk = ex.owner === 'player' ? this.looks[ex.by ?? 0] : null;
     const skin: FlameColor = lk?.flame && lk.flame !== 'fire' ? lk.flame : 'fire';
-    const col: FlameColor = ex.owner === 'boss' ? 'boss' : ex.echo ? 'echo' : ex.golden && (skin === 'fire' || lk!.goldOverFlame) ? 'gold' : skin;
+    // The Solar Tyrant's nova burns as sunfire, the Void Reaper's black bombs as void (owner, 2026-12-18).
+    const col: FlameColor = ex.tone === 'sun' ? 'gold' : ex.tone === 'void' ? 'black' : ex.owner === 'boss' ? 'boss' : ex.echo ? 'echo' : ex.golden && (skin === 'fire' || lk!.goldOverFlame) ? 'gold' : skin;
     // The flames shoot out quicker than they used to (owner): 12 ms a cell, and however long an arm is (a golden
     // bomb's runs to the walls) it is all alight within 0.15 s, well inside the 0.45 s the flames burn.
     const reach = ex.cells.reduce((m, c) => Math.max(m, c.dist), 1);
     const v: FlameView = { imgs: [], col, per: Math.min(0.012, 0.15 / reach) };
     for (const c of ex.cells) {
       const part = c.part === 'c' ? 'c' : c.end ? 'tip' : 'arm';
-      const ang = c.dir === -1 ? 0 : [-90, 0, 90, 180][c.dir]!;
+      // A diagonal beam (the Solar Tyrant's nova): turned its way and stretched to reach the next cell's corner.
+      const ang = c.ang ?? (c.dir === -1 ? 0 : [-90, 0, 90, 180][c.dir]!);
+      const sx = c.ang !== undefined && c.ang % 90 !== 0 && part !== 'c' ? Math.SQRT2 : 1;
       const x = wx(c.x);
       const y = wy(c.y) - 6;
-      const img = this.scene.add.image(x, y, `flame_${col}_${part}_0`).setAngle(ang).setDepth(row(c.y) - 20);
+      const img = this.scene.add.image(x, y, `flame_${col}_${part}_0`).setAngle(ang).setScale(sx, 1).setDepth(row(c.y) - 20);
       const glow = this.scene.add.image(x, y, 'puff').setBlendMode(Phaser.BlendModes.ADD).setDepth(row(c.y) - 19).setTint(FLAME_GLOW[col]);
-      v.imgs.push({ img, glow, dist: c.dist, part });
+      v.imgs.push({ img, glow, dist: c.dist, part, sx });
     }
     this.flames.set(ex.id, v);
     return v;
@@ -1479,7 +1504,10 @@ export class WorldView {
       // Carried on the Leviathan's horns: drawn in front of it.
       const bs = this.w.boss;
       const carried = !!bs && !bs.dead && bs.action === 'dash' && bs.mem?.carry === p.id + 1;
-      rig.root.setPosition(x, y).setDepth(carried ? row(bs.y + 0.5) + 2 : row(p.y) - 11);
+      // Carried on a charge: in front of the boss, except charging away from us (up), when the cadet is held at its far
+      // side, behind it.
+      const behind = carried && bs.dashDir === 0;
+      rig.root.setPosition(x, y).setDepth(carried ? row(bs.y + half(bs) - 0.5) + (behind ? -12 : 2) : row(p.y) - 11);
       const downed = p.downed === true;
       rig.update({
         dir: p.facing, moving: p.moving, anim: p.anim, kick: p.kickT, flash: p.flash, ghost: !!p.phasing, dead: p.dead && !downed, deadT: p.deadT,
@@ -1654,6 +1682,23 @@ export class WorldView {
 
   private syncBoss(time: number): void {
     const b = this.w.boss;
+    // Its death (owner, 2026-12-18): lights, blasts, beams and arcs by its death clock; the rig goes at the end.
+    if (b?.dead && this.boss && !this.bossGone) {
+      this.deathShow ??= new BossDeath({
+        scene: this.scene, sparks: this.sparks, embers: this.embers, smoke: this.smoke,
+        ring: (x, y, c, s) => this.ring(x, y, c, s), shake: (i, d) => this.shake(i, d), bolt: (a, bb, c, d, col) => this.bolt(a, bb, c, d, col),
+        wx, wy,
+      }, b);
+      if (this.deathShow.update(b.timer)) {
+        this.boss.destroy();
+        this.boss = null;
+        this.bossGone = true;
+      }
+    } else if (this.deathShow && b && !b.dead && !this.bossGone) {
+      // A rollback took the killing blow back.
+      this.deathShow.destroy();
+      this.deathShow = null;
+    }
     if (!b || !this.boss || this.bossGone) {
       this.bossFloor?.clear();
       this.bossMarks?.clear();
@@ -1663,12 +1708,14 @@ export class WorldView {
     if (!this.bossMarks) this.bossMarks = this.scene.add.graphics().setDepth(9250);
     const g = this.bossFloor.clear();
     const m = this.bossMarks.clear();
-    if (b.visible && !b.dead) {
+    // Each body it has (the Hydra Array's three bots once it splits), sized as it is (the 4x4 bosses).
+    for (const q of b.bodies ? b.bodies.filter((o) => !o.dead) : b.visible && !b.dead ? [b] : []) {
       // Cells it covers (the same test the flames use).
+      const h = half(q);
       const xs: number[] = [];
       const ys: number[] = [];
-      for (let x = Math.floor(b.x) - 1; x <= Math.ceil(b.x) + 1; x++) if (Math.abs(x - b.x) < 1) xs.push(x);
-      for (let y = Math.floor(b.y) - 1; y <= Math.ceil(b.y) + 1; y++) if (Math.abs(y - b.y) < 1) ys.push(y);
+      for (let x = Math.floor(q.x) - 3; x <= Math.ceil(q.x) + 3; x++) if (Math.abs(x - q.x) < h) xs.push(x);
+      for (let y = Math.floor(q.y) - 3; y <= Math.ceil(q.y) + 3; y++) if (Math.abs(y - q.y) < h) ys.push(y);
       if (xs.length && ys.length) {
         const x0 = wx(xs[0]!) - T / 2;
         const y0 = wy(ys[0]!) - T / 2;
@@ -1694,13 +1741,18 @@ export class WorldView {
         corners(5, 0xff3fa4, a + 0.2);
       }
     }
-    this.boss.root.setPosition(wx(b.x), wy(b.y) + T * 0.55).setDepth(row(b.y + 0.5) - 5);
-    this.boss.update(b, this.w, time);
-    // The old single-picture bosses shake and fade as they die; the redesigned ones play their own death.
-    if (b.dead && !LOOKS[b.kind]) {
-      this.boss.root.x += (Math.random() - 0.5) * 10;
-      this.boss.root.alpha = 1 - Math.min(1, b.timer / 1.2) * 0.5;
-    }
+    // Drawn by its bottom row (the 4x4 bosses reach two rows below their middle).
+    this.boss.root.setPosition(wx(b.x), wy(b.y) + T * 0.55).setDepth(row(b.y + half(b) - 0.5) - 5);
+    if (b.dead) {
+      // Dying: thrashing and strobing white through the throes; its own collapse plays in the last stretch.
+      const throes = DEATH_SHOW.end - DEATH_SHOW.collapse;
+      this.boss.update({ ...b, timer: Math.max(0, b.timer - throes), flash: Math.random() < 0.14 ? 0.1 : 0 }, this.w, time);
+      const k = Math.min(1, b.timer / DEATH_SHOW.end);
+      const j = 3 + k * 11;
+      this.boss.root.x += (Math.random() - 0.5) * 2 * j;
+      this.boss.root.y += (Math.random() - 0.5) * j;
+      if (!LOOKS[b.kind]) this.boss.root.alpha = 1 - k * 0.5;
+    } else this.boss.update(b, this.w, time);
   }
 
   /**
@@ -1709,6 +1761,9 @@ export class WorldView {
    */
   private syncBossExtras(time: number): void {
     const w = this.w;
+    this.syncTrench(time);
+    this.syncRealm(time);
+    this.syncParts(time);
     // Remote bombs: once armed, their blast lines pulse red (step in and they go off).
     const g = (this.remoteG ??= this.scene.add.graphics().setDepth(D_OVER + 0.75));
     g.clear();
@@ -1747,6 +1802,126 @@ export class WorldView {
         const d = this.scene.add.image(px.x + (Math.random() - 0.5) * 40, px.y - 50, 'dot_lime').setDepth(row(p.y) - 9).setScale(0.5);
         this.scene.tweens.add({ targets: d, y: px.y - 4, alpha: 0, scale: 0.25, duration: 420, ease: 'Quad.easeIn', onComplete: () => d.destroy() });
       }
+    }
+  }
+
+  /**
+   * The Nano Hive's trenches (owner, 2026-12-18: the ground torn up for 2 s, like an actual trench): a dark gash with
+   * broken lips and rubble, closing up in its last moments.
+   */
+  private syncTrench(time: number): void {
+    const tr = this.w.hazards.trench;
+    const g = (this.trenchG ??= this.scene.add.graphics().setDepth(D_OVER + 0.05));
+    g.clear();
+    if (!tr) return;
+    const W = this.w.W;
+    for (let i = 0; i < tr.length; i++) {
+      const t = tr[i]!;
+      if (t <= 0) continue;
+      const x = i % W;
+      const y = (i - x) / W;
+      const cx = wx(x);
+      const cy = wy(y);
+      const open = Math.min(1, t / 0.35);
+      // A groove along the blade's line (the cells beside it in that line are trench too), narrow across it, so five
+      // blades side by side leave five cuts.
+      const on = (k: number) => (tr[k] ?? 0) > 0;
+      const horiz = (x > 0 && on(i - 1)) || (x < W - 1 && on(i + 1)) || !((y > 0 && on(i - W)) || on(i + W));
+      const hw = horiz ? T * 0.52 : T * 0.2 * (0.3 + 0.7 * open);
+      const hh = horiz ? T * 0.2 * (0.3 + 0.7 * open) : T * 0.52;
+      const j = (k: number) => Math.sin(i * 12.9898 + k * 78.233) * 5;
+      // The lips: floor plates thrown up along both sides.
+      g.fillStyle(0x5a4a3e, 0.95);
+      if (horiz) {
+        g.fillRect(cx - hw, cy - hh - 9 + j(1) * 0.4, hw * 2, 9);
+        g.fillRect(cx - hw, cy + hh, hw * 2, 8 + j(2) * 0.4);
+      } else {
+        g.fillRect(cx - hw - 9 + j(1) * 0.4, cy - hh, 9, hh * 2);
+        g.fillRect(cx + hw, cy - hh, 8 + j(2) * 0.4, hh * 2);
+      }
+      // The pit, darker in its middle, its far lip lit.
+      g.fillStyle(0x120a08, 1).fillRect(cx - hw, cy - hh, hw * 2, hh * 2);
+      g.fillStyle(0x040201, 1).fillRect(cx - hw * (horiz ? 1 : 0.5), cy - hh * (horiz ? 0.45 : 1), hw * (horiz ? 2 : 1), hh * (horiz ? 1 : 2));
+      g.fillStyle(0x9a8070, 1).fillRect(cx - hw, cy - hh, horiz ? hw * 2 : 3, horiz ? 3 : hh * 2);
+      // Hot for a moment after the blade.
+      const hot = Math.max(0, t - 1.6) / 0.4;
+      if (hot > 0) g.fillStyle(0xff7a2a, 0.7 * hot).fillRect(cx - hw * (horiz ? 1 : 0.3), cy - hh * (horiz ? 0.25 : 1), hw * (horiz ? 2 : 0.6), hh * (horiz ? 0.5 : 2));
+      // Rubble on the lips.
+      g.fillStyle(0x7a6352, 1);
+      for (let k = 0; k < 2; k++) g.fillRect(cx + (horiz ? j(10 + k) * 6 : hw + 2), cy + (horiz ? hh + 2 : j(10 + k) * 6), 6, 5);
+    }
+    void time;
+  }
+
+  /**
+   * The Void Reaper's spirit realm (owner, 2026-12-18): every wall gone, steel too. The cells are redrawn as the tiles
+   * now have them (going in and coming back), and a violet veil hangs over the floor while you're there.
+   */
+  /** Every cell redrawn as its tile now is, bricks too (a boss that sweeps walls away, or brings them back). */
+  private resyncTiles(): void {
+    const w = this.w;
+    for (let i = 0; i < w.tiles.length; i++) {
+      this.refreshStatic(i);
+      if (w.tiles[i] !== Tile.Soft) {
+        const c = this.crates.get(i);
+        if (c) {
+          c.destroy();
+          this.crates.delete(i);
+        }
+      } else if (!this.crates.has(i)) this.addCrate(i % w.W, Math.floor(i / w.W));
+    }
+  }
+
+  private syncRealm(time: number): void {
+    const on = !!this.w.boss?.realm;
+    if (on !== this.realmOn) {
+      this.realmOn = on;
+      this.resyncTiles();
+      this.scene.cameras.main.flash(500, on ? 120 : 220, on ? 40 : 200, on ? 200 : 255);
+    }
+    if (on && !this.realmVeil) {
+      const w = this.w;
+      this.realmVeil = this.scene.add.rectangle(wx(w.W / 2 - 0.5), wy(w.H / 2 - 0.5), w.W * T, w.H * T, 0x2a0850, 0.5)
+        .setDepth(D_OVER + 0.02).setBlendMode(Phaser.BlendModes.MULTIPLY);
+    }
+    if (this.realmVeil) {
+      this.realmVeil.setVisible(on).setAlpha(0.75 + Math.sin(time * 1.7) * 0.1);
+      if (on && Math.random() < 0.3) {
+        // Wisps rising off the floor.
+        const cam = this.scene.cameras.main.worldView;
+        const d = this.scene.add.image(cam.x + Math.random() * cam.width, cam.y + cam.height * (0.4 + Math.random() * 0.6), 'puff')
+          .setTint(0xa456ff).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.25).setScale(0.8).setDepth(D_OVER + 0.03);
+        this.scene.tweens.add({ targets: d, y: d.y - 160, alpha: 0, scale: 1.6, duration: 1600, onComplete: () => d.destroy() });
+      }
+    }
+  }
+
+  /**
+   * The weak spots a boss must lose before it can be hurt (owner, 2026-12-18): the Nano Hive's pillars, Omega Prime's
+   * wrists, knees and head. Each one standing shows its HP, and a target that pulses.
+   */
+  private syncParts(time: number): void {
+    const g = (this.partsG ??= this.scene.add.graphics().setDepth(9260));
+    g.clear();
+    const b = this.w.boss;
+    if (!b?.parts || b.dead || !b.visible) return;
+    for (const pt of b.parts) {
+      if (pt.dead) continue;
+      const x = wx(pt.x);
+      const y = wy(pt.y) - T * 0.35;
+      const r = T * (0.34 + Math.max(pt.hw, pt.hh) * 0.2) + Math.sin(time * 5) * 3;
+      const col = pt.flash > 0 ? 0xffffff : 0xffd23a;
+      g.lineStyle(6, 0x1a0a00, 0.6).strokeCircle(x, y, r);
+      g.lineStyle(3, col, 0.85).strokeCircle(x, y, r);
+      for (const a of [0, 1, 2, 3]) {
+        const ang = a * Math.PI / 2 + time * 0.8;
+        g.lineBetween(x + Math.cos(ang) * (r - 8), y + Math.sin(ang) * (r - 8), x + Math.cos(ang) * (r + 8), y + Math.sin(ang) * (r + 8));
+      }
+      // Its HP.
+      const bw = T * 0.7;
+      const f = Math.max(0, pt.hp / pt.maxHp);
+      g.fillStyle(0x0b0d1c, 0.9).fillRect(x - bw / 2 - 2, y - r - 20, bw + 4, 12);
+      g.fillStyle(f > 0.5 ? 0xffd23a : f > 0.25 ? 0xff9a3c : 0xff3a4a, 1).fillRect(x - bw / 2, y - r - 18, bw * f, 8);
     }
   }
 
@@ -1849,10 +2024,22 @@ export class WorldView {
         break;
       case 'heal':
         burst(16, 0x7dff9a, -100);
-        this.floatText(px, py - 210, '+5%', '#7dff9a', 30);
+        this.floatText(px, py - 210, '+0.5%', '#7dff9a', 26);
+        break;
+      case 'cageWarn':
+        // Every wall inside the cage goes as it rises (owner, 2026-12-18).
+        this.resyncTiles();
+        this.ring(px, py, 0xff4a4a, 420);
+        this.smoke.explode(16, px, py);
         break;
       case 'cage':
         this.shake(0.008, 260);
+        break;
+      case 'cageEnd':
+        // Its 15 s are up: the lasers and pillars go.
+        this.resyncTiles();
+        this.ring(px, py, 0xffffff, 380);
+        this.shake(0.006, 200);
         break;
       case 'big3':
         this.shake(0.006, 400);
@@ -1867,9 +2054,133 @@ export class WorldView {
       case 'remote':
         this.ring(px, py, 0xff2a3a, 120);
         break;
+      // Bosses 11 to 15 (owner, 2026-12-18).
+      case 'split':
+        this.shake(0.012, 420);
+        this.ring(px, py, 0xffd23a, 260);
+        this.ring(px, py, 0xff5a3a, 200);
+        this.smoke.explode(14, px, py - 40);
+        break;
+      case 'lift':
+        this.shake(0.003, 900);
+        break;
+      case 'wave':
+      case 'shock':
+        this.shake(0.016, 520);
+        this.ring(px, py, 0xffa040, 420);
+        this.smoke.explode(12, px, py + 30);
+        break;
+      case 'footfall':
+        this.shake(0.006, 140);
+        this.smoke.explode(5, px, py + 30);
+        break;
+      case 'absorb':
+        this.ring(px, py, 0x7dff9a, 220);
+        burst(18, 0x7dff9a, -120);
+        this.floatText(px, py - 260, 'ABSORBED', '#7dff9a', 30);
+        break;
+      case 'pillar':
+      case 'partBreak':
+        this.shake(0.012, 300);
+        burst(26, 0xffd23a, -60);
+        this.smoke.explode(10, px, py - 40);
+        this.ring(px, py, 0xffd23a, 160);
+        break;
+      case 'immune':
+        this.floatText(px, py - 240, 'IMMUNE', '#ffd23a', 26);
+        break;
+      case 'arms':
+        this.shake(0.006, 260);
+        break;
+      case 'blue':
+        this.ring(px, py, 0x4a9cff, 300);
+        this.floatText(px, py - 260, 'BLUE STAR', '#7fc4ff', 30);
+        break;
+      case 'yellow':
+        this.ring(px, py, 0xffe14a, 300);
+        this.floatText(px, py - 260, 'YELLOW STAR: IT DRINKS FIRE', '#ffe14a', 30);
+        break;
+      case 'nova8':
+        this.shake(0.01, 260);
+        this.ring(px, py, 0xffe14a, 360);
+        break;
+      case 'flare':
+        this.ring(px, py, 0xfff0a0, 500);
+        this.floatText(px, py - 280, 'HIDE BEHIND STEEL!', '#fff0a0', 34);
+        break;
+      case 'sunburn':
+        this.scene.cameras.main.flash(200, 255, 200, 120);
+        this.shake(0.014, 400);
+        break;
+      case 'tpOut':
+      case 'tpIn':
+        this.ring(px, py, 0xa456ff, 180);
+        burst(12, 0xa456ff, -80);
+        break;
+      case 'reapWarn':
+        this.ring(px, py, 0xb56bff, 250);
+        break;
+      case 'reap':
+        this.shake(0.01, 240);
+        burst(20, 0xd8b8ff, -60);
+        break;
+      case 'chaos':
+        this.ring(px, py, 0x6a16d0, 300);
+        break;
+      case 'behind':
+        this.floatText(px, py - 260, 'BEHIND YOU', '#c9a0ff', 32);
+        break;
+      case 'realm':
+        this.shake(0.02, 600);
+        this.floatText(px, py - 300, 'THE SPIRIT REALM: DESTROY THEM ALL', '#c9a0ff', 36);
+        break;
+      case 'realmEnd':
+        this.ring(px, py, 0xffffff, 400);
+        break;
+      case 'nuke':
+        this.floatText(px, py - 200, 'NUKE INCOMING', '#b4ff3a', 30);
+        break;
+      case 'nukeHit':
+        this.scene.cameras.main.flash(500, 220, 255, 160);
+        this.shake(0.03, 700);
+        this.ring(px, py, 0xb4ff3a, 700);
+        this.ring(px, py, 0xffffff, 450);
+        this.smoke.explode(30, px, py);
+        burst(40, 0xb4ff3a, 0);
+        break;
+      case 'grab':
+        burst(12, 0xffe080, -30);
+        this.shake(0.006, 160);
+        break;
       default:
         break;
     }
+  }
+
+  /** A jagged bolt of lightning from (x0, y0) to (x1, y1), flashing and gone in a moment. */
+  private bolt(x0: number, y0: number, x1: number, y1: number, color = 0x7ff6ff): void {
+    const g = this.scene.add.graphics().setDepth(9300).setBlendMode(Phaser.BlendModes.ADD);
+    const n = 9;
+    const pts: [number, number][] = [];
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    const nx = -(y1 - y0) / Math.max(1, len);
+    const ny = (x1 - x0) / Math.max(1, len);
+    for (let i = 0; i <= n; i++) {
+      const k = i / n;
+      const j = i === 0 || i === n ? 0 : (Math.random() - 0.5) * Math.min(90, len * 0.12);
+      pts.push([x0 + (x1 - x0) * k + nx * j, y0 + (y1 - y0) * k + ny * j]);
+    }
+    for (const [lw, col, a] of [[22, color, 0.3], [10, color, 0.8], [4, 0xffffff, 1]] as const) {
+      g.lineStyle(lw, col, a);
+      g.beginPath();
+      g.moveTo(pts[0]![0], pts[0]![1]);
+      for (const [x, y] of pts) g.lineTo(x, y);
+      g.strokePath();
+    }
+    this.sparks.setParticleTint(color);
+    this.sparks.explode(12, x1, y1);
+    this.sparks.setParticleTint(0xffffff);
+    this.scene.tweens.add({ targets: g, alpha: 0, duration: 260, ease: 'Quad.easeIn', onComplete: () => g.destroy() });
   }
 
   /** The redesigned bosses' projectiles (owner, 2026-12-18): each its own way of moving and glowing. */
@@ -1909,9 +2220,19 @@ export class WorldView {
       let v = this.telegraphs.get(t.id);
       if (!v) v = this.makeTelegraph(t);
       const k = 1 - Math.max(0, t.t) / t.total;
+      v.k = k;
       const blink = 0.35 + Math.abs(Math.sin(time * (6 + k * 18))) * 0.55;
       if (!t.fired) {
-        for (const i of v.imgs) i.setAlpha(blink);
+        // The Solar Tyrant's flare marks the whole screen: fainter, so the fight under it still reads.
+        const a = t.style === 'sun' ? 0.4 + k * 0.45 : 1;
+        for (const i of v.imgs) i.setAlpha(blink * a);
+        if (v.nuke) {
+          // It comes down from above the screen, slowly (owner: like an asteroid), straight onto its mark.
+          const top = this.scene.cameras.main.worldView.y - 200;
+          const y = v.at.y - (v.at.y - top) * Math.max(0, t.t) / t.total;
+          v.nuke.setPosition(v.at.x + Math.sin(time * 3) * 3, y).setDepth(9200).setVisible(true);
+          v.ring?.setAlpha(0.3 + 0.7 * k);
+        }
         // Knockback reach rings grow brighter as the strike nears.
         v.ring?.setAlpha(0.45 + 0.55 * k);
         if (v.rock) {
@@ -1943,6 +2264,7 @@ export class WorldView {
           // Beam hold: the warning strip becomes a laser along the row/column, flickering.
           if (!v.lit) this.lightBeam(t, v.imgs);
           for (const i of v.imgs) i.setAlpha(0.8 + Math.random() * 0.2);
+          v.beam?.setAlpha(0.8 + Math.random() * 0.2);
         } else {
           for (const i of v.imgs) i.setVisible(false);
         }
@@ -1950,7 +2272,11 @@ export class WorldView {
     }
     for (const [id, v] of this.telegraphs) {
       if (seen.has(id)) continue;
+      // A tesla coil's strike: its bolt, from the coil to where it lands.
+      if (v.style === 'zap' && v.from && v.k > 0.85) this.bolt(wx(v.from.x), wy(v.from.y) - 150, v.at.x, v.at.y);
       for (const i of v.imgs) i.destroy();
+      v.nuke?.destroy();
+      v.beam?.destroy();
       v.rock?.destroy();
       v.tail?.destroy();
       v.ring?.destroy();
@@ -1958,8 +2284,8 @@ export class WorldView {
     }
   }
 
-  private makeTelegraph(t: Telegraph): { imgs: Img[]; rock: Img | null; tail: Img | null; lit: boolean; ring: Phaser.GameObjects.Graphics | null } {
-    const color = t.style === 'warp' ? 0xc74bff : t.lethal ? 0xff4a2a : t.style === 'beam' ? 0xff3fa4 : t.style === 'crate' ? 0xffd23a : t.style === 'bubble' ? 0x7fffe0 : t.style === 'asteroid' || t.style === 'meteor' ? 0xff9a3c : t.style === 'dash' ? 0xff5050 : 0xff3a4a;
+  private makeTelegraph(t: Telegraph): TelegraphView {
+    const color = TG_COLOR[t.style] ?? (t.style === 'warp' ? 0xc74bff : t.lethal ? 0xff4a2a : t.style === 'beam' ? 0xff3fa4 : t.style === 'crate' ? 0xffd23a : t.style === 'bubble' ? 0x7fffe0 : t.style === 'asteroid' || t.style === 'meteor' ? 0xff9a3c : t.style === 'dash' ? 0xff5050 : 0xff3a4a);
     const imgs: Img[] = [];
     const round = t.style === 'asteroid' || t.style === 'meteor';
     const bigRock = round && t.cells.length > 1;
@@ -1994,12 +2320,81 @@ export class WorldView {
       }
     }
     const tail = round ? this.scene.add.image(0, 0, 'asteroid_tail').setOrigin(0.5, (ASTEROID_TAIL.h - ASTEROID_TAIL.w / 2) / ASTEROID_TAIL.h).setDepth(9199).setBlendMode(Phaser.BlendModes.ADD).setVisible(false) : null;
-    const v = { imgs, rock, tail, lit: false, ring };
+    const at = t.cells.length ? { x: wx(t.cells.reduce((a, c) => a + c.x, 0) / t.cells.length), y: wy(t.cells.reduce((a, c) => a + c.y, 0) / t.cells.length) } : { x: 0, y: 0 };
+    const v: TelegraphView = { imgs, rock, tail, lit: false, ring, k: 0, style: t.style, at, ...(t.from ? { from: t.from } : {}) };
+    if (t.style === 'hook' && t.cells.length) {
+      // Gearhead's claw (owner, 2026-12-18: a clearer warning of its path): its whole lane boxed in bold, with
+      // chevrons running the way it will fly, over walls and all.
+      const xs = t.cells.map((c) => c.x);
+      const ys = t.cells.map((c) => c.y);
+      const x0 = Math.min(...xs) * T;
+      const x1 = (Math.max(...xs) + 1) * T;
+      const y0 = wy(Math.min(...ys)) - T / 2;
+      const y1 = wy(Math.max(...ys)) + T / 2;
+      const bs = this.w.boss;
+      const horiz = x1 - x0 > y1 - y0;
+      const s = bs ? (horiz ? Math.sign((x0 + x1) / 2 - wx(bs.x)) : Math.sign((y0 + y1) / 2 - wy(bs.y))) || 1 : 1;
+      // Over the bricks and steel it will pass through.
+      const g = this.scene.add.graphics().setDepth(9150).setAlpha(0.9);
+      g.fillStyle(color, 0.16).fillRect(x0, y0, x1 - x0, y1 - y0);
+      g.lineStyle(12, 0x1a0800, 0.75).strokeRect(x0 + 4, y0 + 4, x1 - x0 - 8, y1 - y0 - 8);
+      g.lineStyle(6, color, 1).strokeRect(x0 + 4, y0 + 4, x1 - x0 - 8, y1 - y0 - 8);
+      const len = horiz ? x1 - x0 : y1 - y0;
+      const mid = horiz ? (y0 + y1) / 2 : (x0 + x1) / 2;
+      const across = (horiz ? y1 - y0 : x1 - x0) * 0.28;
+      for (let a = T * 0.6; a < len - T * 0.3; a += T * 0.9) {
+        const along = s > 0 ? (horiz ? x0 : y0) + a : (horiz ? x1 : y1) - a;
+        const tip = along + s * T * 0.28;
+        for (const [lw, col, al] of [[14, 0x1a0800, 0.6], [7, color, 1]] as const) {
+          g.lineStyle(lw, col, al);
+          g.beginPath();
+          if (horiz) {
+            g.moveTo(along, mid - across);
+            g.lineTo(tip, mid);
+            g.lineTo(along, mid + across);
+          } else {
+            g.moveTo(mid - across, along);
+            g.lineTo(mid, tip);
+            g.lineTo(mid + across, along);
+          }
+          g.strokePath();
+        }
+      }
+      v.beam = g;
+    }
+    if (t.style === 'nuke') {
+      v.nuke = this.scene.add.image(at.x, -400, 'nuke').setOrigin(0.5, 1).setScale(1.3).setVisible(false);
+      // Its blast's reach: rings out to the 5 cells (the cells blink as well).
+      v.ring = this.scene.add.graphics().setDepth(D_OVER + 0.7).setBlendMode(Phaser.BlendModes.ADD);
+      const R = Math.sqrt(t.cells.length / Math.PI) * T;
+      v.ring.lineStyle(6, color, 0.9).strokeCircle(at.x, at.y, R);
+      v.ring.lineStyle(3, color, 0.6).strokeCircle(at.x, at.y, R * 0.66).strokeCircle(at.x, at.y, R * 0.33);
+      v.ring.lineStyle(4, color, 0.8).lineBetween(at.x - R, at.y, at.x + R, at.y).lineBetween(at.x, at.y - R, at.x, at.y + R);
+    }
     this.telegraphs.set(t.id, v);
     return v;
   }
 
   private lightBeam(t: Telegraph, imgs: Img[]): void {
+    const v0 = this.telegraphs.get(t.id);
+    const xs = new Set(t.cells.map((c) => c.x));
+    const ys = new Set(t.cells.map((c) => c.y));
+    if (t.from && xs.size > 2 && ys.size > 2 && v0) {
+      // At an angle (Omega Prime's hand lasers): one straight beam from the hand to its last cell.
+      const last = t.cells[t.cells.length - 1]!;
+      const x0 = wx(t.from.x);
+      const y0 = wy(t.from.y) - 60;
+      const x1 = wx(last.x);
+      const y1 = wy(last.y) - 14;
+      const g = this.scene.add.graphics().setDepth(D_OVER + 5).setBlendMode(Phaser.BlendModes.ADD);
+      g.lineStyle(34, 0xff3fa4, 0.35).lineBetween(x0, y0, x1, y1);
+      g.lineStyle(18, 0xff6bc0, 0.85).lineBetween(x0, y0, x1, y1);
+      g.lineStyle(7, 0xffe6f6, 1).lineBetween(x0, y0, x1, y1);
+      v0.beam = g;
+      for (const i of imgs) i.setVisible(false);
+      v0.lit = true;
+      return;
+    }
     const at = new Set(t.cells.map((c) => c.y * this.w.W + c.x));
     t.cells.forEach((c, k) => {
       // Beams can be 2 tiles thick: orient each cell along its longer run of beam cells.
@@ -2169,9 +2564,11 @@ export class WorldView {
       }
       // A boss's fire (the enraged Inferno Core's) burns magenta, like its flames, so it reads as dangerous to you.
       if (l.boss && !v.glow.getData('boss')) {
-        // Drawn solid, not added on, so it shows on the brightest floors (the Inferno Core's is ice).
-        v.glow.setTint(0xff2a6a).setBlendMode(Phaser.BlendModes.NORMAL).setData('boss', true);
-        for (const t of v.tongues) t.setTint(0xff3a8a).setBlendMode(Phaser.BlendModes.NORMAL);
+        // Drawn solid, not added on, so it shows on the brightest floors (the Inferno Core's is ice). The Solar
+        // Tyrant's burns as sunfire, gold and orange like its beams.
+        const sun = this.w.boss?.kind === 'solar';
+        v.glow.setTint(sun ? 0xff9a1a : 0xff2a6a).setBlendMode(Phaser.BlendModes.NORMAL).setData('boss', true);
+        for (const t of v.tongues) t.setTint(sun ? 0xffb52a : 0xff3a8a).setBlendMode(Phaser.BlendModes.NORMAL);
         v.scorch.setTint(0x40001a);
       }
       const grow = Phaser.Math.Clamp((time - v.born) / 0.15, 0, 1);

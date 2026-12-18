@@ -57,11 +57,19 @@ export function mem(b: BossState): Record<string, number> {
   return (b.mem ??= {});
 }
 
-/** The four cells under the boss. */
+/** Half its side, in tiles: 1 for a 2x2 boss, 2 for the 4x4 ones. */
+export function half(b: BossState): number {
+  return (b.size ?? 2) / 2;
+}
+
+/** The cells under the boss (four for a 2x2 one; the first is its top-left). */
 export function bodyCells(b: BossState): Cell[] {
-  const x = Math.round(b.x - 0.5);
-  const y = Math.round(b.y - 0.5);
-  return [{ x, y }, { x: x + 1, y }, { x, y: y + 1 }, { x: x + 1, y: y + 1 }];
+  const h = half(b);
+  const x0 = Math.round(b.x - 0.5) - (h - 1);
+  const y0 = Math.round(b.y - 0.5) - (h - 1);
+  const out: Cell[] = [];
+  for (let y = y0; y < y0 + h * 2; y++) for (let x = x0; x < x0 + h * 2; x++) out.push({ x, y });
+  return out;
 }
 
 /** Cells whose middles lie within `r` of the boss's middle (a stomp's circle). */
@@ -78,7 +86,10 @@ export function circleCells(w: World, b: BossState, r: number): Cell[] {
 
 /** The lowest and highest centre a boss may have: inside the border, and no further left than its arena allows. */
 export function bounds(w: World, b: BossState): { x0: number; x1: number; y0: number; y1: number } {
-  return { x0: Math.max(1.5, Math.min(b.minX - 6, b.x)), x1: Math.max(b.maxX, Math.min(w.W - 2.5, b.x)), y0: 1.5, y1: w.H - 2.5 };
+  const h = half(b);
+  return {
+    x0: Math.max(0.5 + h, Math.min(b.minX - 6, b.x)), x1: Math.max(b.maxX, Math.min(w.W - 1.5 - h, b.x)), y0: 0.5 + h, y1: w.H - 1.5 - h,
+  };
 }
 
 /**

@@ -34,16 +34,36 @@ export const LO = {
   lamp: { x: 128, y: -226 },
   window: { x: -110, y: -236 },
   furnace: { x: -110, y: -128 },
-  /** Front view: the headlight, the marker lamps, the furnace mouth, the stack's foot, the wheels. */
-  lampF: { x: 0, y: -262 },
-  eyesF: [{ x: -44, y: -196 }, { x: 44, y: -196 }] as readonly { x: number; y: number }[],
-  mouthF: { x: 0, y: -132 },
-  stackF: { x: 0, y: -262 },
-  wheelFX: 112,
-  /** Back view: the cab's windows, the tail lamps, the coal, the stack's foot. */
-  winB: [{ x: -48, y: -236 }, { x: 48, y: -236 }] as readonly { x: number; y: number }[],
-  tailB: [{ x: -100, y: -90 }, { x: 100, y: -90 }] as readonly { x: number; y: number }[],
-  coalB: { x: 0, y: -166 },
+  /**
+   * Front view, seen from the front and a little above: the smokebox's face (its marker-lamp eyes, its mouth), the
+   * headlight on it, the stack's foot on the boiler behind, the whistle by the cab, the cylinders either side.
+   */
+  front: {
+    smoke: { y: -160, r: 88 },
+    eyes: [{ x: -40, y: -186 }, { x: 40, y: -186 }] as readonly { x: number; y: number }[],
+    mouth: { y: -122 },
+    lamp: { x: 0, y: -248 },
+    stack: { x: 0, y: -258, s: 0.72 },
+    whistle: { x: 40, y: -292 },
+    cyl: 110,
+    cylY: -67,
+  },
+  /** Front and back: the wheels' tyres either side, their coupling rods outside them. */
+  wheelFX: 126,
+  rodX: 154,
+  /**
+   * Back view, from behind and a little above: the cab's windows, its tail lamps and reversing lamp, the coal, the
+   * domes on the boiler beyond the roof, the whistle, the stack far off at the front.
+   */
+  back: {
+    win: [{ x: -56, y: -168 }, { x: 56, y: -168 }] as readonly { x: number; y: number }[],
+    tail: [{ x: -122, y: -86 }, { x: 122, y: -86 }] as readonly { x: number; y: number }[],
+    coal: { y: -136 },
+    lamp: { x: 0, y: -212 },
+    domes: [-272, -254] as readonly number[],
+    stack: { x: 0, y: -284, s: 0.55 },
+    whistle: { x: -32, y: -246 },
+  },
 };
 
 type Add = ReturnType<typeof partList>['add'];
@@ -572,99 +592,219 @@ export function locomotorParts() {
   });
 
   // ---- Front view (charging down, towards us) ---------------------------------------------------------------
-  // A drive wheel end-on: a narrow dark tyre with its red flange.
-  add('wheelF', 30, 92, 0.5, 1, (ctx, w, h) => {
-    rr(ctx, 4, 4, w - 8, h - 8, 8);
-    fillLine(ctx, lgrad(ctx, 4, 0, w - 4, 0, [[0, hex('#5a6380')], [0.5, hex('#2a2f44')], [1, hex('#11131e')]]), INK, 3.5);
-    ctx.fillStyle = rgba(CRIMSON);
-    ctx.fillRect(w / 2 - 2, 8, 4, h - 16);
-  });
-  // The smokebox face: the boiler's round front, the door with its dogs, the grille mouth, marker lamp sockets.
-  at(add, 'faceF', -150, -290, 150, -30, (ctx) => {
-    // Running board and cylinders at the sides.
-    rr(ctx, -146, -106, 292, 16, 5);
-    fillLine(ctx, metal(ctx, STEEL, -146, -106, 146, -90), INK, LW);
+  // Seen from the front and a little above, as the camera looks: the smokebox's face nearest, the boiler running
+  // back up the screen from it with the stack and domes standing on it, the cab at the far end.
+  const F = LO.front;
+  // A drive wheel end-on: a dark tyre with its red flange and tread ridges (two frames, swapped as it rolls).
+  for (const [key, off] of [['wheelF', 0], ['wheelF2', 6]] as const) {
+    add(key, 34, 92, 0.5, 1, (ctx, w, h) => {
+      rr(ctx, 4, 4, w - 8, h - 8, 9);
+      fillLine(ctx, lgrad(ctx, 4, 0, w - 4, 0, [[0, hex('#6a7392')], [0.45, hex('#2c3248')], [1, hex('#11131e')]]), INK, 3.5);
+      ctx.save();
+      rr(ctx, 4, 4, w - 8, h - 8, 9);
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+      ctx.lineWidth = 2.5;
+      for (let y = 8 + off; y < h - 4; y += 12) {
+        ctx.beginPath();
+        ctx.moveTo(4, y);
+        ctx.lineTo(w - 4, y + 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(6, 6, 5, h - 12);
+      ctx.restore();
+      ctx.fillStyle = rgba(CRIMSON);
+      ctx.fillRect(w / 2 + 3, 10, 4, h - 20);
+    });
+  }
+  // The cab at the far end (its front wall either side of the boiler, windows lit by the fire), and the boiler
+  // running back to it: lit along its crown, its bands curving round it, handrails, the domes on top.
+  at(add, 'topF', -156, -330, 156, -150, (ctx) => {
+    rr(ctx, -144, -300, 288, 76, 8);
+    fillLine(ctx, metal(ctx, CRIMSON, -144, -300, 144, -224), INK, LW);
     for (const s of [-1, 1]) {
-      rr(ctx, s * 118 - 26, -92, 52, 50, 12);
-      fillLine(ctx, metal(ctx, STEEL, s * 118 - 26, -92, s * 118 + 26, -42), INK, LW);
+      rr(ctx, s * 114 - 22, -292, 44, 38, 7);
+      fillLine(ctx, radial(ctx, s * 114, -273, 2, 34, [[0, hex('#ffd890')], [0.6, hex('#e0602a')], [1, hex('#601010')]]), INK, 3.5);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3.5;
       ctx.beginPath();
-      ctx.arc(s * 118, -67, 15, 0, Math.PI * 2);
-      fillLine(ctx, metal(ctx, BRASS, s * 118 - 15, -82, s * 118 + 15, -52), INK, 3);
-      rivet(ctx, s * 118, -67, 5, LIGHT);
+      ctx.moveTo(s * 114, -292);
+      ctx.lineTo(s * 114, -254);
+      ctx.stroke();
+      rivets(ctx, s * 136, -292, s * 136, -236, 4, 2.2, LIGHT);
     }
-    // The boiler behind (its sides), the cab roof peeking out.
-    rr(ctx, -150, -288, 300, 18, 8);
-    fillLine(ctx, metal(ctx, STEEL, -150, -288, 150, -270), INK, LW);
-    rr(ctx, -132, -272, 264, 170, 18);
-    fillLine(ctx, metal(ctx, CRIMSON, -132, -272, 132, -102), INK, LW);
-    // The smokebox front.
     ctx.beginPath();
-    ctx.arc(0, -180, 92, 0, Math.PI * 2);
-    fillLine(ctx, radial(ctx, -30, -210, 10, 100, [[0, shade(STEEL, 0.45)], [0.6, STEEL], [1, shade(STEEL, -0.55)]]), INK, LW);
-    ctx.beginPath();
-    ctx.arc(0, -180, 76, 0, Math.PI * 2);
-    fillLine(ctx, radial(ctx, -24, -204, 6, 84, [[0, shade(IRON, 0.5)], [1, IRON]]), INK, 3.5);
-    for (let k = 0; k < 16; k++) {
-      const a = (k / 16) * Math.PI * 2;
-      rivet(ctx, Math.cos(a) * 84, -180 + Math.sin(a) * 84, 3, LIGHT);
+    ctx.moveTo(-156, -296);
+    ctx.quadraticCurveTo(0, -334, 156, -296);
+    ctx.lineTo(156, -286);
+    ctx.quadraticCurveTo(0, -322, -156, -286);
+    ctx.closePath();
+    fillLine(ctx, metal(ctx, STEEL, -156, -330, 156, -286), INK, LW);
+    // The boiler, a cylinder running away from us.
+    rr(ctx, -90, -300, 180, 150, 26);
+    fillLine(ctx, lgrad(ctx, -90, 0, 90, 0, [[0, shade(STEEL, -0.55)], [0.3, shade(STEEL, 0.35)], [0.45, shade(STEEL, 0.5)], [0.7, STEEL], [1, shade(STEEL, -0.6)]]), INK, LW);
+    for (const y of [-218, -252, -282]) {
+      const k = (y + 300) / 150;
+      ctx.beginPath();
+      ctx.ellipse(0, y, 89, 6 + k * 10, 0, 0, Math.PI);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 8;
+      ctx.stroke();
+      ctx.strokeStyle = rgba(shade(LIGHT, -0.1));
+      ctx.lineWidth = 4;
+      ctx.stroke();
     }
-    // Door dogs (clamps) round the door.
+    for (const s of [-1, 1]) {
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(s * 78, -296);
+      ctx.lineTo(s * 84, -170);
+      ctx.stroke();
+      ctx.strokeStyle = rgba(BRASS);
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      rivets(ctx, s * 58, -292, s * 64, -190, 6, 2, LIGHT);
+    }
+    // The steam dome, far back by the cab (the stack stands in front of it).
+    ctx.beginPath();
+    ctx.moveTo(-34, -284);
+    ctx.quadraticCurveTo(-28, -318, 0, -318);
+    ctx.quadraticCurveTo(28, -318, 34, -284);
+    ctx.closePath();
+    fillLine(ctx, metal(ctx, BRASS, -30, -318, 30, -284), INK, 3.5);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ellipse(ctx, -12, -306, 8, 4, -0.4);
+    ctx.fill();
+  });
+  // The smokebox's face: the round door with its dogs, the grinning furnace mouth, brows over its marker lamps,
+  // a brass dart for a nose; the running board, the saddle, the cylinders either side, the headlight on top.
+  at(add, 'faceF', -160, -278, 160, -30, (ctx) => {
+    rr(ctx, -150, -112, 300, 18, 5);
+    fillLine(ctx, metal(ctx, STEEL, -150, -112, 150, -94), INK, LW);
+    ctx.fillStyle = rgba(RED);
+    ctx.fillRect(-146, -98, 292, 3);
+    // The saddle under the smokebox.
+    ctx.beginPath();
+    ctx.moveTo(-70, -112);
+    ctx.lineTo(70, -112);
+    ctx.lineTo(84, -84);
+    ctx.lineTo(-84, -84);
+    ctx.closePath();
+    fillLine(ctx, metal(ctx, IRON, -84, -112, 84, -84), INK, 3);
+    for (const s of [-1, 1]) {
+      const x = s * F.cyl;
+      rr(ctx, x - 28, -96, 56, 54, 12);
+      fillLine(ctx, metal(ctx, STEEL, x - 28, -96, x + 28, -42), INK, LW);
+      ctx.beginPath();
+      ctx.arc(x, F.cylY, 17, 0, Math.PI * 2);
+      fillLine(ctx, metal(ctx, BRASS, x - 17, F.cylY - 17, x + 17, F.cylY + 17), INK, 3);
+      ctx.beginPath();
+      ctx.arc(x, F.cylY, 8, 0, Math.PI * 2);
+      fillLine(ctx, metal(ctx, LIGHT, x - 8, F.cylY - 8, x + 8, F.cylY + 8), INK, 2.5);
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        rivet(ctx, x + Math.cos(a) * 13, F.cylY + Math.sin(a) * 13, 1.8, shade(BRASS, -0.3));
+      }
+      // The steam chest on top and the cylinder cock under it.
+      rr(ctx, x - 20, -110, 40, 14, 4);
+      fillLine(ctx, metal(ctx, IRON, x - 20, -110, x + 20, -96), INK, 2.5);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(x + s * 8, -42);
+      ctx.lineTo(x + s * 12, -36);
+      ctx.stroke();
+    }
+    const { y: cy, r } = F.smoke;
+    ctx.beginPath();
+    ctx.arc(0, cy, r, 0, Math.PI * 2);
+    fillLine(ctx, radial(ctx, -30, cy - 30, 10, r + 10, [[0, shade(STEEL, 0.45)], [0.6, STEEL], [1, shade(STEEL, -0.55)]]), INK, LW);
+    // Handrail round its top.
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(0, cy, r + 8, Math.PI * 1.08, Math.PI * 1.92);
+    ctx.stroke();
+    ctx.strokeStyle = rgba(BRASS);
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, cy, r - 14, 0, Math.PI * 2);
+    fillLine(ctx, radial(ctx, -24, cy - 24, 6, r, [[0, shade(IRON, 0.55)], [1, IRON]]), INK, 3.5);
+    for (let k = 0; k < 18; k++) {
+      const a = (k / 18) * Math.PI * 2;
+      rivet(ctx, Math.cos(a) * (r - 6), cy + Math.sin(a) * (r - 6), 2.8, LIGHT);
+    }
     for (let k = 0; k < 6; k++) {
       const a = (k / 6) * Math.PI * 2 + 0.26;
       ctx.save();
-      ctx.translate(Math.cos(a) * 70, -180 + Math.sin(a) * 70);
+      ctx.translate(Math.cos(a) * (r - 18), cy + Math.sin(a) * (r - 18));
       ctx.rotate(a);
       rr(ctx, -10, -5, 20, 10, 3);
       fillLine(ctx, metal(ctx, BRASS, -10, -5, 10, 5), INK, 2);
       ctx.restore();
     }
-    // The mouth: a furnace grille with teeth, set low in the door.
+    // The mouth: a furnace grille with steel fangs, low in the door.
+    const my = F.mouth.y;
     ctx.beginPath();
-    ctx.moveTo(-54, -150);
-    ctx.lineTo(54, -150);
-    ctx.lineTo(42, -112);
-    ctx.lineTo(-42, -112);
+    ctx.moveTo(-52, my - 20);
+    ctx.lineTo(52, my - 20);
+    ctx.lineTo(40, my + 16);
+    ctx.lineTo(-40, my + 16);
     ctx.closePath();
-    fillLine(ctx, radial(ctx, 0, -130, 4, 60, [[0, hex('#fff0a0')], [0.45, hex('#ff8a20')], [1, hex('#90180a')]]), INK, 3.5);
+    fillLine(ctx, radial(ctx, 0, my, 4, 60, [[0, hex('#fff0a0')], [0.45, hex('#ff8a20')], [1, hex('#90180a')]]), INK, 3.5);
     for (let k = -3; k <= 3; k++) {
       ctx.strokeStyle = INK;
       ctx.lineWidth = 7;
       ctx.beginPath();
-      ctx.moveTo(k * 15, -150);
-      ctx.lineTo(k * 12, -112);
+      ctx.moveTo(k * 14.5, my - 20);
+      ctx.lineTo(k * 11.5, my + 16);
       ctx.stroke();
       ctx.strokeStyle = rgba(LIGHT);
       ctx.lineWidth = 3;
       ctx.stroke();
     }
-    // Steel fangs over the mouth.
     for (let k = 0; k < 6; k++) {
-      const x = -45 + k * 18;
+      const x = -44 + k * 17.6;
       ctx.beginPath();
-      ctx.moveTo(x - 7, -152);
-      ctx.lineTo(x + 7, -152);
-      ctx.lineTo(x, -138);
+      ctx.moveTo(x - 7, my - 22);
+      ctx.lineTo(x + 7, my - 22);
+      ctx.lineTo(x, my - 8);
       ctx.closePath();
-      fillLine(ctx, metal(ctx, LIGHT, x - 7, -152, x + 7, -138, 1.3), INK, 2);
+      fillLine(ctx, metal(ctx, LIGHT, x - 7, my - 22, x + 7, my - 8, 1.3), INK, 2);
     }
-    // Marker lamp sockets (the eyes) under a brow plate.
-    for (const e of LO.eyesF) {
+    // The nose: a brass dart across the door's middle.
+    rr(ctx, -26, cy - 4, 52, 9, 4);
+    fillLine(ctx, metal(ctx, BRASS, -26, cy - 4, 26, cy + 5), INK, 2.5);
+    ctx.beginPath();
+    ctx.arc(0, cy, 8, 0, Math.PI * 2);
+    fillLine(ctx, metal(ctx, LIGHT, -8, cy - 8, 8, cy + 8), INK, 2.5);
+    // Marker lamps for eyes, under angry crimson brows.
+    for (const e of F.eyes) {
       const s = Math.sign(e.x);
-      lensF(ctx, e.x, e.y, 13, RED);
+      lensF(ctx, e.x, e.y, 12, RED);
       ctx.beginPath();
-      ctx.moveTo(e.x - s * 28, e.y - 10);
-      ctx.lineTo(e.x + s * 26, e.y - 30);
-      ctx.lineTo(e.x + s * 30, e.y - 18);
+      ctx.moveTo(e.x - s * 28, e.y - 8);
+      ctx.lineTo(e.x + s * 24, e.y - 28);
+      ctx.lineTo(e.x + s * 28, e.y - 16);
       ctx.lineTo(e.x - s * 24, e.y + 2);
       ctx.closePath();
-      fillLine(ctx, metal(ctx, CRIMSON, e.x - 30, e.y - 30, e.x + 30, e.y + 2), INK, 3);
+      fillLine(ctx, metal(ctx, CRIMSON, e.x - 28, e.y - 28, e.x + 28, e.y + 2), INK, 3);
     }
-    // The headlight on top.
-    lensF(ctx, LO.lampF.x, LO.lampF.y, 22, LAMP);
-    rr(ctx, -30, LO.lampF.y + 24, 60, 10, 4);
-    fillLine(ctx, metal(ctx, STEEL, -30, LO.lampF.y + 24, 30, LO.lampF.y + 34), INK, 2.5);
+    // The headlight on top, on its bracket.
+    rr(ctx, -26, F.lamp.y + 16, 52, 12, 4);
+    fillLine(ctx, metal(ctx, STEEL, -26, F.lamp.y + 16, 26, F.lamp.y + 28), INK, 2.5);
+    rr(ctx, -27, F.lamp.y - 24, 54, 44, 12);
+    fillLine(ctx, metal(ctx, STEEL, -27, F.lamp.y - 24, 27, F.lamp.y + 20), INK, LW);
+    lensF(ctx, F.lamp.x, F.lamp.y - 2, 15, LAMP);
+    rr(ctx, -18, F.lamp.y - 30, 36, 8, 3);
+    fillLine(ctx, metal(ctx, CRIMSON, -18, F.lamp.y - 30, 18, F.lamp.y - 22), INK, 2);
   });
-  // The cowcatcher from the front: a wide V of bars.
+  // The cowcatcher from the front: a wide V of bars on the buffer beam.
   at(add, 'plowF', -160, -112, 160, 6, (ctx) => {
     rr(ctx, -150, -108, 300, 22, 6);
     fillLine(ctx, metal(ctx, CRIMSON, -150, -108, 150, -86), INK, LW);
@@ -675,30 +815,28 @@ export function locomotorParts() {
       fillLine(ctx, metal(ctx, LIGHT, s * 138 - 12, -109, s * 138 + 12, -85), INK, 3);
     }
     ctx.beginPath();
-    ctx.moveTo(-140, -88);
-    ctx.lineTo(140, -88);
-    ctx.lineTo(150, -2);
+    // (Narrower than the beam, so the wheels and their rods show either side.)
+    ctx.moveTo(-100, -88);
+    ctx.lineTo(100, -88);
+    ctx.lineTo(112, -2);
     ctx.lineTo(0, 4);
-    ctx.lineTo(-150, -2);
+    ctx.lineTo(-112, -2);
     ctx.closePath();
-    fillLine(ctx, metal(ctx, IRON, -150, -88, 150, 4), INK, LW);
+    fillLine(ctx, metal(ctx, IRON, -112, -88, 112, 4), INK, LW);
     ctx.save();
     ctx.clip();
-    for (let k = -6; k <= 6; k++) {
-      const xTop = k * 22;
-      const xBot = k * 25;
+    for (let k = -4; k <= 4; k++) {
       ctx.strokeStyle = INK;
       ctx.lineWidth = 10;
       ctx.beginPath();
-      ctx.moveTo(xTop, -88);
-      ctx.lineTo(xBot, 4);
+      ctx.moveTo(k * 23, -88);
+      ctx.lineTo(k * 26.5, 4);
       ctx.stroke();
       ctx.strokeStyle = rgba(k % 2 ? LIGHT : RED);
       ctx.lineWidth = 4.5;
       ctx.stroke();
     }
-    // The V's ridge down the middle, lit.
-    ctx.fillStyle = lgrad(ctx, -150, 0, 150, 0, [[0, [0, 0, 0], 0.4], [0.5, [255, 255, 255], 0.2], [1, [0, 0, 0], 0.4]]);
+    ctx.fillStyle = lgrad(ctx, -112, 0, 112, 0, [[0, [0, 0, 0], 0.4], [0.5, [255, 255, 255], 0.2], [1, [0, 0, 0], 0.4]]);
     ctx.fillRect(-160, -90, 320, 100);
     ctx.restore();
     ctx.strokeStyle = rgba(LIGHT);
@@ -707,100 +845,212 @@ export function locomotorParts() {
     ctx.moveTo(0, -86);
     ctx.lineTo(0, 2);
     ctx.stroke();
+    // Ramming spikes along its foot.
+    for (const x of [-84, -40, 40, 84]) {
+      ctx.beginPath();
+      ctx.moveTo(x - 9, -4);
+      ctx.lineTo(x + 9, -4);
+      ctx.lineTo(x, 12);
+      ctx.closePath();
+      fillLine(ctx, metal(ctx, LIGHT, x - 9, -4, x + 9, 12, 1.3), INK, 2.5);
+    }
   });
   // The furnace mouth's glow (white, tinted).
-  at(add, 'mouthF', -70, -170, 70, -92, (ctx) => {
-    glow(ctx, 0, -130, 66, [255, 255, 255], 0.7);
+  at(add, 'mouthF', -70, F.mouth.y - 40, 70, F.mouth.y + 36, (ctx) => {
+    glow(ctx, 0, F.mouth.y, 66, [255, 255, 255], 0.7);
     ctx.beginPath();
-    ctx.moveTo(-50, -148);
-    ctx.lineTo(50, -148);
-    ctx.lineTo(40, -114);
-    ctx.lineTo(-40, -114);
+    ctx.moveTo(-48, F.mouth.y - 18);
+    ctx.lineTo(48, F.mouth.y - 18);
+    ctx.lineTo(38, F.mouth.y + 14);
+    ctx.lineTo(-38, F.mouth.y + 14);
     ctx.closePath();
     ctx.fillStyle = 'rgba(255,255,255,0.6)';
     ctx.fill();
   });
+  // The coupling rod's end beside a wheel, seen end-on (front and back): a polished block on its crank pin.
+  add('rodF', 26, 34, 0.5, 0.5, (ctx, w, h) => {
+    rr(ctx, 5, 3, w - 10, h - 6, 5);
+    fillLine(ctx, polished(ctx, 3, h - 3), INK, 3);
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, 6, 0, Math.PI * 2);
+    fillLine(ctx, metal(ctx, LIGHT, w / 2 - 6, h / 2 - 6, w / 2 + 6, h / 2 + 6), INK, 2);
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, 2.5, 0, Math.PI * 2);
+    fillLine(ctx, rgba(CRIMSON), INK, 1);
+  });
 
   // ---- Back view (charging up, away from us) -----------------------------------------------------------------
-  at(add, 'backB', -156, -306, 156, -24, (ctx) => {
-    // Wheels' tyres either side and the rear buffer beam.
-    for (const s of [-1, 1]) {
-      rr(ctx, s * LO.wheelFX - 13, -88, 26, 84, 8);
-      fillLine(ctx, lgrad(ctx, s * LO.wheelFX - 13, 0, s * LO.wheelFX + 13, 0, [[0, hex('#5a6380')], [1, hex('#11131e')]]), INK, 3.5);
+  // Seen from behind and a little above: the cab's back wall nearest, its roof, and beyond it the boiler running
+  // away up the screen with its domes, the whistle and, far off at the front, the stack.
+  const B = LO.back;
+  at(add, 'boilB', -100, -300, 100, -226, (ctx) => {
+    rr(ctx, -84, -296, 168, 70, 22);
+    fillLine(ctx, lgrad(ctx, -84, 0, 84, 0, [[0, shade(STEEL, -0.55)], [0.3, shade(STEEL, 0.35)], [0.45, shade(STEEL, 0.5)], [0.7, STEEL], [1, shade(STEEL, -0.6)]]), INK, LW);
+    for (const y of [-252, -276]) {
+      const k = (y + 296) / 70;
+      ctx.beginPath();
+      ctx.ellipse(0, y, 83, 5 + k * 6, 0, 0, Math.PI);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 7;
+      ctx.stroke();
+      ctx.strokeStyle = rgba(shade(LIGHT, -0.1));
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
     }
-    // The cab's back wall.
-    rr(ctx, -132, -286, 264, 190, 10);
-    fillLine(ctx, metal(ctx, CRIMSON, -132, -286, 132, -96), INK, LW);
-    ctx.save();
-    rr(ctx, -132, -286, 264, 190, 10);
-    ctx.clip();
-    ctx.fillStyle = lgrad(ctx, 0, -286, 0, -96, [[0, [255, 255, 255], 0.22], [0.3, [255, 255, 255], 0], [1, [40, 0, 0], 0.45]]);
-    ctx.fillRect(-140, -290, 280, 200);
-    ctx.restore();
-    // Roof.
+    for (const s of [-1, 1]) rivets(ctx, s * 54, -290, s * 58, -236, 4, 2, LIGHT);
+  });
+  // The domes on the boiler (brass, then steel, nearer the cab).
+  at(add, 'domesB', -50, -310, 50, -244, (ctx) => {
+    for (const [y, r, c] of [[B.domes[0]!, 20, BRASS], [B.domes[1]!, 17, STEEL]] as const) {
+      ctx.beginPath();
+      ctx.moveTo(-r - 6, y);
+      ctx.quadraticCurveTo(-r, y - r * 1.5, 0, y - r * 1.5);
+      ctx.quadraticCurveTo(r, y - r * 1.5, r + 6, y);
+      ctx.quadraticCurveTo(0, y + 6, -r - 6, y);
+      ctx.closePath();
+      fillLine(ctx, metal(ctx, c, -r, y - r * 1.5, r, y), INK, 3.5);
+      ctx.fillStyle = 'rgba(255,255,255,0.3)';
+      ellipse(ctx, -r * 0.4, y - r * 0.9, r * 0.35, r * 0.2, -0.4);
+      ctx.fill();
+    }
+  });
+  // A drive wheel's tyre from behind is the front's; the cab's back wall, its roof, the coal bunker, the rear
+  // buffer beam with its buffers, the hook and the brake hoses.
+  at(add, 'backB', -160, -254, 160, -20, (ctx) => {
+    // The roof, seen from above behind: its top surface curving away, a vent hatch, the reversing lamp's housing.
     ctx.beginPath();
-    ctx.moveTo(-150, -282);
-    ctx.quadraticCurveTo(0, -312, 150, -282);
-    ctx.lineTo(150, -272);
-    ctx.lineTo(-150, -272);
+    ctx.moveTo(-152, -210);
+    ctx.quadraticCurveTo(0, -252, 152, -210);
+    ctx.lineTo(152, -200);
+    ctx.lineTo(-152, -200);
     ctx.closePath();
-    fillLine(ctx, metal(ctx, STEEL, -150, -306, 150, -272), INK, LW);
-    // Windows (glass is a glow) and the coal bunker with its heap.
-    for (const wv of LO.winB) {
-      rr(ctx, wv.x - 30, wv.y - 22, 60, 44, 8);
-      fillLine(ctx, radial(ctx, wv.x, wv.y, 2, 40, [[0, hex('#ffd890')], [0.6, hex('#e0602a')], [1, hex('#601010')]]), INK, 3.5);
+    fillLine(ctx, lgrad(ctx, 0, -246, 0, -200, [[0, shade(STEEL, 0.5)], [0.6, STEEL], [1, shade(STEEL, -0.4)]]), INK, LW);
+    rr(ctx, -64, -232, 34, 12, 3);
+    fillLine(ctx, metal(ctx, IRON, -64, -232, -30, -220), INK, 2.5);
+    rr(ctx, 32, -230, 26, 10, 3);
+    fillLine(ctx, metal(ctx, IRON, 32, -230, 58, -220), INK, 2.5);
+    // The back wall.
+    rr(ctx, -136, -204, 272, 108, 8);
+    fillLine(ctx, metal(ctx, CRIMSON, -136, -204, 136, -96), INK, LW);
+    ctx.save();
+    rr(ctx, -136, -204, 272, 108, 8);
+    ctx.clip();
+    ctx.fillStyle = lgrad(ctx, 0, -204, 0, -96, [[0, [255, 255, 255], 0.22], [0.3, [255, 255, 255], 0], [1, [40, 0, 0], 0.45]]);
+    ctx.fillRect(-140, -210, 280, 120);
+    ctx.restore();
+    rivets(ctx, -128, -196, 128, -196, 13, 2.4, LIGHT);
+    seam(ctx, -130, -150, 130, -150);
+    for (const wv of B.win) {
+      rr(ctx, wv.x - 26, wv.y - 20, 52, 40, 8);
+      fillLine(ctx, radial(ctx, wv.x, wv.y, 2, 36, [[0, hex('#ffd890')], [0.6, hex('#e0602a')], [1, hex('#601010')]]), INK, 3.5);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(wv.x - 26, wv.y);
+      ctx.lineTo(wv.x + 26, wv.y);
+      ctx.stroke();
+      // A sun visor over it.
+      ctx.beginPath();
+      ctx.moveTo(wv.x - 32, wv.y - 22);
+      ctx.lineTo(wv.x + 32, wv.y - 22);
+      ctx.lineTo(wv.x + 26, wv.y - 30);
+      ctx.lineTo(wv.x - 26, wv.y - 30);
+      ctx.closePath();
+      fillLine(ctx, metal(ctx, STEEL, wv.x - 32, wv.y - 30, wv.x + 32, wv.y - 22), INK, 2.5);
     }
-    rr(ctx, -110, -196, 220, 92, 8);
-    fillLine(ctx, metal(ctx, STEEL, -110, -196, 110, -104), INK, LW);
+    // Grab rails either side.
+    for (const s of [-1, 1]) {
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(s * 124, -190);
+      ctx.lineTo(s * 124, -112);
+      ctx.stroke();
+      ctx.strokeStyle = rgba(BRASS);
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+    // The coal bunker and its heap, embers glowing in it.
+    rr(ctx, -106, -148, 212, 52, 8);
+    fillLine(ctx, metal(ctx, STEEL, -106, -148, 106, -96), INK, LW);
     ctx.beginPath();
-    ctx.moveTo(-96, -180);
-    ctx.quadraticCurveTo(-60, -206, -20, -190);
-    ctx.quadraticCurveTo(10, -212, 50, -192);
-    ctx.quadraticCurveTo(80, -204, 96, -180);
-    ctx.lineTo(96, -150);
-    ctx.lineTo(-96, -150);
+    ctx.moveTo(-96, -136);
+    ctx.quadraticCurveTo(-60, -162, -20, -146);
+    ctx.quadraticCurveTo(10, -168, 50, -148);
+    ctx.quadraticCurveTo(80, -160, 96, -136);
+    ctx.lineTo(96, -122);
+    ctx.lineTo(-96, -122);
     ctx.closePath();
     fillLine(ctx, '#151520', INK, 3);
-    ctx.fillStyle = 'rgba(255,140,60,0.8)';
-    for (const [x, y] of [[-60, -186], [-30, -180], [12, -194], [40, -182], [70, -186], [-6, -172], [28, -168]] as const) {
+    ctx.fillStyle = 'rgba(255,140,60,0.85)';
+    for (const [x, y] of [[-62, -142], [-34, -136], [8, -152], [38, -140], [70, -142], [-8, -130], [26, -128], [-80, -130]] as const) {
       ctx.beginPath();
       ctx.arc(x, y, 3, 0, Math.PI * 2);
       ctx.fill();
     }
-    seam(ctx, -104, -150, 104, -150);
-    rivets(ctx, -96, -120, 96, -120, 9, 2.6, LIGHT);
-    // Ladder.
-    for (const x of [-16, 16]) {
+    for (const x of [-14, 14]) {
       ctx.strokeStyle = INK;
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(x, -146);
-      ctx.lineTo(x, -100);
+      ctx.moveTo(x, -122);
+      ctx.lineTo(x, -98);
       ctx.stroke();
     }
-    for (let y = -140; y < -100; y += 10) {
+    for (let y = -118; y < -98; y += 8) {
       ctx.beginPath();
-      ctx.moveTo(-16, y);
-      ctx.lineTo(16, y);
+      ctx.moveTo(-14, y);
+      ctx.lineTo(14, y);
       ctx.stroke();
     }
-    // Rear buffer beam, tail lamps, coupler.
-    rr(ctx, -150, -104, 300, 26, 6);
-    fillLine(ctx, metal(ctx, IRON, -150, -104, 150, -78), INK, LW);
-    hazard(ctx, -70, -98, 140, 12);
-    for (const t of LO.tailB) lensF(ctx, t.x, t.y, 10, RED);
-    rr(ctx, -14, -80, 28, 22, 5);
-    fillLine(ctx, metal(ctx, LIGHT, -14, -80, 14, -58), INK, 3);
+    rivets(ctx, -96, -104, 96, -104, 9, 2.4, LIGHT);
+    // The rear buffer beam: hazard stripes, two sprung buffers, the coupling hook, brake hoses hanging.
+    rr(ctx, -152, -100, 304, 28, 6);
+    fillLine(ctx, metal(ctx, IRON, -152, -100, 152, -72), INK, LW);
+    hazard(ctx, -56, -94, 112, 14);
+    for (const s of [-1, 1]) {
+      rr(ctx, s * 84 - 8, -92, 16, 14, 3);
+      fillLine(ctx, metal(ctx, STEEL, s * 84 - 8, -92, s * 84 + 8, -78), INK, 2.5);
+      ctx.beginPath();
+      ctx.arc(s * 84, -85, 14, 0, Math.PI * 2);
+      fillLine(ctx, radial(ctx, s * 84 - 4, -89, 1, 15, [[0, hex('#ffffff')], [0.4, LIGHT], [1, hex('#5f6884')]]), INK, 3);
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(s * 34, -74);
+      ctx.bezierCurveTo(s * 38, -54, s * 50, -50, s * 46, -34);
+      ctx.stroke();
+      ctx.strokeStyle = rgba(s < 0 ? CRIMSON : hex('#3a72c8'));
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+    rr(ctx, -13, -76, 26, 20, 5);
+    fillLine(ctx, metal(ctx, LIGHT, -13, -76, 13, -56), INK, 3);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(0, -50, 8, Math.PI * 1.1, Math.PI * 0.2, true);
+    ctx.stroke();
+    ctx.strokeStyle = rgba(LIGHT);
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    for (const t of B.tail) lensF(ctx, t.x, t.y, 9, RED);
+    // The reversing lamp on the roof's edge.
+    rr(ctx, B.lamp.x - 16, B.lamp.y - 12, 32, 22, 6);
+    fillLine(ctx, metal(ctx, STEEL, B.lamp.x - 16, B.lamp.y - 12, B.lamp.x + 16, B.lamp.y + 10), INK, 3);
+    lensF(ctx, B.lamp.x, B.lamp.y, 7, LAMP);
   });
   // The cab windows' and the coal's glow (white, tinted).
-  at(add, 'glowB', -90, -270, 90, -150, (ctx) => {
-    for (const wv of LO.winB) {
-      glow(ctx, wv.x, wv.y, 38, [255, 255, 255], 0.55);
+  at(add, 'glowB', -90, -210, 90, -110, (ctx) => {
+    for (const wv of B.win) {
+      glow(ctx, wv.x, wv.y, 36, [255, 255, 255], 0.55);
       ctx.fillStyle = 'rgba(255,255,255,0.75)';
-      rr(ctx, wv.x - 26, wv.y - 18, 52, 36, 6);
+      rr(ctx, wv.x - 22, wv.y - 16, 44, 32, 6);
       ctx.fill();
     }
-    glow(ctx, 0, -180, 70, [255, 255, 255], 0.35);
+    glow(ctx, 0, B.coal.y, 64, [255, 255, 255], 0.35);
   });
 
   void DARK;

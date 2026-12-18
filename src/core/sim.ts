@@ -78,7 +78,7 @@ export function coopScale(w: World): void {
 
 /** Every enemy is gone: robots and (if any) the boss. */
 export function enemiesCleared(w: World): boolean {
-  return robotsAlive(w) === 0 && (!w.boss || w.boss.dead);
+  return robotsAlive(w) === 0 && (!w.boss || (w.boss.dead && !!w.boss.looted));
 }
 
 /**

@@ -302,35 +302,47 @@ Each is drawn as its own animated machine of many parts **(owner: "bosses are th
 "The screen" below is 34 tiles across (choice: the width a 1280x720 window shows).
 
 - **Gearhead (10)**: a giant yellow walker. Lined up with you (up to 10 tiles), it aims its grapple for 0.75 s with a
-  laser sight down the lane, then throws a claw on a chain (9 tiles; it stops at walls, bricks and bombs). Caught, you
-  are reeled in, and it stomps a circle about 2 cells round itself (0.85 s warning, 1.5x its damage, knockback)
+  laser sight down the lane and its whole path boxed in bold with chevrons **(owner, 2026-12-19: a clearer warning)**,
+  then throws a claw on a chain, 9 tiles, through every wall **(owner, 2026-12-19)**; it catches you up to 1.4 off its
+  middle line **(owner: a little bigger)**. Caught, you are reeled in, through walls if you hid behind one
+  **(owner, 2026-12-19)**, and it stomps a circle about 2 cells round itself (0.85 s warning, 1.5x its damage, knockback)
   **(owner)**. Hook every 6 s, 3.5 s enraged **(owner: shorter enraged)**. It keeps summoning walkers. Yellow walkers
   hook from level 11 **(owner: past level 10)**.
 - **Hauler (20)**: no bolts **(owner)**. Every 3 s two walls fall, one on you and one on a random free cell within 2
   of you; enraged three **(owner)** (choice: a 1.1 s warning, as its crates fell before). It always comes straight at
   you **(owner)**. It keeps its charge **(owner)**: lined up within 14 tiles, every 6 s (4 enraged).
-- **Warp Weaver (30)**: 20 s after the fight starts, and every 20 s after (12 enraged), with you within 70% of the
+- **Warp Weaver (30)**: 8 s after the fight starts, and every 8 s after (5 enraged) **(owner, 2026-12-19: much
+  sooner; it was 20 s)**, with you within 70% of the
   screen, it marks the four cells it will land on (you on one of them) for 2 s, then warps there; whoever is still on
   them takes twice its shots' damage **(owner)**. It then releases a nova of 20 bolts through every wall, steel included:
   its ring expands 70% of the screen, then comes back and folds into its ring wherever it has gone **(owner)**; faster
-  enraged. Choice: the bolts don't hurt in their first two tiles (the landing blow already hit whoever stayed). It
-  keeps its orb ring and tile strikes.
-- **Flicker (40)**: no orbs or stomps **(owner)**. One bolt at you every 2 s (1.5 enraged) while you're within half the
-  screen; walls stop the bolts and they stick in them **(owner)**. Hit by a blast it flickers out of existence for 2 s
-  (invulnerable; lingering fire doesn't set it off) **(owner)**. Every 15 s it calls its stuck bolts home (through walls)
-  and heals 5% of its HP, once a call, not per bolt **(owner)**. Choice: bolts on their way home hurt you too, and a
-  flame on a stuck bolt burns it away, so you can deny the heal.
+  enraged. Choice: the bolts don't hurt in their first two tiles (the landing blow already hit whoever stayed). Its
+  ring of 13 orbs every 3 s, 2 enraged **(owner, 2026-12-19: sooner)**; its tile strikes are gone **(owner)**. Its
+  hunters, once only enraged, come at all times, every 12 s, 8 enraged: enraged it only casts faster **(owner,
+  2026-12-19)**.
+- **Flicker (40)**: no orbs or stomps **(owner)**. One bolt at you every 1.5 s (1 s enraged) while you're within half
+  the screen **(owner, 2026-12-19)**; the bolts fly through walls within 2 cells of it **(owner, 2026-12-19)**; walls
+  further off stop them and they stick in them **(owner)**. Hit by a blast it flickers out of existence for 2 s
+  (invulnerable; lingering fire doesn't set it off) **(owner)**, and goes on attacking meanwhile **(owner, 2026-12-19:
+  no cheesing it)**. Every 15 s it calls its stuck bolts home (through walls) and heals 0.5% of its HP for every bolt
+  that comes back **(owner, 2026-12-19)**. Choice: bolts on their way home hurt you too, and a flame on a stuck bolt
+  burns it away, so you can deny the heal.
 - **Prism (50)**: no shards **(owner)**. A laser line through you every 3 s **(owner)** (both lines enraged; it keeps
   its cross beam). Come within 3 cells of it and it builds its cage **(owner)**: four pillars at the corners of a square
-  as tall as the floor (the level's height less a row at the top and the bottom) round you and it, lasers between them
-  after a 1.6 s warning, so you can't leave without being burnt. When it dies the lasers go out; the pillars stay.
-- **Leviathan (60)**: three times the HP **(owner)**. Always charging, every 2 s (1.6 enraged), at half its old
-  speed (5.5 tiles/s, 6.5 enraged) **(owner)**, until it hits a wall. It carries you on its horns; it only hurts you
-  if it smashes you into a wall: twice a charge's damage (choice: only if your lane hits the wall; a wall in its other
-  lane stops it without hurting you) **(owner)**. Each charge ends at a wall, where it is stunned for 2 s and takes
-  three times the damage **(owner)**. Bricks it rams break (choice).
+  as tall as the floor (the level's height less a row at the top and the bottom), one cell narrower than that **(owner,
+  2026-12-19)**, round you and it, lasers between them after a 1.6 s warning, so you can't leave without being burnt.
+  Every wall inside, bricks and steel, goes as it rises (and so do the laser level's beams through it) **(owner,
+  2026-12-19: fair to dodge)**. Lit, it lasts 15 s, then goes, pillars and all, and it can't build another for 5 s
+  **(owner, 2026-12-19)**. When it dies the lasers go out; the pillars stay.
+- **Leviathan (60)**: three times the HP **(owner)**. Always charging, every 2 s (1.6 enraged), at 9.6 tiles/s (11.4
+  enraged; owner, 2026-12-19: 75% faster), through every wall to the end of its lane **(owner, 2026-12-19)**. It
+  carries you on its horns; it only hurts you if it smashes you into a wall: twice a charge's damage **(owner)**. Only
+  with you on its horns does it stop at a wall, the first one in front of you **(owner, 2026-12-19)**, and then it is
+  stunned for 2 s and takes three times the damage **(owner)**; choice: a charge that catches nobody ends at the end of
+  its lane with no stun. A brick you are smashed into breaks (choice).
 - **Meteor Caller (70)**: no stomp **(owner)**. Two meteors every 2 s, one on you and one within 2 of you, three
-  enraged **(owner)**; every meteor kills outright **(owner)**. Every 10 s it stops the small ones for a volley of five
+  enraged **(owner)**; every meteor kills outright **(owner)** and throws you back as far as an asteroid its size does
+  on that level, a wall shielding you **(owner, 2026-12-19)**. Every 10 s it stops the small ones for a volley of five
   2x2 meteors near you; every 30 s for five 3x3 ones; both at once when they meet; the small ones come back 2 s
   after the last has landed **(owner)**.
 - **Locomotor (80)**: on waking it lays three more tracks, two near the top and one near the bottom with a row
@@ -344,6 +356,79 @@ Each is drawn as its own animated machine of many parts **(owner: "bosses are th
   remote: once armed (0.8 s) they go off the moment you step into their blast lines (shown in red), otherwise after
   5 s **(owner)**. Every 3 s (2 enraged) it makes a bomb and kicks it at you **(owner)**. Enraged, its bombs leave fire
   that burns you (2.5 s, a third of a blast's damage a tick) **(owner)**.
+
+### Every boss's death (owner, 2026-12-19)
+
+"Way more spectacular. Lights, micro explosions, big explosions, lasers, chains etc... at least 3 seconds... only drop
+the scraps at the end." A boss takes 4 s to die (`BOSS_DEATH`): it thrashes and strobes white as lights flicker over
+it, small blasts pop all over it quicker and quicker, beams of light break out of its heart, more and longer as it
+goes, and arcs chain over it, in its own colours; three big blasts (1.15, 2.05, 2.85 s) each set off a chain of blasts
+racing out of it; in the last 1.15 s its rig plays its own collapse; at 3.85 s the final blast (a white flash, shock
+rings) takes the rig, and at 4 s its scraps and special drop. The portal can't open before. The boss track ends with it
+and the level's music comes back **(owner)**.
+
+### Eleven to fifteen (owner, 2026-12-18)
+
+None keeps a move from the old shared toolkit **(owner: "remove all its abilities")**. Each is drawn from four sides
+like the first ten.
+
+- **Hydra Array (110)**: three bots in one, their heads on cables, never coming off until it enrages **(owner)**.
+  - The orange charger head shoots out along its lanes when lined up (a charge's rules: warned, then out to the end of
+    its path and straight back), hurting on the way out and on the way back **(owner)**. Choice: once each way, every
+    6 s, up to 13 tiles.
+  - The red head lasers three lines, the middle one through you and the others two lines either side (a line of space
+    between), one after another 0.5 s apart **(owner)** (choice: every 4.5 s, a 0.95 s warning).
+  - The yellow head hooks you every so often (choice: 7 s) **(owner)**. Caught, the Hydra lifts a leg, holds it a
+    second, and stomps **(owner)**: a wave rolls out one ring of cells at a time, each ring warned from the start and
+    going off 0.2 s after the one before, out over the whole screen, so you have to get right away **(owner)**. Choice:
+    the first three rings hit 2.5x its damage, the rest 1.5x, and a wave hurts you once.
+  - Enraged, it splits into its three bots, giant yellow (the hook and stomp), red (the lasers) and orange (the charge)
+    ones, sharing the HP it has left, each far more aggressive **(owner)** (choice: their moves come 2 to 3 times as
+    often). The fight ends when the last is down.
+- **Nano Hive (120)**: 4x4, gigantic and extremely slow (0.35 tiles/s) **(owner)**.
+  - Four pillars on its corners must each be destroyed before it can be hurt **(owner)**; each has 14% of its HP (choice).
+  - A pillar down shows a tesla coil that strikes you from afar **(owner)**: a plus of cells round you, 0.9 s warned, a coil
+    every 3.4 s each (choice), so more coils mean more strikes.
+  - Flames on its middle before then are absorbed: it heals 2% and lets out three random bots **(owner)** (choice: at
+    most once every 2.5 s).
+  - Its attack: five arms along five lines at you, razor blades on their tips running like a charge, slower
+    **(owner)** (choice: 7 tiles/s, 16 tiles, every 5.5 s), hurting you once. They tear the floor into trenches for 2 s;
+    a cadet in a trench is stuck until it closes **(owner)**. Choice: the blades shred bricks and set off bombs.
+  - Enraged, everything comes more often **(owner)** (choice: 65% of the cooldowns).
+- **Solar Tyrant (130)**:
+  - Its nova is eight beams in eight directions, as bomb flames, warned for 1 s, leaving burning fire behind **(owner)**
+    (choice: every 4.5 s, 3.2 enraged; 14 tiles; steel stops a beam, a brick stops it burnt).
+  - Every 5 to 10 s (4 to 7 enraged) it lights up and marks everything it can see; 3 s later every cadet still in its
+    sight dies, and only steel hides you; no fire is left **(owner)**. Choice: it holds still while it burns.
+  - Its two stars **(owner)**: blue (bombs hurt it) for 8 s, yellow (bombs heal it as much as they would hurt) for 6 s
+    (choice).
+- **Void Reaper (140)**:
+  - Every 8 s it teleports by you, raises its scythe for a second and swings it round: every cadet within 2 cells dies
+    **(owner)**.
+  - Every 30 s it hops about near you five times, a black bomb wherever it lands: a normal fuse, a blast that reaches
+    without end, and its flames kill outright **(owner)**.
+  - At half HP it appears behind you and "kills" you: the spirit realm **(owner)**:
+    - every wall is gone, steel too, and every robot;
+    - a broken cursed portal's horde of void bots comes after you (40, one every 0.25 s);
+    - kill them all and you are back where you were. It is stunned for 3 s, at exactly half its HP **(owner)**.
+
+    The second time it enrages **(owner)**, read as when it would die, it does it again; win that and it dies (choice).
+- **Omega Prime (150)**: 4x4, far bigger than the rest **(owner)**.
+  - It can't be hurt until its wrists, knees and head are destroyed **(owner)**; each has 12% of its HP (choice). They move
+    with the way it faces.
+  - Lasers from its hands, straight at you at any angle, on a short cooldown **(owner)** (choice: 2.4 s, alternating
+    hands).
+  - Now and then (choice: every 14 s) a stomp whose shockwave rolls over the whole screen; only steel hides you
+    **(owner)**.
+  - It walks in heavy steps, and under a foot when it lands you die **(owner)** (choice: the feet's row, warned 0.35 s
+    ahead).
+  - A wrist gone: that arm reaches out to grab you, pulls you in and stomps you dead after a short warning **(owner)**
+    (choice: 0.7 s, every 6 s).
+  - Both knees gone: a second pair of lower legs, much faster (a step every 0.55 s, from 1.6 s), stomping after you
+    **(owner)**.
+  - Its head gone: nuclear missiles that fall slowly, like asteroids (3 s), killing every cadet within 5 cells **(owner)**
+    (choice: every 8 s).
+  - Enraged, everything comes faster **(owner)** (choice: 70% of the cooldowns).
 - Summons bring one more robot than before (cap 14 alive) **(owner: slightly more)**, and summoned robots outlive their
   boss **(owner)**: they have to be cleared before the portal opens. If robots remain when the boss dies the game says
   "BOSS DOWN! CLEAR THE REMAINING BOTS", and picking up the special says to clear them instead of to find the portal
@@ -387,7 +472,8 @@ Each is drawn as its own animated machine of many parts **(owner: "bosses are th
   which blasts don't hurt it **(owner: bombs already ticking must not finish it off)**.
 - The new win condition is killing all of them **(owner)**: the last one drops a rare permanent upgrade (flame range,
   speed or bomb capacity, any upgrade if those are maxed) **(owner)**, and picking it up wins the level **(owner)**.
-  It does not use up the level's own hidden upgrade. On a boss level, a special still lying around is taken too.
+  It does not use up the level's own hidden upgrade. On a boss level, a special still lying around is taken too; and
+  every scrap still lying about, anywhere in the level, is banked with it **(owner, 2026-12-19: no losing them)**.
 
 ## Gear Shop
 

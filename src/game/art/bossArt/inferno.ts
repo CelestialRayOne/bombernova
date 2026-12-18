@@ -14,6 +14,23 @@ const SOOT: RGB = hex('#2a2c3a');
 export const IC_LEG = { thigh: 80, shin: 80 } as const;
 /** The tracks' wheel row and capsule, shared with the rig (part-local px from the tracks' centre). */
 export const IC_TRACK = { w: 300, h: 64, r: 30 } as const;
+/** A track unit seen end on (front and back views): its size, and the belt's run the rig draws the cleats on. */
+export const IC_TRACK_END = { w: 84, h: 104, belt0: 26, belt1: 100 } as const;
+const TF = IC_TRACK_END;
+
+/** A painter, then the same darkened (the far side's parts in profile). */
+function dark(paint: (ctx: C2D, w: number, h: number) => void, k = 0.4): (ctx: C2D, w: number, h: number) => void {
+  return (ctx, w, h) => {
+    ctx.save();
+    paint(ctx, w, h);
+    ctx.restore();
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.fillStyle = `rgba(10,10,22,${k})`;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  };
+}
 
 function hazard(ctx: C2D, x: number, y: number, w: number, h: number): void {
   stripes(ctx, x, y, w, h, IC_GOLD, hex('#1a1a26'), 10);
@@ -92,6 +109,8 @@ export function infernoParts() {
     fillLine(ctx, metal(ctx, shade(IC_IRON, 0.1), 0, cy - T.h / 2 - 6, 0, cy - T.h / 2 + 6), INK, 3);
     hazard(ctx, cx - 60, cy - T.h / 2 - 4, 120, 8);
   });
+  // The far track, peeking out behind the chassis in profile.
+  add('tracks_d', T.w + 20, T.h + 16, 0.5, 0.92, dark(out[out.length - 1]!.paint, 0.45));
   add('wheel', 40, 40, 0.5, 0.5, (ctx, w, h) => {
     gear(ctx, w / 2, h / 2, 17, 10, hex('#7a7f98'), 4, 2.5);
     ctx.fillStyle = rgba(IC_GOLD);
@@ -483,6 +502,193 @@ export function infernoParts() {
     ctx.closePath();
     fillLine(ctx, metal(ctx, IC_IRON, 0, 0, w, h), INK, 2);
   });
+
+  // ---- Head-on and from behind.
+  // A track unit seen end on: the belt wrapping over its idler (the rig runs the cleats over it), a mud guard with a
+  // lamp socket on top, the frame's side plates. Pivot: its bottom middle.
+  add('trackF', TF.w, TF.h, 0.5, 1, (ctx, w, h) => {
+    const cx = w / 2;
+    // The side plates of the frame, either side of the belt.
+    rr(ctx, 2, 18, w - 4, h - 26, 12);
+    fillLine(ctx, metal(ctx, IC_IRON, 2, 18, w, h), INK, LW);
+    // The belt over the idler: dark rubber, lit down its middle like a drum.
+    rr(ctx, 10, 14, w - 20, h - 16, 14);
+    fillLine(ctx, lgrad(ctx, 10, 0, w - 10, 0, [[0, hex('#0c0c12')], [0.45, hex('#3a3c48')], [0.6, hex('#2a2c38')], [1, hex('#0a0a10')]]), INK, 3);
+    // The mud guard over it, hazard striped, the lamp's socket.
+    rr(ctx, 0, 4, w, 18, 6);
+    fillLine(ctx, metal(ctx, shade(IC_IRON, 0.1), 0, 4, w * 0.6, 22), INK, 3);
+    hazard(ctx, 6, 8, w - 12, 7);
+    ctx.beginPath();
+    ctx.arc(cx, 13, 7, 0, Math.PI * 2);
+    fillLine(ctx, '#15151c', INK, 2.5);
+    rivets(ctx, 6, h - 14, 6, 30, 3, 2.4, STEEL);
+    rivets(ctx, w - 6, h - 14, w - 6, 30, 3, 2.4, STEEL);
+  });
+  // The armoured front of the hull, between the tracks: a dozer plate with the headlight sockets, a grille breathing
+  // the core's heat, hazard bands, the deck's lip on top. Pivot: its bottom middle.
+  add('hullF', 236, 124, 0.5, 1, (ctx, w, h) => {
+    const cx = w / 2;
+    // The deck seen over the plate's top edge.
+    rr(ctx, 6, 2, w - 12, 22, 8);
+    fillLine(ctx, metal(ctx, shade(IC_IRON, -0.15), 6, 2, w, 24), INK, 3);
+    hazard(ctx, 20, 8, w - 40, 8);
+    // The plate: a wedge, wide at the top.
+    ctx.beginPath();
+    ctx.moveTo(4, 20);
+    ctx.lineTo(w - 4, 20);
+    ctx.lineTo(w - 22, h - 4);
+    ctx.lineTo(22, h - 4);
+    ctx.closePath();
+    fillLine(ctx, metal(ctx, IC_IRON, 4, 20, cx, h), INK, LW);
+    ctx.save();
+    ctx.clip();
+    scorch(ctx, 4, 20, w - 8, h - 24, 31);
+    ctx.restore();
+    seam(ctx, 16, 44, w - 16, 44);
+    // Headlight sockets (the light is the rig's).
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(cx + s * 58, 66, 15, 0, Math.PI * 2);
+      fillLine(ctx, metal(ctx, DARK, cx + s * 58 - 15, 51, cx + s * 58 + 15, 81), INK, 3);
+      ctx.beginPath();
+      ctx.arc(cx + s * 58, 66, 10, 0, Math.PI * 2);
+      fillLine(ctx, radial(ctx, cx + s * 58 - 3, 63, 0, 11, [[0, [255, 255, 240]], [0.5, [255, 230, 160]], [1, [180, 120, 60]]]), INK, 2);
+    }
+    // The heat grille in the middle.
+    vents(ctx, cx - 36, 52, 72, 40, 5);
+    rivets(ctx, cx - 44, 102, cx + 44, 102, 6, 2.8, STEEL);
+    hazard(ctx, 30, h - 18, w - 60, 9);
+  });
+  // The back of the hull: the engine block, a big radiator glowing with heat, tail lamp sockets, a tow hitch.
+  add('hullB', 236, 130, 0.5, 1, (ctx, w, h) => {
+    const cx = w / 2;
+    rr(ctx, 6, 2, w - 12, 22, 8);
+    fillLine(ctx, metal(ctx, shade(IC_IRON, -0.15), 6, 2, w, 24), INK, 3);
+    ctx.beginPath();
+    ctx.moveTo(6, 18);
+    ctx.lineTo(w - 6, 18);
+    ctx.lineTo(w - 14, h - 6);
+    ctx.lineTo(14, h - 6);
+    ctx.closePath();
+    fillLine(ctx, metal(ctx, IC_IRON, 6, 18, cx, h), INK, LW);
+    ctx.save();
+    ctx.clip();
+    scorch(ctx, 6, 18, w - 12, h - 24, 33);
+    ctx.restore();
+    // The radiator: a deep frame of glowing slats.
+    rr(ctx, cx - 58, 30, 116, 58, 8);
+    fillLine(ctx, metal(ctx, DARK, cx - 58, 30, cx, 88), INK, 3.5);
+    rr(ctx, cx - 50, 36, 100, 46, 5);
+    fillLine(ctx, radial(ctx, cx, 60, 6, 60, [[0, hex('#ffb060')], [0.5, hex('#c0401a')], [1, hex('#3a0c08')]]), INK, 2);
+    for (let x = cx - 44; x <= cx + 44; x += 11) {
+      rr(ctx, x - 3, 38, 6, 42, 2);
+      fillLine(ctx, lgrad(ctx, x - 3, 0, x + 3, 0, [[0, shade(SOOT, 0.4)], [1, SOOT]]), INK, 1.5);
+    }
+    // Tail lamp sockets, exhaust ports, the hitch.
+    for (const s of [-1, 1]) {
+      rr(ctx, cx + s * 78 - 11, 34, 22, 30, 5);
+      fillLine(ctx, metal(ctx, DARK, cx + s * 78 - 11, 34, cx + s * 78 + 11, 64), INK, 3);
+      rr(ctx, cx + s * 78 - 7, 38, 14, 22, 3);
+      fillLine(ctx, radial(ctx, cx + s * 78, 46, 0, 14, [[0, [255, 200, 200]], [0.5, [230, 40, 40]], [1, [90, 10, 14]]]), INK, 1.5);
+      ellipse(ctx, cx + s * 74, 82, 9, 6);
+      fillLine(ctx, radial(ctx, cx + s * 74, 82, 0, 9, [[0, hex('#ff8a3a')], [0.5, hex('#30100a')], [1, hex('#08080c')]]), INK, 2.5);
+    }
+    rr(ctx, cx - 14, 92, 28, 16, 4);
+    fillLine(ctx, metal(ctx, STEEL, cx - 14, 92, cx + 14, 108), INK, 3);
+    ctx.beginPath();
+    ctx.arc(cx, 112, 8, 0, Math.PI * 2);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    ctx.strokeStyle = rgba(STEEL);
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    hazard(ctx, 24, h - 20, w - 48, 9);
+    rivets(ctx, 20, 26, w - 20, 26, 9, 2.6, STEEL);
+  });
+  // The conveyor's end, seen end on: a trough on a bracket with its roller (the bombs on it are the rig's). At the
+  // back the hopper's feed drops into it. Pivot: its middle.
+  add('chute', 64, 54, 0.5, 0.5, (ctx, w, h) => {
+    const cx = w / 2;
+    // Bracket.
+    rr(ctx, cx - 8, h / 2, 16, h / 2 - 2, 4);
+    fillLine(ctx, metal(ctx, DARK, cx - 8, h / 2, cx + 8, h), INK, 2.5);
+    // The trough (a U), its lip.
+    ctx.beginPath();
+    ctx.moveTo(4, 8);
+    ctx.lineTo(w - 4, 8);
+    ctx.lineTo(w - 10, 32);
+    ctx.quadraticCurveTo(cx, 40, 10, 32);
+    ctx.closePath();
+    fillLine(ctx, metal(ctx, IC_IRON, 4, 8, cx, 40), INK, 3);
+    ellipse(ctx, cx, 14, 24, 6);
+    fillLine(ctx, '#15151c', INK, 2);
+    ellipse(ctx, cx, 17, 18, 3.5);
+    fillLine(ctx, metal(ctx, STEEL, cx - 18, 14, cx + 18, 20), INK, 1.5);
+    hazard(ctx, 10, 24, w - 20, 6);
+  });
+  // The kicker boot head-on (its gold toe cap at us) and from behind (the heel, hot along the sole). Pivot: the ankle.
+  add('bootF', 104, 84, 0.5, 0.26, (ctx, w, h) => {
+    const cx = w / 2;
+    // Ankle collar.
+    rr(ctx, cx - 22, 4, 44, 26, 8);
+    fillLine(ctx, metal(ctx, IC_IRON, cx - 22, 4, cx + 22, 30), INK, 3);
+    // Shell.
+    ctx.beginPath();
+    ctx.moveTo(cx - 30, 22);
+    ctx.lineTo(cx + 30, 22);
+    ctx.quadraticCurveTo(cx + 50, 40, cx + 48, h - 14);
+    ctx.lineTo(cx - 48, h - 14);
+    ctx.quadraticCurveTo(cx - 50, 40, cx - 30, 22);
+    ctx.closePath();
+    fillLine(ctx, metal(ctx, IC_IRON, cx - 50, 22, cx + 10, h), INK, LW);
+    hazard(ctx, cx - 24, 28, 48, 8);
+    // The gold toe cap facing us.
+    ctx.beginPath();
+    ctx.moveTo(cx - 40, h - 14);
+    ctx.quadraticCurveTo(cx - 42, 44, cx, 42);
+    ctx.quadraticCurveTo(cx + 42, 44, cx + 40, h - 14);
+    ctx.closePath();
+    fillLine(ctx, metal(ctx, IC_GOLD, cx - 40, 42, cx + 20, h), INK, 3.5);
+    rivets(ctx, cx - 24, h - 24, cx + 24, h - 24, 3, 2.6, shade(IC_GOLD, 0.4));
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ellipse(ctx, cx - 14, 52, 10, 4, -0.3);
+    ctx.fill();
+    // The sole, glowing hot along its seam.
+    rr(ctx, cx - 50, h - 18, 100, 14, 4);
+    fillLine(ctx, metal(ctx, DARK, cx - 50, h - 18, cx, h - 4), INK, 3);
+    ctx.fillStyle = rgba(HOT, 0.9);
+    ctx.fillRect(cx - 42, h - 13, 84, 3);
+  });
+  add('bootB', 104, 84, 0.5, 0.26, (ctx, w, h) => {
+    const cx = w / 2;
+    rr(ctx, cx - 22, 4, 44, 26, 8);
+    fillLine(ctx, metal(ctx, IC_IRON, cx - 22, 4, cx + 22, 30), INK, 3);
+    ctx.beginPath();
+    ctx.moveTo(cx - 30, 22);
+    ctx.lineTo(cx + 30, 22);
+    ctx.lineTo(cx + 44, h - 14);
+    ctx.lineTo(cx - 44, h - 14);
+    ctx.closePath();
+    fillLine(ctx, metal(ctx, IC_IRON, cx - 44, 22, cx + 10, h), INK, LW);
+    // The heel: a piston down its back into a round heel plate.
+    piston(ctx, cx, 24, h - 26, 16, DARK);
+    ctx.beginPath();
+    ctx.arc(cx, h - 28, 12, 0, Math.PI * 2);
+    fillLine(ctx, radial(ctx, cx - 3, h - 31, 0, 13, [[0, shade(STEEL, 0.5)], [1, DARK]]), INK, 3);
+    rivet(ctx, cx, h - 28, 4, STEEL);
+    for (const s of [-1, 1]) rivets(ctx, cx + s * 30, 36, cx + s * 36, h - 22, 3, 2.4, STEEL);
+    rr(ctx, cx - 48, h - 18, 96, 14, 4);
+    fillLine(ctx, metal(ctx, DARK, cx - 48, h - 18, cx, h - 4), INK, 3);
+    ctx.fillStyle = rgba(HOT, 0.9);
+    ctx.fillRect(cx - 40, h - 13, 80, 3);
+    hazard(ctx, cx - 40, h - 22, 80, 4);
+  });
+  const paintOf = (k: string) => out.find((q) => q.key === `bin_${k}`)!.paint;
+  // The far side's antenna and stacks in profile, and its tubes leaning away, darker.
+  add('antenna_d', 46, 180, 0.5, 0.98, dark(paintOf('antenna'), 0.35));
+  add('stack_d', 46, 130, 0.5, 0.98, dark(paintOf('stack'), 0.35));
+  add('tube_d', 64, 92, 0.5, 0.94, dark(paintOf('tube'), 0.32));
   add('glow', 128, 128, 0.5, 0.5, softGlow);
   return out;
 }

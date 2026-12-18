@@ -2,7 +2,8 @@
 // open floor so each rule can be watched on its own.
 import { describe, expect, it } from 'vitest';
 import { damageBoss } from './boss';
-import { BRAINS, FLICKER, GEAR_HOOK, GEAR_STOMP, HAULER, INFERNO, LEVIATHAN, LOCO, locoRows, METEOR, PRISM, SLUDGE, WARP } from './bossBrains';
+import { BRAINS, FLICKER, GEAR_HOOK, GEAR_STOMP, HAULER, INFERNO, LEVIATHAN, LOCO, locoRows, METEOR, PRISM, SLUDGE, WARP, WEAVER_RING, WEAVER_SUMMON } from './bossBrains';
+import { ASTEROID_KB_SCALE, asteroidKnockDist, asteroidKnockRadius } from './hazards';
 import { bodyCells, lineUp, SCREEN_TILES } from './bossKit';
 import { breakBrick } from './bombs';
 import { defaultProgress, loadoutOf, SPECIAL_NUMBERS } from './progress';
@@ -146,6 +147,42 @@ describe('Gearhead (level 10)', () => {
     expect(stomp!.damage).toBe(Math.round(b.power * GEAR_STOMP.dmg));
   });
 
+  it('its claw\'s whole path is outlined while it aims, goes through walls, catches a cadet a little off its line and drags them through the walls', () => {
+    const { w, b } = arena(10);
+    b.awake = true;
+    b.x = 40.5;
+    b.y = 7.5;
+    // You on row 8 behind a steel wall and a brick, 1.3 off its middle line.
+    w.player.x = 33;
+    w.player.y = 8.8;
+    w.tiles[8 * w.W + 36] = Tile.Hard;
+    w.tiles[9 * w.W + 36] = Tile.Hard;
+    w.tiles[8 * w.W + 35] = Tile.Soft;
+    w.tiles[9 * w.W + 35] = Tile.Soft;
+    let outline: World['telegraphs'][number] | undefined;
+    let caught = false;
+    let stomp = false;
+    run(w, 6, (ev) => {
+      outline ??= w.telegraphs.find((t) => t.style === 'hook');
+      if (fxs(ev, 'hooked').length) caught = true;
+      stomp ||= w.telegraphs.some((t) => t.style === 'stomp');
+      return stomp;
+    }, false);
+    expect(outline, 'outlined').toBeTruthy();
+    expect(outline!.total).toBe(GEAR_HOOK.aim);
+    // Its two lanes out to its full reach, through the walls.
+    const xs = outline!.cells.map((c) => c.x);
+    expect(Math.min(...xs)).toBe(Math.floor(40.5 - 1 - GEAR_HOOK.reach));
+    expect(outline!.cells.some((c) => c.x === 36 && c.y === 8)).toBe(true);
+    expect(caught).toBe(true);
+    expect(stomp).toBe(true);
+    // Pulled in past the steel, right up to it, on open floor.
+    expect(w.player.x).toBeGreaterThan(37);
+    expect(w.tiles[Math.round(w.player.y) * w.W + Math.round(w.player.x)]).toBe(Tile.Floor);
+    expect(w.player.pulled).toBeFalsy();
+    expect(GEAR_HOOK.wide).toBeGreaterThan(1.3);
+  });
+
   it('out of line it never throws; enraged the claw comes back sooner (3.5 s, from 6)', () => {
     expect(GEAR_HOOK.cdRage).toBeLessThan(GEAR_HOOK.cd);
     const throws = (enraged: boolean) => {
@@ -232,13 +269,13 @@ describe('Hauler (level 20)', () => {
 });
 
 describe('Warp Weaver (level 30)', () => {
-  it('20 s into the fight it marks your four cells for 2 s, warps there, and hits for twice its shots', () => {
+  it('8 s into the fight it marks your four cells for 2 s, warps there, and hits for twice its shots', () => {
     const { w, b } = arena(30, 36, 8);
     b.awake = true;
     let warn = -1;
     let tg: World['telegraphs'][number] | undefined;
     let hurt = 0;
-    run(w, 23, (ev) => {
+    run(w, 12, (ev) => {
       if (fxs(ev, 'warpWarn').length) {
         warn = w.time;
         tg = w.telegraphs.find((t) => t.style === 'warp');
@@ -246,8 +283,9 @@ describe('Warp Weaver (level 30)', () => {
       for (const e of ev) if (e.e === 'playerHurt' && warn > 0 && w.time - warn > 1.9) hurt = Math.max(hurt, e.dmg);
       return warn > 0 && w.time - warn > 2.2;
     });
-    expect(warn).toBeGreaterThan(19.5);
-    expect(warn).toBeLessThan(21);
+    expect(warn).toBeGreaterThan(WARP.first - 0.5);
+    expect(warn).toBeLessThan(WARP.first + 1);
+    expect(WARP.cd).toBeLessThanOrEqual(8);
     expect(tg!.cells.length).toBe(4);
     expect(tg!.cells.some((c) => c.x === 36 && c.y === 8)).toBe(true);
     expect(tg!.total).toBe(WARP.warn);
@@ -289,6 +327,31 @@ describe('Warp Weaver (level 30)', () => {
     expect(WARP.vRage).toBeGreaterThan(WARP.v);
     expect(WARP.cdRage).toBeLessThan(WARP.cd);
   });
+
+  it('no marked-cell strikes any more; its ring of orbs every 3 s and its hunters at all times, both sooner enraged', () => {
+    for (const enraged of [false, true]) {
+      const { w, b } = arena(30, 36, 8);
+      b.awake = true;
+      b.enraged = enraged;
+      (b.mem ??= {}).warpAt = 1e9;
+      let strikes = 0;
+      let rings = 0;
+      let hunters = 0;
+      const seen = new Set<object>();
+      run(w, 13, (ev) => {
+        strikes += freshStrikes(w, seen).filter((t) => t.style === 'strike').length;
+        rings += ev.filter((e) => e.e === 'bossShot').length;
+        hunters += ev.filter((e) => e.e === 'summon').length;
+        w.robots = [];
+      });
+      expect(strikes).toBe(0);
+      expect(rings).toBeGreaterThanOrEqual(enraged ? 5 : 3);
+      expect(hunters).toBeGreaterThan(0);
+    }
+    expect(WEAVER_RING.cdRage).toBeLessThan(WEAVER_RING.cd);
+    expect(WEAVER_RING.cd).toBeLessThan(5);
+    expect(WEAVER_SUMMON.cdRage).toBeLessThan(WEAVER_SUMMON.cd);
+  });
 });
 
 function b0(level: number): BossState {
@@ -296,7 +359,7 @@ function b0(level: number): BossState {
 }
 
 describe('Flicker (level 40)', () => {
-  it('one bolt every 2 s while you\'re within half the screen, stuck where it hits a wall; none from further off', () => {
+  it('one bolt every 1.5 s (1 s enraged) while you\'re within half the screen, stuck where it hits a wall; none from further off', () => {
     const { w, b } = arena(40, 32, 3);
     b.awake = true;
     // The cadet boxed in by steel, for the bolts to stick in.
@@ -304,8 +367,8 @@ describe('Flicker (level 40)', () => {
     w.player.safeT = 1e9;
     const ev = run(w, 10.2);
     const shots = fxs(ev, 'bolt').length;
-    expect(shots).toBeGreaterThanOrEqual(4);
-    expect(shots).toBeLessThanOrEqual(6);
+    expect(shots).toBeGreaterThanOrEqual(6);
+    expect(shots).toBeLessThanOrEqual(8);
     expect(w.projectiles.filter((p) => p.stuck).length).toBeGreaterThan(0);
     for (const p of w.projectiles.filter((q) => q.stuck)) expect(w.tiles[Math.round(p.y) * w.W + Math.round(p.x)]).not.toBe(Tile.Hard);
     const far = arena(40, Math.round(b0(40).x) - 19, 8);
@@ -314,7 +377,43 @@ describe('Flicker (level 40)', () => {
     far.w.player.x = far.b.x - 15;
     expect(fxs(run(far.w, 0.5), 'bolt').length).toBe(1);
     expect(FLICKER.reach).toBe(17);
-    expect(FLICKER.everyRage).toBe(1.5);
+    expect(FLICKER.every).toBe(1.5);
+    expect(FLICKER.everyRage).toBe(1);
+  });
+
+  it('its bolts fly through walls within 2 cells of it, and stick in the first one past that', () => {
+    const { w, b } = arena(40, 26, 8);
+    b.awake = true;
+    b.x = 40.5;
+    b.y = 7.5;
+    // Steel 2 cells out from its body (column 38), and more steel further on (35).
+    for (let y = 1; y < w.H - 1; y++) {
+      w.tiles[y * w.W + 38] = Tile.Hard;
+      w.tiles[y * w.W + 35] = Tile.Hard;
+    }
+    const xs: number[] = [];
+    run(w, 4, () => {
+      for (const p of w.projectiles) if (p.stuck) xs.push(p.x);
+      b.x = 40.5;
+      b.y = 7.5;
+    });
+    expect(xs.length).toBeGreaterThan(0);
+    // Through the near wall, stopped by the far one.
+    for (const x of xs) {
+      expect(x).toBeLessThan(38);
+      expect(x).toBeGreaterThan(35);
+    }
+  });
+
+  it('flickered out it can\'t be hurt but keeps throwing its bolts (no cheesing it)', () => {
+    const { w, b } = arena(40, 32, 8);
+    b.awake = true;
+    run(w, 0.5);
+    damageBoss(w, 10);
+    expect(b.visible).toBe(false);
+    const ev = run(w, FLICKER.out - 0.1);
+    expect(b.visible).toBe(false);
+    expect(fxs(ev, 'bolt').length).toBeGreaterThanOrEqual(1);
   });
 
   it('hurt by a blast it flickers out for 2 s, so one hit at a time; lingering fire does not set it off', () => {
@@ -335,7 +434,7 @@ describe('Flicker (level 40)', () => {
     expect(hp - b.hp).toBe(30);
   });
 
-  it('every 15 s it calls its stuck bolts home and heals 5% of its HP once; a flame burns a stuck bolt away', () => {
+  it('every 15 s it calls its stuck bolts home and heals 0.5% of its HP for each one; a flame burns a stuck bolt away', () => {
     const { w, b } = arena(40, 30, 8);
     b.awake = true;
     b.hp = Math.round(b.maxHp / 2);
@@ -350,8 +449,9 @@ describe('Flicker (level 40)', () => {
     const before = b.hp;
     const ev = run(w, FLICKER.call + 3);
     expect(fxs(ev, 'recall').length).toBe(1);
-    expect(fxs(ev, 'heal').length).toBe(1);
-    expect(b.hp - before).toBe(Math.round(b.maxHp * FLICKER.heal));
+    expect(fxs(ev, 'heal').length).toBe(2);
+    expect(b.hp - before).toBe(2 * Math.round(b.maxHp * FLICKER.heal));
+    expect(FLICKER.heal).toBe(0.005);
     expect(w.projectiles.some((p) => p.back || p.stuck)).toBe(false);
   });
 });
@@ -371,7 +471,7 @@ describe('Prism (level 50)', () => {
     }
   });
 
-  it('come within 3 cells and it builds its cage: four pillars, the level\'s height square; its lasers burn; dark when it dies', () => {
+  it('come within 3 cells and it builds its cage: four pillars, the level\'s height, one narrower; its lasers burn; dark when it dies', () => {
     const { w, b } = arena(50);
     b.awake = true;
     w.player.x = Math.round(b.x) - 3;
@@ -380,7 +480,7 @@ describe('Prism (level 50)', () => {
     const c = b.cage!;
     expect(c).toBeTruthy();
     expect([c.y0, c.y1]).toEqual([1, w.H - 2]);
-    expect(c.x1 - c.x0).toBe(w.H - 3);
+    expect(c.x1 - c.x0).toBe(w.H - 4);
     for (const [x, y] of [[c.x0, c.y0], [c.x1, c.y0], [c.x0, c.y1], [c.x1, c.y1]] as const) expect([Tile.Hard, Tile.Emitter]).toContain(w.tiles[y * w.W + x]);
     expect(w.player.x).toBeGreaterThan(c.x0);
     expect(w.player.x).toBeLessThan(c.x1);
@@ -404,19 +504,54 @@ describe('Prism (level 50)', () => {
   });
 });
 
+describe('Prism\'s cage, timed (owner, 2026-12-18)', () => {
+  it('every wall inside it goes; it lasts 15 s once lit, then goes, pillars and all; 5 s later it can build another', () => {
+    const { w, b } = arena(50);
+    b.awake = true;
+    w.player.x = Math.round(b.x) - 3;
+    w.player.y = Math.round(b.y);
+    // Bricks and steel all over.
+    for (let y = 2; y < w.H - 2; y += 2) for (let x = 20; x < w.W - 2; x += 3) if (Math.abs(x - w.player.x) + Math.abs(y - w.player.y) > 1) w.tiles[y * w.W + x] = (x + y) % 2 ? Tile.Soft : Tile.Hard;
+    run(w, 0.1);
+    const c = b.cage!;
+    expect(c).toBeTruthy();
+    for (let y = c.y0 + 1; y < c.y1; y++) for (let x = c.x0 + 1; x < c.x1; x++) expect(w.tiles[y * w.W + x], `${x},${y}`).toBe(Tile.Floor);
+    run(w, PRISM.build + PRISM.life - 0.3);
+    expect(b.cage).toBeTruthy();
+    expect(w.hazards.beams.length).toBe(4);
+    const ev = run(w, 0.5);
+    expect(fxs(ev, 'cageEnd').length).toBe(1);
+    expect(b.cage).toBeUndefined();
+    expect(w.hazards.beams.length).toBe(0);
+    for (const [x, y] of [[c.x0, c.y0], [c.x1, c.y0], [c.x0, c.y1], [c.x1, c.y1]] as const) expect(w.tiles[y * w.W + x]).toBe(Tile.Floor);
+    // Resting: you're still beside it, no new cage until 5 s are up.
+    w.player.x = Math.round(b.x) - 2;
+    w.player.y = Math.round(b.y);
+    run(w, PRISM.rest - 0.5);
+    expect(b.cage).toBeUndefined();
+    w.player.x = Math.round(b.x) - 2;
+    w.player.y = Math.round(b.y);
+    run(w, 1);
+    expect(b.cage).toBeTruthy();
+  });
+});
+
 describe('Leviathan (level 60)', () => {
   it('three times the HP; charging every 2 s; three times the damage while stunned after hitting a wall', () => {
     const lv60 = b0(60);
     expect(lv60.maxHp).toBeGreaterThan(b0(50).maxHp * 2.5);
     const { w, b } = arena(60);
+    b.x = 40.5;
+    b.y = 7.5;
     b.awake = true;
-    w.player.x = Math.round(b.x - 0.5) - 6;
-    w.player.y = Math.round(b.y - 0.5) - 4;
+    w.player.x = 35;
+    w.player.y = 8;
+    w.tiles[8 * w.W + 28] = Tile.Hard;
     let stun = false;
     run(w, 12, () => {
       stun ||= b.action === 'stun';
       return stun;
-    });
+    }, false);
     expect(stun).toBe(true);
     const hp = b.hp;
     damageBoss(w, 10);
@@ -452,7 +587,7 @@ describe('Leviathan (level 60)', () => {
     expect(w.player.x).toBeCloseTo(28.5 + 0.4, 2);
   });
 
-  it('a wall only in its other lane stops it, and you, not pinned, take nothing', () => {
+  it('it charges through every wall; a wall only in its other lane doesn\'t stop it, and you, not pinned, take nothing', () => {
     const { w, b } = arena(60);
     b.x = 40.5;
     b.y = 7.5;
@@ -463,24 +598,74 @@ describe('Leviathan (level 60)', () => {
     w.tiles[7 * w.W + 28] = Tile.Hard;
     w.player.hp = w.player.maxHp = 10000;
     let hurt = 0;
-    for (let t = 0; t < 6 && b.action !== 'stun'; t += STEP) {
+    let stun = false;
+    let minX = b.x;
+    for (let t = 0; t < 6; t += STEP) {
       step(w, NO_INPUT);
       for (const e of w.events) if (e.e === 'playerHurt') hurt += e.dmg;
       w.events.length = 0;
+      stun ||= b.action === 'stun';
+      minX = Math.min(minX, b.x);
     }
-    expect(b.action).toBe('stun');
+    expect(stun).toBe(false);
     expect(hurt).toBe(0);
-    expect(b.x).toBeCloseTo(28.5 + 1, 2);
+    expect(minX).toBeLessThan(28);
   });
 
-  it('it charges at half its old speed (11)', () => {
-    expect(LEVIATHAN.speed).toBe(5.5);
+  it('with nobody caught it runs its lane to the end over steel and bricks, and isn\'t stunned', () => {
+    const { w, b } = arena(60);
+    b.x = 40.5;
+    b.y = 7.5;
+    b.awake = true;
+    w.player.x = 20;
+    w.player.y = 3;
+    for (let y = 1; y < w.H - 1; y++) {
+      w.tiles[y * w.W + 37] = Tile.Hard;
+      w.tiles[y * w.W + 33] = Tile.Soft;
+    }
+    // Aimed left along its rows, at nobody.
+    (b.mem ??= {}).dash = 1e9;
+    b.action = 'dashAim';
+    b.dashDir = 3;
+    b.dashSpeed = LEVIATHAN.speed;
+    b.timer = 0;
+    b.mem.perp = 7.5;
+    b.mem.walls = 0;
+    b.mem.far = 99;
+    let stun = false;
+    run(w, 4, () => {
+      stun ||= b.action === 'stun';
+    });
+    expect(stun).toBe(false);
+    expect(b.x).toBeLessThan(33);
+  });
+
+  it('it charges 75% faster than its first redesign (5.5 tiles/s)', () => {
+    expect(LEVIATHAN.speed).toBeCloseTo(5.5 * 1.75, 6);
     expect(LEVIATHAN.speedRage).toBeGreaterThan(LEVIATHAN.speed);
     expect(LEVIATHAN.cdRage).toBeLessThan(LEVIATHAN.cd);
   });
 });
 
 describe('Meteor Caller (level 70)', () => {
+  it('its meteors throw you back as far as an asteroid their size does, and a wall shields you', () => {
+    const { w, b } = arena(70, 34, 8);
+    b.awake = true;
+    run(w, 0.1);
+    const small = w.telegraphs.find((t) => t.style === 'meteor' && t.cells.length === 1)!;
+    expect(small.kbRadius).toBeCloseTo(asteroidKnockRadius(70), 6);
+    expect(small.kbDist).toBeCloseTo(asteroidKnockDist(70), 6);
+    expect(small.kbWalls).toBe(true);
+    (b.mem ??= {}).next2 = w.time;
+    let big: World['telegraphs'][number] | undefined;
+    run(w, 1, () => {
+      big ??= w.telegraphs.find((t) => t.style === 'meteor' && t.cells.length === 4);
+      return !!big;
+    });
+    expect(big!.kbRadius).toBeCloseTo(asteroidKnockRadius(70) * ASTEROID_KB_SCALE[1]!, 6);
+    expect(big!.kbDist).toBeCloseTo(asteroidKnockDist(70) + 1.2, 6);
+  });
+
   it('every 2 s two meteors (one on you, one within 2), three enraged; they kill outright; no stomp', () => {
     const { w, b } = arena(70, 34, 8);
     b.awake = true;

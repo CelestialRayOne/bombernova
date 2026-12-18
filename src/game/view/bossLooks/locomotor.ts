@@ -1,21 +1,30 @@
-// Locomotor's rig: a war-locomotive seen from the side, the front or the back as it rolls (turning through a squash).
-// Its drive wheels turn with its speed and work real rods: the coupling rod rides the crank pins, the main rod drives a
-// crosshead and piston in and out of the cylinder, and the stack chuffs in time with them. As the fight starts and it
-// lays its tracks, and as it aims each charge, its whistle shrieks; aiming, its wheels spin in place throwing sparks,
-// steam blasts from the cylinder cocks and the headlight flashes. Charging: smoke streaming back, motion lines,
-// sparks off the wheels. Enraged: the furnace roars white-hot, black smoke and embers.
+// Locomotor's rig: a war-locomotive with three drawn views (owner, 2026-12-18: four sides, turning at once the way a
+// cadet does): its side (mirrored for the left), its front (the smokebox's grinning face, the boiler running back to
+// the cab) and its back (the cab's back wall, its roof, the boiler and stack beyond). Its drive wheels turn with its
+// speed and work real rods: side-on the coupling rod rides the crank pins and the main rod drives a crosshead and
+// piston in and out of the cylinder; end-on the rods' ends rise and fall beside the tyres, a quarter turn apart, as a
+// real engine's do. The stack chuffs in time with them. As the fight starts and it lays its tracks, and as it aims
+// each charge, its whistle shrieks; aiming, its wheels spin in place throwing sparks, steam blasts from the cylinder
+// cocks and the headlight flashes. Charging: smoke streaming back, motion lines, sparks off the wheels. Enraged: the
+// furnace roars white-hot, black smoke and embers.
 import Phaser from 'phaser';
-import { DX, DY } from '../../../core/types';
+import { DX, DY, type Dir } from '../../../core/types';
 import type { BossState, World } from '../../../core/world';
 import { LO } from '../../art/bossArt/locomotor';
-import { BossLook, type Box, clamp01, FOOT_Y, type Img, lerp, smooth, T } from './look';
+import { BossLook, type Box, clamp01, FOOT_Y, type Img, lerp, smooth, type View } from './look';
 
-type View = 'side' | 'front' | 'back';
 const MID = 1;
+const F = LO.front;
+const B = LO.back;
+/** The stack's crown, above its foot (at scale 1). */
+const STACK_H = LO.stack.y - LO.stackTop;
+
+interface Pt {
+  x: number;
+  y: number;
+}
 
 export class LocomotorLook extends BossLook {
-  private turner!: Box;
-  private views!: Record<View, Box>;
   private bodies!: Record<View, Box>;
   // Side.
   private wheels: Img[] = [];
@@ -32,24 +41,24 @@ export class LocomotorLook extends BossLook {
   private eyeS!: Img;
   // Front.
   private stackF!: Img;
+  private whistleF!: Img;
+  private tyresF: Img[] = [];
+  private rodsF: Img[] = [];
+  private rodGF!: Phaser.GameObjects.Graphics;
   private mouthF!: Img;
   private eyesF: Img[] = [];
   private flareF!: Img;
-  private beamF!: Img;
+  private haloF!: Img;
   // Back.
   private stackB!: Img;
+  private whistleB!: Img;
+  private tyresB: Img[] = [];
+  private rodsB: Img[] = [];
+  private rodGB!: Phaser.GameObjects.Graphics;
   private glowB!: Img;
   private tails: Img[] = [];
+  private lampB!: Img;
 
-  private view: View = 'side';
-  private face = 1;
-  private squash = 1;
-  /** Seconds before it may turn again (no flickering between views). */
-  private viewLock = 0;
-  private lastX = 0;
-  private lastY = 0;
-  private vx = 0;
-  private vy = 0;
   private theta = 0;
   private spin = 0;
   private chuff = 0;
@@ -63,17 +72,10 @@ export class LocomotorLook extends BossLook {
   private hornSeen = false;
 
   protected build(): void {
-    this.turner = this.box();
-    const side = this.box(this.turner);
-    const front = this.box(this.turner);
-    const back = this.box(this.turner);
-    this.views = { side, front, back };
-    this.bodies = { side: this.box(side), front: this.box(front), back: this.box(back) };
+    this.bodies = { side: this.box(), front: this.box(), back: this.box() };
     this.buildSide(this.bodies.side);
     this.buildFront(this.bodies.front);
     this.buildBack(this.bodies.back);
-    front.setVisible(false);
-    back.setVisible(false);
   }
 
   /** An additive glow from a painted part (keeping its pivot), coloured by the rig. */
@@ -102,41 +104,65 @@ export class LocomotorLook extends BossLook {
   }
 
   private buildFront(body: Box): void {
-    this.stackF = this.part('blo_stack', body).setPosition(LO.stackF.x, LO.stackF.y + 22).setScale(0.86);
-    for (const s of [-1, 1]) this.part('blo_wheelF', body).setPosition(s * LO.wheelFX, 0);
+    // Far to near: the cab and the boiler, the whistle by the cab, the stack, the wheels and their rods, the face.
+    this.part('blo_topF', body);
+    this.whistleF = this.part('blo_whistle', body).setPosition(F.whistle.x, F.whistle.y);
+    this.stackF = this.part('blo_stack', body).setPosition(F.stack.x, F.stack.y).setScale(F.stack.s);
+    for (const s of [-1, 1]) this.tyresF.push(this.part('blo_wheelF', body).setPosition(s * LO.wheelFX, 0).setFlipX(s > 0));
+    this.rodGF = this.scene.add.graphics();
+    body.add(this.rodGF);
+    for (let k = 0; k < 2; k++) this.rodsF.push(this.part('blo_rodF', body));
     this.part('blo_faceF', body);
     this.mouthF = this.lit(body, 'blo_mouthF', 0xff8a30);
-    for (const e of LO.eyesF) this.eyesF.push(this.glow(body, 0xff5050, 0.55, 'blo_glow').setPosition(e.x, e.y));
+    for (const e of F.eyes) this.eyesF.push(this.glow(body, 0xff5050, 0.55, 'blo_glow').setPosition(e.x, e.y));
     this.part('blo_plowF', body);
-    this.beamF = this.lit(body, 'blo_beam', 0xfff2a0).setPosition(LO.lampF.x, LO.lampF.y).setRotation(Math.PI / 2).setAlpha(0);
-    this.flareF = this.glow(body, 0xfff2a0, 0.6, 'blo_flare').setPosition(LO.lampF.x, LO.lampF.y);
+    this.haloF = this.glow(body, 0xfff2a0, 1, 'blo_glow').setPosition(F.lamp.x, F.lamp.y - 2);
+    this.flareF = this.glow(body, 0xfff2a0, 0.6, 'blo_flare').setPosition(F.lamp.x, F.lamp.y - 2);
   }
 
   private buildBack(body: Box): void {
-    this.stackB = this.part('blo_stack', body).setPosition(0, -250).setScale(0.86);
+    // Far to near: the boiler beyond the roof, the stack far off at the front, the domes, the whistle, the wheels
+    // and their rods, the cab's back.
+    this.part('blo_boilB', body);
+    this.stackB = this.part('blo_stack', body).setPosition(B.stack.x, B.stack.y).setScale(B.stack.s);
+    this.part('blo_domesB', body);
+    this.whistleB = this.part('blo_whistle', body).setPosition(B.whistle.x, B.whistle.y);
+    for (const s of [-1, 1]) this.tyresB.push(this.part('blo_wheelF', body).setPosition(s * LO.wheelFX, 0).setFlipX(s > 0));
+    this.rodGB = this.scene.add.graphics();
+    body.add(this.rodGB);
+    for (let k = 0; k < 2; k++) this.rodsB.push(this.part('blo_rodF', body));
     this.part('blo_backB', body);
     this.glowB = this.lit(body, 'blo_glowB', 0xffa040);
-    for (const t of LO.tailB) this.tails.push(this.glow(body, 0xff3030, 0.45, 'blo_glow').setPosition(t.x, t.y));
+    for (const t of B.tail) this.tails.push(this.glow(body, 0xff3030, 0.45, 'blo_glow').setPosition(t.x, t.y));
+    this.lampB = this.glow(body, 0xfff2a0, 0.3, 'blo_flare').setPosition(B.lamp.x, B.lamp.y);
   }
 
-  /** A point in the current view's body, in the root's space. */
-  private toRoot(x: number, y: number): { x: number; y: number } {
-    const body = this.bodies[this.view];
+  /** Charging, and braking at the end of a charge, it keeps facing along its lane. */
+  protected override forcedFacing(b: BossState, w: World): Dir | null {
+    const f = super.forcedFacing(b, w);
+    if (f !== null) return f;
+    if (b.action === 'cast' && this.afterDash && b.dashDir !== null) return b.dashDir;
+    return null;
+  }
+
+  /** A point in the shown view's body, in the root's space. */
+  private toRoot(x: number, y: number): Pt {
+    const body = this.bodies[this.faceView];
     const c = Math.cos(body.rotation);
     const s = Math.sin(body.rotation);
-    return { x: this.turner.scaleX * (body.x + x * c - y * s), y: this.turner.scaleY * (body.y + x * s + y * c) };
+    const X = x * body.scaleX;
+    const Y = y * body.scaleY;
+    return { x: body.x + X * c - Y * s, y: body.y + X * s + Y * c };
   }
 
   protected pose(b: BossState, w: World, time: number): void {
     const dt = this.dt;
-    const p = w.players.filter((q) => !q.dead).sort((a, c) => Math.hypot(a.x - b.x, a.y - b.y) - Math.hypot(c.x - b.x, c.y - b.y))[0] ?? w.player;
-    if (dt > 0) {
-      this.vx = lerp(this.vx, (this.root.x - this.lastX) / dt, Math.min(1, dt * 12));
-      this.vy = lerp(this.vy, (this.root.y - this.lastY) / dt, Math.min(1, dt * 12));
-    }
-    if (Math.hypot(this.root.x - this.lastX, this.root.y - this.lastY) > T * 3) this.vx = this.vy = 0;
-    this.lastX = this.root.x;
-    this.lastY = this.root.y;
+    const view = this.faceView;
+    const flip = this.faceFlip;
+    const side = view === 'side';
+    if (this.turned) for (const v of ['side', 'front', 'back'] as const) this.bodies[v].setVisible(v === view);
+    const vx = this.vel.x;
+    const vy = this.vel.y;
     const aiming = b.action === 'dashAim';
     const dashing = b.action === 'dash';
     if (this.began(b, 'dash')) this.afterDash = true;
@@ -147,91 +173,73 @@ export class LocomotorLook extends BossLook {
     const aimK = aiming ? clamp01(1 - b.timer / aimTotal) : dashing ? 1 : 0;
     const inA = this.inAction(time);
 
-    // --- Which way it shows.
-    let hx: number;
-    let hy: number;
-    const speed = Math.hypot(this.vx, this.vy);
-    if (aiming || dashing || braking) {
-      hx = DX[dir]!;
-      hy = DY[dir]!;
-    } else if (speed > 35) {
-      hx = this.vx;
-      hy = this.vy;
-    } else {
-      hx = (p.x - b.x) * 1.4;
-      hy = p.y - b.y;
-    }
-    let goal: View = this.view;
-    let goalFace = this.face;
-    const vert = this.view !== 'side';
-    if (Math.abs(hy) > Math.abs(hx) * (vert ? 0.8 : 1.3) && Math.abs(hy) > 1e-3) goal = hy > 0 ? 'front' : 'back';
-    else if (Math.abs(hx) > 1e-3) {
-      goal = 'side';
-      goalFace = hx > 0 ? 1 : -1;
-    }
-    if (b.dead) goal = this.view;
-    this.viewLock = Math.max(0, this.viewLock - dt);
-    if (this.viewLock > 0 && !aiming && !dashing) {
-      goal = this.view;
-      goalFace = this.face;
-    }
-    const rate = aiming || dashing ? 12 : 7;
-    if (goal !== this.view || (goal === 'side' && goalFace !== this.face)) {
-      this.squash -= dt * rate;
-      if (this.squash <= 0) {
-        this.squash = 0;
-        this.view = goal;
-        this.face = goalFace;
-        this.viewLock = 0.5;
-        for (const v of ['side', 'front', 'back'] as const) this.views[v].setVisible(v === goal);
-      }
-    } else this.squash = Math.min(1, this.squash + dt * rate);
-    const sq = lerp(0.06, 1, smooth(this.squash));
-    this.turner.setScale((this.view === 'side' ? this.face : 1) * sq, 1 + (1 - sq) * 0.04);
-
-    // --- The wheels: rolling with its speed, spinning in place as it aims, locked and sliding as it brakes.
-    const along = this.view === 'side' ? this.vx * this.face : this.view === 'front' ? this.vy : -this.vy;
+    // --- The wheels: rolling with its speed along the way it faces, spinning in place as it aims, locked and
+    // sliding as it brakes.
+    const along = side ? vx * flip : view === 'front' ? vy : -vy;
     const spinGoal = b.dead ? 0 : aiming ? 600 + aimK * 1600 : 0;
     this.spin = lerp(this.spin, spinGoal, Math.min(1, dt * 4));
     const roll = braking && inA < 0.35 ? along * 0.1 : along + this.spin;
     this.theta += (roll / LO.wheelR) * dt;
     const th = this.theta;
-    this.wheels.forEach((wh) => wh.setRotation(th));
-    this.lead.setRotation(th * (LO.wheelR / LO.lead.r));
-    const pinX = (x: number) => x + Math.cos(th) * LO.crank;
-    const pinY = LO.wheelY + Math.sin(th) * LO.crank;
-    this.coupler.setPosition(pinX(LO.wheels[MID]!), pinY);
-    const pm = { x: pinX(LO.wheels[MID]!), y: pinY };
-    const dy = pm.y - LO.guideY;
-    const xc = pm.x + Math.sqrt(Math.max(0, LO.rod * LO.rod - dy * dy));
-    this.xhead.setPosition(xc, LO.guideY);
-    this.mainRod.setPosition(xc, LO.guideY).setRotation(Math.atan2(pm.y - LO.guideY, pm.x - xc));
+    if (side) {
+      this.wheels.forEach((wh) => wh.setRotation(th));
+      this.lead.setRotation(th * (LO.wheelR / LO.lead.r));
+      const pinX = (x: number) => x + Math.cos(th) * LO.crank;
+      const pinY = LO.wheelY + Math.sin(th) * LO.crank;
+      this.coupler.setPosition(pinX(LO.wheels[MID]!), pinY);
+      const pm = { x: pinX(LO.wheels[MID]!), y: pinY };
+      const dy = pm.y - LO.guideY;
+      const xc = pm.x + Math.sqrt(Math.max(0, LO.rod * LO.rod - dy * dy));
+      this.xhead.setPosition(xc, LO.guideY);
+      this.mainRod.setPosition(xc, LO.guideY).setRotation(Math.atan2(pm.y - LO.guideY, pm.x - xc));
+    } else {
+      // End-on: the tyres' treads roll by (two frames), the rods' ends rise and fall a quarter turn apart.
+      const front = view === 'front';
+      const tread = Math.floor((th * LO.wheelR) / 6) & 1 ? 'blo_wheelF2' : 'blo_wheelF';
+      for (const t of front ? this.tyresF : this.tyresB) if (t.texture.key !== tread) t.setTexture(tread);
+      const rods = front ? this.rodsF : this.rodsB;
+      const g = front ? this.rodGF : this.rodGB;
+      g.clear();
+      [-1, 1].forEach((s, k) => {
+        // Its right crank leads its left by a quarter turn (seen from behind, left and right swap).
+        const ph = th + (s * (front ? 1 : -1) > 0 ? 0 : Math.PI / 2);
+        const ry = LO.wheelY + Math.sin(ph) * LO.crank;
+        const rx = s * LO.rodX;
+        rods[k]!.setPosition(rx, ry);
+        // The main rod: from the crank pin to the crosshead behind the cylinder (front), or on under the cab (back).
+        const to = front ? { x: s * (F.cyl + 12), y: F.cylY + 10 } : { x: s * (LO.rodX - 8), y: -104 };
+        g.lineStyle(13, 0x06060f, 0.96).lineBetween(rx, ry, to.x, to.y);
+        g.lineStyle(7, 0xc9d2e6, 1).lineBetween(rx, ry, to.x, to.y);
+        g.lineStyle(2.5, 0xffffff, 0.8).lineBetween(rx - 2, ry - 2, to.x - 2, to.y - 2);
+      });
+    }
 
-    // --- The body: a rumble, a squat as it strains, a lurch forward as it brakes.
+    // --- The body: a rumble, a squat as it strains, a lurch forward as it brakes (side-on a pitch; front and back
+    // a dip and a swell towards us or away, never a turn).
     const rumble = b.dead ? 0 : aiming ? 1 + aimK * 3 : dashing ? 2.2 : 0.5;
     let pitch = Math.sin(th * 2) * 0.004 * Math.min(1, Math.abs(roll) / 100);
     let bx = (Math.random() - 0.5) * rumble;
     let by = (Math.random() - 0.5) * rumble + Math.abs(Math.sin(th * 2)) * Math.min(2, Math.abs(roll) * 0.01);
     if (aiming) {
       pitch = -0.035 * smooth(aimK * 1.4);
-      bx -= 8 * smooth(aimK);
+      if (side) bx -= 8 * smooth(aimK);
     }
     if (dashing) pitch = 0.025;
     if (braking) {
       pitch = 0.07 * Math.exp(-5 * inA) * Math.cos(inA * 14);
-      bx += 10 * Math.exp(-6 * inA);
+      if (side) bx += 10 * Math.exp(-6 * inA);
     }
     if (b.dead) {
       const k = clamp01(b.timer / 1.1);
       pitch = smooth(k) * 0.07;
       by += smooth(k) * 14;
     }
-    const body = this.bodies[this.view];
-    body.setPosition(bx, by).setRotation(this.view === 'side' ? pitch : 0);
-    if (this.view !== 'side') {
-      body.y += pitch * (this.view === 'front' ? 200 : -200);
-      const swell = 1 + (this.view === 'front' ? pitch : -pitch) * 0.8;
-      body.setScale(swell, swell);
+    const body = this.bodies[view];
+    if (side) body.setPosition(bx, by).setRotation(pitch * flip).setScale(flip, 1);
+    else {
+      // Pitching forward the front view dips at us and swells; the back view rises away.
+      const sw = 1 + (view === 'front' ? pitch : -pitch) * 0.6;
+      body.setPosition(bx, by + pitch * (view === 'front' ? 160 : -160)).setRotation(0).setScale(sw, sw);
     }
 
     // --- The furnace: a breathing glow, roaring as it strains, white-hot and fierce enraged.
@@ -244,7 +252,7 @@ export class LocomotorLook extends BossLook {
     this.mouthF.setAlpha(this.fire * flick).setTint(fireCol);
     this.glowB.setAlpha(this.fire * 0.8 * flick).setTint(fireCol);
     if ((b.enraged || aimK > 0.6) && !b.dead && Math.random() < 0.5) {
-      const at = this.view === 'side' ? this.toRoot(LO.furnace.x + (Math.random() - 0.5) * 50, LO.furnace.y) : this.view === 'front' ? this.toRoot((Math.random() - 0.5) * 80, LO.mouthF.y) : this.toRoot((Math.random() - 0.5) * 160, LO.coalB.y);
+      const at = side ? this.toRoot(LO.furnace.x + (Math.random() - 0.5) * 50, LO.furnace.y) : view === 'front' ? this.toRoot((Math.random() - 0.5) * 80, F.mouth.y) : this.toRoot((Math.random() - 0.5) * 160, B.coal.y);
       this.puff('spark', at.x, at.y, { vx: (Math.random() - 0.5) * 160, vy: -120 - Math.random() * 160, g: 400, life: 0.6, s0: 0.45, s1: 0.1, alpha: 1, add: true, tint: b.enraged ? 0xfff0c0 : 0xff9a40 });
     }
 
@@ -255,29 +263,33 @@ export class LocomotorLook extends BossLook {
     const deadFlick = b.dead && Math.random() < 0.3 ? 0.6 * (1 - clamp01(b.timer)) : 0;
     const L = Math.max(this.light, deadFlick);
     this.beam.setAlpha(L * 0.6).setScale(0.6 + L * 0.6, 0.6 + L * 0.4);
-    this.lampFlare.setAlpha(0.3 + L * 0.7).setScale(0.25 + L * 0.45);
-    this.flareF.setAlpha(0.35 + L * 0.65).setScale(0.35 + L * 0.65 + Math.sin(time * 11) * 0.03);
-    this.beamF.setAlpha(L * 0.35).setScale(0.45 + L * 0.3, 0.7 + L * 0.3);
+    this.lampFlare.setAlpha(b.dead ? L : 0.3 + L * 0.7).setScale(0.25 + L * 0.45);
+    // Head-on the headlight blazes straight at us: a flare and a wide halo instead of a beam.
+    this.flareF.setAlpha(b.dead ? L : 0.35 + L * 0.65).setScale(0.35 + L * 0.75 + Math.sin(time * 11) * 0.03).setRotation(dashing ? time * 0.6 : 0);
+    this.haloF.setAlpha(L * 0.5).setScale(0.6 + L * 1.6);
     const eye = b.dead ? 0.1 : b.enraged ? 0.75 + 0.25 * Math.sin(time * 10) : 0.5 + aimK * 0.5;
     this.eyesF.forEach((e) => e.setAlpha(eye).setScale(0.4 + eye * 0.3));
     this.eyeS.setAlpha(eye).setScale(0.3 + eye * 0.25);
-    const tail = b.dead ? 0 : aiming ? 1 : 0.5;
+    const tail = b.dead ? 0 : aiming ? (Math.floor(time * 8) % 2 ? 1 : 0.4) : dashing ? 1 : 0.5;
     this.tails.forEach((t) => t.setAlpha(tail).setScale(0.35 + tail * 0.25));
+    this.lampB.setAlpha(b.dead ? 0 : 0.3 + L * 0.4).setScale(0.18 + L * 0.2);
 
     // --- Smoke from the stack: a chuff on every quarter turn of the wheels, a stream in the charge.
-    const stackTop = this.view === 'side' ? this.toRoot(LO.stack.x, LO.stackTop + 6) : this.view === 'front' ? this.toRoot(0, LO.stackF.y + 22 - 126 * 0.86 + 6) : this.toRoot(0, -250 - 126 * 0.86 + 6);
+    const stk = side ? this.stack : view === 'front' ? this.stackF : this.stackB;
+    const s0 = side ? 1 : view === 'front' ? F.stack.s : B.stack.s;
+    const stackTop = side ? this.toRoot(LO.stack.x, LO.stackTop + 6) : view === 'front' ? this.toRoot(F.stack.x, F.stack.y - STACK_H * F.stack.s + 4) : this.toRoot(B.stack.x, B.stack.y - STACK_H * B.stack.s + 4);
     const black = b.enraged || b.dead;
     const quarter = Math.floor(th / (Math.PI / 2));
     if (quarter !== this.chuff && !dashing && !b.dead) {
       this.chuff = quarter;
       this.puff(black ? 'smoke' : 'puff', stackTop.x, stackTop.y, {
-        vx: (Math.random() - 0.5) * 40 - (this.view === 'side' ? this.face * along * 0.3 : 0), vy: -170 - Math.random() * 60, drag: 1.8,
-        life: 1.1, s0: 0.4, s1: 1.4, alpha: black ? 0.75 : 0.55, tint: black ? 0x2a2428 : 0xd0d4e0, world: true,
+        vx: (Math.random() - 0.5) * 40 - (side ? flip * along * 0.3 : 0), vy: -170 - Math.random() * 60 + (side ? 0 : view === 'front' ? -along * 0.3 : along * 0.3), drag: 1.8,
+        life: 1.1, s0: 0.4 * (0.6 + s0 * 0.4), s1: 1.4, alpha: black ? 0.75 : 0.55, tint: black ? 0x2a2428 : 0xd0d4e0, world: true,
       });
-      this.stack.setScale(1.04, 0.97);
+      stk.setScale(s0 * 1.05, s0 * 0.96);
     }
-    this.stack.scaleX = lerp(this.stack.scaleX, 1, Math.min(1, dt * 10));
-    this.stack.scaleY = lerp(this.stack.scaleY, 1, Math.min(1, dt * 10));
+    stk.scaleX = lerp(stk.scaleX, s0, Math.min(1, dt * 10));
+    stk.scaleY = lerp(stk.scaleY, s0, Math.min(1, dt * 10));
     this.smokeT -= dt;
     if (this.smokeT <= 0 && !(b.dead && b.timer > 0.9)) {
       this.smokeT = dashing ? 0.025 : b.enraged ? 0.08 : aiming ? 0.06 : b.dead ? 0.05 : 0.5;
@@ -294,8 +306,8 @@ export class LocomotorLook extends BossLook {
     if (b.enraged && !b.dead) {
       // Flames licking out of the stack.
       for (let k = 0; k < 2; k++) {
-        this.puff('puff', stackTop.x + (Math.random() - 0.5) * 30, stackTop.y, {
-          vx: (Math.random() - 0.5) * 60, vy: -260 - Math.random() * 120, drag: 2, life: 0.32, s0: 0.55, s1: 0.15, alpha: 0.9,
+        this.puff('puff', stackTop.x + (Math.random() - 0.5) * 30 * s0, stackTop.y, {
+          vx: (Math.random() - 0.5) * 60, vy: -260 - Math.random() * 120, drag: 2, life: 0.32, s0: 0.55 * s0, s1: 0.15, alpha: 0.9,
           tint: Math.random() < 0.5 ? 0xff6a18 : 0xffc040, add: true,
         });
       }
@@ -310,9 +322,10 @@ export class LocomotorLook extends BossLook {
     if (!laying) this.hornSeen = false;
     this.horn = Math.max(0, this.horn - dt);
     const shriek = !b.dead && (aiming || this.horn > 0 || (braking && inA < 0.25));
-    this.whistle.setScale(shriek ? 1 + Math.sin(time * 80) * 0.06 : 1, shriek ? 1 - Math.sin(time * 80) * 0.04 : 1);
+    const wh = side ? this.whistle : view === 'front' ? this.whistleF : this.whistleB;
+    wh.setScale(shriek ? 1 + Math.sin(time * 80) * 0.06 : 1, shriek ? 1 - Math.sin(time * 80) * 0.04 : 1);
     if (shriek) {
-      const wt = this.view === 'side' ? this.toRoot(LO.whistle.x, LO.whistle.y - 32) : this.view === 'front' ? this.toRoot(46, -300) : this.toRoot(-46, -300);
+      const wt = side ? this.toRoot(LO.whistle.x, LO.whistle.y - 32) : view === 'front' ? this.toRoot(F.whistle.x, F.whistle.y - 40) : this.toRoot(B.whistle.x, B.whistle.y - 40);
       this.whistleT -= dt;
       if (this.whistleT <= 0) {
         this.whistleT = 0.03;
@@ -327,26 +340,34 @@ export class LocomotorLook extends BossLook {
     }
 
     // --- Aiming: wheels slipping in a shower of sparks, steam blasting from the cylinder cocks.
-    const fwd = this.view === 'side' ? { x: this.face, y: 0 } : this.view === 'front' ? { x: 0, y: 1 } : { x: 0, y: -1 };
-    const rails = this.view === 'side' ? LO.wheels.map((x) => this.toRoot(x, -2)) : [this.toRoot(-LO.wheelFX, -2), this.toRoot(LO.wheelFX, -2)];
+    const fwd = side ? { x: flip, y: 0 } : view === 'front' ? { x: 0, y: 1 } : { x: 0, y: -1 };
+    const rails = side ? LO.wheels.map((x) => this.toRoot(x, -2)) : [this.toRoot(-LO.wheelFX, -2), this.toRoot(LO.wheelFX, -2)];
     const sparks = (n: number, v: number, tint: number) => {
       for (let k = 0; k < n; k++) {
         const r = rails[Math.floor(Math.random() * rails.length)]!;
-        this.puff('spark', r.x, r.y, {
+        this.puff('spark', r.x + (Math.random() - 0.5) * (side ? 0 : 20), r.y, {
           vx: -fwd.x * (v + Math.random() * v) + (Math.random() - 0.5) * 140, vy: -100 - Math.random() * 220 - fwd.y * v * 0.6,
           g: 900, life: 0.45, s0: 0.5, s1: 0.1, alpha: 1, add: true, tint,
         });
       }
     };
+    // The cylinder cocks: side-on at the cylinder's front, end-on either side (under the cab from behind).
+    const cocks = (): Pt[] => (side ? [this.toRoot(LO.cyl.x + 52, -58)] : view === 'front' ? [this.toRoot(-F.cyl - 10, -40), this.toRoot(F.cyl + 10, -40)] : [this.toRoot(-132, -60), this.toRoot(132, -60)]);
+    // Dying, the boiler lets go: steam roaring out of the cocks.
+    if (b.dead && b.timer < 0.7 && Math.random() < 0.5) {
+      for (const c of cocks()) {
+        const out = side ? { x: flip * 200, y: 20 } : { x: Math.sign(c.x - body.x) * 240, y: -40 };
+        this.puff('puff', c.x, c.y, { vx: out.x + (Math.random() - 0.5) * 80, vy: out.y - Math.random() * 120, drag: 2.5, life: 0.9, s0: 0.5, s1: 1.8, alpha: 0.85, tint: 0xf4f8ff, world: true });
+      }
+    }
     if (aiming && !b.dead) {
       sparks(Math.random() < aimK ? 3 : 1, 260, aimK > 0.6 ? 0xfff2a0 : 0xffb050);
       this.steamT -= dt;
       if (this.steamT <= 0) {
         this.steamT = 0.04;
-        const cocks = this.view === 'side' ? [this.toRoot(LO.cyl.x + 52, -58)] : [this.toRoot(-118, -50), this.toRoot(118, -50)];
-        for (const c of cocks) {
-          const side = this.view === 'side' ? { x: fwd.x * 260, y: 40 } : { x: Math.sign(c.x) * 300, y: this.view === 'front' ? 60 : -20 };
-          this.puff('puff', c.x, c.y, { vx: side.x + (Math.random() - 0.5) * 60, vy: side.y - Math.random() * 80, drag: 3, life: 0.7, s0: 0.35, s1: 1.3, alpha: 0.75, tint: 0xf4f8ff, world: true });
+        for (const c of cocks()) {
+          const out = side ? { x: fwd.x * 260, y: 40 } : { x: Math.sign(c.x - body.x) * 300, y: view === 'front' ? 60 : -20 };
+          this.puff('puff', c.x, c.y, { vx: out.x + (Math.random() - 0.5) * 60, vy: out.y - Math.random() * 80, drag: 3, life: 0.7, s0: 0.35, s1: 1.3, alpha: 0.75, tint: 0xf4f8ff, world: true });
         }
       }
     }
@@ -370,7 +391,7 @@ export class LocomotorLook extends BossLook {
     // --- Braking: locked wheels sliding in sparks, a gust of steam.
     if (braking && inA < 0.4) sparks(3, 200, 0xffd070);
     if (this.began(b, 'cast') && this.afterDash) {
-      const c = this.view === 'side' ? this.toRoot(LO.cyl.x + 30, -70) : this.toRoot(0, -60);
+      const c = side ? this.toRoot(LO.cyl.x + 30, -70) : this.toRoot(0, -60);
       for (let k = 0; k < 10; k++) {
         const a = (k / 10) * Math.PI * 2;
         this.puff('puff', c.x, c.y, { vx: Math.cos(a) * 260, vy: Math.sin(a) * 120 - 60, drag: 3, life: 0.9, s0: 0.5, s1: 1.5, alpha: 0.7, tint: 0xf4f8ff, world: true });
@@ -385,6 +406,6 @@ export class LocomotorLook extends BossLook {
         this.puff('puff', (Math.random() - 0.5) * 220, -120 - Math.random() * 100, { vx: (Math.random() - 0.5) * 300, vy: -160, drag: 2, life: 1, s0: 0.5, s1: 1.6, alpha: 0.7, tint: 0xeef2ff, world: true });
       }
     }
-    this.shadow.setPosition(0, 0).setScale(this.view === 'side' ? 3.9 : 3.5, 1.5).setAlpha(0.6);
+    this.shadow.setPosition(0, 0).setScale(side ? 3.9 : 3.5, 1.5).setAlpha(0.6);
   }
 }

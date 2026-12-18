@@ -49,6 +49,8 @@ export interface Bomb {
   bossRemote?: number;
   /** Leaves lingering fire that burns cadets (the Inferno Core enraged). */
   bossLinger?: boolean;
+  /** The Void Reaper's black bomb (owner, 2026-12-18): endless reach, and its flames kill outright. */
+  bossVoid?: boolean;
   /** Set when a flame reached it (chain reaction scheduled). */
   chained: boolean;
   /** Animation clock. */
@@ -77,6 +79,10 @@ export interface Explosion {
   echo?: boolean;
   /** An enraged Inferno Core's: leaves fire that burns cadets. */
   bossLinger?: boolean;
+  /** Kills a cadet it touches outright (the Void Reaper's black bombs, owner 2026-12-18). */
+  lethal?: boolean;
+  /** How the view colours a boss's flames: the sun's (Solar Tyrant) or the void's (Void Reaper). */
+  tone?: 'sun' | 'void';
 }
 
 /**
@@ -106,6 +112,8 @@ export interface FlameCell {
   dir: Dir | -1;
   /** Distance from the centre (for the spreading animation). */
   dist: number;
+  /** Turned this many degrees instead of along `dir` (the Solar Tyrant's diagonal beams). */
+  ang?: number;
 }
 
 export interface Linger {
@@ -269,7 +277,19 @@ export interface Telegraph {
   t: number;
   total: number;
   damage: number;
-  style: 'strike' | 'stomp' | 'beam' | 'meteor' | 'crate' | 'bubble' | 'asteroid' | 'dash' | 'warp';
+  style: 'strike' | 'stomp' | 'beam' | 'meteor' | 'crate' | 'bubble' | 'asteroid' | 'dash' | 'warp' | 'wave' | 'blade' | 'zap'
+    | 'solar' | 'sun' | 'scythe' | 'nuke' | 'foot' | 'hook';
+  /**
+   * One hit a wave (owner, 2026-12-18: a stomp's rings, one after another): the telegraphs of one wave share this
+   * number, and a cadet one ring has hurt isn't hurt by the next.
+   */
+  wave?: number;
+  /** Only where the strike's middle can see (steel stops it): Omega Prime's shockwave, hidden from behind steel. */
+  sight?: { x: number; y: number };
+  /** Leaves the boss's burning fire on its cells (the Solar Tyrant's beams). */
+  linger?: boolean;
+  /** Where the strike comes from, for the view (a tesla coil's bolt, a hand's laser). */
+  from?: { x: number; y: number };
   /** Kills outright (the Meteor Caller's meteors, owner 2026-12-18). */
   lethal?: boolean;
   /** Fraction of max HP instead of flat damage (asteroids). */
@@ -286,6 +306,8 @@ export interface Telegraph {
 }
 
 export interface BossState {
+  /** Its scraps (and special) have dropped: at the end of its death (owner: after the show, not at the first blow). */
+  looted?: boolean;
   /** Seconds before lingering fire can burn it again (it burns as one, not once per covered cell). */
   lingerCd?: number;
   kind: BossKind;
@@ -340,6 +362,55 @@ export interface BossState {
   hook?: { dir: Dir; len: number; max: number; hit: boolean; back: boolean; pid: number };
   /** Prism's cage: the square's corners (cells), once it has built it. */
   cage?: { x0: number; y0: number; x1: number; y1: number; at: number };
+  /** Cells to a side of its square body: 2 for most, 4 for the Nano Hive and Omega Prime (owner, 2026-12-18). */
+  size?: number;
+  /**
+   * Parts with their own HP (owner, 2026-12-18): the Nano Hive's pillars, Omega Prime's weak spots. While a `guard`
+   * part stands, the body itself can't be hurt.
+   */
+  parts?: BossPart[];
+  /** The Hydra Array split into its three bots (owner, 2026-12-18): each one a boss of its own, all sharing the bar. */
+  bodies?: BossState[];
+  /** Which of the Hydra's bots this is, once split. */
+  bot?: 'walker' | 'laser' | 'charger';
+  /** The Void Reaper's spirit realm (owner, 2026-12-18): the world as it was, kept while the cadets fight there. */
+  realm?: Realm;
+}
+
+/** A part of a boss with its own HP: a box of cells, half `hw` by `hh` tiles round its middle. */
+export interface BossPart {
+  kind: 'pillar' | 'wristL' | 'wristR' | 'kneeL' | 'kneeR' | 'head';
+  x: number;
+  y: number;
+  hw: number;
+  hh: number;
+  hp: number;
+  maxHp: number;
+  dead: boolean;
+  flash: number;
+  /** While it stands the body can't be hurt. */
+  guard: boolean;
+}
+
+/**
+ * The spirit realm: the real level, put away while the cadets are in an empty one chasing void bots (every wall gone,
+ * steel too, and every robot); it all comes back when the last void bot is down.
+ */
+export interface Realm {
+  /** 1: the first time (at half HP), 2: the second (its death). */
+  round: 1 | 2;
+  tiles: Uint8Array;
+  robots: Robot[];
+  bombs: Bomb[];
+  pickups: Pickup[];
+  lingers: Linger[];
+  pads: TeleportPad[];
+  /** Void bots still to come, and the next one's countdown. */
+  left: number;
+  spawnT: number;
+  /** Where it was standing (it comes back there). */
+  x: number;
+  y: number;
 }
 
 export interface Player {
@@ -366,6 +437,8 @@ export interface Player {
   /** Knockback in progress. */
   kbDir: Dir | null;
   kbLeft: number;
+  /** Reeled in by Gearhead's claw: the pull goes through walls (owner, 2026-12-18). */
+  pulled?: boolean;
   /** Damage flash timer. */
   flash: number;
   /** Kick animation timer. */
@@ -566,6 +639,11 @@ export interface Hazards {
   /** 1 = toxic pool; puddles from bosses are temporary (puddleT). */
   toxic: Uint8Array | null;
   puddles: { x: number; y: number; t: number }[];
+  /**
+   * The Nano Hive's trenches (owner, 2026-12-18): seconds left on each cell its razor blades tore up; a cadet in one is
+   * stuck until it closes.
+   */
+  trench?: Float32Array;
   slime: { x: number; y: number; t: number; lv?: number }[];
   /**
    * Escalating hazards (grow.ts): what the arena gains as they grow, the way later campaign levels have more of it
@@ -579,8 +657,11 @@ export interface Hazards {
 
 export type BossFx =
   | 'hookAim' | 'hookThrow' | 'hooked' | 'stompWarn' | 'stomp' | 'walls' | 'chargeAim' | 'charge' | 'smash' | 'stun'
-  | 'warpWarn' | 'warp' | 'nova' | 'novaBack' | 'flicker' | 'bolt' | 'boltStick' | 'recall' | 'heal' | 'cageWarn' | 'cage'
-  | 'laser' | 'meteors' | 'big2' | 'big3' | 'tracks' | 'goo' | 'gooHit' | 'bombs' | 'kickBomb' | 'remote' | 'step';
+  | 'warpWarn' | 'warp' | 'nova' | 'novaBack' | 'flicker' | 'bolt' | 'boltStick' | 'recall' | 'heal' | 'cageWarn' | 'cage' | 'cageEnd'
+  | 'laser' | 'meteors' | 'big2' | 'big3' | 'tracks' | 'goo' | 'gooHit' | 'bombs' | 'kickBomb' | 'remote' | 'step'
+  | 'split' | 'lasers' | 'wave' | 'lift' | 'absorb' | 'pillar' | 'zap' | 'arms' | 'immune' | 'partBreak' | 'blue' | 'yellow'
+  | 'nova8' | 'flare' | 'sunburn' | 'tpOut' | 'tpIn' | 'reapWarn' | 'reap' | 'chaos' | 'behind' | 'realm' | 'realmEnd'
+  | 'nuke' | 'nukeHit' | 'footfall' | 'shock' | 'grab' | 'botDie';
 
 export type GrowKind = 'blackIce' | 'quantum' | 'beam' | 'pads' | 'toxic' | 'track';
 
@@ -663,7 +744,7 @@ export type GameEvent =
    * cage built and lit, a charge, a smash into a wall, tracks laid, goo flung and landing, a bomb kicked, a remote set
    * off, a big-meteor volley begun.
    */
-  | { e: 'bossFx'; what: BossFx; x: number; y: number }
+  | { e: 'bossFx'; what: BossFx; x: number; y: number; fx?: number; fy?: number }
   | { e: 'special'; x: number; y: number }
   /** The cadet picked up the boss's special (the level still ends through the portal). */
   | { e: 'rewardTaken' }

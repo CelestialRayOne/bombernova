@@ -1,15 +1,15 @@
-// Leviathan's rig: a colossal armoured sea-beast machine swimming in the flooded arena, seen from the side, the front
-// or the back (turning through a squash). It sways, paddles and swishes its reared tail fluke; ripples spread round it.
+// Leviathan's rig: a colossal armoured sea-beast machine swimming in the flooded arena, drawn from the side (mirrored
+// for left), the front and the back, turning at once like a cadet (owner, 2026-12-18: no squash, no cardboard flip).
+// It sways, paddles and swishes its reared tail fluke; ripples spread round it.
 // Its charge: rearing back with its jaw open, the horns charging up with light and arcs, water swirling round it;
 // then a surge with a bow wave, spray, a wake, its stern thruster blazing, a cadet held on its horns (mem.carry).
 // Into a wall it is stunned: slumped, dazed stars circling, its dome split open over a glowing core, cracks, steam.
-import { DX, DY } from '../../../core/types';
+import { type Dir, DX, DY } from '../../../core/types';
 import type { BossState, World } from '../../../core/world';
 import { LV } from '../../art/bossArt/leviathan';
-import { BossLook, type Box, clamp01, FOOT_Y, hump, type Img, lerp, smooth, T } from './look';
+import { BossLook, type Box, clamp01, FOOT_Y, hump, type Img, lerp, smooth, T, type View } from './look';
 import Phaser from 'phaser';
 
-type View = 'side' | 'front' | 'back';
 const STARS = 4;
 /** The whole rig's scale: it is colossal. */
 const SIZE = 1.14;
@@ -22,7 +22,8 @@ interface Dome {
 }
 
 export class LeviathanLook extends BossLook {
-  private turner!: Box;
+  /** All three views (scaled up: it is colossal; mirrored facing left). */
+  private rig!: Box;
   private side!: Box;
   private front!: Box;
   private back!: Box;
@@ -49,6 +50,7 @@ export class LeviathanLook extends BossLook {
   private domeF!: Dome;
   private coreF!: Img;
   private finsF: Img[] = [];
+  private finsB: Img[] = [];
   private jawF!: Img;
   private eyesF: Img[] = [];
   private hornsF: Img[] = [];
@@ -62,15 +64,6 @@ export class LeviathanLook extends BossLook {
   private stars: Img[] = [];
   private orbs: Img[] = [];
 
-  private view: View = 'side';
-  private face = 1;
-  private squash = 1;
-  /** Seconds before it may turn again (no flickering between views). */
-  private viewLock = 0;
-  private lastX = 0;
-  private lastY = 0;
-  private vx = 0;
-  private vy = 0;
   private charge = 0;
   private open = 0;
   private blink = 0;
@@ -81,17 +74,15 @@ export class LeviathanLook extends BossLook {
   private afterDash = false;
 
   protected build(): void {
-    this.turner = this.box();
-    this.side = this.box(this.turner);
-    this.front = this.box(this.turner);
-    this.back = this.box(this.turner);
+    this.rig = this.box();
+    this.side = this.box(this.rig);
+    this.front = this.box(this.rig);
+    this.back = this.box(this.rig);
     this.views = { side: this.side, front: this.front, back: this.back };
     this.buildSide();
     this.buildFront();
     this.buildBack();
-    for (let k = 0; k < STARS; k++) this.stars.push(this.part('blv_star', this.turner, false).setVisible(false));
-    this.front.setVisible(false);
-    this.back.setVisible(false);
+    for (let k = 0; k < STARS; k++) this.stars.push(this.part('blv_star', this.rig, false).setVisible(false));
   }
 
   /** An additive glow from a painted part (keeping its pivot), coloured by the rig. */
@@ -149,6 +140,8 @@ export class LeviathanLook extends BossLook {
   private buildBack(): void {
     const body = (this.bBody = this.box(this.back));
     for (const s of [-1, 1]) this.part('blv_hornF', body).setPosition(s * LV.hornF.x, LV.hornF.y + 4).setScale(-s, 1);
+    // Its fins out at its flanks, beyond the hull.
+    for (const s of [-1, 1]) this.finsB.push(this.part('blv_finF', body).setPosition(s * LV.finF.x, LV.finF.y - 6).setScale(-s, 1));
     this.orbs.push(this.part('blv_coreOrb', body, false).setPosition(LV.coreF.x, LV.coreF.y));
     this.coreB = this.lit(body, 'blv_core', 0xffe27a).setPosition(LV.coreF.x, LV.coreF.y);
     this.domeB = this.dome(body, LV.domeF.y);
@@ -158,7 +151,8 @@ export class LeviathanLook extends BossLook {
   }
 
   private body(): Box {
-    return this.view === 'side' ? this.sBody : this.view === 'front' ? this.fBody : this.bBody;
+    const v = this.faceView;
+    return v === 'side' ? this.sBody : v === 'front' ? this.fBody : this.bBody;
   }
 
   /** A point in the current view's body, in the root's space. */
@@ -166,7 +160,19 @@ export class LeviathanLook extends BossLook {
     const body = this.body();
     const c = Math.cos(body.rotation);
     const s = Math.sin(body.rotation);
-    return { x: this.turner.scaleX * (body.x + x * c - y * s), y: this.turner.scaleY * (body.y + x * s + y * c) };
+    return { x: this.rig.scaleX * (body.x + body.scaleX * (x * c - y * s)), y: this.rig.scaleY * (body.y + body.scaleY * (x * s + y * c)) };
+  }
+
+  /**
+   * Along its charge (the base rule), and still the way it charged while it rests after it or lies stunned against
+   * the wall it hit.
+   */
+  protected override forcedFacing(b: BossState, w: World): Dir | null {
+    const f = super.forcedFacing(b, w);
+    if (f !== null) return f;
+    if ((b.action === 'stun' || b.action === 'cast') && b.dashDir !== null && b.dashDir !== undefined) return b.dashDir;
+    if (b.action === 'stun') return this.dir;
+    return null;
   }
 
   /** A point in the side view's head, in the root's space. */
@@ -179,14 +185,8 @@ export class LeviathanLook extends BossLook {
   protected pose(b: BossState, w: World, time: number): void {
     const dt = this.dt;
     const m = b.mem ?? {};
-    const p = w.players.filter((q) => !q.dead).sort((a, c) => Math.hypot(a.x - b.x, a.y - b.y) - Math.hypot(c.x - b.x, c.y - b.y))[0] ?? w.player;
-    if (dt > 0) {
-      this.vx = lerp(this.vx, (this.root.x - this.lastX) / dt, Math.min(1, dt * 10));
-      this.vy = lerp(this.vy, (this.root.y - this.lastY) / dt, Math.min(1, dt * 10));
-    }
-    if (Math.hypot(this.root.x - this.lastX, this.root.y - this.lastY) > T * 3) this.vx = this.vy = 0;
-    this.lastX = this.root.x;
-    this.lastY = this.root.y;
+    const view = this.faceView;
+    const flip = this.faceFlip;
     const aiming = b.action === 'dashAim';
     const dashing = b.action === 'dash';
     const stunned = b.action === 'stun';
@@ -199,47 +199,9 @@ export class LeviathanLook extends BossLook {
     const carry = dashing && (m.carry ?? 0) > 0;
     const stunK = stunned ? clamp01(b.timer / 2) : 0;
 
-    // --- Which way it shows.
-    let hx: number;
-    let hy: number;
-    const speed = Math.hypot(this.vx, this.vy);
-    if (aiming || dashing || stunned || resting) {
-      hx = DX[dir]!;
-      hy = DY[dir]!;
-    } else if (speed > 100) {
-      hx = this.vx;
-      hy = this.vy;
-    } else {
-      hx = (p.x - b.x) * 1.4;
-      hy = p.y - b.y;
-    }
-    let goal: View = this.view;
-    let goalFace = this.face;
-    const vert = this.view !== 'side';
-    if (Math.abs(hy) > Math.abs(hx) * (vert ? 0.8 : 1.3) && Math.abs(hy) > 1e-3) goal = hy > 0 ? 'front' : 'back';
-    else if (Math.abs(hx) > 1e-3) {
-      goal = 'side';
-      goalFace = hx > 0 ? 1 : -1;
-    }
-    if (b.dead || stunned) goal = this.view;
-    this.viewLock = Math.max(0, this.viewLock - dt);
-    if (this.viewLock > 0 && !aiming && !dashing) {
-      goal = this.view;
-      goalFace = this.face;
-    }
-    const rate = aiming || dashing ? 12 : 6;
-    if (goal !== this.view || (goal === 'side' && goalFace !== this.face)) {
-      this.squash -= dt * rate;
-      if (this.squash <= 0) {
-        this.squash = 0;
-        this.view = goal;
-        this.face = goalFace;
-        this.viewLock = 0.5;
-        for (const v of ['side', 'front', 'back'] as const) this.views[v].setVisible(v === goal);
-      }
-    } else this.squash = Math.min(1, this.squash + dt * rate);
-    const sq = lerp(0.06, 1, smooth(this.squash));
-    this.turner.setScale((this.view === 'side' ? this.face : 1) * sq * SIZE, (1 + (1 - sq) * 0.05) * SIZE);
+    // --- Which way it shows: the view swaps at once as it turns.
+    if (this.turned) for (const v of ['side', 'front', 'back'] as const) this.views[v].setVisible(v === view);
+    this.rig.setScale(flip * SIZE, SIZE);
 
     // --- The body: swimming sway, rearing back to aim, the surge, the slump, sinking as it dies.
     const swim = time * (dashing ? 5 : 1.7);
@@ -287,11 +249,12 @@ export class LeviathanLook extends BossLook {
       jawOpen = 0.4;
     }
     const body = this.body();
-    body.setPosition(bx, by + sink).setRotation(this.view === 'side' ? rot : 0);
-    if (this.view !== 'side') {
+    body.setPosition(bx, by + sink).setRotation(view === 'side' ? rot : 0).setScale(1);
+    if (view !== 'side') {
       // Head-on its pitch shows as rising and sinking, and a little swelling as it lunges at us.
-      body.y += rot * (this.view === 'front' ? 220 : -220) - bx * 0.3;
-      const swell = this.view === 'front' ? 1 + bx * 0.002 : 1 - bx * 0.0015;
+      body.x = 0;
+      body.y += rot * (view === 'front' ? 220 : -220) - bx * 0.3;
+      const swell = view === 'front' ? 1 + bx * 0.002 : 1 - bx * 0.0015;
       body.setScale(swell, swell).setRotation(Math.sin(swim * 0.5) * 0.015 + (b.dead ? 0.08 : 0));
     }
 
@@ -312,7 +275,7 @@ export class LeviathanLook extends BossLook {
     }
     if (stunned && op > 0.3) {
       // The weak point laid bare: a shaft of light up from the core and target rings closing on it.
-      const at = this.view === 'side' ? this.toRoot(LV.core.x, LV.core.y) : this.toRoot(0, LV.coreF.y);
+      const at = view === 'side' ? this.toRoot(LV.core.x, LV.core.y) : this.toRoot(0, LV.coreF.y);
       const a = op * (0.6 + 0.4 * Math.sin(time * 9));
       this.gfx.fillStyle(0xffe27a, 0.16 * a).fillRect(at.x - 34, at.y - 190, 68, 190);
       this.gfx.fillStyle(0xffffff, 0.22 * a).fillRect(at.x - 12, at.y - 170, 24, 170);
@@ -331,14 +294,14 @@ export class LeviathanLook extends BossLook {
     }
     this.cracks.setAlpha(stunned ? (0.55 + 0.45 * Math.sin(time * 12)) * Math.min(1, stunK * 6) : b.dead ? 0.6 : 0).setTint(0xffe27a);
     if (this.began(b, 'stun')) {
-      const at = this.view === 'side' ? this.toRoot(LV.core.x, LV.core.y) : this.toRoot(0, LV.coreF.y);
+      const at = view === 'side' ? this.toRoot(LV.core.x, LV.core.y) : this.toRoot(0, LV.coreF.y);
       this.burst(at.x, at.y, 16, 380, 0xffe27a);
       for (let k = 0; k < 8; k++) {
         this.puff('puff', at.x + (Math.random() - 0.5) * 80, at.y, { vx: (Math.random() - 0.5) * 200, vy: -150 - Math.random() * 120, drag: 2, life: 0.9, s0: 0.5, s1: 1.4, alpha: 0.7, tint: 0xf0ffff, world: true });
       }
     }
     if ((stunned || b.dead) && Math.random() < 0.35) {
-      const at = this.view === 'side' ? this.toRoot(LV.core.x + (Math.random() - 0.5) * 120, LV.core.y + 20) : this.toRoot((Math.random() - 0.5) * 150, LV.coreF.y + 10);
+      const at = view === 'side' ? this.toRoot(LV.core.x + (Math.random() - 0.5) * 120, LV.core.y + 20) : this.toRoot((Math.random() - 0.5) * 150, LV.coreF.y + 10);
       this.puff('puff', at.x, at.y, { vx: (Math.random() - 0.5) * 50, vy: -110 - Math.random() * 60, drag: 1.5, life: 1, s0: 0.35, s1: 1.2, alpha: 0.55, tint: 0xeefcff, world: true });
     }
 
@@ -371,7 +334,7 @@ export class LeviathanLook extends BossLook {
       for (let k = 0; k < n; k++) {
         let a: { x: number; y: number };
         let c: { x: number; y: number };
-        if (this.view === 'side') {
+        if (view === 'side') {
           a = this.hornTip(1);
           c = this.hornTip(0);
         } else {
@@ -386,6 +349,7 @@ export class LeviathanLook extends BossLook {
     const paddle = Math.sin(time * (dashing ? 14 : 3.2)) * (dashing ? 0.25 : 0.35);
     this.fin.setRotation((dashing ? 0.7 : 0.1) + paddle + (stunned ? 0.6 : 0));
     this.finsF.forEach((f, i) => f.setRotation((i ? 1 : -1) * (paddle * 0.8 + (stunned ? -0.4 : 0))));
+    this.finsB.forEach((f, i) => f.setRotation((i ? 1 : -1) * (paddle * 0.8 + (stunned ? -0.4 : 0))));
     let a1 = -1.9 + Math.sin(swim * 1.3) * 0.12;
     let a2 = -1.4 + Math.sin(swim * 1.3 - 0.9) * 0.2;
     if (aiming) {
@@ -422,16 +386,15 @@ export class LeviathanLook extends BossLook {
 
     // --- Dazed: stars circling over its head.
     const showStars = stunned && stunK > 0.05;
-    const crown = this.view === 'side' ? { x: LV.neck.x + 40, y: -268 } : { x: 0, y: -290 };
+    const crown = view === 'side' ? { x: LV.neck.x + 40, y: -268 } : { x: 0, y: -290 };
     this.stars.forEach((s, i) => {
       const a = time * 4 + (i / STARS) * Math.PI * 2;
       const z = Math.sin(a);
       s.setVisible(showStars).setPosition(crown.x + Math.cos(a) * 70, crown.y + z * 18)
-        .setScale((0.75 + z * 0.25) * (this.view === 'side' ? this.face : 1), 0.75 + z * 0.25).setRotation(time * 5 + i).setAlpha(Math.min(1, stunK * 8));
+        .setScale(0.75 + z * 0.25).setRotation(time * 5 + i).setAlpha(Math.min(1, stunK * 8));
     });
     if (showStars) {
-      const c = this.view === 'side' ? { x: crown.x * this.face, y: crown.y } : crown;
-      this.gfx.lineStyle(3, 0xffe27a, 0.35).strokeEllipse(c.x, c.y, 140, 36);
+      this.gfx.lineStyle(3, 0xffe27a, 0.35).strokeEllipse(crown.x * flip * SIZE, crown.y * SIZE, 140 * SIZE, 36 * SIZE);
     }
 
     // --- Death: bubbles boiling up, sparks, the light going out.
@@ -439,7 +402,7 @@ export class LeviathanLook extends BossLook {
       if (Math.random() < 0.6) this.puff('blv_bubble', (Math.random() - 0.5) * 240, -20 - Math.random() * 120, { vy: -160 - Math.random() * 100, life: 0.9, s0: 0.8, s1: 1.6, alpha: 0.9, world: true });
       if (Math.random() < 0.35) this.burst((Math.random() - 0.5) * 200, -100 - Math.random() * 150, 3, 240, 0x7fffe0);
     }
-    this.shadow.setPosition(0, -4).setScale(this.view === 'side' ? 3.9 : 3.3, 1.6).setAlpha(0.45).setTint(0x0a2050);
+    this.shadow.setPosition(0, -4).setScale(view === 'side' ? 3.9 : 3.3, 1.6).setAlpha(0.45).setTint(0x0a2050);
   }
 
   /** A side-view horn's tip, in the root's space. */
@@ -468,10 +431,11 @@ export class LeviathanLook extends BossLook {
 
   private poseWater(b: BossState, time: number, aimK: number, dashing: boolean, dir: number, carry: boolean): void {
     const dt = this.dt;
+    const view = this.faceView;
     const g = this.under;
     const cy = -10;
     // The waterline: a ring of foam hugging its body.
-    const rx = this.view === 'side' ? 175 : 140;
+    const rx = view === 'side' ? 175 : 140;
     const bob = Math.sin(time * 1.7) * 4;
     g.fillStyle(0x0a3a6a, 0.25).fillEllipse(0, cy, rx * 2.1, 70);
     g.lineStyle(5, 0xdffcff, 0.55).strokeEllipse(0, cy + bob * 0.3, rx * 1.9 + bob, 52);
@@ -552,7 +516,7 @@ export class LeviathanLook extends BossLook {
       this.bubbleT -= dt;
       if (this.bubbleT <= 0) {
         this.bubbleT = 0.05;
-        const j = this.view === 'side' ? this.toRoot(LV.jet.x - 18, LV.jet.y) : this.toRoot(LV.jetsB[Math.random() < 0.5 ? 0 : 1]!.x, LV.jetsB[0]!.y);
+        const j = view === 'side' ? this.toRoot(LV.jet.x - 18, LV.jet.y) : this.toRoot(LV.jetsB[Math.random() < 0.5 ? 0 : 1]!.x, LV.jetsB[0]!.y);
         this.puff('blv_bubble', j.x, j.y, { vx: -d.x * 260 + (Math.random() - 0.5) * 60, vy: -d.y * 260 - 40, drag: 2, life: 0.6, s0: 0.6, s1: 1.2, alpha: 0.9, world: true });
       }
       // Holding a cadet on its horns: a ring of light round them.

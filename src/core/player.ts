@@ -67,6 +67,12 @@ export function overlapsBrick(w: World, p: Player): boolean {
   return false;
 }
 
+/** Is (x, y) in a trench that hasn't closed yet? */
+export function inTrench(w: World, x: number, y: number): boolean {
+  const t = w.hazards.trench;
+  return !!t && (t[Math.round(y) * w.W + Math.round(x)] ?? 0) > 0;
+}
+
 function speedNow(w: World, p: Player): number {
   let s = p.load.speed;
   // Wall Passer (owner, 2026-12-17): slower inside a brick, 25% of your speed up to 100% with its upgrades.
@@ -76,6 +82,8 @@ function speedNow(w: World, p: Player): number {
   if (toxic) s *= 1 - TOXIC_SLOW; // owner: 33% slower in sludge
   // The Sludge Titan's goo (owner, 2026-12-18): 80% slower for 3 s.
   if ((p.slowT ?? 0) > 0) s *= 1 - (p.slowK ?? 0);
+  // In a Nano Hive's trench (owner, 2026-12-18): stuck until it closes.
+  if (inTrench(w, p.x, p.y)) return 0;
   // Battle curses (choice): half speed, or too fast to steer.
   if (p.curse === 'slow') s *= 0.5;
   else if (p.curse === 'fast') s *= 1.8;
@@ -126,7 +134,7 @@ export function updatePlayer(w: World, inputIn: Input, dt: number, p: Player = w
     p.phasing = inside;
     w.events.push({ e: 'ghost', on: inside, pid: p.id });
   }
-  if (!hasSpecial(p.load, 'wallpass') && overlapsBrick(w, p)) {
+  if (!p.pulled && !hasSpecial(p.load, 'wallpass') && overlapsBrick(w, p)) {
     const spot = nearestCell(w, Math.round(p.x), Math.round(p.y), (x, y) => !playerBlocked(w, x, y, p));
     if (spot) {
       p.x = spot[0];
@@ -138,11 +146,12 @@ export function updatePlayer(w: World, inputIn: Input, dt: number, p: Player = w
   if (p.kbLeft > 0 && p.kbDir !== null) {
     const step = Math.min(p.kbLeft, 9 * dt);
     const horiz = p.kbDir === 1 || p.kbDir === 3;
-    const moved = moveAxis(p, horiz ? 'x' : 'y', (horiz ? DX[p.kbDir]! : DY[p.kbDir]!) * step, 0.3, blocked);
+    const moved = moveAxis(p, horiz ? 'x' : 'y', (horiz ? DX[p.kbDir]! : DY[p.kbDir]!) * step, 0.3, p.pulled ? () => false : blocked);
     p.kbLeft -= step;
     if (moved < step * 0.5) p.kbLeft = 0;
     p.moving = false;
   } else {
+    p.pulled = false;
     movement(w, p, input, dt);
   }
 

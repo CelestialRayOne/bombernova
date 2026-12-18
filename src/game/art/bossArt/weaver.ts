@@ -1,6 +1,8 @@
 // Warp Weaver (level 30): a floating cosmic loom. A heart-shaped armoured core with a great galaxy eye, inside two
 // counter-rotating loom rings; four shuttles orbit it, threads of light woven between them; six thin needle legs
-// hang under it, a loom needle from its chin, a gem crown on top.
+// hang under it, a loom needle from its chin, a gem crown on top. Three views of it (owner, 2026-12-18: four sides,
+// as the cadets have): the front (the eye), the back (the loom's machinery: a warp beam with its reel, thread
+// spools, vents) and the profile (facing right; the rig mirrors it for left), its rings seen nearly edge-on.
 import {
   type C2D, DARK, DEEP, ellipse, fillLine, glow, hex, INK, lgrad, LW, metal, partList, radial, type RGB, rgba, rivet,
   rivets, rr, seam, shade, softGlow, STEEL,
@@ -79,6 +81,70 @@ function glyph(ctx: C2D, x: number, y: number, s: number, a: number, c: RGB): vo
   ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
   ctx.fillRect(-s * 0.15, -s * 0.5, s * 0.3, s);
+  ctx.restore();
+}
+
+/** The core's heart-shaped shell outline (from the hull texture's middle column cx and the socket's height sy). */
+const SHELL: [number, number][] = [[0, 6], [52, 20], [88, 62], [92, 112], [66, 160], [26, 196], [0, 204], [-26, 196], [-66, 160], [-92, 112],
+  [-88, 62], [-52, 20]];
+
+/** Traces the shell, scaled by k round the socket. */
+function shellPath(ctx: C2D, cx: number, sy: number, k: number): void {
+  ctx.beginPath();
+  SHELL.forEach(([x, y], i) => {
+    const px = cx + x * k;
+    const py = sy + (y - sy) * k;
+    if (i) ctx.lineTo(px, py);
+    else ctx.moveTo(px, py);
+  });
+  ctx.closePath();
+}
+
+/** The core's outline in profile (facing +x, from the eye's middle), shared with the rig. */
+export const WV_HULL_S: readonly [number, number][] = [[-8, -84], [30, -76], [56, -50], [68, -14], [68, 26], [54, 64], [30, 96], [6, 114],
+  [-20, 104], [-46, 78], [-66, 40], [-72, -4], [-64, -46], [-40, -74]];
+/** The near legs' hips in profile (from the eye's middle). */
+export const WV_HIPS_S: readonly [number, number][] = [[-38, 74], [-12, 96], [18, 96]];
+
+/** Traces a closed polygon. */
+function tracePts(ctx: C2D, pts: readonly (readonly [number, number])[]): void {
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  ctx.closePath();
+}
+
+/** An elliptical band's arc (outer from a0 to a1, inner back): a ring seen nearly edge-on. */
+function ringArc(cx: number, cy: number, rxo: number, ryo: number, rxi: number, ryi: number, a0: number, a1: number): [number, number][] {
+  const pts: [number, number][] = [];
+  const N = 24;
+  for (let i = 0; i <= N; i++) {
+    const a = a0 + ((a1 - a0) * i) / N;
+    pts.push([cx + Math.cos(a) * rxo, cy + Math.sin(a) * ryo]);
+  }
+  for (let i = N; i >= 0; i--) {
+    const a = a0 + ((a1 - a0) * i) / N;
+    pts.push([cx + Math.cos(a) * rxi, cy + Math.sin(a) * ryi]);
+  }
+  return pts;
+}
+
+const lerpN = (a: number, b: number, k: number): number => a + (b - a) * k;
+
+/** A thread spool: a short steel drum wound with glowing thread, leaning `r`. */
+function spool(ctx: C2D, x: number, y: number, r: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(r);
+  rr(ctx, -13, -9, 26, 18, 4);
+  fillLine(ctx, rgba(DEEP), INK, 2.5);
+  for (let k = 0; k < 5; k++) {
+    ctx.fillStyle = k % 2 ? 'rgba(255,170,240,0.95)' : 'rgba(170,250,255,0.95)';
+    ctx.fillRect(-10 + k * 4.4, -7, 3, 14);
+  }
+  for (const sx of [-16, 11]) {
+    rr(ctx, sx, -12, 5, 24, 2);
+    fillLine(ctx, metal(ctx, STEEL, sx, -12, sx + 5, 12), INK, 2);
+  }
   ctx.restore();
 }
 
@@ -442,47 +508,407 @@ export function weaverParts() {
     ctx.stroke();
   });
 
-  // Upper leg: a slim armoured bone with joint balls at both ends; down from its hip.
-  add('leg1', 28, WV_LEG.upper + 22, 0.5, 11 / (WV_LEG.upper + 22), (ctx, w) => {
-    const L = WV_LEG.upper;
-    const c = w / 2;
-    ctx.beginPath();
-    ctx.moveTo(c - 9, 11);
-    ctx.lineTo(c + 9, 11);
-    ctx.lineTo(c + 6, L + 11);
-    ctx.lineTo(c - 6, L + 11);
-    ctx.closePath();
-    fillLine(ctx, metal(ctx, VIOLET, c - 9, 0, c + 9, L), INK, 3);
-    ctx.strokeStyle = rgba(WV_PINK, 0.9);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(c - 2, 20);
-    ctx.lineTo(c - 1, L);
-    ctx.stroke();
-    for (const y of [11, L + 11]) {
+  // Upper leg: a slim armoured bone with joint balls at both ends; down from its hip. A darker copy ('d') for the
+  // far legs seen in profile.
+  for (const [sfx, k] of [['', 0], ['d', -0.32]] as const) {
+    add(`leg1${sfx}`, 28, WV_LEG.upper + 22, 0.5, 11 / (WV_LEG.upper + 22), (ctx, w) => {
+      const L = WV_LEG.upper;
+      const c = w / 2;
       ctx.beginPath();
-      ctx.arc(c, y, 8, 0, Math.PI * 2);
-      fillLine(ctx, radial(ctx, c - 2, y - 2, 0, 9, [[0, shade(STEEL, 0.55)], [1, DARK]]), INK, 2.5);
+      ctx.moveTo(c - 9, 11);
+      ctx.lineTo(c + 9, 11);
+      ctx.lineTo(c + 6, L + 11);
+      ctx.lineTo(c - 6, L + 11);
+      ctx.closePath();
+      fillLine(ctx, metal(ctx, shade(VIOLET, k), c - 9, 0, c + 9, L), INK, 3);
+      ctx.strokeStyle = rgba(shade(WV_PINK, k), 0.9);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(c - 2, 20);
+      ctx.lineTo(c - 1, L);
+      ctx.stroke();
+      for (const y of [11, L + 11]) {
+        ctx.beginPath();
+        ctx.arc(c, y, 8, 0, Math.PI * 2);
+        fillLine(ctx, radial(ctx, c - 2, y - 2, 0, 9, [[0, shade(STEEL, 0.55 + k)], [1, DARK]]), INK, 2.5);
+      }
+    });
+    // Lower leg: tapering to a needle point with a small hook.
+    add(`leg2${sfx}`, 26, WV_LEG.lower + 18, 0.5, 9 / (WV_LEG.lower + 18), (ctx, w) => {
+      const L = WV_LEG.lower;
+      const c = w / 2;
+      ctx.beginPath();
+      ctx.moveTo(c - 7, 9);
+      ctx.lineTo(c + 7, 9);
+      ctx.lineTo(c + 2, L + 2);
+      ctx.lineTo(c, L + 14);
+      ctx.lineTo(c - 2, L + 2);
+      ctx.closePath();
+      fillLine(ctx, lgrad(ctx, c - 7, 0, c + 7, 0, [[0, shade(hex('#e9defc'), k)], [0.45, shade(hex('#9c86c4'), k)], [1, shade(hex('#3b2a5e'), k)]]), INK, 2.5);
+      rr(ctx, c - 8, 24, 16, 8, 3);
+      fillLine(ctx, metal(ctx, shade(PLUM, k), c - 8, 24, c + 8, 32), INK, 2);
+      ctx.beginPath();
+      ctx.arc(c, 9, 6.5, 0, Math.PI * 2);
+      fillLine(ctx, radial(ctx, c - 2, 7, 0, 7, [[0, shade(STEEL, 0.55 + k)], [1, DARK]]), INK, 2.5);
+    });
+  }
+
+  // --- The back: the loom's machinery behind the eye. The same heart-shaped shell from behind, its plates darker and
+  // ribbed, a warp-beam housing where the eye is in front (the reel turns in it), thread spools feeding it through
+  // pink conduits, exhaust vents glowing with the galaxy light inside.
+  add('hullB', 200, 210, 0.5, 0.43, (ctx, w) => {
+    const cx = w / 2;
+    const sy = 90;
+    shellPath(ctx, cx, sy, 1);
+    fillLine(ctx, metal(ctx, VIOLET, cx - 92, 6, cx + 60, 204), INK, LW);
+    shellPath(ctx, cx, sy, 0.86);
+    fillLine(ctx, metal(ctx, shade(LILAC, -0.38), cx - 80, 10, cx + 50, 196), INK, 3);
+    ctx.save();
+    shellPath(ctx, cx, sy, 0.86);
+    ctx.clip();
+    ctx.fillStyle = lgrad(ctx, 0, 10, 0, 200, [[0, [255, 255, 255], 0.2], [0.3, [255, 255, 255], 0], [0.75, [0, 0, 0], 0], [1, [20, 0, 40], 0.5]]);
+    ctx.fillRect(0, 0, w, 210);
+    // Ribs from the housing out to the rim.
+    for (const a of [-2.1, -1.04, 0.35, 1.2, 1.94, 2.8]) {
+      ctx.save();
+      ctx.translate(cx, sy);
+      ctx.rotate(a);
+      rr(ctx, 54, -5, 52, 10, 4);
+      fillLine(ctx, metal(ctx, STEEL, 54, -5, 106, 5), INK, 2.5);
+      ctx.restore();
     }
+    ctx.restore();
+    // Thread spools on the shoulders and hips, feeding the beam.
+    for (const [x, y] of [[-58, 34], [58, 34], [-50, 150], [50, 150]] as const) {
+      const px = cx + x;
+      conduit(ctx, [[px, y], [lerpN(px, cx, 0.45), lerpN(y, sy, 0.6)], [lerpN(px, cx, 0.62), lerpN(y, sy, 0.62)]], WV_PINK, 3);
+      spool(ctx, px, y, x < 0 ? -0.5 : 0.5);
+    }
+    // Exhaust vents by the crown and under the housing, lit purple from inside.
+    for (const s of [-1, 1]) {
+      for (let k = 0; k < 3; k++) {
+        const vx = cx + s * (22 + k * 11);
+        rr(ctx, vx - 4, 20 + k * 4, 8, 18, 3);
+        fillLine(ctx, rgba(DEEP), INK, 2);
+        ctx.fillStyle = rgba(WV_PURPLE, 0.85);
+        ctx.fillRect(vx - 1.5, 24 + k * 4, 3, 10);
+      }
+    }
+    for (let k = 0; k < 4; k++) {
+      rr(ctx, cx - 26, 156 + k * 8, 52 - k * 8 + 0, 5, 2.5);
+      fillLine(ctx, rgba(DEEP), INK, 1.8);
+      ctx.fillStyle = rgba(WV_PURPLE, 0.7);
+      ctx.fillRect(cx - 20, 157.5 + k * 8, 40 - k * 8, 1.6);
+    }
+    // The beam housing: a steel collar (as round the eye in front), a dark drum the reel turns in.
+    ctx.beginPath();
+    ctx.arc(cx, sy, 58, 0, Math.PI * 2);
+    fillLine(ctx, metal(ctx, STEEL, cx - 58, sy - 58, cx + 58, sy + 58, 1.1), INK, LW);
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+      ctx.save();
+      ctx.translate(cx + Math.cos(a) * 56, sy + Math.sin(a) * 56);
+      ctx.rotate(a);
+      rr(ctx, -6, -7, 12, 14, 3);
+      fillLine(ctx, metal(ctx, shade(WV_PURPLE, -0.3), -6, -7, 6, 7), INK, 2.5);
+      rivet(ctx, 0, 0, 2.2, STEEL);
+      ctx.restore();
+    }
+    ctx.beginPath();
+    ctx.arc(cx, sy, 48, 0, Math.PI * 2);
+    fillLine(ctx, radial(ctx, cx, sy, 6, 50, [[0, hex('#3a1460')], [0.7, hex('#160a28')], [1, hex('#2a1a44')]]), INK, 3);
+    glow(ctx, cx, sy, 40, WV_PURPLE, 0.55);
+    // Leg sockets (where the legs hang, as in front) and the chin collar.
+    for (const s of [-1, 1]) {
+      for (const [dx, dy] of [[70, 150], [52, 172], [34, 188]] as const) {
+        ctx.beginPath();
+        ctx.arc(cx + s * dx, dy, 7, 0, Math.PI * 2);
+        fillLine(ctx, radial(ctx, cx + s * dx - 2, dy - 2, 0, 8, [[0, shade(STEEL, 0.5)], [1, DARK]]), INK, 2.5);
+      }
+    }
+    rr(ctx, cx - 18, 188, 36, 18, 6);
+    fillLine(ctx, metal(ctx, STEEL, cx - 18, 188, cx + 18, 206), INK, 3);
+    rivets(ctx, cx - 10, 197, cx + 10, 197, 2, 2.5);
+    rivets(ctx, cx - 56, 112, cx - 56, 128, 2, 2.6);
+    rivets(ctx, cx + 56, 112, cx + 56, 128, 2, 2.6);
   });
 
-  // Lower leg: tapering to a needle point with a small hook.
-  add('leg2', 26, WV_LEG.lower + 18, 0.5, 9 / (WV_LEG.lower + 18), (ctx, w) => {
-    const L = WV_LEG.lower;
+  // The warp beam's reel (it turns in its housing): a notched steel rim, glowing thread wound on it, six spokes.
+  add('reel', 100, 100, 0.5, 0.5, (ctx, w, h) => {
     const c = w / 2;
+    const cy = h / 2;
     ctx.beginPath();
-    ctx.moveTo(c - 7, 9);
-    ctx.lineTo(c + 7, 9);
-    ctx.lineTo(c + 2, L + 2);
-    ctx.lineTo(c, L + 14);
-    ctx.lineTo(c - 2, L + 2);
+    ctx.arc(c, cy, 45, 0, Math.PI * 2);
+    ctx.arc(c, cy, 37, 0, Math.PI * 2, true);
+    fillLine(ctx, metal(ctx, STEEL, c - 45, cy - 45, c + 45, cy + 45), INK, 3);
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      ctx.save();
+      ctx.translate(c + Math.cos(a) * 41, cy + Math.sin(a) * 41);
+      ctx.rotate(a);
+      ctx.fillStyle = rgba(DEEP);
+      ctx.fillRect(-2, -2.5, 4, 5);
+      ctx.restore();
+    }
+    // The wound thread.
+    for (let k = 0; k < 4; k++) {
+      ctx.beginPath();
+      ctx.arc(c, cy, 35 - k * 2.6, 0, Math.PI * 2);
+      ctx.strokeStyle = k % 2 ? 'rgba(255,170,240,0.95)' : 'rgba(170,250,255,0.95)';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(c, cy, 25, 0, Math.PI * 2);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    for (let k = 0; k < 6; k++) {
+      ctx.save();
+      ctx.translate(c, cy);
+      ctx.rotate((k / 6) * Math.PI * 2);
+      rr(ctx, 8, -4, 18, 8, 3);
+      fillLine(ctx, metal(ctx, LILAC, 8, -4, 26, 4), INK, 2.2);
+      ctx.restore();
+    }
+    ctx.beginPath();
+    ctx.arc(c, cy, 10, 0, Math.PI * 2);
+    fillLine(ctx, radial(ctx, c - 3, cy - 3, 0, 11, [[0, shade(STEEL, 0.6)], [1, DARK]]), INK, 2.5);
+    rivet(ctx, c, cy, 3.5, WV_PURPLE);
+  });
+
+  // The crown from behind: its prongs, the spire's back with a fin, the base plate; the gem hidden in front.
+  add('crownB', 130, 96, 0.5, 1, (ctx, w, h) => {
+    const cx = w / 2;
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + s * 22, h - 8);
+      ctx.quadraticCurveTo(cx + s * 56, h - 30, cx + s * 60, 14);
+      ctx.lineTo(cx + s * 44, 44);
+      ctx.quadraticCurveTo(cx + s * 36, h - 30, cx + s * 10, h - 18);
+      ctx.closePath();
+      fillLine(ctx, metal(ctx, shade(VIOLET, -0.15), cx + s * 10, 14, cx + s * 60, h), INK, 3.5);
+      ctx.beginPath();
+      ctx.arc(cx + s * 58, 16, 6, 0, Math.PI * 2);
+      fillLine(ctx, radial(ctx, cx + s * 57, 15, 0, 7, [[0, [255, 255, 255]], [1, WV_CYAN]]), INK, 2.5);
+    }
+    ctx.beginPath();
+    ctx.moveTo(cx, 2);
+    ctx.lineTo(cx + 12, 40);
+    ctx.lineTo(cx + 30, h - 10);
+    ctx.lineTo(cx - 30, h - 10);
+    ctx.lineTo(cx - 12, 40);
     ctx.closePath();
-    fillLine(ctx, lgrad(ctx, c - 7, 0, c + 7, 0, [[0, hex('#e9defc')], [0.45, hex('#9c86c4')], [1, hex('#3b2a5e')]]), INK, 2.5);
-    rr(ctx, c - 8, 24, 16, 8, 3);
-    fillLine(ctx, metal(ctx, PLUM, c - 8, 24, c + 8, 32), INK, 2);
+    fillLine(ctx, metal(ctx, shade(STEEL, -0.2), cx - 30, 2, cx + 30, h, 1.1), INK, 3.5);
+    // The spire's back fin and its conduit.
     ctx.beginPath();
-    ctx.arc(c, 9, 6.5, 0, Math.PI * 2);
-    fillLine(ctx, radial(ctx, c - 2, 7, 0, 7, [[0, shade(STEEL, 0.55)], [1, DARK]]), INK, 2.5);
+    ctx.moveTo(cx, 10);
+    ctx.lineTo(cx + 5, 30);
+    ctx.lineTo(cx + 5, h - 24);
+    ctx.lineTo(cx - 5, h - 24);
+    ctx.lineTo(cx - 5, 30);
+    ctx.closePath();
+    fillLine(ctx, metal(ctx, PLUM, cx - 5, 10, cx + 5, h), INK, 2.5);
+    conduit(ctx, [[cx, 34], [cx, h - 26]], WV_PINK, 2.2);
+    rr(ctx, cx - 40, h - 22, 80, 20, 7);
+    fillLine(ctx, metal(ctx, PLUM, cx - 40, h - 22, cx + 40, h), INK, 3.5);
+    rivets(ctx, cx - 28, h - 12, cx + 28, h - 12, 4, 2.6);
+  });
+
+  // --- The profile (facing right): the core from the side. The shell's front bulges round the eye's socket (its
+  // collar edge-on), its back carries the beam's housing with the reel's wound edge; conduits run front to back,
+  // three leg sockets line its underside.
+  add('hullS', 160, 210, 0.5, 0.43, (ctx, w) => {
+    const cx = 80;
+    const sy = 90;
+    const P = (k: number, ox = 0, oy = 10): [number, number][] => WV_HULL_S.map(([x, y]) => [cx + ox + (x - ox) * k, sy + oy + (y - oy) * k]);
+    tracePts(ctx, P(1));
+    fillLine(ctx, metal(ctx, VIOLET, cx - 72, sy - 84, cx + 40, sy + 114), INK, LW);
+    tracePts(ctx, P(0.86, -4));
+    fillLine(ctx, metal(ctx, LILAC, cx - 66, sy - 72, cx + 40, sy + 100), INK, 3);
+    ctx.save();
+    tracePts(ctx, P(0.86, -4));
+    ctx.clip();
+    ctx.fillStyle = lgrad(ctx, 0, sy - 80, 0, sy + 110, [[0, [255, 255, 255], 0.25], [0.3, [255, 255, 255], 0], [0.75, [0, 0, 0], 0], [1, [20, 0, 40], 0.45]]);
+    ctx.fillRect(0, 0, w, 210);
+    for (let k = 0; k < 18; k++) {
+      ctx.fillStyle = `rgba(255,220,255,${0.15 + (k % 4) * 0.08})`;
+      ctx.fillRect(cx - 50 + ((k * 41) % 100), sy - 70 + ((k * 37) % 170), 2, 2);
+    }
+    // Violet armour over its back, plates and rivets, the pink conduit curving round the eye's collar.
+    tracePts(ctx, [[cx - 40, sy - 74], [cx - 64, sy - 46], [cx - 72, sy - 4], [cx - 66, sy + 40], [cx - 46, sy + 78], [cx - 26, sy + 52], [cx - 20, sy - 10], [cx - 24, sy - 60]]);
+    fillLine(ctx, metal(ctx, VIOLET, cx - 72, sy - 74, cx - 20, sy + 78), INK, 3);
+    seam(ctx, cx - 62, sy - 20, cx - 22, sy - 26);
+    seam(ctx, cx - 60, sy + 34, cx - 26, sy + 22);
+    rivets(ctx, cx - 30, sy - 50, cx - 24, sy + 40, 5, 2.4);
+    conduit(ctx, [[cx + 30, sy - 70], [cx + 38, sy - 46], [cx + 30, sy - 10], [cx + 32, sy + 30], [cx + 20, sy + 82]], WV_PINK, 3);
+    // The beam housing at its back: a raised steel drum, the reel's wound edge showing in a slot.
+    rr(ctx, cx - 76, sy - 46, 30, 92, 10);
+    fillLine(ctx, metal(ctx, STEEL, cx - 76, sy - 46, cx - 46, sy + 46), INK, 3);
+    ctx.restore();
+    rr(ctx, cx - 70, sy - 34, 12, 68, 4);
+    fillLine(ctx, rgba(DEEP), INK, 2);
+    for (let k = 0; k < 11; k++) {
+      ctx.fillStyle = k % 2 ? 'rgba(255,170,240,0.95)' : 'rgba(170,250,255,0.95)';
+      ctx.fillRect(cx - 68, sy - 32 + k * 6, 8, 3.4);
+    }
+    rivets(ctx, cx - 52, sy - 38, cx - 52, sy + 38, 4, 2.4);
+    // Petal seams, a conduit along the top and the belly, side vents.
+    seam(ctx, cx - 10, sy - 74, cx + 8, sy - 40);
+    seam(ctx, cx - 40, sy + 60, cx - 14, sy + 30);
+    seam(ctx, cx + 20, sy + 40, cx + 40, sy + 80);
+    conduit(ctx, [[cx - 44, sy - 58], [cx - 6, sy - 70], [cx + 34, sy - 56], [cx + 50, sy - 40]], WV_PINK, 3);
+    conduit(ctx, [[cx - 44, sy + 58], [cx - 10, sy + 78], [cx + 24, sy + 82], [cx + 40, sy + 66]], WV_PINK, 3);
+    for (let k = 0; k < 3; k++) {
+      rr(ctx, cx - 26 + k * 2, sy - 12 + k * 12, 22, 6, 3);
+      fillLine(ctx, rgba(DEEP), INK, 2);
+    }
+    // The eye's collar edge-on at its front: a steel band with its clamps, the socket's dark bowl in it.
+    ellipse(ctx, cx + 54, sy, 17, 58);
+    fillLine(ctx, metal(ctx, STEEL, cx + 37, sy - 58, cx + 71, sy + 58, 1.1), INK, LW);
+    for (const a of [-1.2, -0.5, 0.2, 0.9]) {
+      const x = cx + 54 + Math.cos(a) * 17;
+      const y = sy + Math.sin(a) * 58;
+      rr(ctx, x - 4, y - 7, 9, 14, 3);
+      fillLine(ctx, metal(ctx, shade(WV_PURPLE, -0.2), x - 4, y - 7, x + 5, y + 7), INK, 2.2);
+    }
+    ellipse(ctx, cx + 56, sy, 12, 47);
+    fillLine(ctx, radial(ctx, cx + 56, sy, 4, 48, [[0, hex('#05030c')], [0.8, hex('#1b1030')], [1, hex('#3a2458')]]), INK, 2.5);
+    // Leg sockets along its underside and the chin collar.
+    for (const [x, y] of WV_HIPS_S) {
+      ctx.beginPath();
+      ctx.arc(cx + x, sy + y, 7.5, 0, Math.PI * 2);
+      fillLine(ctx, radial(ctx, cx + x - 2, sy + y - 2, 0, 8, [[0, shade(STEEL, 0.5)], [1, DARK]]), INK, 2.5);
+    }
+    rr(ctx, cx - 10, sy + 98, 30, 18, 6);
+    fillLine(ctx, metal(ctx, STEEL, cx - 10, sy + 98, cx + 20, sy + 116), INK, 3);
+    rivet(ctx, cx + 5, sy + 107, 2.5, STEEL);
+  });
+
+  // The near rim of the eye's collar in profile (drawn over the lens's edge, for depth).
+  add('collarS', 40, 130, 0.5, 0.5, (ctx, w, h) => {
+    const c = w / 2;
+    const cy = h / 2;
+    ctx.beginPath();
+    for (let i = 0; i <= 20; i++) {
+      const a = -Math.PI / 2 + (Math.PI * i) / 20;
+      const x = c - 4 + Math.cos(a) * 17;
+      const y = cy + Math.sin(a) * 58;
+      if (i) ctx.lineTo(x, y);
+      else ctx.moveTo(x, y);
+    }
+    for (let i = 20; i >= 0; i--) {
+      const a = -Math.PI / 2 + (Math.PI * i) / 20;
+      ctx.lineTo(c - 4 + Math.cos(a) * 11, cy + Math.sin(a) * 52);
+    }
+    ctx.closePath();
+    fillLine(ctx, metal(ctx, STEEL, c - 4, cy - 58, c + 13, cy + 58, 1.1), INK, 3);
+    for (const a of [-0.9, 0, 0.9]) rivet(ctx, c - 4 + Math.cos(a) * 14, cy + Math.sin(a) * 55, 2.2, STEEL);
+  });
+
+  // The crown in profile: the spire, the near prong sweeping up, the far one behind, the base band, the gem's socket.
+  add('crownS', 100, 96, 0.5, 1, (ctx, w, h) => {
+    const cx = w / 2;
+    for (const [s, k] of [[-1, -0.3], [1, 0]] as const) {
+      ctx.beginPath();
+      ctx.moveTo(cx + s * 14, h - 8);
+      ctx.quadraticCurveTo(cx + s * 40, h - 30, cx + s * 38, 14);
+      ctx.lineTo(cx + s * 28, 44);
+      ctx.quadraticCurveTo(cx + s * 24, h - 30, cx + s * 4, h - 18);
+      ctx.closePath();
+      fillLine(ctx, metal(ctx, shade(VIOLET, k), cx + s * 4, 14, cx + s * 40, h), INK, 3.5);
+      ctx.beginPath();
+      ctx.arc(cx + s * 37, 16, 6, 0, Math.PI * 2);
+      fillLine(ctx, radial(ctx, cx + s * 36, 15, 0, 7, [[0, [255, 255, 255]], [1, shade(WV_CYAN, k)]]), INK, 2.5);
+    }
+    ctx.beginPath();
+    ctx.moveTo(cx - 2, 2);
+    ctx.lineTo(cx + 8, 40);
+    ctx.lineTo(cx + 20, h - 10);
+    ctx.lineTo(cx - 22, h - 10);
+    ctx.lineTo(cx - 10, 40);
+    ctx.closePath();
+    fillLine(ctx, metal(ctx, STEEL, cx - 22, 2, cx + 20, h, 1.1), INK, 3.5);
+    rr(ctx, cx - 28, h - 22, 56, 20, 7);
+    fillLine(ctx, metal(ctx, PLUM, cx - 28, h - 22, cx + 28, h), INK, 3.5);
+    rivets(ctx, cx - 18, h - 12, cx + 18, h - 12, 3, 2.6);
+    ellipse(ctx, cx + 2, 52, 9, 15);
+    fillLine(ctx, rgba(DEEP), INK, 3);
+  });
+
+  // The great ring nearly edge-on, in two halves: the far half (its inside face, darker: behind the core) and the
+  // near half (in front of it). Its six clamps are separate ('node'), riding round it as it turns.
+  for (const [key, a0, k] of [['ringSB', Math.PI / 2, -0.32], ['ringSF', -Math.PI / 2, 0]] as const) {
+    add(key, 80, 300, 0.5, 0.5, (ctx, w, h) => {
+      const cx = w / 2;
+      const cy = h / 2;
+      const a1 = a0 + Math.PI;
+      // Reed teeth on its outer edge.
+      for (let i = 1; i < 16; i++) {
+        const a = a0 + ((a1 - a0) * i) / 16;
+        ctx.save();
+        ctx.translate(cx + Math.cos(a) * 31, cy + Math.sin(a) * 141);
+        ctx.rotate(Math.atan2(Math.sin(a) * 31, Math.cos(a) * 141));
+        rr(ctx, -2, -3, 7, 6, 2);
+        fillLine(ctx, rgba(shade(STEEL, -0.1 + k)), INK, 2);
+        ctx.restore();
+      }
+      tracePts(ctx, ringArc(cx, cy, 30, 139, 19, 120, a0, a1));
+      fillLine(ctx, lgrad(ctx, cx - 30, 0, cx + 30, 0, [[0, shade(LILAC, 0.3 + k)], [0.5, shade(LILAC, k)], [1, shade(LILAC, -0.4 + k)]]), INK, LW);
+      // The inner track and the segment seams.
+      ctx.beginPath();
+      for (let i = 0; i <= 24; i++) {
+        const a = a0 + ((a1 - a0) * i) / 24;
+        const x = cx + Math.cos(a) * 24.5;
+        const y = cy + Math.sin(a) * 129.5;
+        if (i) ctx.lineTo(x, y);
+        else ctx.moveTo(x, y);
+      }
+      ctx.strokeStyle = rgba(PLUM, 0.9);
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.strokeStyle = rgba(WV_PURPLE, 0.6);
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([10, 8]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      for (let i = 1; i < 6; i++) {
+        const a = a0 + ((a1 - a0) * i) / 6;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * 19, cy + Math.sin(a) * 120);
+        ctx.lineTo(cx + Math.cos(a) * 30, cy + Math.sin(a) * 139);
+        ctx.stroke();
+        const g = a + (a1 - a0) / 12;
+        glyph(ctx, cx + Math.cos(g) * 24.5, cy + Math.sin(g) * 129.5, 4, Math.PI / 2, i % 2 ? WV_PINK : WV_PURPLE);
+      }
+      if (k === 0) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 2; i <= 12; i++) {
+          const a = a0 + ((a1 - a0) * i) / 24;
+          const x = cx + Math.cos(a) * 27;
+          const y = cy + Math.sin(a) * 135;
+          if (i > 2) ctx.lineTo(x, y);
+          else ctx.moveTo(x, y);
+        }
+        ctx.stroke();
+      }
+    });
+  }
+
+  // One of the great ring's clamps (for the profile, where they ride round the edge-on ring).
+  add('node', 34, 38, 0.5, 0.5, (ctx, w, h) => {
+    const x = w / 2;
+    const y = h / 2;
+    rr(ctx, x - 13, y - 15, 26, 30, 6);
+    fillLine(ctx, metal(ctx, STEEL, x - 13, y - 15, x + 13, y + 15, 1.1), INK, 3);
+    glow(ctx, x, y, 16, WV_CYAN, 0.7);
+    ctx.beginPath();
+    ctx.arc(x, y, 7, 0, Math.PI * 2);
+    fillLine(ctx, radial(ctx, x - 2, y - 2, 0, 8, [[0, [255, 255, 255]], [0.5, shade(WV_CYAN, 0.4)], [1, WV_CYAN]]), INK, 2.5);
   });
 
   // A mote of light (white; tinted in the rig) and a four-point sparkle.

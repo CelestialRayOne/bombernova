@@ -479,7 +479,7 @@ export function updatePickups(w: World, dt: number): void {
     }
   }
   const keep = [];
-  let cursedWin = false;
+  let cursedWin: Player | null = null;
   for (const pk of w.pickups) {
     const p = alive.find((q) => Math.hypot(pk.x - q.x, pk.y - q.y) < 0.6);
     if (p && pk.age > (pk.fromX !== undefined ? (pk.flight ?? SCRAP_BURST) : 0.25)) {
@@ -502,7 +502,7 @@ export function updatePickups(w: World, dt: number): void {
             w.rewardTaken = true;
             w.events.push({ e: 'rewardTaken' });
           }
-          cursedWin = true;
+          cursedWin = p;
           winLevel(w, p);
         }
         continue;
@@ -513,7 +513,16 @@ export function updatePickups(w: World, dt: number): void {
     }
     keep.push(pk);
   }
-  w.pickups = cursedWin ? keep.filter((q) => q.kind !== 'special') : keep;
+  if (cursedWin) {
+    // The void bots' reward ends the level at once (owner, 2026-12-18): every scrap still lying about is banked
+    // with it, so taking it never throws scraps away.
+    for (const q of keep) {
+      if (q.kind !== 'gold' && q.kind !== 'goldBig') continue;
+      w.roundGold += q.amount;
+      w.events.push({ e: 'gold', amount: q.amount, x: q.x, y: q.y, pid: cursedWin.id });
+    }
+  }
+  w.pickups = cursedWin ? keep.filter((q) => q.kind !== 'special' && q.kind !== 'gold' && q.kind !== 'goldBig') : keep;
 }
 
 export function winLevel(w: World, p: Player = w.player): void {
@@ -525,6 +534,17 @@ export function winLevel(w: World, p: Player = w.player): void {
 }
 
 export function updateHazards(w: World, dt: number): void {
+  // The Nano Hive's trenches close by themselves.
+  const tr = w.hazards.trench;
+  if (tr) {
+    let open = false;
+    for (let i = 0; i < tr.length; i++) {
+      if (tr[i]! <= 0) continue;
+      tr[i] = Math.max(0, tr[i]! - dt);
+      open ||= tr[i]! > 0;
+    }
+    if (!open) delete w.hazards.trench;
+  }
   updateQuantum(w);
   updateBeams(w, dt);
   updateWater(w, dt);
