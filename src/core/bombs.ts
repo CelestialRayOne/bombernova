@@ -374,6 +374,16 @@ function blastCells(
   return { cells, broken };
 }
 
+/** Where a bomb's flames would reach if it went off now (nothing set off): the Inferno Core's remote bombs. */
+export function bombReach(w: World, b: Bomb): { x: number; y: number }[] {
+  const range = b.golden ? w.W : b.range;
+  return blastCells(w, Math.round(b.x), Math.round(b.y), range, 0, b, false, blastSide(b.owner, b.by), false).cells;
+}
+
+/** Lingering fire from an enraged Inferno Core's bombs: how long it burns, and its damage each 0.5 s (of its power). */
+export const BOSS_LINGER_TIME = 2.5;
+export const BOSS_LINGER_DMG = 0.3;
+
 export function explode(w: World, b: Bomb): void {
   const i = w.bombs.indexOf(b);
   if (i >= 0) w.bombs.splice(i, 1);
@@ -391,7 +401,7 @@ export function explode(w: World, b: Bomb): void {
   // Flames reaching a bomb in the centre cell too (stacked bombs cannot happen, but kicked ones can pass).
   const ex: Explosion = {
     id: w.nextId++, x: cx, y: cy, damage, owner: b.owner, golden: b.golden, t: FLAME_LIFE, life: FLAME_LIFE,
-    cells, hit: new Set(), playerHit: false, ...(b.by !== undefined ? { by: b.by } : {}),
+    cells, hit: new Set(), playerHit: false, ...(b.by !== undefined ? { by: b.by } : {}), ...(b.bossLinger ? { bossLinger: true } : {}),
   };
   w.explosions.push(ex);
   w.events.push({ e: 'explode', id: ex.id, x: cx, y: cy, golden: b.golden, size: cells.length, owner: b.owner });
@@ -563,6 +573,17 @@ export function updateExplosions(w: World, dt: number): void {
   if (done.length) {
     w.explosions = w.explosions.filter((e) => e.t > 0);
     for (const ex of done) {
+      // An enraged Inferno Core's bombs leave fire that burns cadets (owner, 2026-12-18).
+      if (ex.bossLinger) {
+        const dmg = Math.round(ex.damage * BOSS_LINGER_DMG);
+        for (const c of ex.cells) {
+          if (isWall(w, c.x, c.y)) continue;
+          const existing = w.lingers.find((l) => l.x === c.x && l.y === c.y && l.boss);
+          if (existing) existing.t = BOSS_LINGER_TIME;
+          else w.lingers.push({ x: c.x, y: c.y, t: BOSS_LINGER_TIME, tick: 0.5, damage: dmg, boss: true });
+        }
+        continue;
+      }
       // Lingering Flame: the blast's cadet's special.
       const lo = loadOf(w, ex.by ?? 0);
       if (ex.owner !== 'player' || !hasSpecial(lo, 'linger')) continue;
@@ -588,11 +609,19 @@ export function updateExplosions(w: World, dt: number): void {
     l.tick -= dt;
     if (l.tick > 0) continue;
     l.tick += 0.5;
+    if (l.boss) {
+      // A boss's fire burns the cadets standing in it, once a tick (and never the robots or the boss).
+      for (const p of w.players) {
+        if (p.dead || p.won || Math.round(p.x) !== l.x || Math.round(p.y) !== l.y) continue;
+        damagePlayer(w, l.damage, w.boss?.name ?? 'boss fire', 'burn', p);
+      }
+      continue;
+    }
     for (const r of w.robots) if (r.state !== 'dying' && Math.round(r.x) === l.x && Math.round(r.y) === l.y) damageRobot(w, r, l.damage, false, false);
     // A boss burns as one: one tick every 0.5 s however many burning cells it covers (it used to take one per cell,
     // so a single bomb's fire could hurt it several times at once).
     if (boss && !boss.dead && (boss.lingerCd ?? 0) <= 0 && bossCovers(boss, l.x, l.y)) {
-      damageBoss(w, l.damage * 0.5);
+      damageBoss(w, l.damage * 0.5, 'linger');
       boss.lingerCd = 0.45;
     }
   }

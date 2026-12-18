@@ -15,7 +15,31 @@ export const BOMB_SHELLS: Record<'blue' | 'red' | 'orange' | 'white', [RGB, RGB]
   white: [hex('#dfe5f0'), hex('#f2f5fb')],
 };
 
-export function paintBomb(ctx: C2D, kind: 'normal' | 'golden' | 'remote' | 'golden_remote' | 'boss', shell?: RGB): void {
+export function paintBomb(ctx: C2D, kind: 'normal' | 'golden' | 'remote' | 'golden_remote' | 'boss' | 'boss_remote', shell?: RGB): void {
+  // The Inferno Core's remote bombs (owner, 2026-12-18): its spiked bomb with a detonator on top (antenna, red eye).
+  if (kind === 'boss_remote') {
+    paintBomb(ctx, 'boss');
+    const cx = T / 2;
+    const cy = T * 0.56;
+    rr(ctx, cx - 14, cy - 10, 28, 16, 4);
+    fillLine(ctx, '#12030c', INK, 2.5);
+    glow(ctx, cx, cy - 2, 12, hex('#ff2a3a'), 0.8);
+    ctx.fillStyle = '#ff5a6a';
+    ctx.beginPath();
+    ctx.arc(cx, cy - 2, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(cx + 16, cy - 24);
+    ctx.lineTo(cx + 24, cy - 46);
+    ctx.stroke();
+    ctx.strokeStyle = '#c9a0d8';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    glow(ctx, cx + 24, cy - 47, 9, hex('#ff2a3a'), 0.95);
+    return;
+  }
   const w = T;
   const cx = w / 2;
   const cy = w * 0.56;
@@ -394,9 +418,45 @@ export function paintBeamSeg(ctx: C2D, c: RGB): void {
   ctx.fillRect(0, w / 2 - 16, w, 32);
 }
 
-export function paintProjectile(ctx: C2D, style: 'bolt' | 'orb' | 'shard' | 'goo' | 'spark'): void {
+export function paintProjectile(ctx: C2D, style: 'bolt' | 'orb' | 'shard' | 'goo' | 'spark' | 'warp' | 'hex'): void {
   const s = 48;
   const c = s / 2;
+  if (style === 'warp') {
+    // The Warp Weaver's nova bolt: a four-point star of violet light round a white-hot heart.
+    glow(ctx, c, c, c, hex('#c74bff'), 0.85);
+    glow(ctx, c, c, c * 0.55, hex('#7ff6ff'), 0.7);
+    star(ctx, c, c, 4, 19, 4, 0);
+    fillLine(ctx, radial(ctx, c, c, 1, 18, [[0, hex('#ffffff')], [0.45, hex('#f0c8ff')], [1, hex('#c74bff')]]), INK, 2);
+    star(ctx, c, c, 2.5, 9, 4, Math.PI / 4);
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.fill();
+    return;
+  }
+  if (style === 'hex') {
+    // The Flicker's bolt: a pink crystal shard with a cyan ghost of itself (it glitches), pointing along +x.
+    glow(ctx, c, c, c, hex('#ff3fa4'), 0.8);
+    const shard = (dx: number, dy: number) => {
+      ctx.beginPath();
+      ctx.moveTo(c + 17 + dx, c + dy);
+      ctx.lineTo(c + 2 + dx, c - 8 + dy);
+      ctx.lineTo(c - 15 + dx, c - 3 + dy);
+      ctx.lineTo(c - 11 + dx, c + 5 + dy);
+      ctx.lineTo(c + 2 + dx, c + 8 + dy);
+      ctx.closePath();
+    };
+    shard(-3, -2);
+    ctx.fillStyle = 'rgba(80,240,255,0.55)';
+    ctx.fill();
+    shard(0, 0);
+    fillLine(ctx, lgrad(ctx, c - 15, c - 8, c + 17, c + 8, [[0, hex('#ff3fa4')], [0.5, hex('#ffd6f0')], [1, hex('#ffffff')]]), INK, 2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(c - 10, c);
+    ctx.lineTo(c + 12, c);
+    ctx.stroke();
+    return;
+  }
   const col = style === 'bolt' ? hex('#ff4a5a') : style === 'orb' ? hex('#c74bff') : style === 'shard' ? hex('#7ff6ff') : style === 'goo' ? hex('#9bff4a') : hex('#ffb02e');
   glow(ctx, c, c, c, col, 0.8);
   if (style === 'shard') {

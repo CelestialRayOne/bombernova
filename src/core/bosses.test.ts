@@ -2,6 +2,7 @@
 // HP, dies, and the level can then be won (special pickup for bosses 1-13, portal for 14-15).
 import { describe, expect, it } from 'vitest';
 import { BOSS_DEFS, damageBoss } from './boss';
+import { BRAINS } from './bossBrains';
 import { breakBrick } from './bombs';
 import { damageRobot } from './combat';
 import { BOSSES } from './levels';
@@ -42,7 +43,17 @@ function run(w: World, seconds: number, onStep?: () => void): { hurt: number; us
     // ...nor swim to air bubbles (later water levels have a small tank).
     if (w.hazards.water) w.hazards.water.left = w.hazards.water.total;
     step(w);
-    for (const e of w.events) if (e.e === 'playerHurt') hurt++;
+    for (const e of w.events) {
+      if (e.e === 'playerHurt') hurt++;
+      // The redesigned bosses' moves (bossBrains.ts) are their bossFx events; one-shot attacks kill outright.
+      if (e.e === 'bossFx') used.add(e.what);
+      if (e.e === 'playerDie' || (e.e === 'playerHurt' && w.player.dead)) hurt++;
+    }
+    if (w.player.dead) {
+      w.player.dead = false;
+      w.player.deadT = 0;
+      w.player.deathCause = '';
+    }
     // Percent-of-max-HP hazards (asteroids) would still wear down a huge HP pool: keep the test cadet topped up.
     w.player.hp = w.player.maxHp;
     // A passive test cadet: knockback may not shove it into flickering quantum cells (instant death).
@@ -82,9 +93,15 @@ describe('bosses', () => {
       expect(b.awake).toBe(true);
       expect(moved, 'boss never moved').toBeGreaterThan(0.5);
       expect(p1.hurt, 'boss never hurt the player').toBeGreaterThan(0);
-      const base = BOSS_DEFS[def.kind].attacks.map((a) => a.a);
-      const seen = base.filter((a) => [...p1.used].some((k) => k.startsWith(a)));
-      expect(seen.length, `phase-1 attacks used: ${[...p1.used].join(',')}`).toBeGreaterThanOrEqual(Math.min(2, base.length));
+      if (BRAINS[def.kind]) {
+        // Its own moves: at least two kinds of them in a minute.
+        const moves = [...p1.used].filter((k) => !k.includes(':') && k !== 'step');
+        expect(moves.length, `phase-1 moves: ${moves.join(',')}`).toBeGreaterThanOrEqual(2);
+      } else {
+        const base = BOSS_DEFS[def.kind].attacks.map((a) => a.a);
+        const seen = base.filter((a) => [...p1.used].some((k) => k.startsWith(a)));
+        expect(seen.length, `phase-1 attacks used: ${[...p1.used].join(',')}`).toBeGreaterThanOrEqual(Math.min(2, base.length));
+      }
 
       // Enrage at half HP (wait for a hittable moment: bosses phase / teleport).
       // Damage through the real path, waiting out moments when the boss can't be hit (phasing, teleporting).

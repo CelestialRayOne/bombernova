@@ -1094,13 +1094,16 @@ describe('boss dash', () => {
       w.player.hp = w.player.maxHp;
       step(w, NO_INPUT);
       w.events.length = 0;
+      // Its charge kills (owner, 2026-12-18): back up at once.
+      w.player.dead = false;
       if (b.action === 'dash') {
-        const to = (b as unknown as { dashTo: number }).dashTo;
+        const to = b.mem!.to!;
         const d = b.dashDir!;
         while (b.action === 'dash') {
           step(w, NO_INPUT);
           w.events.length = 0;
           w.player.hp = w.player.maxHp;
+          w.player.dead = false;
         }
         const at = d === 1 || d === 3 ? b.x : b.y;
         expect(Math.abs(at - to)).toBeLessThan(0.6);
@@ -1436,7 +1439,7 @@ describe('round: hook, charger overrun, scrap piles (owner)', () => {
     expect(w.player.hp).toBeLessThan(hp);
   });
 
-  it('past level 20 a yellow walker lined up with you hooks you and reels you in', () => {
+  it('past level 10 a yellow walker lined up with you hooks you and reels you in', () => {
     const w = open(41);
     w.robots = [makeRobot(w, 'walker', 12, 5, false)];
     const r = w.robots[0]!;
@@ -1501,8 +1504,8 @@ describe('round: hook, charger overrun, scrap piles (owner)', () => {
   it('robot animations run 80% as fast on level 1, back to full pace by level 50 (owner, 2026-12-18), the walk itself unchanged', () => {
     expect([1, 25, 50, 100].map((l) => Math.round(robotAnimPace(l) * 1000) / 1000)).toEqual([0.8, 0.898, 1, 1]);
   });
-  it('walkers on level 20 and below never hook', () => {
-    const w = open(20);
+  it('walkers on level 10 and below never hook', () => {
+    const w = open(10);
     w.robots = [makeRobot(w, 'walker', 12, 5, false)];
     w.robots[0]!.cooldown = 0;
     w.player.x = 8;
@@ -1965,8 +1968,8 @@ describe('round: Echo Bombs, kick damage, golden and shield numbers, the cheat (
     expect(echo.cells.some((c) => c.y === 5 && c.x === 6)).toBe(true);
   });
 
-  it('kick: always 8 tiles/s; a bomb you kicked deals 50% damage with no upgrade, 100% at the top level', () => {
-    expect(SPECIAL_NUMBERS.kickSpeed).toBe(8);
+  it('kick: always 6 tiles/s (owner, 2026-12-18: 2 slower than 8); a bomb you kicked deals 50% damage with no upgrade, 100% at the top level', () => {
+    expect(SPECIAL_NUMBERS.kickSpeed).toBe(6);
     for (const lv of [0, 3, 5]) {
       const w = open(null, 'kick', lv);
       const r = sturdy(w, 8, 5);
@@ -1980,7 +1983,7 @@ describe('round: Echo Bombs, kick damage, golden and shield numbers, the cheat (
     w.bombs.push({ ...bomb(9, 4, 5), fuse: 3, maxFuse: 3 });
     const press: Input = { dir: 3, mx: -1, my: 0, bomb: false, specialDown: false, specialHeld: false, specialUp: false };
     for (let i = 0; i < 12 && w.bombs[0]!.slideDir === null; i++) step(w, press);
-    expect(w.bombs[0]!.slideSpeed).toBe(8);
+    expect(w.bombs[0]!.slideSpeed).toBe(6);
     expect(w.bombs[0]!.kickedByPlayer).toBe(true);
   });
 
@@ -2593,8 +2596,9 @@ describe('owner round, 2026-12-17: Wall Passer always on, slime and bosses', () 
   });
 
   it('a boss in a Slime Skates trail is slowed half as much as a robot would be (owner: 50% resistant)', () => {
-    const walked = (slimed: boolean) => {
-      const w = createLevel(10, loadoutOf(defaultProgress()));
+    // A boss of the old toolkit walking to its goal, and a redesigned one (the Hauler) chasing you.
+    const walked = (slimed: boolean, level = 110) => {
+      const w = createLevel(level, loadoutOf(defaultProgress()));
       w.robots = [];
       const b = w.boss!;
       Object.assign(b, { visible: true, invulnerable: false, awake: true, action: 'idle', think: 99, cds: {} });
@@ -2613,12 +2617,20 @@ describe('owner round, 2026-12-17: Wall Passer always on, slime and bosses', () 
         }
         b.gx = x0 + 3;
         b.think = 99;
+        if (level !== 110) {
+          // Chasing a cadet far to its left, nothing else on its mind.
+          w.player.x = x0 - 12;
+          w.player.y = b.y;
+          b.mem = { walls: 1e9, dash: 1e9, summon: 1e9 };
+        }
         step(w, NO_INPUT);
       }
-      return b.x - x0;
+      return Math.abs(b.x - x0);
     };
-    const ratio = walked(true) / walked(false);
-    expect(ratio).toBeGreaterThan(1 - SPECIAL_NUMBERS.slimeSlow(5) * 0.5 - 0.08);
-    expect(ratio).toBeLessThan(1 - SPECIAL_NUMBERS.slimeSlow(5) * 0.5 + 0.08);
+    for (const level of [110, 20]) {
+      const ratio = walked(true, level) / walked(false, level);
+      expect(ratio, `level ${level}`).toBeGreaterThan(1 - SPECIAL_NUMBERS.slimeSlow(5) * 0.5 - 0.08);
+      expect(ratio, `level ${level}`).toBeLessThan(1 - SPECIAL_NUMBERS.slimeSlow(5) * 0.5 + 0.08);
+    }
   });
 });

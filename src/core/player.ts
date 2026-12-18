@@ -74,6 +74,8 @@ function speedNow(w: World, p: Player): number {
   const cell = Math.round(p.y) * w.W + Math.round(p.x);
   const toxic = w.hazards.toxic?.[cell] === 1 || w.hazards.puddles.some((pp) => pp.x === Math.round(p.x) && pp.y === Math.round(p.y));
   if (toxic) s *= 1 - TOXIC_SLOW; // owner: 33% slower in sludge
+  // The Sludge Titan's goo (owner, 2026-12-18): 80% slower for 3 s.
+  if ((p.slowT ?? 0) > 0) s *= 1 - (p.slowK ?? 0);
   // Battle curses (choice): half speed, or too fast to steer.
   if (p.curse === 'slow') s *= 0.5;
   else if (p.curse === 'fast') s *= 1.8;
@@ -93,6 +95,13 @@ function beltAt(w: World, x: number, y: number): Dir | null {
 
 /** One cadet's step: `p` (the first cadet unless given) with its own input and loadout. */
 export function updatePlayer(w: World, inputIn: Input, dt: number, p: Player = w.player): void {
+  if (p.slowT !== undefined) {
+    p.slowT -= dt;
+    if (p.slowT <= 0) {
+      delete p.slowT;
+      delete p.slowK;
+    }
+  }
   // Battle curse (choice): the controls are the wrong way round.
   const input = p.curse === 'reverse' ? reversed(inputIn) : inputIn;
   p.flash = Math.max(0, p.flash - dt);

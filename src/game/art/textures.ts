@@ -5,6 +5,7 @@ import type { BombSkin } from '../../core/skins';
 import { ROBOT_KINDS, SPECIAL_IDS, SPECIAL_TYPES, type LevelType } from '../../core/types';
 import { T, WALL_RISE } from '../config';
 import { bossParts } from './bosses';
+import { BOSS_ART } from './bossArt';
 import { CADET_BLUE, CADET_COLORS, CADET_VOID, cadetParts, cadetPrefix, type PartSpec } from './cadet';
 import * as FX from './fx';
 import { ICON, ICONS, type IconId } from './icons';
@@ -101,8 +102,9 @@ export function registerShared(scene: Phaser.Scene): void {
   addParts(scene, cadetParts('voidcadet', CADET_VOID));
   for (const k of ROBOT_KINDS) addParts(scene, robotParts(k));
   for (const b of BOSSES) addParts(scene, bossParts(b.kind));
+  for (const paint of Object.values(BOSS_ART)) addParts(scene, paint());
 
-  for (const kind of ['normal', 'golden', 'remote', 'golden_remote', 'boss'] as const) add(scene, `bomb_${kind}`, T, T, (c) => FX.paintBomb(c, kind));
+  for (const kind of ['normal', 'golden', 'remote', 'golden_remote', 'boss', 'boss_remote'] as const) add(scene, `bomb_${kind}`, T, T, (c) => FX.paintBomb(c, kind));
   // The bomb colours from Cosmetics: bomb_normal_<colour>, bomb_remote_<colour>.
   for (const [skin, [shell, remote]] of Object.entries(FX.BOMB_SHELLS)) {
     add(scene, `bomb_normal_${skin}`, T, T, (c) => FX.paintBomb(c, 'normal', shell));
@@ -132,7 +134,7 @@ export function registerShared(scene: Phaser.Scene): void {
   add(scene, 'asteroid_tail', FX.ASTEROID_TAIL.w, FX.ASTEROID_TAIL.h, (c) => FX.paintAsteroidTail(c));
   add(scene, 'beam_red', T, T, (c) => FX.paintBeamSeg(c, [255, 50, 70]));
   add(scene, 'beam_white', T, T, (c) => FX.paintBeamSeg(c, [255, 255, 255]));
-  for (const s of ['bolt', 'orb', 'shard', 'goo', 'spark'] as const) add(scene, `proj_${s}`, 48, 48, (c) => FX.paintProjectile(c, s));
+  for (const s of ['bolt', 'orb', 'shard', 'goo', 'spark', 'warp', 'hex'] as const) add(scene, `proj_${s}`, 48, 48, (c) => FX.paintProjectile(c, s));
   add(scene, 'fire_tongue', 48, 96, (c, w, h) => FX.paintFireTongue(c, w, h));
   add(scene, 'scorch', T, T, (c) => FX.paintScorch(c));
   add(scene, 'puddle', T, T, (c) => FX.paintPuddle(c));

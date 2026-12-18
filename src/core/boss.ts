@@ -1,4 +1,7 @@
-// Bosses: hovering 2x2 machines built from a shared attack toolkit. Each has its own moveset and enrages at 50%.
+// Bosses: hovering 2x2 machines. The first ten (levels 10 to 100) are each their own fight (bossBrains.ts, owner
+// 2026-12-18); the rest are built from a shared attack toolkit here. Every boss enrages at 50%.
+import { BRAINS, flickerCatch, type HurtSource } from './bossBrains';
+import { floorNear, shoot, telegraph } from './bossKit';
 import { damagePlayer, killPlayer, knockPlayer, nearestPlayer, spawnPickup } from './combat';
 import { bossName } from './levels';
 import { isSoft, isWall, lineOfSight, nearestCell } from './physics';
@@ -63,7 +66,8 @@ export const BOSS_DEFS: Readonly<Record<BossKind, BossDef>> = {
     rage: [{ a: 'summon', w: 1, cd: 12, kind: 'laser', n: 2 }],
   },
   leviathan: {
-    hp: 1.15, speed: 1.3, move: 'hover', think: 1.4,
+    // Three times the HP (owner, 2026-12-18: it takes three times the damage while stunned).
+    hp: 1.15 * 3, speed: 1.3, move: 'hover', think: 1.4,
     attacks: [{ a: 'dash', w: 3, cd: 5, speed: 11 }, { a: 'strike', w: 2, cd: 5, n: 6, style: 'bubble' }, { a: 'summon', w: 1, cd: 14, kind: 'hunter', n: 2 }],
     rage: [{ a: 'ring', w: 2, cd: 5, n: 10, style: 'orb' }],
   },
@@ -145,10 +149,14 @@ export function bossCovers(b: BossState, x: number, y: number): boolean {
   return Math.abs(x - b.x) < 1 && Math.abs(y - b.y) < 1;
 }
 
-export function damageBoss(w: World, dmg: number): void {
+/** Hurts the boss: `source` is what hurt it (the Flicker flickers out for a blast, not for lingering fire). */
+export function damageBoss(w: World, dmg: number, source: HurtSource = 'blast'): void {
   const b = w.boss;
   if (!b || b.dead || b.invulnerable || !b.visible || dmg <= 0) return;
-  const d = Math.max(1, Math.round(dmg));
+  const brain = BRAINS[b.kind];
+  const real = brain?.hurt ? brain.hurt(w, b, dmg, source) : dmg;
+  if (real <= 0) return;
+  const d = Math.max(1, Math.round(real));
   b.hp -= d;
   b.flash = 0.15;
   w.events.push({ e: 'bossHurt', dmg: d });
@@ -171,6 +179,10 @@ function killBoss(w: World): void {
   w.events.push({ e: 'bossDie', x: b.x, y: b.y });
   w.telegraphs = [];
   w.projectiles = [];
+  b.visible = true;
+  b.invulnerable = false;
+  b.hook = undefined;
+  BRAINS[b.kind]?.die?.(w, b);
   // Its summoned robots outlive it (owner): they have to be cleared like the rest.
   const spot = nearestCell(w, cx, cy, (x, y) => !isWall(w, x, y) && !isSoft(w, x, y)) ?? [cx, cy];
   const special = !!w.info.reward && !w.rewardOwned;
@@ -190,34 +202,6 @@ function killBoss(w: World): void {
     pk.fromX = cx;
     pk.fromY = cy;
   }
-}
-
-function telegraph(w: World, cells: { x: number; y: number }[], t: number, damage: number, style: Telegraph['style'], extra: Partial<Telegraph> = {}): void {
-  const ok = cells.filter((c) => c.x > 0 && c.y > 0 && c.x < w.W - 1 && c.y < w.H - 1);
-  if (!ok.length) return;
-  w.telegraphs.push({ id: w.nextId++, cells: ok, t, total: t, damage, style, hpFraction: 0, knockback: false, hold: 0, fired: false, ...extra });
-}
-
-function shoot(w: World, b: BossState, angle: number, speed: number, style: 'bolt' | 'orb' | 'shard' | 'goo' | 'spark', puddle = false): void {
-  w.projectiles.push({
-    id: w.nextId++, x: b.x, y: b.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, damage: Math.round(b.power * 0.8),
-    radius: style === 'orb' ? 0.32 : 0.22, life: 6, style, puddle,
-  });
-}
-
-function floorNear(w: World, x: number, y: number, r: number, n: number, includeCentre: boolean): { x: number; y: number }[] {
-  const out: { x: number; y: number }[] = [];
-  const cx = Math.round(x);
-  const cy = Math.round(y);
-  if (includeCentre && !isWall(w, cx, cy)) out.push({ x: cx, y: cy });
-  for (let t = 0; t < n * 8 && out.length < n; t++) {
-    const px = cx + w.rng.int(-r, r);
-    const py = cy + w.rng.int(-r, r);
-    if (px < 1 || py < 1 || px >= w.W - 1 || py >= w.H - 1 || isWall(w, px, py)) continue;
-    if (out.some((c) => c.x === px && c.y === py)) continue;
-    out.push({ x: px, y: py });
-  }
-  return out;
 }
 
 function startAttack(w: World, b: BossState, atk: Attack): void {
@@ -457,6 +441,12 @@ export function updateBoss(w: World, dt: number): void {
   const def = BOSS_DEFS[b.kind];
   for (const k of Object.keys(b.cds)) b.cds[k] = (b.cds[k] ?? 0) - dt;
   b.contactCd -= dt;
+  const brain = BRAINS[b.kind];
+  if (brain) {
+    brain.update(w, b, p, dt);
+    if (brain.touch?.(b) ?? true) touch(w, b);
+    return;
+  }
 
   // Actions in progress.
   switch (b.action) {
@@ -636,35 +626,91 @@ export function updateBoss(w: World, dt: number): void {
     b.y = Math.max(1.5, Math.min(w.H - 2.5, b.y + b.vy * dt));
   }
 
-  // Contact damage, to whoever touches it.
-  if (b.visible && b.contactCd <= 0) {
-    for (const q of w.players) {
-      if (q.dead || q.won || Math.abs(q.x - b.x) >= 1.1 || Math.abs(q.y - b.y) >= 1.1) continue;
-      b.contactCd = 1;
-      damagePlayer(w, b.power, b.name, undefined, q);
-      knockPlayer(w, b.x, b.y, 2.5, 1.8, q);
-    }
+  touch(w, b);
+}
+
+/** Contact damage, to whoever touches it (once a second). */
+function touch(w: World, b: BossState): void {
+  if (!b.visible || b.contactCd > 0) return;
+  for (const q of w.players) {
+    if (q.dead || q.won || Math.abs(q.x - b.x) >= 1.1 || Math.abs(q.y - b.y) >= 1.1) continue;
+    b.contactCd = 1;
+    damagePlayer(w, b.power, b.name, undefined, q);
+    knockPlayer(w, b.x, b.y, 2.5, 1.8, q);
   }
 }
 
 /** Boss projectiles and telegraphed strikes (also used by asteroids). */
 export function updateAttacks(w: World, dt: number): void {
+  const boss = w.boss && !w.boss.dead ? w.boss : null;
   for (const pr of w.projectiles) {
+    if (pr.stuck) {
+      // A Flicker's bolt stuck in a wall: a flame on it burns it away (choice: so its call can be denied).
+      const cx = Math.round(pr.x);
+      const cy = Math.round(pr.y);
+      if (w.explosions.some((ex) => ex.owner === 'player' && ex.cells.some((c) => c.x === cx && c.y === cy))) {
+        pr.life = 0;
+        w.events.push({ e: 'powerBurn', x: pr.x, y: pr.y });
+      }
+      continue;
+    }
     pr.life -= dt;
-    pr.x += pr.vx * dt;
-    pr.y += pr.vy * dt;
+    const x0 = pr.x;
+    const y0 = pr.y;
+    if (pr.ring) {
+      if (!ringStep(w, pr, boss, dt)) continue;
+    } else if (pr.back) {
+      // Called home through the walls; the first one back heals the Flicker (once a call).
+      if (!boss) {
+        pr.life = 0;
+        continue;
+      }
+      const dx = boss.x - pr.x;
+      const dy = boss.y - pr.y;
+      const d = Math.hypot(dx, dy);
+      const v = 9 * dt;
+      if (d <= Math.max(0.8, v)) {
+        pr.life = 0;
+        flickerCatch(w, boss);
+        continue;
+      }
+      pr.vx = (dx / d) * 9;
+      pr.vy = (dy / d) * 9;
+      pr.x += (dx / d) * v;
+      pr.y += (dy / d) * v;
+    } else {
+      if (pr.home) homeIn(w, pr, dt);
+      pr.x += pr.vx * dt;
+      pr.y += pr.vy * dt;
+    }
     const cx = Math.round(pr.x);
     const cy = Math.round(pr.y);
-    if (isWall(w, cx, cy) || isSoft(w, cx, cy)) {
+    if (!pr.through && (isWall(w, cx, cy) || isSoft(w, cx, cy))) {
+      if (pr.style === 'hex') {
+        // The Flicker's bolts stick where they hit (owner), just out of the wall.
+        pr.x = x0;
+        pr.y = y0;
+        pr.stuck = true;
+        pr.life = Infinity;
+        w.events.push({ e: 'bossFx', what: 'boltStick', x: pr.x, y: pr.y });
+        continue;
+      }
       pr.life = 0;
       if (pr.puddle) addPuddle(w, Math.round(pr.x - pr.vx * 0.1), Math.round(pr.y - pr.vy * 0.1));
       continue;
     }
-    const p = w.players.find((q) => !q.dead && !q.won && Math.hypot(q.x - pr.x, q.y - pr.y) < pr.radius + 0.3);
+    // The nova is still unfolding its first two tiles out (choice: the warp's blow already hit whoever stayed).
+    const unfolding = pr.ring && !pr.ring.back && pr.ring.r < 2;
+    const p = !unfolding && w.players.find((q) => !q.dead && !q.won && Math.hypot(q.x - pr.x, q.y - pr.y) < pr.radius + 0.3);
     if (p) {
       pr.life = 0;
       // Energy shots power the cadet down; ice shards hit like anything solid.
-      damagePlayer(w, pr.damage, w.boss?.name ?? 'a projectile', pr.style === 'shard' ? 'kinetic' : 'shutdown', p);
+      if (pr.damage > 0) damagePlayer(w, pr.damage, w.boss?.name ?? 'a projectile', pr.style === 'shard' ? 'kinetic' : 'shutdown', p);
+      if (pr.slow) {
+        p.slowT = Math.max(p.slowT ?? 0, pr.slow.t);
+        p.slowK = Math.max(p.slowK ?? 0, pr.slow.k);
+        w.events.push({ e: 'bossFx', what: 'gooHit', x: p.x, y: p.y });
+      }
       if (pr.puddle) addPuddle(w, cx, cy);
     } else if (pr.puddle && pr.life < 6 - 1.1) {
       // Goo lands after a short flight.
@@ -701,6 +747,8 @@ export function updateAttacks(w: World, dt: number): void {
         const onIt = t.cells.some((c) => c.x === Math.round(p.x) && c.y === Math.round(p.y));
         // Owner: a direct asteroid hit kills outright.
         if (onIt && t.style === 'asteroid') killPlayer(w, 'an asteroid', undefined, p);
+        // The Meteor Caller's meteors kill outright too (owner, 2026-12-18).
+        else if (onIt && t.lethal) killPlayer(w, w.boss?.name ?? 'a meteor', 'kinetic', p);
         else if (onIt) {
           const dmg = t.hpFraction > 0 ? p.maxHp * t.hpFraction : t.damage;
           // Asteroids never one-shot from full (owner).
@@ -723,6 +771,59 @@ export function updateAttacks(w: World, dt: number): void {
     }
   }
   w.telegraphs = w.telegraphs.filter((t) => !t.fired || t.hold > 0);
+}
+
+/**
+ * The Warp Weaver's nova bolt (owner, 2026-12-18): out from where it warped to, through everything, then back onto
+ * the boss's ring wherever it has gone. Returns false when it is gone.
+ */
+function ringStep(w: World, pr: World['projectiles'][number], boss: BossState | null, dt: number): boolean {
+  const g = pr.ring!;
+  if (!g.back) {
+    g.r += g.v * dt;
+    pr.x = g.cx + Math.cos(g.a) * g.r;
+    pr.y = g.cy + Math.sin(g.a) * g.r;
+    if (g.r >= g.max) {
+      g.back = true;
+      if (boss) {
+        g.r = Math.hypot(pr.x - boss.x, pr.y - boss.y);
+        const m = (boss.mem ??= {});
+        if ((m.novaBack ?? -9) < w.time - 1) {
+          m.novaBack = w.time;
+          w.events.push({ e: 'bossFx', what: 'novaBack', x: boss.x, y: boss.y });
+        }
+      }
+    }
+    return true;
+  }
+  if (!boss) {
+    pr.life = 0;
+    return false;
+  }
+  const a = Math.atan2(pr.y - boss.y, pr.x - boss.x);
+  g.a = a;
+  g.r -= g.v * dt;
+  if (g.r <= 0.9) {
+    pr.life = 0;
+    return false;
+  }
+  pr.x = boss.x + Math.cos(a) * g.r;
+  pr.y = boss.y + Math.sin(a) * g.r;
+  return true;
+}
+
+/** The goo turns towards the nearest cadet, `home` radians a second at most, keeping its speed. */
+function homeIn(w: World, pr: World['projectiles'][number], dt: number): void {
+  const q = nearestPlayer(w, pr.x, pr.y);
+  if (!q || q.dead) return;
+  const sp = Math.hypot(pr.vx, pr.vy);
+  const cur = Math.atan2(pr.vy, pr.vx);
+  let want = Math.atan2(q.y - pr.y, q.x - pr.x) - cur;
+  while (want > Math.PI) want -= Math.PI * 2;
+  while (want < -Math.PI) want += Math.PI * 2;
+  const turn = Math.max(-pr.home! * dt, Math.min(pr.home! * dt, want));
+  pr.vx = Math.cos(cur + turn) * sp;
+  pr.vy = Math.sin(cur + turn) * sp;
 }
 
 function addPuddle(w: World, x: number, y: number): void {

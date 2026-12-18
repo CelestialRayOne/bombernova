@@ -27,12 +27,7 @@ const N4 = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
 /** Adds what the hazards' level `lv` has more of than the arena's starting level `from` (Escalating, every step). */
 export function growHazards(w: World, from: number): void {
   const g = (w.hazards.growth ??= []);
-  for (let k = 0; k < g.length; k++) {
-    const it = g[k]!;
-    if (it.done || w.time < it.at) continue;
-    if (land(w, it)) it.done = true;
-    else g.splice(k--, 1);
-  }
+  landGrowth(w);
   if (g.some((it) => !it.done)) return;
   // Not once the walls close in (Battle's sudden death).
   if (w.battle && w.time >= w.battle.sdAt) return;
@@ -48,6 +43,21 @@ export function growHazards(w: World, from: number): void {
   g.push(next);
   const c = next.cells[Math.floor(next.cells.length / 2)]!;
   w.events.push({ e: 'grow', kind: next.kind, x: c % w.W, y: Math.floor(c / w.W), warn: true });
+}
+
+/**
+ * Lands whatever is due of what's on its way (growHazards; bosses add their own too: Prism's cage, the Locomotor's
+ * tracks). Something that can no longer land is dropped.
+ */
+export function landGrowth(w: World): void {
+  const g = w.hazards.growth;
+  if (!g) return;
+  for (let k = 0; k < g.length; k++) {
+    const it = g[k]!;
+    if (it.done || w.time < it.at) continue;
+    if (land(w, it)) it.done = true;
+    else g.splice(k--, 1);
+  }
 }
 
 /**
@@ -343,7 +353,8 @@ function land(w: World, it: Growth): boolean {
     case 'beam': {
       const ends = [it.cells[0]!, it.cells[it.cells.length - 1]!];
       const span = it.cells.slice(1, -1);
-      if (ends.some((i) => w.tiles[i] !== Tile.Hard) || span.some((i) => w.tiles[i] !== Tile.Floor && w.tiles[i] !== Tile.Soft)) return false;
+      // An end may already be an emitter (Prism's cage: two beams share each corner).
+      if (ends.some((i) => w.tiles[i] !== Tile.Hard && w.tiles[i] !== Tile.Emitter) || span.some((i) => w.tiles[i] !== Tile.Floor && w.tiles[i] !== Tile.Soft)) return false;
       for (const i of span) if (w.tiles[i] === Tile.Soft) breakBrick(w, i % w.W, Math.floor(i / w.W));
       for (const i of ends) w.tiles[i] = Tile.Emitter;
       const cells = (hz.beamCells ??= new Uint8Array(N));

@@ -211,14 +211,14 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
 
 | Robot | Colour | From level | Speed (tiles/s) | HP (base) | Behaviour |
 |---|---|---|---|---|---|
-| Walker | yellow **(owner)** | 1 | 0.85 **(owner: a bit faster)** | 20 | Walks towards the player on a slightly random, clumsy path **(owner)**. From level 21 it has a hook **(owner)**: lined up with you, it charges as long as the laser bot (shorter on later levels), then throws a claw on a chain along the lane; if it reaches you, it pulls you right up to the robot (no damage of its own). While charging it slowly reaches its arm out along the lane, with a thin continuous
+| Walker | yellow **(owner)** | 1 | 0.85 **(owner: a bit faster)** | 20 | Walks towards the player on a slightly random, clumsy path **(owner)**. From level 11 it has a hook **(owner, 2026-12-18: was 21)**: lined up with you, it charges as long as the laser bot (shorter on later levels), then throws a claw on a chain along the lane; if it reaches you, it pulls you right up to the robot (no damage of its own). While charging it slowly reaches its arm out along the lane, with a thin continuous
   yellow aim line like the laser bot's, and it cranks the chain in hand over hand, leaning back, while it reels you in
   **(owner)**. It reaches as far as the laser bot's beam at every level **(owner)**. Choice: the claw flies 14 tiles/s and is stopped by walls, bricks and bombs; 4 s before the next throw (all faster with the level's pace). After level 20 walkers are as common as the other kinds **(owner)** (choice: the average of the other kinds' shares) |
 | Laser | red **(owner)** | 3 | 0.85, same as the walker **(owner)** | 20 | Lined up with the player and ready: charges up (visible), then fires a laser. The beam is blocked by walls and bricks, passes bombs, damages nothing but the player **(owner)**. Short reach early on, in every mode **(owner, 2026-12-18: no shooting from off screen on level 10)**: choice: 4 tiles up to level 14, one more every 15 levels, 10 from level 90 (it was 10 to aim, 12 for the beam); the beam reaches exactly as far as it aims, and its aim line shows exactly the cells it will cover (owner: they didn't match) Creeps towards the player during cooldown **(owner)** |
 | Hunter | green **(owner)** | 6 | wander 0.75, chase 1.5 (1/2) **(owner)** | 32 | Wanders until it sees the player (shorter sight than other bots) or takes damage **(owner)**, then rushes in |
 | Charger | orange | 16 | 1.0, dash 10 (faster with the level) **(owner)** | 28 | Lined up with the player with nothing in between, from up to 12 tiles away (owner: from a distance, not just up close): revs up, then dashes in a straight line to where you stood plus 3 tiles, or until it hits something **(owner: no more charging across the whole level)**. Dash hit = 2.5x melee (25 base) **(owner)**. No stun after the dash; 2 s before it can charge again **(owner)** |
 | Phantom | purple | 31 | 1.0 | 24 | Floats through bricks and bombs **(owner)**. Evasive: keeps out of blast lines, hiding in bricks **(owner)**. Hurt, it rushes straight at you through everything for 1 s at double speed, then drops back onto the grid **(owner)**. A blast hit also gives it double speed for 0.5 s **(owner)** |
-| Kicker (id `splitter`) | silver **(owner)** | 51 | 1.2 | 30 | A new bot replacing the splitter, no splitting **(owner)**: a resting bomb within reach along its lane gets kicked the cadet's general way, not only when lined up **(owner)**, at 7 tiles/s (faster with the level); 3 s cooldown (choice). Reach is half a tile more than the next cell **(owner)**, since a kicked bomb stops about 1.5 tiles short of a robot (choice: 2 tiles, checked mid-step too). "General way" (choice): the cadet is 1-12 tiles ahead of the bomb in the kick direction and no further off that line than they are along it (at least 1.5 tiles). It goes out of its way to kick **(owner)**: it walks to the cell behind any bomb within reach that would go the cadet's way, if it can get there before the bomb goes off. When you kick a bomb, it steps into the bomb's lane ahead of it (or stays there) so the bomb stops right by it, and kicks it straight back **(owner)**; choice: only if it gets there in time, the bomb won't go off first and its kick will be ready, and never for bombs it kicked itself |
+| Kicker (id `splitter`) | silver **(owner)** | 51 | 1.2 | 30 | A new bot replacing the splitter, no splitting **(owner)**: a resting bomb within reach along its lane gets kicked the cadet's general way, not only when lined up **(owner)**, at 5 tiles/s (faster with the level; owner, 2026-12-18: 2 slower); 3 s cooldown (choice). Reach is half a tile more than the next cell **(owner)**, since a kicked bomb stops about 1.5 tiles short of a robot (choice: 2 tiles, checked mid-step too). "General way" (choice): the cadet is 1-12 tiles ahead of the bomb in the kick direction and no further off that line than they are along it (at least 1.5 tiles). It goes out of its way to kick **(owner)**: it walks to the cell behind any bomb within reach that would go the cadet's way, if it can get there before the bomb goes off. When you kick a bomb, it steps into the bomb's lane ahead of it (or stays there) so the bomb stops right by it, and kicks it straight back **(owner)**; choice: only if it gets there in time, the bomb won't go off first and its kick will be ready, and never for bombs it kicked itself |
 
 - Robot AI is idle while the robot is off screen (plus a 1-tile margin) **(owner)**.
 - Robots overlap each other and the player **(owner)**. Bombs block them. Melee attacks have a wind-up animation
@@ -228,7 +228,10 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
 - Bosses prefer to fly over open floor rather than steel walls (owner: they hovered on walls too often); choice:
   of 6 candidate goals, the one over the fewest walls.
 - A boss dash charges the full length of its outlined lane, whatever is in front of it **(owner)**, and it stays
-  where the charge ended, with no going back **(owner)**.
+  where the charge ended, with no going back **(owner)** (the Leviathan's charge ends at the first wall instead: below).
+- A boss charges only lined up with you (you in one of its two rows or columns) **(owner, 2026-12-18)**: then it stands
+  still through a short pause with its lane outlined, settling onto its lanes by under half a tile, and only then
+  moves; it never slides into line first.
 - Bosses that shoot projectiles charge up visibly first **(owner)**; choice: 0.65 s of a swelling, pulsing orb,
   shorter when enraged.
 - Later levels speed robots up: walking, animations and every ability (wind-ups, laser charge, rev, stun,
@@ -266,9 +269,10 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
 
 ## Bosses
 
-15 hovering bosses, each 2x2 tiles, each with its own look and moveset, built from a shared set of attacks: stomp
-shockwave, summon, aimed or spread shots, row/column beams, tile strikes, dash, teleport, phasing, boss bombs and
-heal. Each boss enrages at 50% HP. Bosses fly over walls and bricks within the arena on the right, and may
+15 bosses, each 2x2 tiles, each with its own look and moveset. The first ten (levels 10-100) are each their own fight
+**(owner, 2026-12-18: redesigned, below)**; the last five are built from a shared set of attacks: stomp shockwave,
+summon, aimed or spread shots, row/column beams, tile strikes, dash, teleport, phasing, boss bombs and heal. Each boss
+enrages at 50% HP. Bosses fly over walls and bricks within the arena on the right, and may
 follow the player up to 6 tiles into the maze (8 while dashing) so the arena edge is not a safe spot.
 
 | # | Level | Boss | Type | Drops |
@@ -289,7 +293,57 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
 | 14 | 140 | Void Reaper | teleport | scraps |
 | 15 | 150 | Omega Prime | quantum | scraps |
 
-- Gearhead, the first boss, has no ranged attacks: only its stomp and its robot summons **(owner)**.
+### The first ten (owner, 2026-12-18)
+
+Much faster than before (they moved at 0.8-1.4 tiles/s), the earlier ones less **(owner)**; choice, tiles/s:
+Gearhead 1.7, Hauler 2.1, Warp Weaver 2.0, Flicker 2.2, Prism 1.8, Leviathan 1.8, Meteor Caller 2.0, Locomotor 2.3,
+Sludge Titan 1.0, Inferno Core 2.4, 15% faster enraged (the Sludge Titan never: its trail fills the arena fast enough).
+Each is drawn as its own animated machine of many parts **(owner: "bosses are the pinnacle of this game")**.
+"The screen" below is 34 tiles across (choice: the width a 1280x720 window shows).
+
+- **Gearhead (10)**: a giant yellow walker. Lined up with you (up to 10 tiles), it aims its grapple for 0.75 s with a
+  laser sight down the lane, then throws a claw on a chain (9 tiles; it stops at walls, bricks and bombs). Caught, you
+  are reeled in, and it stomps a circle about 2 cells round itself (0.85 s warning, 1.5x its damage, knockback)
+  **(owner)**. Hook every 6 s, 3.5 s enraged **(owner: shorter enraged)**. It keeps summoning walkers. Yellow walkers
+  hook from level 11 **(owner: past level 10)**.
+- **Hauler (20)**: no bolts **(owner)**. Every 3 s two walls fall, one on you and one on a random free cell within 2
+  of you; enraged three **(owner)** (choice: a 1.1 s warning, as its crates fell before). It always comes straight at
+  you **(owner)**. It keeps its charge **(owner)**: lined up within 14 tiles, every 6 s (4 enraged).
+- **Warp Weaver (30)**: 20 s after the fight starts, and every 20 s after (12 enraged), with you within 70% of the
+  screen, it marks the four cells it will land on (you on one of them) for 2 s, then warps there; whoever is still on
+  them takes twice its shots' damage **(owner)**. It then releases a nova of 20 bolts through every wall, steel included:
+  its ring expands 70% of the screen, then comes back and folds into its ring wherever it has gone **(owner)**; faster
+  enraged. Choice: the bolts don't hurt in their first two tiles (the landing blow already hit whoever stayed). It
+  keeps its orb ring and tile strikes.
+- **Flicker (40)**: no orbs or stomps **(owner)**. One bolt at you every 2 s (1.5 enraged) while you're within half the
+  screen; walls stop the bolts and they stick in them **(owner)**. Hit by a blast it flickers out of existence for 2 s
+  (invulnerable; lingering fire doesn't set it off) **(owner)**. Every 15 s it calls its stuck bolts home (through walls)
+  and heals 5% of its HP, once a call, not per bolt **(owner)**. Choice: bolts on their way home hurt you too, and a
+  flame on a stuck bolt burns it away, so you can deny the heal.
+- **Prism (50)**: no shards **(owner)**. A laser line through you every 3 s **(owner)** (both lines enraged; it keeps
+  its cross beam). Come within 3 cells of it and it builds its cage **(owner)**: four pillars at the corners of a square
+  as tall as the floor (the level's height less a row at the top and the bottom) round you and it, lasers between them
+  after a 1.6 s warning, so you can't leave without being burnt. When it dies the lasers go out; the pillars stay.
+- **Leviathan (60)**: three times the HP **(owner)**. Always charging, every 2 s (1.6 enraged), at half its old
+  speed (5.5 tiles/s, 6.5 enraged) **(owner)**, until it hits a wall. It carries you on its horns; it only hurts you
+  if it smashes you into a wall: twice a charge's damage (choice: only if your lane hits the wall; a wall in its other
+  lane stops it without hurting you) **(owner)**. Each charge ends at a wall, where it is stunned for 2 s and takes
+  three times the damage **(owner)**. Bricks it rams break (choice).
+- **Meteor Caller (70)**: no stomp **(owner)**. Two meteors every 2 s, one on you and one within 2 of you, three
+  enraged **(owner)**; every meteor kills outright **(owner)**. Every 10 s it stops the small ones for a volley of five
+  2x2 meteors near you; every 30 s for five 3x3 ones; both at once when they meet; the small ones come back 2 s
+  after the last has landed **(owner)**.
+- **Locomotor (80)**: on waking it lays three more tracks, two near the top and one near the bottom with a row
+  between each **(owner)** (choice: the free rows nearest the top and bottom, two rows clear of other tracks). Its
+  charge, a little slower than before (12 tiles/s, 13.5 enraged; every 4 s, 2.8 enraged), kills like a train
+  **(owner)**. No bolts **(owner)**.
+- **Sludge Titan (90)**: no bolts or stomp **(owner)**. Slowly and always it comes for you, and the cells it leaves
+  turn into toxic pools for good, the same as the toxic levels' **(owner: a DPS check)**. Every 5 s (3 enraged) a
+  slow homing goo that a wall stops **(owner)**; it slows you 80% for 3 s **(owner)** (choice: no damage).
+- **Inferno Core (100)**: only bombs **(owner)**. Every 5 s it scatters ten round you, never on your cell; two are
+  remote: once armed (0.8 s) they go off the moment you step into their blast lines (shown in red), otherwise after
+  5 s **(owner)**. Every 3 s (2 enraged) it makes a bomb and kicks it at you **(owner)**. Enraged, its bombs leave fire
+  that burns you (2.5 s, a third of a blast's damage a tick) **(owner)**.
 - Summons bring one more robot than before (cap 14 alive) **(owner: slightly more)**, and summoned robots outlive their
   boss **(owner)**: they have to be cleared before the portal opens. If robots remain when the boss dies the game says
   "BOSS DOWN! CLEAR THE REMAINING BOTS", and picking up the special says to clear them instead of to find the portal
@@ -456,7 +510,7 @@ levels, pricier than basic upgrades **(owner)**.
     **(owner)**: it follows the belt's direction, and the belt's speed adds to the kick's (with the belt) or eats it
     (against it; if the belt wins, the bomb just rides along). Across a belt, it turns with it keeping all of the
     kick's speed **(owner)**. A bomb sliding into live flames goes off like any bomb caught in a blast **(owner)**. Every
-    kick slides the bomb at 8 tiles/s; only the damage scales: a bomb you kicked deals less damage, and the upgrades
+    kick slides the bomb at 6 tiles/s **(owner, 2026-12-18: 2 slower)**; only the damage scales: a bomb you kicked deals less damage, and the upgrades
     bring it up to 100% **(owner, 2026-12-16)**; choice: 50% with no upgrade, +10% per category level. Kicking has its
     own animation **(owner)**, livelier and never cut short **(owner, 2026-12-18: bent slightly forward, the leg out
     further; not cancellable by other animations)**: a quick pull back with the knee up, the leg snapped out straight

@@ -11,7 +11,7 @@ import type { SurvivalDifficulty } from '../../core/survivalRules';
 import { createSurvival } from '../../core/survival';
 import { addPlayer, coopScale, createLevel, enemiesCleared, refreshLoadouts, step } from '../../core/sim';
 import { type BasicUpgrade, LEVEL_COUNT, type LevelType, STEP } from '../../core/types';
-import { type GameEvent, NO_INPUT, type Player, type World } from '../../core/world';
+import { type BossFx, type GameEvent, NO_INPUT, type Player, type World } from '../../core/world';
 import type { OnlineMatch } from '../../net/online';
 import type { LoopHandle, MusicId, SfxId } from '../../platform';
 import { registerTheme } from '../art/textures';
@@ -90,6 +90,40 @@ function falloff(d: number, range = 8): number {
   const k = Math.max(0, Math.min(1, 1 - (d - 1.5) / (range - 1.5)));
   return k * k;
 }
+
+/** Each boss move's sound: the clip, its volume and its pitch (playback rate). */
+const BOSS_FX_SFX: Partial<Record<BossFx, [SfxId, number, number]>> = {
+  hookAim: ['chargerRev', 0.8, 0.7],
+  hookThrow: ['chargerDash', 0.9, 0.75],
+  hooked: ['robotAttack', 1, 0.7],
+  stompWarn: ['robotSwing', 0.8, 0.6],
+  walls: ['bombBump', 0.8, 0.6],
+  chargeAim: ['chargerRev', 1, 0.65],
+  charge: ['chargerDash', 1, 0.7],
+  smash: ['bossStomp', 0.9, 0.9],
+  stun: ['robotHurt', 0.8, 0.6],
+  warpWarn: ['phantomPhase', 0.9, 0.7],
+  warp: ['teleport', 1, 0.7],
+  nova: ['bossShot', 1, 0.75],
+  novaBack: ['wallPass', 0.6, 0.8],
+  flicker: ['phantomPhase', 0.7, 1.3],
+  bolt: ['laserFire', 0.6, 1.4],
+  boltStick: ['bombBump', 0.35, 1.5],
+  recall: ['quantum', 0.9, 0.8],
+  heal: ['powerup', 0.6, 0.7],
+  cageWarn: ['laserCharge', 1, 0.6],
+  cage: ['laserFire', 1, 0.6],
+  laser: ['laserCharge', 0.8, 0.9],
+  meteors: ['asteroidWarn', 0.5, 1.2],
+  big2: ['asteroidWarn', 0.8, 0.85],
+  big3: ['asteroidWarn', 1, 0.6],
+  tracks: ['trainWarn', 1, 0.8],
+  goo: ['slime', 0.9, 0.6],
+  gooHit: ['slime', 1, 0.8],
+  bombs: ['bombPlace', 0.9, 0.7],
+  kickBomb: ['kick', 1, 0.8],
+  remote: ['remoteClick', 1, 0.8],
+};
 
 export class PlayScene extends Phaser.Scene {
   static readonly KEY = 'Play';
@@ -872,6 +906,13 @@ export class PlayScene extends Phaser.Scene {
       case 'bossShot':
         this.sfx('bossShot', 0.8);
         break;
+      case 'bossFx': {
+        // The redesigned bosses' moves (owner, 2026-12-18), voiced from the game's own sounds, pitched to their size.
+        const s = BOSS_FX_SFX[ev.what];
+        if (s) this.sfxAt(s[0], s[1], ev.x, ev.y, 16, s[2]);
+        if (ev.what === 'big3') this.sfx('bossRoar', 0.7);
+        break;
+      }
       case 'bossDie':
         this.sfx('bossDeath');
         if (robotsAliveNow(this.world)) (this.scene.get(HudScene.KEY) as HudScene | null)?.toastPublic('BOSS DOWN! CLEAR THE REMAINING BOTS', CSS.gold);

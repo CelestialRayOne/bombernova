@@ -42,6 +42,13 @@ export interface Bomb {
   line?: boolean;
   /** The kicker's Kick level when a cadet kicked it (its damage share). */
   kickLv?: number;
+  /**
+   * The Inferno Core's remote bomb (owner, 2026-12-18): it goes off the moment a cadet steps into its blast lines,
+   * once armed (world time), or by itself when its fuse runs out.
+   */
+  bossRemote?: number;
+  /** Leaves lingering fire that burns cadets (the Inferno Core enraged). */
+  bossLinger?: boolean;
   /** Set when a flame reached it (chain reaction scheduled). */
   chained: boolean;
   /** Animation clock. */
@@ -68,6 +75,8 @@ export interface Explosion {
   hitPlayers?: Set<number>;
   /** The second burst of an Echo Bomb (owner): the same flames again, 0.3 s later. */
   echo?: boolean;
+  /** An enraged Inferno Core's: leaves fire that burns cadets. */
+  bossLinger?: boolean;
 }
 
 /**
@@ -105,6 +114,8 @@ export interface Linger {
   t: number;
   tick: number;
   damage: number;
+  /** A boss's fire (Inferno Core enraged): it burns cadets, not robots or the boss. */
+  boss?: boolean;
 }
 
 /**
@@ -229,9 +240,24 @@ export interface Projectile {
   damage: number;
   radius: number;
   life: number;
-  style: 'bolt' | 'orb' | 'shard' | 'goo' | 'spark';
+  style: 'bolt' | 'orb' | 'shard' | 'goo' | 'spark' | 'warp' | 'hex';
   /** Leaves a toxic puddle where it lands. */
   puddle: boolean;
+  /** Goes through every wall, steel included (the Warp Weaver's nova). */
+  through?: boolean;
+  /** Turns towards the nearest cadet, up to this many radians a second (the Sludge Titan's goo). */
+  home?: number;
+  /** Slows the cadet it hits: by `k` of their speed for `t` seconds (the goo: 80% for 3 s). */
+  slow?: { k: number; t: number };
+  /** Stuck in the wall it flew into (the Flicker's bolts): harmless, until the boss calls them back. */
+  stuck?: boolean;
+  /** Flying back to the boss (the Flicker's call): through walls, onto it. */
+  back?: boolean;
+  /**
+   * The Warp Weaver's nova: out from (cx, cy) along angle a to radius `max`, then back onto the boss's ring. `r` is
+   * the bolt's distance out (from the start, then from the boss on the way back).
+   */
+  ring?: { cx: number; cy: number; a: number; r: number; max: number; v: number; back: boolean };
 }
 
 /** A warned area that strikes after `t` (boss attacks, asteroids). */
@@ -243,7 +269,9 @@ export interface Telegraph {
   t: number;
   total: number;
   damage: number;
-  style: 'strike' | 'stomp' | 'beam' | 'meteor' | 'crate' | 'bubble' | 'asteroid' | 'dash';
+  style: 'strike' | 'stomp' | 'beam' | 'meteor' | 'crate' | 'bubble' | 'asteroid' | 'dash' | 'warp';
+  /** Kills outright (the Meteor Caller's meteors, owner 2026-12-18). */
+  lethal?: boolean;
   /** Fraction of max HP instead of flat damage (asteroids). */
   hpFraction: number;
   knockback: boolean;
@@ -303,6 +331,15 @@ export interface BossState {
   power: number;
   /** Generic counter for multi-step attacks. */
   step: number;
+  /**
+   * The redesigned bosses' own memory (bossBrains.ts, owner 2026-12-18): timers, counters and flags by name. Plain
+   * numbers, so a snapshot copies it whole (rollback).
+   */
+  mem?: Record<string, number>;
+  /** Gearhead's claw: out along `dir` (tiles), its reach, caught a cadet, on its way back. */
+  hook?: { dir: Dir; len: number; max: number; hit: boolean; back: boolean; pid: number };
+  /** Prism's cage: the square's corners (cells), once it has built it. */
+  cage?: { x0: number; y0: number; x1: number; y1: number; at: number };
 }
 
 export interface Player {
@@ -347,6 +384,9 @@ export interface Player {
   lastBombCell: number;
   /** When a flame last hurt this cadet: none again for a moment after (bombs.ts applyFlames; owner, 2026-12-18). */
   flameAt?: number;
+  /** Slowed (the Sludge Titan's goo): seconds left and by how much of the cadet's speed. */
+  slowT?: number;
+  slowK?: number;
   lastBombTime: number;
   /** Black ice: the way you're sliding with no control (null when not on black ice or stopped). */
   blackDir?: Dir | null;
@@ -537,6 +577,11 @@ export interface Hazards {
   growWait?: number;
 }
 
+export type BossFx =
+  | 'hookAim' | 'hookThrow' | 'hooked' | 'stompWarn' | 'stomp' | 'walls' | 'chargeAim' | 'charge' | 'smash' | 'stun'
+  | 'warpWarn' | 'warp' | 'nova' | 'novaBack' | 'flicker' | 'bolt' | 'boltStick' | 'recall' | 'heal' | 'cageWarn' | 'cage'
+  | 'laser' | 'meteors' | 'big2' | 'big3' | 'tracks' | 'goo' | 'gooHit' | 'bombs' | 'kickBomb' | 'remote' | 'step';
+
 export type GrowKind = 'blackIce' | 'quantum' | 'beam' | 'pads' | 'toxic' | 'track';
 
 /** One thing the arena gains (grow.ts): its cells (a track: the whole row), shown as a warning until `at`. */
@@ -612,6 +657,13 @@ export type GameEvent =
   | { e: 'bossShot' }
   /** A boss starts charging a volley of projectiles. */
   | { e: 'bossCharge' }
+  /**
+   * A redesigned boss's moment (bossBrains.ts), for its sound and the view's effects: the claw thrown, catching you,
+   * a stomp, a warp's warning and arrival, the nova out and back, the Flicker flickering out and calling its bolts, the
+   * cage built and lit, a charge, a smash into a wall, tracks laid, goo flung and landing, a bomb kicked, a remote set
+   * off, a big-meteor volley begun.
+   */
+  | { e: 'bossFx'; what: BossFx; x: number; y: number }
   | { e: 'special'; x: number; y: number }
   /** The cadet picked up the boss's special (the level still ends through the portal). */
   | { e: 'rewardTaken' }

@@ -186,8 +186,8 @@ export const SPECIAL_NUMBERS = {
    * second with no upgrade, +7% a level, so 50% at the top.
    */
   lingerTick: (lv: number) => (0.15 + 0.07 * lv) / 2,
-  /** Every kick slides the bomb at 8 tiles/s (owner: the speed no longer scales). */
-  kickSpeed: 8,
+  /** Every kick slides the bomb at 6 tiles/s (owner: the speed no longer scales; 2026-12-18: 2 tiles/s slower, from 8). */
+  kickSpeed: 6,
   /** A bomb you kicked deals this share of its damage (owner: up to 100% with levels; choice: 50% with no upgrade). */
   kickDamage: (lv: number) => Math.min(1, 0.5 + 0.1 * lv),
   /** Owner, 2026-12-16: 30/40/50/60/70% at category levels 1-5 (choice: 20% with no upgrade yet). */

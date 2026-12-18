@@ -48,9 +48,9 @@ export const HUNTER_CHASE = 1.5 * ROBOT_SPEED;
 export const CHARGER_DASH = 10;
 /** The charger's dash ends this many tiles past where you stood when it set off (owner). */
 export const CHARGER_OVERRUN = 3;
-/** Splitter bomb kick: cooldown and kick speed at level 1 (owner: kicks bombs at you). */
+/** Splitter bomb kick: cooldown and kick speed at level 1 (owner: kicks bombs at you; 2026-12-18: 2 tiles/s slower, from 7). */
 export const ROBOT_KICK_CD = 3;
-export const ROBOT_KICK_SPEED = 7;
+export const ROBOT_KICK_SPEED = 5;
 /** The laser bot's reach at its longest (from level 90). */
 export const LASER_RANGE = 10;
 /**
@@ -72,8 +72,11 @@ export function robotAnimPace(level: number): number {
 export const LASER_CHARGE = 0.8;
 export const LASER_FIRE = 0.3;
 export const LASER_COOLDOWN = 3.2;
-/** Walker hook (owner): from level 21 on, lined up with you it charges (as long as the laser bot) and throws a claw. */
-export const HOOK_LEVEL = 21;
+/**
+ * Walker hook (owner): past level 10 (2026-12-18, it was from level 21: Gearhead, the first boss, hooks too), lined up
+ * with you it charges (as long as the laser bot) and throws a claw.
+ */
+export const HOOK_LEVEL = 11;
 /** Claw speed out (tiles/s at level 1 pace; back 1.5x as fast) and the pause before it can throw again. */
 export const HOOK_SPEED = 14;
 export const HOOK_COOLDOWN = 4;
@@ -774,7 +777,7 @@ export function updateRobots(w: World, dt: number): void {
           continue;
         }
       }
-      // Walker hook (owner, past level 20): lined up with you, it charges up, then throws its claw.
+      // Walker hook (owner, past level 10): lined up with you, it charges up, then throws its claw.
       if (r.kind === 'walker' && w.info.level >= HOOK_LEVEL && r.cooldown <= 0 && !p.dead) {
         const reach = laserRange(w.info.level);
         const d = alignedDir(w, r, reach, false);
