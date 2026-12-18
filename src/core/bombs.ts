@@ -1,7 +1,7 @@
 // Bombs: laying, fuses, sliding (kick, belts), explosions, chain reactions, flame damage, lingering fire.
-import { damagePlayer, damageRobot, dropBrickGold, knockPlayer, spawnPickup } from './combat';
+import { damagePlayer, damageRobot, dropBrickGold, knockPlayer, ROBOT_IFRAMES, spawnPickup } from './combat';
 import { bombAt, isSoft, isWall } from './physics';
-import { battlePower, burnPowers, POWER_CODE, POWER_HIDDEN, POWER_LIST, WALL_BASIC, WALL_SPECIAL, wallPower } from './powers';
+import { battlePower, burnPowers, maxedForAll, POWER_CODE, POWER_HIDDEN, POWER_LIST, WALL_BASIC, WALL_SPECIAL, wallPower } from './powers';
 import { SPECIAL_NUMBERS } from './progress';
 import { wallSpecialNow } from './survivalRules';
 import { bossCovers, damageBoss } from './boss';
@@ -462,8 +462,11 @@ export function breakBrick(w: World, x: number, y: number): void {
     if (power) spawnPickup(w, 'power', x, y, 0).power = power;
   } else if (h !== undefined && h >= WALL_SPECIAL && h < WALL_SPECIAL + SPECIAL_IDS.length) {
     // Survival: one of the round's specials (one of each kind, owner).
-    // Remote Control's brick broken in the first two minutes gives another bomb special (owner, 2026-12-18).
-    spawnPickup(w, 'power', x, y, 0).power = wallSpecialNow(SPECIAL_IDS[h - WALL_SPECIAL]!, w.time, () => w.rng.next());
+    // Remote Control's brick broken in the first two minutes gives another bomb special, and one nobody can grow any
+    // more gives another special; none left: a basic power-up if anyone can still grow one (owner, 2026-12-18).
+    const s = wallSpecialNow(SPECIAL_IDS[h - WALL_SPECIAL]!, w.time, () => w.rng.next(), (o) => maxedForAll(w, o));
+    const power = s ?? wallPower(w);
+    if (power) spawnPickup(w, 'power', x, y, 0).power = power;
   } else if (h !== undefined && h >= POWER_CODE) {
     // A given power-up (tests).
     const power = POWER_LIST[h - POWER_CODE];
@@ -472,7 +475,8 @@ export function breakBrick(w: World, x: number, y: number): void {
 }
 
 /**
- * Flames hit every unit on their cells once per explosion (no invulnerability frames: owner). Every flame hurts
+ * Flames hit every unit on their cells once per explosion, and a unit just hurt by one has a moment's grace (robots:
+ * owner, 2026-11-28; cadets: owner, 2026-12-18). Every flame hurts
  * every cadet, a teammate's too (owner); Flame Shield only softens your own.
  */
 function applyFlames(w: World, ex: Explosion): void {
@@ -485,6 +489,11 @@ function applyFlames(w: World, ex: Explosion): void {
     if (hit.has(p.id) || (p.id === 0 && ex.playerHit)) continue;
     hit.add(p.id);
     if (p.id === 0) ex.playerHit = true;
+    // A moment's grace after a flame hit, as robots have (owner, 2026-12-18: a line of bombs going off in your face
+    // was fatal): no flame hurts or pushes this cadet again for ROBOT_IFRAMES, an echo's included (choice: the point is
+    // one hit from one string of blasts); this blast then has had its go at it, as with robots.
+    if (p.flameAt !== undefined && w.time - p.flameAt < ROBOT_IFRAMES) continue;
+    p.flameAt = w.time;
     const own = ex.owner === 'player' && (ex.by ?? 0) === p.id;
     if (ex.owner === 'player') p.killer = ex.by ?? 0;
     let dmg = ex.damage;

@@ -14,7 +14,7 @@ import { initHazards } from './hazards';
 import { levelInfo, typeIntensity } from './levels';
 import { SURVIVAL_COLS, survivalPeak } from './modes';
 import { isWall, nearestCell } from './physics';
-import { WALL_BASIC, WALL_SPECIAL } from './powers';
+import { clearMaxed, WALL_BASIC, WALL_SPECIAL } from './powers';
 import { PLAYER_BASE } from './progress';
 import { computeField, makeRobot } from './robots';
 import { Rng } from './rng';
@@ -340,6 +340,8 @@ export function updateSurvival(w: World, dt: number): void {
     w.info = { ...w.info, level: lv, mix: survivalMix(lv, levelInfo(Math.min(lv, CAMPAIGN_TOP)).mix), ...survivalScales(lv, st.overdriveFrom) };
   }
   if (Number.isFinite(st.peak)) escalate(w, st.hazardFrom, w.time / st.peak);
+  // Power-ups lying about that nobody can grow any more fizzle out (owner, 2026-12-18).
+  clearMaxed(w);
   st.portalT -= dt;
   if (st.portalT <= 0) {
     st.portalT = PORTAL_EVERY;

@@ -91,11 +91,16 @@ export const REMOTE_FROM = 120;
 export function heldBack(s: SpecialId, time: number): boolean {
   return s === 'remote' && time < REMOTE_FROM;
 }
-/** What a brick hiding `s` gives at this time: `s`, or another special of its category when it is held back. */
-export function wallSpecialNow(s: SpecialId, time: number, rnd: () => number): SpecialId {
-  if (!heldBack(s, time)) return s;
-  const of = SURVIVAL_SPECIALS.filter((o) => SPECIAL_CATEGORY[o] === SPECIAL_CATEGORY[s] && !heldBack(o, time));
-  return of[Math.min(of.length - 1, Math.floor(rnd() * of.length))] ?? s;
+/**
+ * What a brick hiding `s` gives at this time: `s`, or when it is held back or nobody can grow it any more (`maxed`,
+ * owner, 2026-12-18) another special of its category, else any other; null when none is left that anyone can grow.
+ */
+export function wallSpecialNow(s: SpecialId, time: number, rnd: () => number, maxed: (s: SpecialId) => boolean = () => false): SpecialId | null {
+  const ok = (o: SpecialId) => !heldBack(o, time) && !maxed(o);
+  if (ok(s)) return s;
+  const kin = SURVIVAL_SPECIALS.filter((o) => SPECIAL_CATEGORY[o] === SPECIAL_CATEGORY[s] && ok(o));
+  const of = kin.length ? kin : SURVIVAL_SPECIALS.filter(ok);
+  return of.length ? of[Math.min(of.length - 1, Math.floor(rnd() * of.length))]! : null;
 }
 
 /** Specials that never turn up in Survival (owner, 2026-12-17: no Wall Passer there at all). */

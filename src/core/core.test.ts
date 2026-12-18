@@ -2031,6 +2031,36 @@ describe('round: echoes through broken bricks, line bombs, lingering fire, bosse
     expect(second({ dir: null, mx: 0.7, my: -0.7 })).toBe(1);
   });
 
+  it('a cadet hurt by a flame has the robots\' grace, 0.45 s (owner, 2026-12-18): a line going off in its face hurts once', () => {
+    const hurt = (gap: number) => {
+      const w = arena('line', null, 5);
+      w.player.x = 3;
+      w.player.y = 5;
+      const hp = w.player.hp;
+      // Two of your own bombs right by you, going off `gap` s apart (one tile out: neither sets the other off).
+      w.bombs.push({ ...bomb(1, 4, 5, 2), fuse: 0.05, by: 0 }, { ...bomb(2, 2, 5, 2), fuse: 0.05 + gap, by: 0 });
+      for (let t = 0; t < 1.5; t += 1 / 60) step(w, NO_INPUT);
+      return (hp - w.player.hp) / 20;
+    };
+    expect(hurt(0.1)).toBe(1);
+    expect(hurt(0.4)).toBe(1);
+    expect(hurt(0.6)).toBe(2);
+    // The very line: six bombs chained off in its face, one hit.
+    const w = arena('line', null, 5);
+    w.player.x = 2;
+    w.player.y = 5;
+    w.player.facing = 1;
+    w.player.load.bombs = 6;
+    const hp = w.player.hp;
+    step(w, { ...NO_INPUT, bomb: true });
+    step(w, NO_INPUT);
+    step(w, { ...NO_INPUT, bomb: true });
+    expect(w.bombs.length).toBe(6);
+    for (let t = 0; t < 4; t += 1 / 60) step(w, NO_INPUT);
+    expect(w.bombs.length).toBe(0);
+    expect(hp - w.player.hp).toBe(w.player.load.damage);
+  });
+
   it('lingering fire burns 2 s, never hurts you, and provokes no one: a phantom in it does not rush you (owner)', () => {
     const w = arena(null, 'linger', 5);
     const ph = makeRobot(w, 'phantom', 9, 5, false);

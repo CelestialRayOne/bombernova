@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addBomb, breakBrick, explode, GOLDEN_BOSS_MULT } from './bombs';
-import { damagePlayer, killRobot } from './combat';
+import { damagePlayer, killRobot, spawnPickup } from './combat';
 import { HARDEST_LEVEL } from './escalate';
 import { SURVIVAL_COLS, SURVIVAL_PEAK, survivalKey, survivalPeak } from './modes';
 import { applyPower, WALL_BASIC, WALL_SPECIAL } from './powers';
@@ -201,6 +201,54 @@ describe('Survival (game modes, milestone 6)', () => {
       expect(got === 'remote').toBe(want);
       expect(SPECIAL_CATEGORY[got as 'remote']).toBe('bomb');
     }
+  });
+
+  it('maxed out (owner, 2026-12-18): copies lying about fizzle out, and no special anyone has at level 5 drops or comes from a brick', () => {
+    const w = createSurvival(spec({ seed: 6, players: 2 }));
+    untouchable(w);
+    const [a, b] = w.players as [typeof w.player, typeof w.player];
+    const put = (power: string, x: number) => {
+      const pk = spawnPickup(w, 'power', x, 1, 0);
+      pk.power = power as never;
+      return pk;
+    };
+    put('up_range', 3);
+    put('kick', 4);
+    put('up_speed', 5);
+    // One cadet at the top of range and with Kick at level 5: the other can still grow both, so they stay.
+    a.ups = { ...a.ups!, range: BASIC.range.max };
+    (a.load.extra ??= []).push('kick');
+    (a.load.lv ??= {}).kick = 5;
+    step(w, NO_INPUT);
+    expect(w.pickups.filter((pk) => pk.kind === 'power').map((pk) => pk.power).sort()).toEqual(['kick', 'up_range', 'up_speed']);
+    // Both: they go, with their puff; the speed-up stays.
+    b.ups = { ...b.ups!, range: BASIC.range.max };
+    (b.load.extra ??= []).push('kick');
+    (b.load.lv ??= {}).kick = 5;
+    step(w, NO_INPUT);
+    expect(w.pickups.filter((pk) => pk.kind === 'power').map((pk) => pk.power)).toEqual(['up_speed']);
+    // Every special at level 5 for both but Echo Bombs: robots only ever drop Echo Bombs as a special.
+    for (const p of [a, b]) for (const s of SURVIVAL_SPECIALS) {
+      if (s === 'echo') continue;
+      if (!hasSpecial(p.load, s)) (p.load.extra ??= []).push(s);
+      p.load.lv![s] = 5;
+    }
+    w.time = 600;
+    const seen = new Set<string>();
+    for (let i = 0; i < 1500; i++) {
+      const r = makeRobot(w, 'walker', 5, 5, false);
+      w.robots.push(r);
+      const before = w.pickups.length;
+      killRobot(w, r);
+      for (const pk of w.pickups.slice(before)) if (pk.power && !pk.power.startsWith('up_')) seen.add(pk.power);
+      w.pickups.length = 0;
+    }
+    expect([...seen]).toEqual(['echo']);
+    // A brick hiding Kick gives Echo Bombs instead.
+    const i = w.hidden.findIndex((h) => h >= WALL_SPECIAL);
+    w.hidden[i] = WALL_SPECIAL + SPECIAL_IDS.indexOf('kick');
+    breakBrick(w, i % w.W, Math.floor(i / w.W));
+    expect(w.pickups.find((pk) => Math.round(pk.y) * w.W + Math.round(pk.x) === i)?.power).toBe('echo');
   });
 
   it("past the campaign's top the void bots come too (owner, 2026-12-17), from a few to as many as any other kind", () => {

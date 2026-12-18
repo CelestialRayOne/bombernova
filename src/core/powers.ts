@@ -4,7 +4,7 @@
 import { BASIC, CATEGORY_MAX, PER_LEVEL } from './progress';
 import { DROP_LEVELS } from './survivalRules';
 import type { BasicUpgrade, Loadout, SpecialId } from './types';
-import { BASIC_UPGRADES, hasSpecial } from './types';
+import { BASIC_UPGRADES, hasSpecial, SPECIAL_IDS } from './types';
 import type { Player, World } from './world';
 
 /** The campaign specials that do something in a fight between cadets (choice). */
@@ -72,6 +72,31 @@ export function wallPower(w: World): PowerId | null {
   if (kind && grows(kind)) return `up_${kind}`;
   const open = BASIC_UPGRADES.filter(grows);
   return open.length ? `up_${w.rng.pick(open)}` : null;
+}
+
+/**
+ * Survival: nobody can grow `power` any more (owner, 2026-12-18): an upgrade every cadet has at its top, a special
+ * every cadet has at level 5. With friends it counts only once it is so for all of them (choice: one who can still
+ * grow it would want it).
+ */
+export function maxedForAll(w: World, power: PowerId): boolean {
+  if (isUpgradePower(power)) {
+    const u = power.slice(3) as BasicUpgrade;
+    return w.players.every((p) => (p.ups?.[u] ?? 0) >= BASIC[u].max);
+  }
+  if (!(SPECIAL_IDS as readonly string[]).includes(power)) return false;
+  const s = power as SpecialId;
+  return w.players.every((p) => hasSpecial(p.load, s) && (p.load.lv?.[s] ?? 0) >= CATEGORY_MAX);
+}
+
+/** Survival: power-ups lying about that nobody can use any more fizzle out (owner, 2026-12-18). */
+export function clearMaxed(w: World): void {
+  if (w.mode !== 'survival' || !w.pickups.some((pk) => pk.kind === 'power' && pk.power && maxedForAll(w, pk.power))) return;
+  w.pickups = w.pickups.filter((pk) => {
+    if (pk.kind !== 'power' || !pk.power || !maxedForAll(w, pk.power)) return true;
+    w.events.push({ e: 'powerBurn', x: pk.x, y: pk.y });
+    return false;
+  });
 }
 
 /** Battle: a power-up lying in a flame burns up (choice: the classic rule), but not in the blast that freed it. */

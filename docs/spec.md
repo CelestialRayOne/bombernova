@@ -140,7 +140,9 @@ building, tunable at any time; change this file when a choice changes.
   evenly everywhere at once, never past its own square
   **(owner)** (visual only; the cell still never hurts anyone). It visibly crumbles and blocks
   the way for about 0.3 s before anyone can walk through **(owner)**.
-- Flames hit each unit once per explosion. The player has no invulnerability frames **(owner)**; robots (not
+- Flames hit each unit once per explosion. A cadet hurt by a flame can't be hurt or pushed by another flame for 0.45 s,
+  as robots **(owner, 2026-12-18: a line of bombs going off in your face was nearly always fatal; it had none)**;
+  choice: an echo's flames included (one hit from one string of blasts). Robots (not
   bosses) can't be hurt again for 0.45 s after a hit, so two flames back to back count once **(owner)**; an Echo Bomb's
   second burst ignores it (owner: it must hurt, that's the point of it). A boss takes each bomb's blast once: after
   a blast hit it, that blast can't hurt it again **(owner, 2026-12-16)**, the echo counting as its own blast
@@ -864,7 +866,12 @@ Survival (built 2026-12-16; choices on the owner's rules):
   bricks stay one of each kind).
 - Remote Control does not turn up in the first 2 minutes of a run **(owner, 2026-12-18: by far the strongest special,
   it trivialised Survival when it came early)**: no robot drops it, and its brick broken sooner gives Echo Bombs or Line
-  Bombs instead (choice). Choice: Easy scores half, Hard half again; the setup describes each in
+  Bombs instead (choice).
+- Maxed out **(owner, 2026-12-18)**: once nobody can grow an upgrade or a special any more (every cadet at its top, a
+  special at level 5; choice: with friends, all of them), its copies lying about fizzle out, robots no longer drop that
+  special and a brick hiding it gives another special of its kind (else any other; none left: a basic power-up).
+- Void bots come with the robots past level 150 (above): 15:00 on Hard, 20:00 on Normal, 25:00 on Easy.
+- Choice: Easy scores half, Hard half again; the setup describes each in
   words (owner, 2026-12-16: it gives no numbers on how the robots grow).
 - No Wall Passer in Survival at all **(owner, 2026-12-17)**: neither the bricks nor the robots hand it out.
 - Past the campaign's top (level 150) **(owner, 2026-12-17)**: void bots come out too, a few at first, as many as any

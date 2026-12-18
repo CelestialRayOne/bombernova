@@ -345,6 +345,8 @@ export interface Player {
   phasing?: boolean;
   /** Line bombs: last bomb cell laid (for the double-tap). */
   lastBombCell: number;
+  /** When a flame last hurt this cadet: none again for a moment after (bombs.ts applyFlames; owner, 2026-12-18). */
+  flameAt?: number;
   lastBombTime: number;
   /** Black ice: the way you're sliding with no control (null when not on black ice or stopped). */
   blackDir?: Dir | null;
