@@ -43,10 +43,11 @@ describe('online play: inputs on the wire (src/net/inputs.ts)', () => {
 
 describe('online play: packets (src/net/protocol.ts)', () => {
   const r = new Rng(9);
+  const all = every().map(packInput);
   const packet = (): InputPacket => ({
     frame: r.int(0, 2_000_000), advantage: Math.round((r.next() - 0.5) * 40 * 16) / 16, ping: r.int(1, 2 ** 31), pong: r.int(0, 2 ** 31), pongHold: r.int(0, 60000),
     acks: Array.from({ length: r.int(0, 8) }, (_, k) => ({ seat: k, frame: r.chance(0.1) ? -1 : r.int(0, 1_000_000) })),
-    runs: Array.from({ length: r.int(0, 3) }, (_, k) => ({ seat: k, start: r.int(0, 1_000_000), inputs: Array.from({ length: r.int(0, MAX_RUN) }, () => packInput(r.pick(every()))) })),
+    runs: Array.from({ length: r.int(0, 3) }, (_, k) => ({ seat: k, start: r.int(0, 1_000_000), inputs: Array.from({ length: r.int(0, MAX_RUN) }, () => r.pick(all)) })),
     ...(r.chance(0.5) ? { check: { frame: r.int(0, 1_000_000), hash: r.int(0, 2 ** 32 - 1), epoch: r.int(0, 7) } } : {}),
   });
 

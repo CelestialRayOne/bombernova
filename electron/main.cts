@@ -55,7 +55,7 @@ async function start(): Promise<void> {
 
   const sdkDir = app.isPackaged ? path.join(process.resourcesPath, 'steamworks_sdk') : path.join(app.getAppPath(), 'steamworks_sdk');
   const steam: SteamHandle = process.env.BOMBERNOVA_STEAM === '0'
-    ? { state: { running: false, appId: null, steamId: null, name: null, deck: false }, restarting: false, shutdown() {} }
+    ? { state: { running: false, appId: null, steamId: null, name: null, deck: false }, restarting: false, net: null, shutdown() {} }
     : startSteam({ appId: STEAM_APP_ID, sdkDir, enforceLaunch: app.isPackaged && STEAM_APP_ID !== 480, log: (level, ...p) => log.write(level, ...p) });
   if (steam.restarting) {
     app.exit(0);
@@ -103,7 +103,7 @@ async function start(): Promise<void> {
     packaged: app.isPackaged,
     os: process.platform,
     display: { fullscreen: win?.isFullScreen() ?? display.prefs.fullscreen },
-    steam: { running: steam.state.running, appId: steam.state.appId, name: steam.state.name, deck: steam.state.deck },
+    steam: { running: steam.state.running, appId: steam.state.appId, name: steam.state.name, deck: steam.state.deck, online: steam.net !== null },
   })));
   ipcMain.handle('bn:save:read', guard((name: unknown) => {
     if (!isSaveName(name)) throw new Error('bad save name');
@@ -133,6 +133,65 @@ async function start(): Promise<void> {
   ipcMain.on('bn:quit', (e) => {
     if (trusted(e)) app.quit();
   });
+
+  // ---- Online play over Steam (steamNet.cts): lobbies, invites, and the game's messages both ways ----
+  const steamNet = steam.net;
+  const str = (v: unknown, max: number): string | null => (typeof v === 'string' && v.length > 0 && v.length <= max ? v : null);
+  const noSteam = { ok: false, error: 'no-steam' } as const;
+  ipcMain.handle('bn:net:host', guard((code: unknown, build: unknown, quick: unknown) => {
+    const c = str(code, 16);
+    const b = str(build, 100);
+    if (!steamNet || !c || !b) return noSteam;
+    return steamNet.host(c, b, quick === true);
+  }));
+  ipcMain.handle('bn:net:join', guard((code: unknown, build: unknown) => {
+    const c = str(code, 16);
+    const b = str(build, 100);
+    if (!steamNet || !c || !b) return noSteam;
+    return steamNet.joinCode(c, b);
+  }));
+  ipcMain.handle('bn:net:joinLobby', guard((lobby: unknown, build: unknown) => {
+    const l = str(lobby, 32);
+    const b = str(build, 100);
+    if (!steamNet || !l || !b) return noSteam;
+    return steamNet.joinLobby(l, b);
+  }));
+  ipcMain.handle('bn:net:quick', guard((build: unknown) => {
+    const b = str(build, 100);
+    if (!steamNet || !b) return null;
+    return steamNet.findQuick(b);
+  }));
+  ipcMain.on('bn:net:leave', (e) => {
+    if (trusted(e)) steamNet?.leave();
+  });
+  ipcMain.on('bn:net:invite', (e) => {
+    if (trusted(e)) steamNet?.invite();
+  });
+  ipcMain.on('bn:net:open', (e, open: unknown) => {
+    if (trusted(e) && typeof open === 'boolean') steamNet?.setOpen(open);
+  });
+  ipcMain.on('bn:net:send', (e, batch: unknown) => {
+    if (!trusted(e) || !steamNet || !Array.isArray(batch) || batch.length > 512) return;
+    for (const m of batch as { to?: unknown; data?: unknown; reliable?: unknown }[]) {
+      const to = str(m?.to, 32);
+      if (to && m.data instanceof Uint8Array) steamNet.send(to, m.data, m.reliable === true);
+    }
+  });
+  // The game page says when it listens (after it has booted): until then Steam keeps what comes in, and an invite
+  // that started the game waits for it.
+  let netReady = false;
+  ipcMain.on('bn:net:ready', (e) => {
+    if (trusted(e)) netReady = true;
+  });
+  if (steamNet) {
+    // Every 2 ms: what came in goes to the game page at once (Steam's relays do the rest).
+    const pump = setInterval(() => {
+      if (!netReady || !win || win.isDestroyed()) return;
+      const r = steamNet.pump();
+      if ((r.msgs.length || r.lost.length || r.joins.length) && win && !win.isDestroyed()) win.webContents.send('bn:net:in', r);
+    }, 2);
+    app.on('will-quit', () => clearInterval(pump));
+  }
 
   const createWindow = (): BrowserWindow => {
     const prefs = display.prefs;

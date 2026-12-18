@@ -35,6 +35,8 @@ export interface LobbyInfo {
   setup: BattleSetup;
   /** A match is on (whoever comes now plays in the next one). */
   playing: boolean;
+  /** Quick Match: random players; it starts by itself, bots in the empty seats (owner). */
+  quick: boolean;
   rev: number;
 }
 
@@ -95,7 +97,7 @@ function parseInfo(v: unknown): LobbyInfo | null {
   // The rules go through the same checks a save does.
   const setup = sanitizeModes({ battle: v.setup }).battle;
   if (typeof v.rev !== 'number' || !Number.isFinite(v.rev)) return null;
-  return { code: v.code, host: v.host, members, setup, playing: v.playing === true, rev: v.rev };
+  return { code: v.code, host: v.host, members, setup, playing: v.playing === true, quick: v.quick === true, rev: v.rev };
 }
 
 function parseStart(v: unknown): StartInfo | null {
@@ -162,6 +164,8 @@ export interface LobbyOptions {
   now: () => number;
   /** Hosting: the rules to start with (the host's saved Battle setup). */
   setup?: BattleSetup;
+  /** Hosting a Quick Match lobby. */
+  quick?: boolean;
   /** Joining: the host if known (Steam's lobby owner); otherwise asked of everyone on the channel. */
   host?: PeerId;
 }
@@ -193,7 +197,7 @@ export class Lobby {
     this.now = o.now;
     this.hostHint = o.host ?? null;
     if (o.setup) {
-      this.info = { code: o.code, host: this.self, members: [{ id: this.self, ...this.me }], setup: structuredClone(o.setup), playing: false, rev: 1 };
+      this.info = { code: o.code, host: this.self, members: [{ id: this.self, ...this.me }], setup: structuredClone(o.setup), playing: false, quick: !!o.quick, rev: 1 };
       this.status = 'in';
     }
   }

@@ -67,6 +67,8 @@ export class NetHub {
   match: OnlineMatch | null = null;
   /** A match has just started (the screen showing the lobby goes to it). */
   onMatch?: (m: OnlineMatch) => void;
+  /** A match starts or ends here (Steam: the lobby takes no newcomers meanwhile). */
+  onPlaying?: (on: boolean) => void;
   private closed = false;
 
   constructor(readonly transport: Transport, readonly lobby: Lobby, private readonly now: () => number = () => performance.now()) {
@@ -78,6 +80,7 @@ export class NetHub {
     this.match?.leave();
     const delay = inputDelay(this.lobby.worstPing());
     this.match = new OnlineMatch(this.transport, start, delay, this.now);
+    this.onPlaying?.(true);
     this.onMatch?.(this.match);
   }
 
@@ -106,6 +109,7 @@ export class NetHub {
     this.match?.leave();
     this.match = null;
     this.lobby.setPlaying(false);
+    this.onPlaying?.(false);
   }
 
   /** Leave online play altogether. */

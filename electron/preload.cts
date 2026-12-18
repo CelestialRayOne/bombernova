@@ -1,7 +1,7 @@
 // The bridge between the game page and the desktop app: a small typed API on `window.bombernova`
 // (src/platform/bridge.d.ts). The preload is sandboxed, so it only uses Electron's contextBridge and ipcRenderer.
 import { contextBridge, ipcRenderer } from 'electron';
-import type { DesktopBridge, DisplayState } from '../src/platform/bridge';
+import type { DesktopBridge, DisplayState, NetIncoming } from '../src/platform/bridge';
 
 const bridge: DesktopBridge = {
   kind: 'desktop',
@@ -18,6 +18,24 @@ const bridge: DesktopBridge = {
     };
   },
   quit: () => ipcRenderer.send('bn:quit'),
+  net: {
+    host: (code, build, quick) => ipcRenderer.invoke('bn:net:host', code, build, quick === true),
+    join: (code, build) => ipcRenderer.invoke('bn:net:join', code, build),
+    joinLobby: (lobby, build) => ipcRenderer.invoke('bn:net:joinLobby', lobby, build),
+    quick: (build) => ipcRenderer.invoke('bn:net:quick', build),
+    leave: () => ipcRenderer.send('bn:net:leave'),
+    invite: () => ipcRenderer.send('bn:net:invite'),
+    setOpen: (open) => ipcRenderer.send('bn:net:open', open),
+    send: (batch) => ipcRenderer.send('bn:net:send', batch),
+    onIncoming(cb) {
+      const h = (_e: Electron.IpcRendererEvent, r: NetIncoming) => cb(r);
+      ipcRenderer.on('bn:net:in', h);
+      ipcRenderer.send('bn:net:ready');
+      return () => {
+        ipcRenderer.removeListener('bn:net:in', h);
+      };
+    },
+  },
 };
 
 contextBridge.exposeInMainWorld('bombernova', bridge);

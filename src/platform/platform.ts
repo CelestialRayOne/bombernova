@@ -1,6 +1,6 @@
 // What the game needs from the machine it runs on: the desktop app (Electron, Steam) or a browser (development and
 // tests). Scenes only see this interface.
-import type { DesktopBridge, DisplayState, SteamInfo } from './bridge';
+import type { DesktopBridge, DisplayState, NetBridge, SteamInfo } from './bridge';
 
 export type PlatformKind = 'desktop' | 'web';
 
@@ -21,6 +21,8 @@ export interface Platform {
   readonly display: DisplayControl | null;
   /** Steam's status (never running in a browser). */
   steam(): SteamInfo;
+  /** Online play over Steam, when Steam is running with it (null in a browser, or without Steam). */
+  net(): NetBridge | null;
   /** Reads what the app knows at start (display mode, Steam). Never rejects. */
   init(): Promise<void>;
 }
@@ -34,6 +36,7 @@ export function webPlatform(): Platform {
     quit() {},
     display: null,
     steam: () => ({ ...NO_STEAM }),
+    net: () => null,
     init: async () => {},
   };
 }
@@ -79,6 +82,7 @@ export function desktopPlatform(bridge: DesktopBridge): Platform {
       },
     },
     steam: () => ({ ...steam }),
+    net: () => (steam.online && bridge.net ? bridge.net : null),
     async init() {
       try {
         const info = await bridge.info();

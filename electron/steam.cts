@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { SteamworksSDK } from 'steamworks-ffi-node';
+import { type NetSdk, SteamNet } from './steamNet.cjs';
 
 export interface SteamState {
   running: boolean;
@@ -18,11 +19,13 @@ export interface SteamHandle {
   readonly state: SteamState;
   /** Steam is relaunching the game through itself (a direct start of the packaged game): quit right away. */
   readonly restarting: boolean;
+  /** Online play over Steam's lobbies and relays (null without Steam). */
+  readonly net: SteamNet | null;
   shutdown(): void;
 }
 
 const OFF: SteamState = { running: false, appId: null, steamId: null, name: null, deck: false };
-const off = (restarting = false): SteamHandle => ({ state: { ...OFF }, restarting, shutdown() {} });
+const off = (restarting = false): SteamHandle => ({ state: { ...OFF }, restarting, net: null, shutdown() {} });
 
 /** The Steam library inside the SDK folder for this OS, or null when it isn't there. */
 export function steamLibrary(sdkDir: string): string | null {
@@ -87,13 +90,26 @@ export function startSteam(opts: SteamOptions): SteamHandle {
     deck: safe(() => sdk.utils.isSteamRunningOnSteamDeck(), false),
   };
   opts.log('info', `steam: connected (app ${opts.appId}${state.deck ? ', Steam Deck' : ''})`);
-  // Steam's callbacks (overlay, invites, lobby events later) arrive when this is pumped.
+  // Online play (steamNet.cts): only with a Steam ID to be known by.
+  let net: SteamNet | null = null;
+  if (state.steamId) {
+    try {
+      net = new SteamNet(sdk as unknown as NetSdk, state.steamId, opts.log);
+      net.start();
+    } catch (e) {
+      opts.log('error', 'steam: online play unavailable', e);
+      net = null;
+    }
+  }
+  // Steam's callbacks (overlay, invites, lobby events) arrive when this is pumped; online play pumps its own, faster.
   const timer = setInterval(() => safe(() => sdk.runCallbacks(), undefined), 50);
   return {
     state,
     restarting: false,
+    net,
     shutdown() {
       clearInterval(timer);
+      safe(() => net?.close(), undefined);
       safe(() => sdk.shutdown(), undefined);
     },
   };

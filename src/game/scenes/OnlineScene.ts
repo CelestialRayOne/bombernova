@@ -28,15 +28,36 @@ export interface OnlineData {
   code?: string;
   /** Why the last try didn't work (shown on the first screen). */
   note?: string;
+  /** Steam: a friend's lobby to join (their invite, or "Join Game" in the friends list). */
+  joinLobby?: string;
+  /** Steam is busy (hosting, searching, joining): what to show meanwhile. */
+  busy?: string;
+  /** Quick Match, hosting: seconds until it starts by itself (kept across the screen being rebuilt). */
+  quickLeft?: number;
 }
 
 /** How online play connects here: Steam (the desktop app with Steam running), or windows of this PC (testing). */
 export type OnlineWay = 'steam' | 'local' | 'none';
 
 export function onlineWay(): OnlineWay {
-  // Steam's transport comes with the Steamworks SDK (electron/steamNet.cts); until then, this PC's windows (testing).
+  if (ctx().steam) return 'steam';
+  // No Steam (a browser): windows of this PC, for testing.
   return ctx().debug ? 'local' : 'none';
 }
+
+/** Quick Match (owner): it starts by itself after a while, bots in the empty seats; WAIT LONGER for people. */
+const QUICK_WAIT = 40;
+const QUICK_MORE = 30;
+/** Quick Match fills the seats up to this many with bots (choice: the classic four). */
+const QUICK_SEATS = 4;
+
+const JOIN_ERRORS: Record<string, string> = {
+  none: 'No lobby with that code (or it has closed).',
+  full: 'That lobby is full.',
+  version: 'That lobby runs another version of the game: update to play together.',
+  failed: "Steam couldn't do it just now: try again.",
+  'no-steam': 'Steam is not running.',
+};
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_LEN = 6;
@@ -82,6 +103,14 @@ export class OnlineScene extends Phaser.Scene {
     this.scale.on('resize', rebuild);
     this.events.once('shutdown', () => this.scale.off('resize', rebuild));
     menuBackdrop(this);
+    if (this.data0.busy) {
+      this.busyView(this.data0.busy);
+      return;
+    }
+    if (this.data0.joinLobby && !c.net) {
+      this.steamJoin(this.data0.joinLobby);
+      return;
+    }
     const hub = c.net;
     if (hub && hub.lobby.status !== 'left') {
       // A match on: straight to it (back from a menu, or it started while this screen was coming up).
@@ -102,6 +131,19 @@ export class OnlineScene extends Phaser.Scene {
     if (!hub) return;
     hub.tick(deltaMs);
     const l = hub.lobby;
+    // Quick Match, hosting: it starts by itself once the wait is over, with at least one other player.
+    if (l.isHost && l.info?.quick && !l.info.playing && this.data0.quickLeft !== undefined) {
+      this.data0.quickLeft -= deltaMs / 1000;
+      this.quickText?.setText(this.quickLine());
+      if (this.data0.quickLeft <= 0) {
+        if (l.info.members.length > 1) {
+          this.startQuick();
+          return;
+        }
+        // Nobody yet: keep looking (START NOW plays the bots).
+        this.data0.quickLeft = QUICK_MORE;
+      }
+    }
     if (l.status === 'refused' || l.status === 'left') {
       const note = l.status === 'refused'
         ? l.refusal === 'version' ? 'That lobby runs another version of the game: update to play together.' : 'That lobby is full.'
@@ -132,6 +174,76 @@ export class OnlineScene extends Phaser.Scene {
     this.scene.start('Menu', { menu: 'battle' });
   }
 
+  private quickText: Phaser.GameObjects.Text | null = null;
+
+  private quickLine(): string {
+    const left = Math.max(0, Math.ceil(this.data0.quickLeft ?? 0));
+    const n = ctx().net?.lobby.info?.members.length ?? 1;
+    return n > 1 ? `STARTS IN 0:${String(left).padStart(2, '0')}  ·  BOTS FILL THE EMPTY SEATS` : `LOOKING FOR PLAYERS...  0:${String(left).padStart(2, '0')}`;
+  }
+
+  /** Quick Match: bots in the empty seats up to four, then START. */
+  private startQuick(): void {
+    const l = ctx().net?.lobby;
+    if (!l?.isHost || !l.info) return;
+    const setup = structuredClone(l.info.setup);
+    setup.slots = setup.slots.map((x, i) => (i < l.info!.members.length ? x : { ...x, kind: i < QUICK_SEATS ? 'bot' : 'empty', bot: 'normal' }));
+    l.setSetup(setup);
+    l.start();
+  }
+
+  /** Something on Steam's side under way (a lobby made, searched for, joined). */
+  private busyView(what: string): void {
+    header(this, 'ONLINE BATTLE', () => this.back(), 'STEAM');
+    const { width, height } = this.scale;
+    const t = text(this, width / 2, height / 2, what, 22, CSS.dim, { title: true }).setOrigin(0.5);
+    this.tweens.add({ targets: t, alpha: 0.4, duration: 700, yoyo: true, repeat: -1 });
+    new NavLayer(this, { back: () => this.back() });
+  }
+
+  /** A hub over a Steam lobby just made or joined. */
+  private steamHub(r: Awaited<ReturnType<NonNullable<ReturnType<typeof ctx>['steam']>['host']>>, hosting: boolean, quick = false): void {
+    const c = ctx();
+    if (!r.transport || !r.join.ok) {
+      this.scene.restart({ note: JOIN_ERRORS[r.join.error ?? 'failed'] ?? JOIN_ERRORS.failed } satisfies OnlineData);
+      return;
+    }
+    const now = () => performance.now();
+    const me = { name: c.services.platform.steam().name ?? 'CADET', suit: wornSuit(c.progress) };
+    const lobby = new Lobby({
+      transport: r.transport, me, build: buildId(), code: r.join.code ?? '', now,
+      ...(hosting ? { setup: c.progress.modes.battle, quick } : {}),
+    });
+    const hub = new NetHub(r.transport, lobby, now);
+    hub.onPlaying = (on) => c.steam?.setOpen(!on);
+    c.net = hub;
+    this.scene.restart({ ...(quick && hosting ? { quickLeft: QUICK_WAIT } : {}) } satisfies OnlineData);
+  }
+
+  private steamJoin(lobby: string): void {
+    const link = ctx().steam;
+    if (!link) return;
+    this.scene.restart({ busy: 'JOINING YOUR FRIEND...' } satisfies OnlineData);
+    void link.joinLobby(lobby, buildId()).then((r) => this.steamHub(r, false));
+  }
+
+  /** Quick Match: a lobby of random players with room, or a new one others will find. */
+  private quickMatch(): void {
+    const link = ctx().steam;
+    if (!link) return;
+    this.scene.restart({ busy: 'FINDING A MATCH...' } satisfies OnlineData);
+    void link.quick(buildId()).then(async (found) => {
+      if (found) {
+        const r = await link.joinLobby(found, buildId());
+        if (r.join.ok) {
+          this.steamHub(r, false);
+          return;
+        }
+      }
+      this.steamHub(await link.host(newCode(), buildId(), true), true, true);
+    });
+  }
+
   // ---- First screen: host or join ----
 
   private homeView(): void {
@@ -155,14 +267,22 @@ export class OnlineScene extends Phaser.Scene {
       ? 'No Steam here: a lobby joins windows of the game on this PC.\nHost in one window, then join with its code in another.'
       : 'Host a lobby and invite friends, or join one with its code.';
     text(this, width / 2, py + 50, intro, 16, CSS.dim, { style: { align: 'center' } }).setOrigin(0.5);
-    const host = button(this, width / 2, py + 130, 320, 56, 'HOST A LOBBY', () => this.host(), { navId: 'host' });
-    button(this, width / 2, py + 200, 320, 56, 'JOIN WITH A CODE', () => this.scene.restart({ entering: true } satisfies OnlineData), { navId: 'join' });
+    const steam = way === 'steam';
+    const host = button(this, width / 2, py + 120, 320, 54, 'HOST A LOBBY', () => this.host(), { navId: 'host' });
+    button(this, width / 2, py + 184, 320, 54, 'JOIN WITH A CODE', () => this.scene.restart({ entering: true } satisfies OnlineData), { navId: 'join' });
+    if (steam) button(this, width / 2, py + 248, 320, 54, 'QUICK MATCH', () => this.quickMatch(), { navId: 'quick' });
     if (this.data0.note) text(this, width / 2, py + ph - 40, this.data0.note, 15, CSS.red, { style: { align: 'center', wordWrap: { width: pw - 40 } } }).setOrigin(0.5);
     layer.initial(host.nav);
   }
 
   private connect(code: string, hosting: boolean): void {
     const c = ctx();
+    const link = c.steam;
+    if (link) {
+      this.scene.restart({ busy: hosting ? 'MAKING A LOBBY...' : 'LOOKING FOR THE LOBBY...' } satisfies OnlineData);
+      void (hosting ? link.host(code, buildId()) : link.join(code, buildId())).then((r) => this.steamHub(r, hosting));
+      return;
+    }
     const id = `local-${Math.random().toString(36).slice(2, 10)}`;
     const transport = new LocalTransport(code, id, linkFromQuery(location.search));
     const now = () => performance.now();
@@ -237,7 +357,11 @@ export class OnlineScene extends Phaser.Scene {
     this.shownStatus = `${l.status}:${info.rev}:${info.host}`;
     this.shownRev = info.rev;
     const host = l.isHost;
-    const top = header(this, 'ONLINE BATTLE', back, `LOBBY CODE  ${info.code}${host ? '  ·  YOU ARE THE HOST' : ''}`);
+    // A Quick Match lobby's host (after a match too, or having just taken over as host) counts down to its start.
+    if (host && info.quick && !info.playing && this.data0.quickLeft === undefined) this.data0.quickLeft = QUICK_WAIT;
+    const top = header(this, info.quick ? 'QUICK MATCH' : 'ONLINE BATTLE', back, info.quick
+      ? 'RANDOM PLAYERS ON STEAM'
+      : `LOBBY CODE  ${info.code}${host ? '  ·  YOU ARE THE HOST' : ''}`);
     const setup = structuredClone(info.setup);
     const members = info.members.length;
     const eff = onlineSlots(setup, members);
@@ -355,6 +479,22 @@ export class OnlineScene extends Phaser.Scene {
     const line = info.playing
       ? 'A match is on: you play in the next one.'
       : problem ?? `${members} ${members === 1 ? 'player' : 'players'}${bots ? ` and ${bots} ${bots === 1 ? 'bot' : 'bots'}` : ''}  ·  ${roundsName(setup.firstTo).toLowerCase()}`;
+    // Steam: invite friends (Steam's own invite window), whoever you are in the lobby.
+    const steam = !!c.steam;
+    if (steam) button(this, width - 150, by, 220, 50, 'INVITE FRIENDS', () => c.steam?.invite(), { navId: 'invite', size: 16 });
+    if (info.quick && !info.playing) {
+      // Quick Match: it starts by itself (owner: bots fill the empty seats after a while; WAIT LONGER for people).
+      if (host) {
+        this.quickText = text(this, width / 2, py + ph + 18, this.quickLine(), 15, CSS.gold).setOrigin(0.5);
+        const now = button(this, width / 2 - 160, by, 280, 54, 'START NOW', () => this.startQuick(), { navId: 'start' });
+        button(this, width / 2 + 150, by, 260, 54, 'WAIT LONGER', () => {
+          this.data0.quickLeft = (this.data0.quickLeft ?? 0) + QUICK_MORE;
+          this.quickText?.setText(this.quickLine());
+        }, { navId: 'wait' });
+        layer.initial(now.nav);
+      } else text(this, width / 2, py + ph + 18, 'Starting soon: bots fill the empty seats.', 15, CSS.dim).setOrigin(0.5);
+      return;
+    }
     text(this, width / 2, py + ph + 18, host ? line : info.playing ? line : `${line}  ·  waiting for the host to start`, 15, problem ? CSS.red : CSS.dim).setOrigin(0.5);
     if (host) {
       const start = button(this, width / 2, by, 300, 54, 'START BATTLE', () => {

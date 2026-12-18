@@ -17,6 +17,42 @@ export interface SteamInfo {
   name: string | null;
   /** Running on a Steam Deck. */
   deck: boolean;
+  /** Online play over Steam is available (Steam running, with a Steam ID). */
+  online?: boolean;
+}
+
+/** How joining or hosting a Steam lobby went (electron/steamNet.cts). */
+export interface NetJoin {
+  ok: boolean;
+  error?: 'no-steam' | 'none' | 'full' | 'version' | 'failed';
+  lobby?: string;
+  /** This player's Steam ID, the lobby's owner and its code. */
+  self?: string;
+  owner?: string;
+  code?: string;
+}
+
+/** What came in from Steam since the last time: messages, peers whose connection closed, lobbies a friend asked to join. */
+export interface NetIncoming {
+  msgs: { from: string; data: Uint8Array }[];
+  lost: string[];
+  joins: string[];
+}
+
+/** Online play over Steam (the desktop app with Steam running). */
+export interface NetBridge {
+  host(code: string, build: string, quick?: boolean): Promise<NetJoin>;
+  join(code: string, build: string): Promise<NetJoin>;
+  joinLobby(lobby: string, build: string): Promise<NetJoin>;
+  /** Quick Match: an open lobby to join, or null. */
+  quick(build: string): Promise<string | null>;
+  leave(): void;
+  invite(): void;
+  /** Whether others may still come into this lobby. */
+  setOpen(open: boolean): void;
+  send(batch: { to: string; data: Uint8Array; reliable: boolean }[]): void;
+  /** Start hearing what comes in (the game is ready for it). Returns an unsubscribe function. */
+  onIncoming(cb: (r: NetIncoming) => void): () => void;
 }
 
 export interface AppInfo {
@@ -41,4 +77,5 @@ export interface DesktopBridge {
   /** The display changed outside the game's menus (F11, Alt+Enter). Returns an unsubscribe function. */
   onDisplay(cb: (s: DisplayState) => void): () => void;
   quit(): void;
+  readonly net: NetBridge;
 }

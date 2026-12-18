@@ -1,6 +1,7 @@
 // Boot: wait for fonts, the platform (display mode, Steam) and the save, paint textures, then the title (or a
 // debug level).
 import Phaser from 'phaser';
+import { steamLink } from '../../net/steam';
 import { defaultProgress } from '../../core/progress';
 import { registerShared, registerTheme } from '../art/textures';
 import { GameContext, getServices, setContext } from '../services';
@@ -28,10 +29,23 @@ export class BootScene extends Phaser.Scene {
       this.time.delayedCall(30, () => {
         registerShared(this);
         registerTheme(this, 'regular');
-        setContext(new GameContext(sv, progress));
+        const c = new GameContext(sv, progress);
+        setContext(c);
+        // Online play over Steam: a friend's invite or "Join Game" opens online play and joins their lobby (not in
+        // the middle of an online match: then when it is over).
+        c.steam = steamLink(sv.platform.net());
+        if (c.steam) {
+          const game = this.game;
+          c.steam.onJoin = (lobby) => {
+            if (c.net?.match && !c.net.match.over) return;
+            for (const s of game.scene.getScenes(true)) game.scene.stop(s.scene.key);
+            game.scene.start('Online', { joinLobby: lobby });
+          };
+        }
         t.destroy();
         const lv = sv.flags.level;
         if (lv && (sv.flags.debug || sv.dev)) this.scene.start('Play', { level: lv });
+        else if (c.steam?.pendingJoin) this.scene.start('Online', { joinLobby: c.steam.pendingJoin });
         else this.scene.start('Title');
       });
     });

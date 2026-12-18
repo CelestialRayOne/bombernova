@@ -920,7 +920,21 @@ Survival (built 2026-12-16; choices on the owner's rules):
   - Testing without Steam: with ?debug=1 the same lobby joins windows of the game on one PC (open it in two tabs); add
     ?netlag=60&netjitter=20&netloss=0.03 for a bad pretend network. Measured that way (about 190 ms round trip):
     2 frames of input delay, roll backs of at most 4 frames, every checksum the same on both.
-  Still to come: Steam's transport, lobbies (friends list, invites, the code) and Quick Match; Survival online.
+- Over Steam (built 2026-12-18, tested against a pretend Steam: it needs the Steamworks SDK files and a Steam
+  login to run for real). Choices:
+  - A lobby is a public Steam lobby carrying the game's marker, the build and the code: JOIN WITH A CODE searches the
+    whole world for it; friends see "Join Game" in their friends list, and INVITE FRIENDS opens Steam's invite window
+    (anyone in the lobby can invite). An invite accepted, or "Join Game", opens online play and joins from any screen
+    (the game started by an invite joins as soon as it has loaded), except in the middle of an online match.
+  - Every member connects to every other one over Steam's relays (Valve's servers carry the packets: nobody's IP
+    address is shown to anyone); the one with the lower Steam ID starts the connection; only members of our lobby
+    are let in. Inputs go unreliable and at once, everything else reliable and at once. The desktop app hands what
+    comes in to the game every 2 ms, and the game's messages of a frame go out in one batch.
+  - QUICK MATCH joins the nearest open Quick Match lobby of the same build with room, or makes one for others to find.
+    It starts by itself 40 s after the lobby opens once someone else is in, bots filling the empty seats up to four
+    (owner: "Quick Match fills empty seats with bots after a while, and players can choose to wait longer for
+    people"): WAIT LONGER adds 30 s, START NOW starts at once. A lobby takes no newcomers while its match is on.
+  Still to come: Survival online; the co-op campaign online.
 - Co-op campaign: up to 4 cadets **(owner)**. Everyone plays the host's level; everyone keeps their scraps and found
   upgrades, but a clear only counts in a player's own save if they had reached that level **(owner)**. Upgrades are
   each player's own; everyone can visit the Gear Shop between levels **(owner)**. Robots and bosses get +50% HP per
