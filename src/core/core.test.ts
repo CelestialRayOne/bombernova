@@ -7,11 +7,12 @@ import { updatePlayer } from './player';
 import { asteroidKnockRadius, asteroidSize } from './hazards';
 import { updateAttacks } from './boss';
 import { damageBoss } from './boss';
-import { beamCells, dangerMap, HOOK_RANGE, inView, LASER_RANGE, laserRange, makeRobot, robotAnimPace } from './robots';
-import { aiSmarts, isBossLevel, levelInfo, levelType, TYPE_INTRO } from './levels';
+import { beamCells, dangerMap, HOOK_RANGE, inView, LASER_RANGE, laserRange, makeRobot, robotAnimPace, updateRobots } from './robots';
+import { aiSmarts, isBossLevel, levelInfo, levelType, robotWits, TYPE_INTRO } from './levels';
 import { moveAlong, moveAxis, PLAYER_R, robotBlocked } from './physics';
 import { BASIC, CATEGORY_MAX, defaultProgress, frontier, lastOpenLevel, loadoutOf, pickHiddenUpgrade, SPECIAL_NUMBERS, toggleCheat } from './progress';
 import { Rng } from './rng';
+import { createSurvival } from './survival';
 import { addPlayer, BURN_DEATH_TIME, coopScale, createLevel, DEATH_TIME, refreshLoadouts, step } from './sim';
 import { BASIC_UPGRADES, CATEGORIES, DX, DY, hasSpecial, LEVEL_COUNT, ROWS, SPECIAL_IDS, SPECIAL_TYPES, Tile, type Dir, type Loadout } from './types';
 import { NO_INPUT, type Input, type World } from './world';
@@ -204,6 +205,37 @@ describe('movement', () => {
     moveAxis(q, 'x', 0.05, 0.8, blocked);
     expect(q.y).toBe(1.75);
   });
+  it('a sliver of the box still over a bomb behind it never holds the press up (owner, 2026-12-18: stuck till the key was let go)', () => {
+    // A bomb at (2,8), solid now (70% off it, no longer walk-through), the box still over its corner by 0.003.
+    const bomb = new Set(['2,8']);
+    const solid = (x: number, y: number) => bomb.has(`${x},${y}`) || x < 0 || y < 0;
+    const m = { x: 2.684, y: 7.103 };
+    for (let i = 0; i < 5; i++) moveAxis(m, 'x', -0.05, 0.8, solid);
+    // Off it at once, along row 7, at full speed.
+    expect(m.x).toBeLessThan(2.684 - 0.2);
+    expect(m.y).toBeCloseTo(7.1, 5);
+    // Further over it (0.2 into its row): slides off it the same way, as round any corner.
+    const n = { x: 2.7, y: 7.3 };
+    for (let i = 0; i < 10; i++) moveAxis(n, 'x', -0.05, 0.8, solid);
+    expect(n.y).toBeLessThanOrEqual(7.1 + 1e-9);
+    expect(n.x).toBeLessThan(2.5);
+    // In the game: slow, the bomb laid and left on the slant, then a straight press past it.
+    const w = createLevel(1, baseLoad());
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    w.robots = [];
+    w.player.hp = w.player.maxHp = 1e9;
+    w.player.load.speed = 2.5;
+    w.player.x = 4;
+    w.player.y = 8;
+    step(w, { ...NO_INPUT, bomb: true });
+    for (const b of w.bombs) b.fuse = 99;
+    let k = 0;
+    while (w.player.passBombs.size && k++ < 200) step(w, { ...NO_INPUT, dir: 0, mx: 1, my: -1 });
+    const x0 = w.player.x;
+    for (let i = 0; i < 20; i++) step(w, { ...NO_INPUT, dir: 3 });
+    expect(x0 - w.player.x).toBeGreaterThan(0.6);
+  });
+
   it('round a corner a straight press keeps facing the way pressed, and ice keeps its speed (owner, 2026-12-18)', () => {
     const run = (ice: boolean, from = 3) => {
       const w = createLevel(1, baseLoad());
@@ -1311,6 +1343,52 @@ describe('round: toxic, held bombs, kicker reach, asteroids, smarter robots (own
     expect(push(1)).toBeGreaterThan(push(3));
   });
 
+  it('the green hunter has half its wits up to level 50, in every mode, and all of them from 60 (owner, 2026-12-18)', () => {
+    expect(robotWits('hunter', 20)).toBe(0.5);
+    expect(robotWits('hunter', 50)).toBe(0.5);
+    expect(robotWits('hunter', 55)).toBeCloseTo(0.75);
+    expect(robotWits('hunter', 60)).toBe(1);
+    expect(robotWits('walker', 20)).toBe(1);
+    // Careful hunters (who keep out of every blast line) are half as common on level 20 as on level 70.
+    const careful = (level: number) => {
+      const w = open(level);
+      let n = 0;
+      for (let i = 0; i < 4000; i++) if (makeRobot(w, 'hunter', 5, 5, false).ai === 'cautious') n++;
+      return n / 4000;
+    };
+    // Half as common on level 20 as from level 60 on (35% plus the general pool's share, 44% in all).
+    expect(careful(70)).toBeGreaterThan(0.4);
+    expect(careful(20)).toBeGreaterThan(0.19);
+    expect(careful(20)).toBeLessThan(0.26);
+    // In Survival too: its robots are those of the level they stand for.
+    const sw = createSurvival({ type: 'regular', escalating: false, players: 1, seed: 3, difficulty: 'hard' });
+    sw.info.level = 20;
+    let n = 0;
+    for (let i = 0; i < 4000; i++) if (makeRobot(sw, 'hunter', 5, 5, false).ai === 'cautious') n++;
+    expect(n / 4000).toBeLessThan(0.26);
+    // A hunter that would dodge a blast about to go off does so half as often: about 35% of the time.
+    const dodges = (kind: 'hunter' | 'walker') => {
+      const w = open(20);
+      let k = 0;
+      for (let i = 0; i < 2000; i++) {
+        w.bombs = [{ id: 1, x: 7, y: 5, fuse: 0.05, maxFuse: 2, kind: 'normal', golden: false, range: 4, damage: 20, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 }];
+        const r = makeRobot(w, kind, 5, 5, false);
+        r.ai = 'dodger';
+        r.awake = true;
+        r.cooldown = 99;
+        w.robots = [r];
+        updateRobots(w, 1 / 60);
+        if (r.ty !== 5) k++;
+      }
+      return k / 2000;
+    };
+    // (One that doesn't dodge still walks out of the line now and then: 70% plus a share, against 35% plus more.)
+    const walker = dodges('walker');
+    const hunter = dodges('hunter');
+    expect(walker).toBeGreaterThan(0.75);
+    expect(hunter).toBeLessThan(walker - 0.1);
+  });
+
   it('robots get smarter with the level: hurt robots back off sometimes late on, never on level 1', () => {
     expect(aiSmarts(1)).toBe(0);
     expect(aiSmarts(150)).toBe(1);
@@ -1725,17 +1803,31 @@ describe('round: golden flame, kicker intercepts, trains, burn timing (owner)', 
     expect(b.x).toBeLessThan(12);
   });
 
-  it('the kicker ignores bombs it kicked itself', () => {
-    const w = open(55);
-    const r = makeRobot(w, 'splitter', 12, 6, false);
-    r.kickCd = 0;
-    w.robots = [r];
-    w.player.x = 3;
-    w.player.y = 9;
-    w.bombs.push({ ...bomb(8, 5, 5, false), fuse: 6, maxFuse: 6, slideDir: 1 as Dir, slideSpeed: 6, kicked: true, kickedBy: 'robot' as const, kickDir: 1 as Dir, kickSpeed: 6 });
-    for (let i = 0; i < 20; i++) step(w, NO_INPUT);
-    expect(Math.round(r.y)).not.toBe(5);
+  it('the kicker ignores bombs it kicked itself: it goes into their line no more than it wanders there anyway', () => {
+    // How often it is on the bomb's line after 20 steps, over 100 random streams (one stream was luck: it wanders).
+    const rate = (by: 'robot' | 'player' | null) => {
+      let n = 0;
+      for (let k = 0; k < 100; k++) {
+        const w = open(55);
+        for (let j = 0; j < k; j++) w.rng.next();
+        const r = makeRobot(w, 'splitter', 12, 6, false);
+        r.kickCd = 0;
+        w.robots = [r];
+        w.player.x = 3;
+        w.player.y = 9;
+        if (by) w.bombs.push({ ...bomb(8, 5, 5, false), fuse: 6, maxFuse: 6, slideDir: 1 as Dir, slideSpeed: 6, kicked: true, kickedBy: by, kickDir: 1 as Dir, kickSpeed: 6 });
+        for (let i = 0; i < 20; i++) step(w, NO_INPUT);
+        if (Math.round(r.y) === 5) n++;
+      }
+      return n / 100;
+    };
+    const own = rate('robot');
+    expect(Math.abs(own - rate(null))).toBeLessThan(0.1);
+    expect(own).toBeLessThan(0.45);
+    // One you kicked it goes after.
+    expect(rate('player')).toBeGreaterThan(0.9);
   });
+
 
   it('trains get faster level by level, all through the campaign', () => {
     expect(trainSpeed(26)).toBe(13);

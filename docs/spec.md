@@ -86,6 +86,9 @@ building, tunable at any time; change this file when a choice changes.
   wall already, it's the slide along it, and what's left of the step once you're clear goes on forwards (it used to
   be lost). A straight press keeps facing the way pressed while gliding round (it turned to face the wall). On ice
   you keep your speed round a corner (it was lost at every corner, and you crept round it for most of a second).
+- A bomb behind you turns solid once you're 70% off it, while a corner of you can still be over its tile. Pressing
+  along past it then counts as a corner, and you slide off it the same way **(owner, 2026-12-18: you stood stuck
+  against it, more often at low speed, until you let go of the key and pressed again)**.
 - Footstep sounds come faster as you get faster: one every 0.3 s at 3 tiles/s, scaling with speed **(owner)**.
 - Base speed 3 tiles/s **(owner)**. Speed upgrades give +0.3 tiles/s per level, 10 levels, up to 6.0 **(owner: cap 6)**;
   robots get faster with the level number to compensate **(owner)** (choice: +0.5% per level, x1.75 at level 150).
@@ -249,6 +252,10 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
   ambushers or dodgers; any robot ducks out of a blast about to go off up to 50% of the time; drifters are less
   clumsy; they notice you from up to 3 steps further and chase 3 s longer; a hurt robot backs off out of reach for
   0.9 s up to 60% of the time, then comes back 30% faster for 1.6 s.
+- The green hunter has half its wits up to level 50, in every mode **(owner, 2026-12-18: by level 20 it dodged
+  every fire)**: half as many careful ones (17.5% plus half the general pool's share, 23% in all, from 44%), a
+  dodger ducks out of a blast 35% of the time, and half the level curve above. Choice: it gets the rest back
+  between levels 50 and 60, so there's no jump.
 - HP and damage scale with the level number **(owner)**.
 - Tuning (choice): robot HP grows 7% of base per level, robot damage 3%. Bosses grow 5% of base per level from 264
   base HP (220 until 2026-12-17: 20% more since flames go on through a cadet's own bombs, owner: "buff their HP a

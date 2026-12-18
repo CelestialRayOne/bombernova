@@ -1,6 +1,6 @@
 // Damage, deaths and drops.
 import { canGoDown, goDown } from './coop';
-import { aiSmarts } from './levels';
+import { kindSmarts } from './levels';
 import { BASIC, brickGold, robotGold, SPECIAL_NUMBERS } from './progress';
 import { bombAt, isSoft, isWall } from './physics';
 import { maxedForAll, type PowerId, SCATTER_DELAY } from './powers';
@@ -224,7 +224,7 @@ export function damageRobot(w: World, r: Robot, dmg: number, provoke = true, ifr
   }
   if (r.kind === 'hunter') r.alert = 8;
   // Later levels (owner: smarter robots): a hurt robot may back off out of reach for a moment, then come back fast.
-  if (r.kind !== 'phantom' && r.kind !== 'void' && r.hp > 0 && w.rng.chance(0.6 * aiSmarts(w.info.level))) {
+  if (r.kind !== 'phantom' && r.kind !== 'void' && r.hp > 0 && w.rng.chance(0.6 * kindSmarts(r.kind, w.info.level))) {
     r.retreatT = 0.9;
     r.strikeT = 0;
   }

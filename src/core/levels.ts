@@ -198,3 +198,18 @@ export function bossName(kind: BossKind): string {
 export function aiSmarts(level: number): number {
   return Math.min(1, Math.max(0, (level - 1) / 119));
 }
+
+/**
+ * How much of its wits a robot kind has on a level, 0..1. The green hunter has half up to level 50 in every mode
+ * (owner, 2026-12-18: by level 20 it dodged every fire), and gets the rest back by level 60 (choice: no jump).
+ * Every other kind: all of them.
+ */
+export function robotWits(kind: RobotKind, level: number): number {
+  if (kind !== 'hunter') return 1;
+  return 0.5 + 0.5 * Math.min(1, Math.max(0, (level - 50) / 10));
+}
+
+/** aiSmarts for one robot kind: its level curve times its wits (robotWits). */
+export function kindSmarts(kind: RobotKind, level: number): number {
+  return aiSmarts(level) * robotWits(kind, level);
+}

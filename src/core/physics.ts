@@ -224,12 +224,19 @@ export function cornerAhead(
   const along = axis === 'x' ? m.x : m.y;
   const perp = axis === 'x' ? m.y : m.x;
   const at = (a: number, q: number): boolean => (axis === 'x' ? blocked(a, q) : blocked(q, a));
-  const next = s > 0 ? Math.round(along + PLAYER_R - EDGE) + 1 : Math.round(along - PLAYER_R + EDGE) - 1;
   const q0 = Math.round(perp - PLAYER_R + EDGE);
   const q1 = Math.round(perp + PLAYER_R - EDGE);
-  let hit = false;
-  for (let q = q0; q <= q1 && !hit; q++) hit = at(next, q);
-  if (!hit) return null;
+  const hits = (a: number) => {
+    for (let q = q0; q <= q1; q++) if (at(a, q)) return true;
+    return false;
+  };
+  // The box's leading edge already over a blocking cell beside its middle's (a bomb it has just stopped walking
+  // through, still under a corner of it; rawAxis lets it go no deeper): that is the corner, right here (owner,
+  // 2026-12-18: the cadet stood stuck against it until the key was let go and pressed again).
+  const cur = s > 0 ? Math.round(along + PLAYER_R - EDGE) : Math.round(along - PLAYER_R + EDGE);
+  const over = cur !== Math.round(along) && hits(cur);
+  const next = over ? cur : cur + s;
+  if (!over && !hits(next)) return null;
   const base = Math.round(perp);
   let best: number | null = null;
   for (const lane of [base, base - 1, base + 1]) {
@@ -244,7 +251,7 @@ export function cornerAhead(
   const need = Math.abs(best - perp) - (0.5 - PLAYER_R);
   if (need <= EPS) return null;
   const lead = s > 0 ? along + PLAYER_R : along - PLAYER_R;
-  const gap = Math.max(0, s > 0 ? next - 0.5 - lead : lead - (next + 0.5));
+  const gap = over ? 0 : Math.max(0, s > 0 ? next - 0.5 - lead : lead - (next + 0.5));
   return { gap, need, dir: Math.sign(best - perp) };
 }
 

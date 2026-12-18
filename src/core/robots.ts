@@ -4,7 +4,7 @@ import { damagePlayer, nearestPlayer } from './combat';
 import { bombAt, blocksFire, clearLine, dirTo, isSoft, isWall, lineOfSight, nearestCell, robotBlocked } from './physics';
 import { DX, DY, type Dir, hasSpecial, specialLv, type RobotKind } from './types';
 import { blastSide, kickable, loadOf } from './bombs';
-import { aiSmarts } from './levels';
+import { kindSmarts, robotWits } from './levels';
 import { SPECIAL_NUMBERS } from './progress';
 import type { Robot, RobotAi, World } from './world';
 
@@ -81,9 +81,11 @@ export const HOOK_COOLDOWN = 4;
 export const HOOK_RANGE = LASER_RANGE;
 
 /** A random personality; later levels deal out more flankers, ambushers and dodgers (owner: smarter robots). */
-function pickAi(w: World): RobotAi {
+function pickAi(w: World, kind: RobotKind): RobotAi {
   const ai = w.rng.pick(AIS);
-  const s = aiSmarts(w.info.level);
+  const s = kindSmarts(kind, w.info.level);
+  // Fewer careful ones too where a kind's wits are down (robotWits: the early hunter, owner, 2026-12-18).
+  if (ai === 'cautious' && !w.rng.chance(robotWits(kind, w.info.level))) return 'chaser';
   if ((ai === 'chaser' || ai === 'drifter') && w.rng.chance(0.5 * s)) return w.rng.pick(SMART_AIS);
   return ai;
 }
@@ -104,7 +106,8 @@ export function makeRobot(w: World, kind: RobotKind, x: number, y: number, minio
     // Green hunters lean careful, but not always (owner: they waited for bombs too much).
     boostT: 0, kickCd: w.rng.range(1, 3), kickT: 0, rushT: 0,
     // Phantoms stay evasive (owner): they keep out of blast lines, hiding in bricks.
-    ai: kind === 'phantom' || (kind === 'hunter' && w.rng.chance(0.35)) ? 'cautious' : kind === 'splitter' ? w.rng.pick(KICKER_AIS) : pickAi(w), aggro: minion ? Infinity : 0,
+    // The hunter's share of careful ones is halved early on with its wits (robotWits; owner, 2026-12-18).
+    ai: kind === 'phantom' || (kind === 'hunter' && w.rng.chance(0.35 * robotWits(kind, w.info.level))) ? 'cautious' : kind === 'splitter' ? w.rng.pick(KICKER_AIS) : pickAi(w, kind), aggro: minion ? Infinity : 0,
   };
 }
 
@@ -271,10 +274,11 @@ function chooseStep(w: World, r: Robot, cx: number, cy: number, homing: boolean,
   const forward = opts.filter((d) => d !== back);
   const at = (d: Dir) => (cy + DY[d]!) * w.W + cx + DX[d]!;
   // Cautious robots avoid every blast line; dodgers only react to bombs about to blow, and not every time.
-  const smarts = aiSmarts(w.info.level);
+  const smarts = kindSmarts(r.kind, w.info.level);
   // Later levels: every robot sometimes ducks out of a blast that's about to go off (owner: more evasive).
-  // The kicker hangs around bombs to kick them (owner: less evasive), so it ducks out less often.
-  const dodging = r.ai === 'dodger' ? w.rng.chance(DODGE_CHANCE) : r.ai !== 'cautious' && w.rng.chance((r.kind === 'splitter' ? 0.2 : 0.5) * smarts);
+  // The kicker hangs around bombs to kick them (owner: less evasive), so it ducks out less often. A dodger ducks out
+  // as often as its kind's wits allow (robotWits: the hunter half as often early on).
+  const dodging = r.ai === 'dodger' ? w.rng.chance(DODGE_CHANCE * robotWits(r.kind, w.info.level)) : r.ai !== 'cautious' && w.rng.chance((r.kind === 'splitter' ? 0.2 : 0.5) * smarts);
   const careful = r.ai === 'cautious' || dodging;
   const map = r.ai === 'cautious' ? danger : dodging ? soon() : danger;
   const inDanger = careful && map[cy * w.W + cx] === 1;
@@ -798,7 +802,7 @@ export function updateRobots(w: World, dt: number): void {
       // Lock on only within a short path distance (owner); damage keeps them on you for good.
       const dist = (r.kind === 'phantom' ? w.fieldGhost : w.field)[cy * w.W + cx] ?? -1;
       // Later levels notice you from further off and keep after you longer (owner: smarter robots).
-      const sm = aiSmarts(w.info.level);
+      const sm = kindSmarts(r.kind, w.info.level);
       if (dist >= 0 && dist <= AGGRO_RANGE + Math.round(3 * sm)) r.aggro = Math.max(r.aggro, AGGRO_MEMORY + 3 * sm);
       // Survival: every robot comes for the nearest cadet, from wherever it is, on screen or off (owner, 2026-12-18:
       // "after all, it's survival"; they wandered until they happened within a few tiles of you).
