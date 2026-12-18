@@ -1065,7 +1065,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   private cleanup(): void {
-    for (const inp of this.inputs) inp.destroy();
+    for (const inp of new Set([...this.inputs, this.input2])) inp?.destroy();
     this.inputs = [];
     for (const l of this.loops) l.stop();
     this.loops = [];

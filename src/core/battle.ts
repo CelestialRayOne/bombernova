@@ -4,7 +4,7 @@
 // 3:00 steel drops from the edge inwards. The level type's hazards stay at their simplest (Classic) or grow over the
 // round (Escalating: escalate.ts).
 import { flameAt } from './bombs';
-import { killPlayer, spawnPickup } from './combat';
+import { killPlayer, powerCells, spawnPickup } from './combat';
 import { escalate, hazardStart, HARDEST_LEVEL, setHazardLevel } from './escalate';
 import { generate, newPlayer } from './gen';
 import { initHazards } from './hazards';
@@ -235,17 +235,19 @@ export function updateBattle(w: World, dt: number): void {
 
 /**
  * A downed cadet's power-ups fly out over the arena (owner, 2026-12-17, as in Atomic Bomberman): each to an open cell
- * picked at random (choice: floor with no bomb, power-up, cadet, flame, falling steel or deadly floor on it).
+ * picked at random (choice: floor with no bomb, power-up, cadet, flame, falling steel or deadly floor on it, nor a
+ * power-up riding a belt into it: owner, 2026-12-18, power-ups never overlap).
  */
 function scatter(w: World, s: BattleState['scatter'][number]): void {
   const b = w.battle!;
   const falling = new Set(b.falling.map((f) => f.i));
+  const taken = powerCells(w);
   const cells: number[] = [];
   for (let i = 0; i < w.W * w.H; i++) {
     const x = i % w.W;
     const y = (i - x) / w.W;
     if (w.tiles[i] !== Tile.Floor || w.collapse.has(i) || falling.has(i) || w.hazards.toxic?.[i] || w.hazards.beamCells?.[i]) continue;
-    if (bombAt(w, x, y) || flameAt(w, x, y) || w.pickups.some((pk) => Math.round(pk.x) === x && Math.round(pk.y) === y)) continue;
+    if (bombAt(w, x, y) || flameAt(w, x, y) || taken.has(i)) continue;
     if (w.players.some((p) => !p.dead && Math.abs(p.x - x) < 1 && Math.abs(p.y - y) < 1)) continue;
     cells.push(i);
   }

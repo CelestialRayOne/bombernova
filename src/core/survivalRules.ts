@@ -28,14 +28,21 @@ export const PORTALS_START = 2;
 export const PORTALS_MAX = 6;
 export const PORTAL_EVERY = 75;
 /**
- * Share of destroyed robots that drop a power-up, alone (choice, 2026-12-17: half, after the owner got none from ten;
- * it was 30%). Each extra player brings 50% more (owner): with three or more, every robot drops one, now and then two.
+ * Of the drops, how many are specials: 12% (owner, 2026-12-18: each special levels by itself now, so more of them, to
+ * top out about when they did; it was 4%, and a run could go a long while without a given one). Modelled: maxing every
+ * special takes about three times the specials that maxing every kind did (115 against 38).
  */
-export const DROP_CHANCE = 0.5;
+export const SPECIAL_DROP = 0.12;
+/**
+ * Share of destroyed robots that drop a power-up, alone (choice, 2026-12-17: half, after the owner got none from ten;
+ * it was 30%), a touch more now that more of the drops are specials (2026-12-18), so each robot still brings an upgrade
+ * 48% of the time: with three or more players the upgrades come exactly as before; with fewer, the rule that no three
+ * robots in a row go without one fills in less (simulated: 3.5% fewer alone, 0.9% fewer for two). Each extra player
+ * brings 50% more (owner): with three or more, every robot drops one, now and then two.
+ */
+export const DROP_CHANCE = (0.5 * (1 - 0.04)) / (1 - SPECIAL_DROP);
 /** Never more robots than this in a row without a drop (choice: bad luck can't leave you empty-handed). */
 export const DRY_MAX = 2;
-/** Of the drops, how many are specials (choice: rare). */
-export const SPECIAL_DROP = 0.04;
 /**
  * Share of the bricks a Survival arena keeps (owner, 2026-12-17: about half, so the fight is with the robots; then a
  * quarter more, three quarters, once the bricks hid power-ups too).

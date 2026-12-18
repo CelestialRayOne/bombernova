@@ -17,7 +17,7 @@ import { isWall, lineOfSight } from './physics';
 import { TOXIC_SLOW } from './player';
 import { SPECIAL_NUMBERS } from './progress';
 import { type Bomb, type BotBrain, type Input, NO_INPUT, type Player, type World } from './world';
-import { DX, DY, type Dir, hasSpecial, STEP, Tile } from './types';
+import { DX, DY, type Dir, hasSpecial, specialLv, STEP, Tile } from './types';
 
 type Level = BotBrain['level'];
 
@@ -223,7 +223,7 @@ function trackHazard(w: World, track: { c: number; t: number }[]): number {
 function plannedOf(w: World, b: Bomb, viewer?: Player, now = false): Planned {
   const mine = b.owner === 'player';
   const lo = loadOf(w, mine ? (b.by ?? 0) : undefined);
-  const pierce = mine && hasSpecial(lo, 'pierce') ? SPECIAL_NUMBERS.pierce(lo.cat.flame) : 0;
+  const pierce = mine && hasSpecial(lo, 'pierce') ? SPECIAL_NUMBERS.pierce(specialLv(lo, 'pierce')) : 0;
   // Someone else's remote bomb may go off any moment they like (marked on the cells it reaches: see Burns.remote),
   // and at the latest when its own fuse runs out.
   const theirs = b.kind === 'remote' && (b.by ?? -1) !== viewer?.id;
@@ -247,7 +247,7 @@ function plannedOf(w: World, b: Bomb, viewer?: Player, now = false): Planned {
 /** The bomb a cadet would lay on cell i, `delay` seconds from now: where a belt takes it, what sets it off sooner. */
 function bombOf(w: World, q: Player, i: number, delay = 0): Planned {
   const lo = q.load;
-  const fuse = hasSpecial(lo, 'remote') ? SPECIAL_NUMBERS.remoteFuse(lo.cat.bomb) : FUSE;
+  const fuse = hasSpecial(lo, 'remote') ? SPECIAL_NUMBERS.remoteFuse(specialLv(lo, 'remote')) : FUSE;
   let t = fuse + delay;
   // On a belt it rides off from the moment it is laid.
   const track = onBelt(w, i)
@@ -260,7 +260,7 @@ function bombOf(w: World, q: Player, i: number, delay = 0): Planned {
   const out: Planned = {
     x: i % w.W, y: Math.floor(i / w.W), t,
     range: hasSpecial(lo, 'golden') ? w.W : q.curse === 'tiny' ? 2 : lo.range,
-    pierce: hasSpecial(lo, 'pierce') ? SPECIAL_NUMBERS.pierce(lo.cat.flame) : 0, side: q.id,
+    pierce: hasSpecial(lo, 'pierce') ? SPECIAL_NUMBERS.pierce(specialLv(lo, 'pierce')) : 0, side: q.id,
     echo: hasSpecial(lo, 'echo'), ...(track && track.length > 1 ? { track } : {}),
   };
   placeAt(w, out);
@@ -558,7 +558,7 @@ function shoveBurns(w: World, out: Burns, viewer?: Player): void {
     const cy = tg.cells.reduce((a, c) => a + c.y, 0) / tg.cells.length;
     const R = tg.kbRadius ?? 1.8;
     const D = tg.kbDist ?? 2;
-    const cut = viewer && hasSpecial(viewer.load, 'magnet') ? 1 - SPECIAL_NUMBERS.knockbackCut(viewer.load.cat.move) : 1;
+    const cut = viewer && hasSpecial(viewer.load, 'magnet') ? 1 - SPECIAL_NUMBERS.knockbackCut(specialLv(viewer.load, 'magnet')) : 1;
     for (let y = Math.max(1, Math.floor(cy - R)); y <= Math.min(w.H - 2, Math.ceil(cy + R)); y++) {
       for (let x = Math.max(1, Math.floor(cx - R)); x <= Math.min(w.W - 2, Math.ceil(cx + R)); x++) {
         const dx = x - cx;
@@ -659,7 +659,7 @@ function crossTime(w: World, p: Player, i: number, speed: number, dir?: Dir): nu
   }
   let t = 1 / s;
   if (w.hazards.toxic?.[i] === 1) t /= 1 - TOXIC_SLOW;
-  if ((w.tiles[i] === Tile.Soft || w.collapse.has(i)) && hasSpecial(p.load, 'wallpass')) t /= SPECIAL_NUMBERS.wallpassSpeed(p.load.cat.move);
+  if ((w.tiles[i] === Tile.Soft || w.collapse.has(i)) && hasSpecial(p.load, 'wallpass')) t /= SPECIAL_NUMBERS.wallpassSpeed(specialLv(p.load, 'wallpass'));
   if (onIce(w, p)) t *= ICE_SLACK;
   return t * 1.06 + 0.01;
 }
@@ -1047,7 +1047,7 @@ function bricksHit(w: World, p: Player, i: number): number {
   const x = i % w.W;
   const y = (i - x) / w.W;
   const lo = p.load;
-  const pierce = hasSpecial(lo, 'pierce') ? SPECIAL_NUMBERS.pierce(lo.cat.flame) : 0;
+  const pierce = hasSpecial(lo, 'pierce') ? SPECIAL_NUMBERS.pierce(specialLv(lo, 'pierce')) : 0;
   const range = p.curse === 'tiny' ? 2 : lo.range;
   let n = 0;
   for (let d = 0; d < 4; d++) {
@@ -1134,8 +1134,24 @@ export function botInput(w: World, p: Player, dt: number, side: (q: Player) => n
   // Easy notices danger only when it next thinks, unless it is close (no bot is ever caught by its own bombs).
   if (threatened && (lv !== 'easy' || brain.think <= 0 || brain.goal === 'flee' || burns.first[here]! < 1.2)) {
     // (A way that has come to cross the curse, say one its own blast just knocked out of a brick, is worked out again.)
-    const holding = brain.goal === 'flee' && fleeHolds(w, p, brain.path, burns, margin * 0.4, brain.hiding) &&
+    let holding = brain.goal === 'flee' && fleeHolds(w, p, brain.path, burns, margin * 0.4, brain.hiding) &&
       !(avoid && brain.path.some((c) => avoid.has(c)));
+    // Low on air (water): out of the way into a bubble, when a safe one is in reach (2026-12-18: one drowned fleeing,
+    // the danger never letting up long enough for it to go for air).
+    const low = lowOnAir(w, p);
+    // Only a way that holds as well as any other way out would (the same check its way out is kept by).
+    const airWay = () => {
+      const r = search(w, p, burns, (i, _s, t) => airCell(w, i) && stayable(burns, i, t, margin), { limit: 60, margin, ...(avoid ? { avoid } : {}) });
+      return r && fleeHolds(w, p, r.path, burns, margin) ? r : null;
+    };
+    let airOut: ReturnType<typeof airWay> = null;
+    if (low && holding) {
+      const end = brain.path[brain.path.length - 1];
+      if (end === undefined || !airCell(w, end)) {
+        airOut = airWay();
+        if (airOut) holding = false;
+      }
+    }
     // Hiding (nowhere it could stay, as in the last of sudden death): a real way out as soon as there is one.
     if (holding && brain.hiding) {
       const r = escape(w, p, burns, foes, { margin });
@@ -1152,7 +1168,7 @@ export function botInput(w: World, p: Player, dt: number, side: (q: Player) => n
       // curse or past a cursed cadet.
       const keep = avoid ? { avoid } : {};
       const again = end !== undefined ? search(w, p, burns, (i, _s, t) => i === end && stayable(burns, i, t, margin * 0.5), { limit: 16, margin: margin * 0.5, ...keep }) : null;
-      const r = again ?? (lv === 'hard' ? escape(w, p, burns, foes, { margin, ...keep }, wary()) : null) ??
+      const r = airOut ?? (low ? airWay() : null) ?? again ?? (lv === 'hard' ? escape(w, p, burns, foes, { margin, ...keep }, wary()) : null) ??
         (avoid ? escape(w, p, burns, foes, { margin, avoid }) : null) ?? escape(w, p, burns, foes, { margin }) ??
         escape(w, p, burns, foes, { margin: margin * 0.3 });
       const hid = r ? null : hide(w, p, burns);
@@ -1317,6 +1333,18 @@ function pathOkFrom(w: World, p: Player, path: number[], b: Burns, margin: numbe
  * tank (choice: room for the bombs it may have to get out of the way of on the way there).
  */
 const AIR_SPARE = 0.4;
+
+/** An air bubble's cell. */
+function airCell(w: World, i: number): boolean {
+  return inAirAt(w, i % w.W, Math.floor(i / w.W));
+}
+
+/** Out of a bubble with half a tank or less (water): getting out of a blast's way, it makes for one. */
+function lowOnAir(w: World, p: Player): boolean {
+  const water = w.hazards.water;
+  if (!water?.pockets?.length || inAirAt(w, Math.round(p.x), Math.round(p.y))) return false;
+  return oxygenOf(w, p) < water.total * 0.5;
+}
 
 /**
  * Water (owner, 2026-12-17: bots drowned): once its tank is down to about what the way to the nearest air bubble

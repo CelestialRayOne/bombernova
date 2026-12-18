@@ -12,8 +12,8 @@ import { escalate, hazardStart, setHazardLevel } from './escalate';
 import { generate, newPlayer } from './gen';
 import { initHazards } from './hazards';
 import { levelInfo, typeIntensity } from './levels';
-import { SURVIVAL_COLS, SURVIVAL_PEAK } from './modes';
-import { nearestCell } from './physics';
+import { SURVIVAL_COLS, survivalPeak } from './modes';
+import { isWall, nearestCell } from './physics';
 import { WALL_BASIC, WALL_SPECIAL } from './powers';
 import { PLAYER_BASE } from './progress';
 import { computeField, makeRobot } from './robots';
@@ -100,7 +100,7 @@ export function createSurvival(spec: SurvivalSpec): World {
   }
   const st: SurvivalState = {
     portals: [], portalT: PORTAL_EVERY, level: 1, hazardFrom: layout, drops: 0, dry: 0, score: 0,
-    peak: spec.escalating && type !== 'regular' ? SURVIVAL_PEAK : Infinity, difficulty: spec.difficulty ?? 'normal',
+    peak: spec.escalating && type !== 'regular' ? survivalPeak(spec.difficulty ?? 'normal') : Infinity, difficulty: spec.difficulty ?? 'normal',
     overdriveFrom: CAMPAIGN_TOP + OVERDRIVE_AFTER,
   };
   w.survival = st;
@@ -243,18 +243,86 @@ export function openPortal(w: World, roll = w.rng.next()): boolean {
   const y = Math.floor(i / w.W);
   const around: number[] = [];
   for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) around.push((y + dy) * w.W + x + dx);
-  for (const j of around) {
+  // A clear way out for the robots, to where the cadets can walk (owner, 2026-12-18).
+  const way = wayOut(w, y * w.W + x, new Set(around));
+  const gone = [...around, ...way];
+  // What the bricks it breaks hid goes to other bricks (the arena keeps every power-up it had).
+  for (const j of gone) {
     if (w.tiles[j] !== Tile.Soft || !w.hidden[j]) continue;
     const other: number[] = [];
-    for (let k = 0; k < w.tiles.length; k++) if (w.tiles[k] === Tile.Soft && !w.hidden[k] && !around.includes(k)) other.push(k);
+    for (let k = 0; k < w.tiles.length; k++) if (w.tiles[k] === Tile.Soft && !w.hidden[k] && !gone.includes(k)) other.push(k);
     if (!other.length) continue;
     w.hidden[w.rng.pick(other)] = w.hidden[j]!;
     w.hidden[j] = 0;
   }
-  for (const j of around) breakBrick(w, j % w.W, Math.floor(j / w.W));
+  for (const j of gone) if (w.tiles[j] === Tile.Soft) breakBrick(w, j % w.W, Math.floor(j / w.W));
   st.portals.push({ x, y, next: 1.5 });
   w.events.push({ e: 'survivalPortal', x, y });
   return true;
+}
+
+/**
+ * The bricks between a portal's cell and where the cadets can walk (owner, 2026-12-18: "all portals should have a clear
+ * path towards the cadet": robots came out walled in by bricks, and the players had to go and find them): the way there
+ * through the fewest bricks (steel never; bombs don't count, they go off), its bricks to break. None when it is clear.
+ * `cleared`: cells opened anyway (the portal's own).
+ */
+function wayOut(w: World, from: number, cleared: ReadonlySet<number>): number[] {
+  const W = w.W;
+  const n = W * w.H;
+  const brick = (i: number) => w.tiles[i] === Tile.Soft && !cleared.has(i);
+  const open = (i: number) => !isWall(w, i % W, Math.floor(i / W)) && !brick(i);
+  // Where the cadets can get to.
+  const reach = new Uint8Array(n);
+  const q: number[] = [];
+  for (const p of w.players) {
+    if (p.dead || p.won) continue;
+    const s = Math.round(p.y) * W + Math.round(p.x);
+    if (!reach[s]) {
+      reach[s] = 1;
+      q.push(s);
+    }
+  }
+  const near = (c: number) => {
+    const x = c % W;
+    const y = (c - x) / W;
+    return [x > 0 ? c - 1 : -1, x < W - 1 ? c + 1 : -1, y > 0 ? c - W : -1, y < w.H - 1 ? c + W : -1].filter((k) => k >= 0);
+  };
+  for (let h = 0; h < q.length; h++) for (const k of near(q[h]!)) if (!reach[k] && open(k)) {
+    reach[k] = 1;
+    q.push(k);
+  }
+  if (!q.length || reach[from]) return [];
+  // Cheapest way from the portal to that: a step 1, a brick on it 6 (as few as can be broken).
+  const cost = new Float64Array(n).fill(Infinity);
+  const prev = new Int32Array(n).fill(-1);
+  const done = new Uint8Array(n);
+  cost[from] = 0;
+  const frontier = [from];
+  let end = -1;
+  while (frontier.length) {
+    let bi = 0;
+    for (let k = 1; k < frontier.length; k++) if (cost[frontier[k]!]! < cost[frontier[bi]!]!) bi = k;
+    const c = frontier.splice(bi, 1)[0]!;
+    if (done[c]) continue;
+    done[c] = 1;
+    if (reach[c]) {
+      end = c;
+      break;
+    }
+    for (const k of near(c)) {
+      if (done[k] || isWall(w, k % W, Math.floor(k / W))) continue;
+      const v = cost[c]! + (brick(k) ? 6 : 1);
+      if (v < cost[k]!) {
+        cost[k] = v;
+        prev[k] = c;
+        frontier.push(k);
+      }
+    }
+  }
+  const bricks: number[] = [];
+  for (let c = end; c >= 0; c = prev[c]!) if (brick(c)) bricks.push(c);
+  return bricks;
 }
 
 /** The clock: robots grow, portals open and send robots out, hazards grow (Escalating). */

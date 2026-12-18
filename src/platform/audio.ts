@@ -27,8 +27,23 @@ export interface AudioService {
   music(id: MusicId | null): void;
   /** Pause everything (hidden window); resume restores. */
   suspend(on: boolean): void;
-  /** For the tests: the track playing now and the audio's sample rate (0 until audio is unlocked). */
-  state(): { music: MusicId | null; rate: number };
+  /**
+   * For the tests (and finding out why something is silent): the track playing now, the audio's sample rate (0 until
+   * audio is unlocked), the context's state, the gates, how many sounds are loaded, and each sound's plays and the
+   * plays refused, by why.
+   */
+  state(): AudioState;
+}
+
+export interface AudioState {
+  music: MusicId | null;
+  rate: number;
+  context?: string;
+  focused?: boolean;
+  suspended?: boolean;
+  loaded?: number;
+  played?: Record<string, number>;
+  refused?: Record<string, number>;
 }
 
 const SFX_FILES = import.meta.glob('../assets/sfx/*.wav', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
@@ -56,6 +71,9 @@ const MUSIC_URLS = filesById(MUSIC_FILES, MUSIC_IDS, /\/([A-Za-z0-9]+)\.mp3$/);
 const LOOP_FILES = import.meta.glob('../assets/music/loops.json', { import: 'default', eager: true }) as Record<string, Record<string, number>>;
 const MUSIC_LOOP_START: Partial<Record<MusicId, number>> = Object.values(LOOP_FILES)[0] ?? {};
 
+/** A sound or track that fails to load is tried again after these waits (ms), then given up on (logged). */
+const LOAD_RETRY_MS = [1500, 5000];
+
 /** Base mix levels per sound (recordings are normalised; this balances them). */
 const LEVEL: Partial<Record<SfxId, number>> = {
   explode: 0.85, explodeBig: 0.95, footstep: 0.22, fuse: 0.35, gold: 0.55, bombPlace: 0.6, beamHum: 0.3, conveyor: 0.12,
@@ -75,6 +93,13 @@ export function webAudio(): AudioService {
   const musicBuffers = new Map<MusicId, AudioBuffer>();
   const lastPlay = new Map<SfxId, number>();
   const active = new Map<SfxId, number>();
+  const played: Record<string, number> = {};
+  const refused: Record<string, number> = {};
+  const refuse = (id: SfxId, why: string): null => {
+    const k = `${id}:${why}`;
+    refused[k] = (refused[k] ?? 0) + 1;
+    return null;
+  };
   let loading = false;
   let currentMusic: { id: MusicId; src: AudioBufferSourceNode; gain: GainNode } | null = null;
   let wantedMusic: MusicId | null = null;
@@ -87,15 +112,44 @@ export function webAudio(): AudioService {
     musicBus.gain.setTargetAtTime(musicVol * 0.7, t, 0.05);
   }
 
+  /**
+   * A sound's file, decoded. One that fails (2026-12-18: the desktop app reads the game's files from the build
+   * folder, and a new build rewriting it under a running app left those sounds silent until a restart) is tried
+   * again a little later, twice, and then said in the log.
+   */
   async function decode(url: string): Promise<AudioBuffer | null> {
-    if (!ctx) return null;
+    for (let attempt = 0; ; attempt++) {
+      if (!ctx) return null;
+      let why: string;
+      try {
+        const res = await fetch(url);
+        if (res.ok) return await ctx.decodeAudioData(await res.arrayBuffer());
+        why = `HTTP ${res.status}`;
+      } catch (e) {
+        why = String(e);
+      }
+      if (attempt >= LOAD_RETRY_MS.length) {
+        console.error(`audio: couldn't load ${url} (${why})`);
+        return null;
+      }
+      await new Promise((r) => setTimeout(r, LOAD_RETRY_MS[attempt]));
+    }
+  }
+
+  /** Loading now, and when each sound was last asked for again after it failed. */
+  const pending = new Set<SfxId>();
+  const askedAgain = new Map<SfxId, number>();
+  let loadedAll = false;
+
+  async function loadSfx(id: SfxId): Promise<void> {
+    if (pending.has(id)) return;
+    pending.add(id);
     try {
-      const res = await fetch(url);
-      if (!res.ok) return null;
-      const data = await res.arrayBuffer();
-      return await ctx.decodeAudioData(data);
-    } catch {
-      return null;
+      const files = SFX_URLS.get(id) ?? [];
+      const list = (await Promise.all(files.map((url) => decode(url)))).filter((b): b is AudioBuffer => !!b);
+      if (list.length) buffers.set(id, list);
+    } finally {
+      pending.delete(id);
     }
   }
 
@@ -107,14 +161,10 @@ export function webAudio(): AudioService {
     // Several at a time: one by one, sounds late in the list (the death clips...) stayed silent for half a minute.
     let next = 0;
     const worker = async () => {
-      while (next < order.length) {
-        const id = order[next++]!;
-        const files = SFX_URLS.get(id) ?? [];
-        const list = (await Promise.all(files.map((url) => decode(url)))).filter((b): b is AudioBuffer => !!b);
-        if (list.length) buffers.set(id, list);
-      }
+      while (next < order.length) await loadSfx(order[next++]!);
     };
     await Promise.all(Array.from({ length: 6 }, worker));
+    loadedAll = true;
   }
 
   async function ensureMusic(id: MusicId): Promise<AudioBuffer | null> {
@@ -202,13 +252,25 @@ export function webAudio(): AudioService {
       applyGains();
     },
     play(id, opts = {}) {
-      if (!ctx || !sfxBus || suspended || !focused || sfxVol <= 0) return null;
+      if (!ctx || !sfxBus) return refuse(id, 'no-audio');
+      if (suspended) return refuse(id, 'suspended');
+      if (!focused) return refuse(id, 'unfocused');
+      if (sfxVol <= 0) return refuse(id, 'muted');
       const list = buffers.get(id);
-      if (!list?.length) return null;
+      if (!list?.length) {
+        // It failed to load (all its tries): wanted now, so tried once more (now and then, not every frame).
+        const t = ctx.currentTime;
+        if (loadedAll && !pending.has(id) && SFX_URLS.has(id) && t - (askedAgain.get(id) ?? -Infinity) > 10) {
+          askedAgain.set(id, t);
+          void loadSfx(id);
+        }
+        return refuse(id, 'not-loaded');
+      }
       const now = ctx.currentTime;
-      if (opts.variant === undefined && now - (lastPlay.get(id) ?? -1) < 0.035) return null;
-      if ((active.get(id) ?? 0) >= 5) return null;
+      if (opts.variant === undefined && now - (lastPlay.get(id) ?? -1) < 0.035) return refuse(id, 'just-played');
+      if ((active.get(id) ?? 0) >= 5) return refuse(id, 'busy');
       lastPlay.set(id, now);
+      played[id] = (played[id] ?? 0) + 1;
       // Variants are picked at random with equal weight, in no order (owner).
       const buf = list[opts.variant !== undefined ? opts.variant % list.length : Math.floor(Math.random() * list.length)] as AudioBuffer;
       const src = ctx.createBufferSource();
@@ -305,7 +367,10 @@ export function webAudio(): AudioService {
       }
     },
     state() {
-      return { music: currentMusic?.id ?? null, rate: ctx?.sampleRate ?? 0 };
+      return {
+        music: currentMusic?.id ?? null, rate: ctx?.sampleRate ?? 0, context: ctx?.state ?? 'none', focused, suspended, loaded: buffers.size,
+        played: { ...played }, refused: { ...refused },
+      };
     },
   };
   // Back from the background (another tab or app in front): if the music asked for meanwhile never started (a hidden

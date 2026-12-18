@@ -149,6 +149,56 @@ test.describe('desktop browser', () => {
     expect(errors).toEqual([]);
   });
 
+  test('keyboard: a direction held through the level card, the pause and back moves the cadet at once, no need to press it again (2026-12-18)', async ({ page }) => {
+    // Playwright's held keys send no repeats, as some keyboards don't: only the first press is seen.
+    await boot(page, '?debug=1&level=3', 'Play');
+    // The level's card is up (the keys are off): right goes down and stays down, then Enter closes the card.
+    await page.waitForTimeout(800);
+    const x0 = await page.evaluate(() => window.__game.world()!.player.x);
+    await page.keyboard.down('ArrowRight');
+    await page.waitForTimeout(200);
+    for (let i = 0; i < 6 && (await page.evaluate(() => (window.__game.world() as unknown as { time: number }).time)) === 0; i++) {
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(400);
+    }
+    await page.waitForTimeout(600);
+    const x1 = await page.evaluate(() => window.__game.world()!.player.x);
+    expect(x1 - x0, 'moved right after the card without pressing right again').toBeGreaterThan(0.4);
+    await page.keyboard.up('ArrowRight');
+    // The pause: a way with room to walk (its bricks cleared), held from before the pause until after it.
+    const key = await page.evaluate(() => {
+      const w = window.__game.world() as unknown as { W: number; tiles: Uint8Array; player: { x: number; y: number } };
+      const cx = Math.round(w.player.x);
+      const cy = Math.round(w.player.y);
+      const ways = [['ArrowUp', 0, -1], ['ArrowRight', 1, 0], ['ArrowDown', 0, 1], ['ArrowLeft', -1, 0]] as const;
+      let best: (typeof ways)[number] = ways[1];
+      let room = -1;
+      for (const way of ways) {
+        let n = 0;
+        // Floor (0) or brick (2) for five cells.
+        while (n < 5 && [0, 2].includes(w.tiles[(cy + way[2] * (n + 1)) * w.W + cx + way[1] * (n + 1)]!)) n++;
+        if (n > room) [best, room] = [way, n];
+      }
+      for (let k = 1; k <= room; k++) w.tiles[(cy + best[2] * k) * w.W + cx + best[1] * k] = 0;
+      return best[0];
+    });
+    const at = () => page.evaluate(() => ({ x: window.__game.world()!.player.x, y: window.__game.world()!.player.y }));
+    const moved = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+    await page.keyboard.down(key);
+    await page.waitForTimeout(80);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    const paused = await at();
+    await page.waitForTimeout(400);
+    expect(moved(await at(), paused), 'still while paused').toBeLessThan(1e-6);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+    const after = await at();
+    await page.keyboard.up(key);
+    expect(moved(after, paused), `walked on (${key}) after the pause without pressing again`).toBeGreaterThan(0.3);
+    expect(errors).toEqual([]);
+  });
+
   test('keyboard: three keys at once (a diagonal and the bomb key) all reach the game', async ({ page }) => {
     // The game reads any number of held keys; a keyboard that can't send a combination (key ghosting) is out of its
     // reach, and /dev/keys.html shows what a keyboard really sends.
@@ -1083,6 +1133,55 @@ test.describe('online battle (netcode, 2026-12-18)', () => {
     }
     const frames = await Promise.all([host, guest].map((p) => p.evaluate(() => window.__game.net()!.match!.stats().frame)));
     expect(Math.abs(frames[0]! - frames[1]!)).toBeLessThan(12);
+    expect(w.errs).toEqual([]);
+    await w.context.close();
+  });
+
+  test('alone with every seat empty: adding a bot turns START on, it asks first, and Enter starts the match (owner, 2026-12-18)', async ({ browser }) => {
+    const w = await twoWindows(browser);
+    const host = await w.open('ALICE');
+    // A Battle setup with every other seat empty (as after a match set up for people on one PC).
+    await host.evaluate(() => {
+      const p = window.__game.progress() as unknown as { modes: { battle: { slots: { kind: string }[] } } };
+      p.modes.battle.slots = p.modes.battle.slots.map((s, i) => ({ ...s, kind: i === 0 ? 'player' : 'empty' }));
+    });
+    await clickLabel(host, 'Online', 'HOST A LOBBY');
+    await host.waitForFunction(() => !!window.__game.net()?.lobby.info);
+    await host.waitForTimeout(400);
+    // Nothing to play against yet: START does nothing.
+    await clickLabel(host, 'Online', 'START BATTLE');
+    await host.waitForTimeout(300);
+    expect(await host.evaluate(() => window.__game.game.scene.isActive('Play'))).toBe(false);
+    // A bot in seat 2 (the first empty seat's right arrow): START works now, and asks first.
+    const empty = await host.evaluate(() => {
+      const g = window.__game.game;
+      type Obj = { type?: string; text?: string; list?: Obj[]; getBounds?: () => { centerX: number; centerY: number } };
+      const find = (list: Obj[]): Obj | null => {
+        for (const o of list) {
+          if (o.type === 'Text' && o.text === 'EMPTY') return o;
+          const f = o.list ? find(o.list) : null;
+          if (f) return f;
+        }
+        return null;
+      };
+      const b = find(g.scene.getScene('Online').children.list as Obj[])!.getBounds!();
+      const r = (document.querySelector('canvas') as HTMLCanvasElement).getBoundingClientRect();
+      return { x: r.left + (b.centerX / g.scale.width) * r.width, y: r.top + (b.centerY / g.scale.height) * r.height };
+    });
+    await host.mouse.click(empty.x + 260, empty.y);
+    await host.waitForTimeout(500);
+    await clickLabel(host, 'Online', 'START BATTLE');
+    await host.waitForTimeout(400);
+    await host.keyboard.press('Enter');
+    await host.waitForFunction(() => window.__game.game.scene.isActive('Play') && !!window.__game.net()?.match, null, { timeout: 10_000 });
+    // The round opens with its count on the game's own clock: nobody moves meanwhile (the bot neither).
+    const count = await host.evaluate(() => {
+      const m = window.__game.net()!.match as unknown as { game: { state: { ready: number } }; world: { time: number; bombs: unknown[] } };
+      return { ready: m.game.state.ready, time: m.world.time, bombs: m.world.bombs.length };
+    });
+    expect(count.ready).toBeGreaterThan(0);
+    expect(count.time).toBe(0);
+    expect(count.bombs).toBe(0);
     expect(w.errs).toEqual([]);
     await w.context.close();
   });

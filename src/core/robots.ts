@@ -2,7 +2,7 @@
 // AI is idle off screen (owner). Pathing is deliberately clumsy (owner): a distance field with random detours.
 import { damagePlayer, nearestPlayer } from './combat';
 import { bombAt, blocksFire, clearLine, dirTo, isSoft, isWall, lineOfSight, nearestCell, robotBlocked } from './physics';
-import { DX, DY, type Dir, hasSpecial, type RobotKind } from './types';
+import { DX, DY, type Dir, hasSpecial, specialLv, type RobotKind } from './types';
 import { blastSide, kickable, loadOf } from './bombs';
 import { aiSmarts } from './levels';
 import { SPECIAL_NUMBERS } from './progress';
@@ -175,7 +175,7 @@ export function dangerMap(w: World, maxFuse = Infinity): Uint8Array {
     out[cy * w.W + cx] = 1;
     // Same reach as the real blast, piercing flames included (owner: a brick that will be pierced is no cover).
     const lo = loadOf(w, b.by);
-    const pierceMax = b.owner === 'player' && hasSpecial(lo, 'pierce') ? SPECIAL_NUMBERS.pierce(lo.cat.flame) : 0;
+    const pierceMax = b.owner === 'player' && hasSpecial(lo, 'pierce') ? SPECIAL_NUMBERS.pierce(specialLv(lo, 'pierce')) : 0;
     const side = blastSide(b.owner, b.by);
     for (let d = 0; d < 4; d++) {
       let pierce = pierceMax;
@@ -781,7 +781,9 @@ export function updateRobots(w: World, dt: number): void {
       // Later levels notice you from further off and keep after you longer (owner: smarter robots).
       const sm = aiSmarts(w.info.level);
       if (dist >= 0 && dist <= AGGRO_RANGE + Math.round(3 * sm)) r.aggro = Math.max(r.aggro, AGGRO_MEMORY + 3 * sm);
-      const homing = r.aggro > 0 || (r.kind === 'hunter' && r.alert > 0);
+      // Survival: every robot comes for the nearest cadet, from wherever it is, on screen or off (owner, 2026-12-18:
+      // "after all, it's survival"; they wandered until they happened within a few tiles of you).
+      const homing = !!w.survival || r.aggro > 0 || (r.kind === 'hunter' && r.alert > 0);
       danger ??= dangerMap(w);
       const d = chooseStep(w, r, cx, cy, homing, danger, () => dangerMap(w, DODGE_TILES / Math.max(0.3, r.speed)));
       if (d === null) continue;
@@ -877,7 +879,7 @@ function updateHook(w: World, r: Robot, dt: number, pace: number): void {
 
 /** How much a robot in slime is slowed: by the level of the cadet whose trail it is in. */
 function slimeSlow(w: World, r: Robot): number {
-  return SPECIAL_NUMBERS.slimeSlow(r.slowLv ?? w.load.cat.move);
+  return SPECIAL_NUMBERS.slimeSlow(r.slowLv ?? specialLv(w.load, 'slime'));
 }
 
 export function robotName(k: RobotKind): string {

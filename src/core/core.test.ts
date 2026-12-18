@@ -564,6 +564,29 @@ describe('kick and leaving your bomb', () => {
     step(w, press(-1));
     expect(b.slideDir).toBe(3);
   });
+  it("walking into a brick's cell as it crumbles away is no Wall Passer phasing without Wall Passer (owner, 2026-12-18)", () => {
+    for (const wallpass of [false, true]) {
+      const w = createLevel(1, { ...baseLoad(), specials: { ...baseLoad().specials, ...(wallpass ? { move: 'wallpass' } : {}) } });
+      for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+      w.robots = [];
+      w.player.x = 5;
+      w.player.y = 5;
+      w.tiles[5 * w.W + 6] = Tile.Soft;
+      let ghosts = 0;
+      const right: Input = { dir: 1, mx: 1, my: 0, bomb: false, specialDown: false, specialHeld: false, specialUp: false };
+      for (let i = 0; i < 90; i++) {
+        // Pressing into it the whole time; it breaks a quarter second in and crumbles away.
+        if (i === 15) breakBrick(w, 6, 5);
+        step(w, right);
+        ghosts += w.events.filter((e) => e.e === 'ghost').length;
+        w.events.length = 0;
+        if (!wallpass) expect(w.player.phasing ?? false, `step ${i}`).toBe(false);
+      }
+      expect(w.player.x).toBeGreaterThan(6);
+      if (!wallpass) expect(ghosts).toBe(0);
+      else expect(ghosts).toBeGreaterThan(0);
+    }
+  });
   it('no kick (and no kick event) when the bomb is up against a wall', () => {
     const w = setup();
     w.tiles[5 * w.W + 3] = Tile.Hard;
@@ -1776,6 +1799,32 @@ describe('round: Echo Bombs, kick damage, golden and shield numbers, the cheat (
       // 30% with no upgrade, 100% at the top level (owner), even though the robot was hit 0.3 s ago.
       expect(SPECIAL_NUMBERS.echo(lv)).toBeCloseTo(lv === 0 ? 0.3 : 1);
       expect(r.hp).toBe(5000 - 100 - Math.round(100 * SPECIAL_NUMBERS.echo(lv)));
+    }
+  });
+
+  it("a robot burning in lingering fire still takes every bomb's blast in full, whenever it lands (owner, 2026-12-18)", () => {
+    // A bomb at every moment of the burn's half-second cycle: each one hurts for all its damage.
+    for (let k = 0; k < 30; k++) {
+      const load = loadoutOf(defaultProgress());
+      load.specials = { flame: 'linger' };
+      const w = createLevel(1, load);
+      for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+      w.robots = [];
+      w.hazards.pads = [];
+      w.player.x = 1;
+      w.player.y = 1;
+      w.player.hp = w.player.maxHp = 1e9;
+      const r = sturdy(w, 8, 5);
+      // Burning ground under it, ticking away.
+      w.lingers.push({ x: 8, y: 5, t: 30, tick: 0.5, damage: 7 });
+      for (let i = 0; i < 60 + k; i++) step(w, NO_INPUT);
+      const before = r.hp;
+      explode(w, bomb(100 + k, 7, 5, 100));
+      expect(before - r.hp, `bomb ${k} frames into the cycle`).toBeGreaterThanOrEqual(100);
+      // And the burn goes on as before, tick after tick.
+      const mid = r.hp;
+      for (let i = 0; i < 61; i++) step(w, NO_INPUT);
+      expect(mid - r.hp).toBeGreaterThanOrEqual(7 * 2);
     }
   });
 

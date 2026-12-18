@@ -110,11 +110,24 @@ export interface Loadout {
   /** Battle: every special picked up is kept, several of a kind at once (owner, 2026-12-17: power-ups stack). */
   extra?: SpecialId[];
   cat: Record<Category, number>;
+  /**
+   * Survival: each special's own level (owner, 2026-12-18: two Lingering Flames and a Golden Flame are Lingering at
+   * level 1 and Golden at 0, not both at their kind's level 2). A special not here goes by its kind's level (cat).
+   */
+  lv?: Partial<Record<SpecialId, number>>;
 }
 
 /** Whether a loadout has this special: in its kind's slot, or (Battle) carried besides. */
 export function hasSpecial(lo: Loadout, id: SpecialId): boolean {
   return lo.specials[SPECIAL_CATEGORY[id]] === id || !!lo.extra?.includes(id);
+}
+
+/**
+ * A special's level: its own (Survival: each one levels by itself), else its kind's (the campaign's Gear Shop upgrades
+ * a whole kind; Battle has everything at the top).
+ */
+export function specialLv(lo: Loadout, id: SpecialId): number {
+  return lo.lv?.[id] ?? lo.cat[SPECIAL_CATEGORY[id]];
 }
 
 export interface LevelInfo {

@@ -43,19 +43,44 @@ export function keyLabel(code: string): string {
   return map[code] ?? code;
 }
 
+/**
+ * The keys held down right now (by code), and the order they went down in: one record for the whole game, kept from
+ * its start, that every PlayerInput reads (2026-12-18: a direction pressed while the keys were off, during a pause, a
+ * card, the GO! or between rounds, did nothing until it was let go and pressed again; a screen made while a key was
+ * held never knew it was).
+ */
+const physical = new Map<string, number>();
+let pressSeq = 0;
+let tracking = false;
+
+function track(): void {
+  if (tracking || typeof window === 'undefined') return;
+  tracking = true;
+  window.addEventListener('keydown', (e) => {
+    if (!physical.has(e.code)) physical.set(e.code, ++pressSeq);
+  }, { capture: true });
+  window.addEventListener('keyup', (e) => physical.delete(e.code), { capture: true });
+  // Keys let go while another window had the keyboard never say so: nothing is held.
+  window.addEventListener('blur', () => physical.clear());
+}
+// From the moment the game loads: a key already held when play starts is known.
+track();
+
 export class PlayerInput {
   private keys: Record<string, string[]>;
-  private held: Dir[] = [];
-  private down = new Set<string>();
   touchDir: Dir | null = null;
   /** Touch joystick vector, 8-way (-1..1 per axis), set with touchDir. */
   touchVec: { x: number; y: number } | null = null;
   private bombQ = 0;
   private specialQ = 0;
-  private specialHeldKey = false;
   specialHeldTouch = false;
-  private bombHeldKey = false;
   bombHeldTouch = false;
+  /**
+   * Keys that went down before this (the last time it was cleared: a pause, a card): held, a bomb or special key
+   * doesn't count as held until pressed again (holding the button lays a bomb on every cell: not straight after a
+   * pause). Directions held always count.
+   */
+  private armedAt = 0;
   private padPrev = new Set<PadButton>();
   /** Buttons already held when play (re)started: they count only once released and pressed again. */
   private padLatch = new Set<PadButton>();
@@ -69,7 +94,6 @@ export class PlayerInput {
   /** Keys this player ignores: the other player's set on a shared keyboard. */
   private readonly exclude: ReadonlySet<string>;
   private readonly kd = (e: KeyboardEvent) => this.keyDown(e);
-  private readonly ku = (e: KeyboardEvent) => this.keyUp(e);
   private readonly blur = () => this.clear();
 
   /**
@@ -77,11 +101,11 @@ export class PlayerInput {
    * or null. `exclude`: keys that belong to another player on the same keyboard.
    */
   constructor(keys: Record<string, string[]> | null, opts: { pad?: number | 'any' | null; exclude?: ReadonlySet<string> } = {}) {
+    track();
     this.keys = keys ?? {};
     this.pad = opts.pad === undefined ? 'any' : opts.pad;
     this.exclude = opts.exclude ?? new Set();
     window.addEventListener('keydown', this.kd);
-    window.addEventListener('keyup', this.ku);
     window.addEventListener('blur', this.blur);
   }
 
@@ -96,45 +120,39 @@ export class PlayerInput {
     return null;
   }
 
+  /** A key press (held keys are read from the shared record): bombs, specials and the pause, as they're pressed. */
   private keyDown(e: KeyboardEvent): void {
     const a = this.actionOf(e.code);
     if (!a) return;
     e.preventDefault();
-    if (this.down.has(e.code)) return; // auto-repeat
-    this.down.add(e.code);
+    if (e.repeat) return;
     if (a === 'pause') {
       this.onPause?.();
       return;
     }
+    // Pressed while the keys are off (a pause, a card): a bomb doesn't count, not even later.
     if (!this.enabled) return;
-    const d = DIR_OF[a];
-    if (d !== undefined) {
-      this.held = this.held.filter((x) => x !== d);
-      this.held.push(d);
-    } else if (a === 'bomb') {
-      this.bombQ++;
-      this.bombHeldKey = true;
-    }
-    else if (a === 'special') {
-      this.specialQ++;
-      this.specialHeldKey = true;
-    }
+    if (a === 'bomb') this.bombQ++;
+    else if (a === 'special') this.specialQ++;
   }
 
-  private keyUp(e: KeyboardEvent): void {
-    this.down.delete(e.code);
-    const a = this.actionOf(e.code);
-    if (!a) return;
-    const d = DIR_OF[a];
-    if (d !== undefined) {
-      // Only release if no other key bound to the same direction is still held.
-      const still = (this.keys[a] ?? []).some((k) => this.down.has(k));
-      if (!still) this.held = this.held.filter((x) => x !== d);
-    } else if (a === 'special') {
-      this.specialHeldKey = (this.keys.special ?? []).some((k) => this.down.has(k));
-    } else if (a === 'bomb') {
-      this.bombHeldKey = (this.keys.bomb ?? []).some((k) => this.down.has(k));
+  /** This player's directions held now, the one pressed last at the end. */
+  private heldDirs(): Dir[] {
+    const out: { d: Dir; t: number }[] = [];
+    for (const [code, t] of physical) {
+      const a = this.actionOf(code);
+      const d = a ? DIR_OF[a] : undefined;
+      if (d === undefined) continue;
+      const have = out.find((x) => x.d === d);
+      if (have) have.t = Math.max(have.t, t);
+      else out.push({ d, t });
     }
+    return out.sort((x, y) => x.t - y.t).map((x) => x.d);
+  }
+
+  /** A bomb or special key held now, pressed since this was last cleared. */
+  private holding(a: 'bomb' | 'special'): boolean {
+    return (this.keys[a] ?? []).some((k) => !this.exclude.has(k) && (physical.get(k) ?? 0) > this.armedAt);
   }
 
   pressBomb(): void {
@@ -144,17 +162,18 @@ export class PlayerInput {
     if (this.enabled) this.specialQ++;
   }
 
+  /**
+   * Presses still to come and touch let go (a pause, a card, losing focus): a bomb or special key held now counts
+   * again only once pressed again. Directions held on the keyboard go on counting (read live).
+   */
   clear(): void {
-    this.held = [];
-    this.down.clear();
     this.touchDir = null;
     this.touchVec = null;
     this.bombQ = 0;
     this.specialQ = 0;
-    this.specialHeldKey = false;
     this.specialHeldTouch = false;
-    this.bombHeldKey = false;
     this.bombHeldTouch = false;
+    this.armedAt = pressSeq;
     this.padBombHeld = false;
     this.padSpecialHeld = false;
     this.padPolled = 0;
@@ -187,12 +206,13 @@ export class PlayerInput {
   /** One fixed step's input. Queued presses are released one per step. */
   consume(): Input {
     const pad = this.pollPad();
-    const keyDir = this.held.length ? (this.held[this.held.length - 1] as Dir) : null;
+    const held = this.heldDirs();
+    const keyDir = held.length ? (held[held.length - 1] as Dir) : null;
     const dir = this.touchDir ?? keyDir ?? pad?.dir ?? null;
     // Two held directions on different axes = diagonal; on the same axis the latest press wins.
     let mx = 0;
     let my = 0;
-    for (const d of this.held) {
+    for (const d of held) {
       if (d === 1 || d === 3) mx = d === 1 ? 1 : -1;
       else my = d === 2 ? 1 : -1;
     }
@@ -209,9 +229,9 @@ export class PlayerInput {
       mx: on ? mx : 0,
       my: on ? my : 0,
       bomb: this.bombQ > 0,
-      bombHeld: this.enabled && (this.bombHeldKey || this.bombHeldTouch || this.padBombHeld),
+      bombHeld: this.enabled && (this.holding('bomb') || this.bombHeldTouch || this.padBombHeld),
       specialDown: this.specialQ > 0,
-      specialHeld: this.specialHeldKey || this.specialHeldTouch || this.padSpecialHeld,
+      specialHeld: this.enabled && (this.holding('special') || this.specialHeldTouch || this.padSpecialHeld),
       specialUp: false,
     };
     if (this.bombQ > 0) this.bombQ--;
@@ -221,7 +241,6 @@ export class PlayerInput {
 
   destroy(): void {
     window.removeEventListener('keydown', this.kd);
-    window.removeEventListener('keyup', this.ku);
     window.removeEventListener('blur', this.blur);
   }
 }

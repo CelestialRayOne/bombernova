@@ -4,7 +4,7 @@
 import { BASIC, CATEGORY_MAX, PER_LEVEL } from './progress';
 import { DROP_LEVELS } from './survivalRules';
 import type { BasicUpgrade, Loadout, SpecialId } from './types';
-import { BASIC_UPGRADES, hasSpecial, SPECIAL_CATEGORY, SPECIAL_IDS } from './types';
+import { BASIC_UPGRADES, hasSpecial } from './types';
 import type { Player, World } from './world';
 
 /** The campaign specials that do something in a fight between cadets (choice). */
@@ -90,9 +90,12 @@ export function burnPowers(w: World, cells: readonly { x: number; y: number }[])
  * base speed, and no HP to speak of: anything that hurts kills (owner).
  */
 export const BATTLE_BASE = { range: 3, speed: 3, bombs: 1 } as const;
-/** How far power-ups take you (choice): 8 bombs, flames 9 tiles out, double the base speed. */
-export const POWER_MAX = { bombs: 8, range: 10, speed: 6 } as const;
-/** Speed per speed-up (choice: six of them to the top). */
+/**
+ * How far power-ups take you: as many bombs and as long flames as you pick up (owner, 2026-12-18: uncapped; they
+ * were 8 bombs, flames 9 tiles out), speed up to 9 (owner: the cap up 50%, from double the base speed, 6).
+ */
+export const POWER_MAX = { bombs: Infinity, range: Infinity, speed: 9 } as const;
+/** Speed per speed-up (choice: twelve of them to the top). */
 export const SPEED_STEP = 0.5;
 /**
  * Specials found in Battle work at their full power (owner, 2026-12-17: their level 5 of 5; it was 2): Line Bombs lay
@@ -144,14 +147,17 @@ export function applyPower(w: World, p: Player, power: PowerId, levels?: number)
   }
   if (w.mode === 'survival' && power !== 'bomb' && power !== 'flame' && power !== 'speed' && power !== 'curse') {
     // Survival's specials stack (owner, 2026-12-17: as in Battle, every special picked up is kept) and grow by picking
-    // them up (owner: the power comes from destroying robots). Choice: the first of its kind starts at the bottom, and
-    // every one after it of that kind (another one, kept alongside, or the same again) raises the kind's level, as a
-    // Gear Shop category upgrade would, up to the top.
-    const cat = SPECIAL_CATEGORY[power];
-    if (SPECIAL_IDS.some((id) => SPECIAL_CATEGORY[id] === cat && hasSpecial(l, id))) l.cat[cat] = Math.min(CATEGORY_MAX, l.cat[cat] + 1);
-    if (!hasSpecial(l, power)) (l.extra ??= []).push(power);
+    // them up (owner: the power comes from destroying robots). Each one levels by itself (owner, 2026-12-18: they
+    // shared their kind's level, so finding the right one early made a run easy): the first one of a special starts
+    // at the bottom, and each one more of the same special takes it a level up, to the top.
+    const lv = (l.lv ??= {});
+    if (hasSpecial(l, power)) lv[power] = Math.min(CATEGORY_MAX, (lv[power] ?? 0) + 1);
+    else {
+      (l.extra ??= []).push(power);
+      lv[power] = 0;
+    }
     if (w.survival) w.survival.drops++;
-    w.events.push({ e: 'power', pid: p.id, power, x: p.x, y: p.y, levels: l.cat[cat] });
+    w.events.push({ e: 'power', pid: p.id, power, x: p.x, y: p.y, levels: lv[power] });
     return;
   }
   // What it keeps, to scatter when it goes down (owner); a basic one taken at its top does nothing and isn't kept.

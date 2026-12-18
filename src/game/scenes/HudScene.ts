@@ -80,7 +80,9 @@ export class HudScene extends Phaser.Scene {
     this.stickId = null;
     this.btns = [];
     this.bossShownAt = -1;
-    // Online: the connection line, the waiting and watching notes, the round card's countdown (new each round).
+    // Online: the connection line, the waiting and watching notes, the round card's countdown, the opening count
+    // (new each round).
+    this.countCard = null;
     this.netText = null;
     this.waitText = null;
     this.watchText = null;
@@ -931,7 +933,11 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
   private battleIntro(): void {
     const m = this.play.match!;
     if (ctx().debug && new URLSearchParams(location.search).get('nointro') === '1') return;
-    this.play.hold(true);
+    const om = this.play.online;
+    // Online the count is the game's own (READY_FRAMES: the same frame on every PC, bots waiting too): the title
+    // shows while it lasts and GO! comes as it ends (netStatus). Come in after it: no intro.
+    if (om && om.game.state.ready <= 0) return;
+    if (!om) this.play.hold(true);
     const { width, height } = this.scale;
     const cont = this.add.container(0, 0).setDepth(500);
     const title = text(this, width / 2, height * 0.38, `ROUND ${m.round}`, 64, CSS.ink, { title: true }).setOrigin(0.5).setScale(0.5);
@@ -941,11 +947,18 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
     cont.add([title, subT]);
     this.tweens.add({ targets: title, scale: 1, duration: 380, ease: 'Back.easeOut' });
     this.tweens.add({ targets: subT, alpha: 1, duration: 300, delay: 200 });
+    if (om) {
+      this.countCard = cont;
+      return;
+    }
     this.time.delayedCall(1500, () => {
       cont.destroy();
       this.go();
     });
   }
+
+  /** Online: the round's opening count on screen, until the game's own count is over. */
+  private countCard: Phaser.GameObjects.Container | null = null;
 
   /** The top bar in Battle: every cadet's tag and round wins (a team's wins on each of its cadets), and the clock. */
   private battleCells: { tag: Phaser.GameObjects.Text; cups: Phaser.GameObjects.Image[] }[] = [];
@@ -1102,6 +1115,12 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
    */
   netStatus(om: OnlineMatch, stalled: boolean): void {
     const { width, height } = this.scale;
+    // The round's opening count over (the game's: every PC on the same frame): GO!
+    if (this.countCard && (om.game.state.ready <= 0 || om.game.state.phase !== 'play')) {
+      this.countCard.destroy();
+      this.countCard = null;
+      this.go();
+    }
     const st = om.stats();
     const worst = st.pings.length ? Math.max(...st.pings.map((p) => p.rtt)) : 0;
     const label = st.pings.length ? `PING ${Math.round(worst)} MS` : 'ONLINE';

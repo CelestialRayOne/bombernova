@@ -4,7 +4,7 @@ import { killPlayer } from './combat';
 import { updateDowned } from './coop';
 import { bombAt, isSoft, moveAxis, nearestCell, PLAYER_R, playerBlocked } from './physics';
 import { SPECIAL_NUMBERS } from './progress';
-import { DX, DY, type Dir, hasSpecial } from './types';
+import { DX, DY, type Dir, hasSpecial, specialLv } from './types';
 import type { Bomb, Input, Player, World } from './world';
 
 /** Corner sliding: how far (tiles, from the player's centre) a lane may be and still pull the player into it. */
@@ -70,7 +70,7 @@ export function overlapsBrick(w: World, p: Player): boolean {
 function speedNow(w: World, p: Player): number {
   let s = p.load.speed;
   // Wall Passer (owner, 2026-12-17): slower inside a brick, 25% of your speed up to 100% with its upgrades.
-  if (hasSpecial(p.load, 'wallpass') && inBrick(w, p)) s *= SPECIAL_NUMBERS.wallpassSpeed(p.load.cat.move);
+  if (hasSpecial(p.load, 'wallpass') && inBrick(w, p)) s *= SPECIAL_NUMBERS.wallpassSpeed(specialLv(p.load, 'wallpass'));
   const cell = Math.round(p.y) * w.W + Math.round(p.x);
   const toxic = w.hazards.toxic?.[cell] === 1 || w.hazards.puddles.some((pp) => pp.x === Math.round(p.x) && pp.y === Math.round(p.y));
   if (toxic) s *= 1 - TOXIC_SLOW; // owner: 33% slower in sludge
@@ -110,8 +110,9 @@ export function updatePlayer(w: World, inputIn: Input, dt: number, p: Player = w
   const blocked = (x: number, y: number) => playerBlocked(w, x, y, p);
 
   // Wall Passer (owner, 2026-12-17): always on. Into a brick and out again: the phasing sound. A cadet that loses it
-  // inside one (a new movement special in Survival) is pushed to the nearest free tile.
-  const inside = inBrick(w, p);
+  // inside one (a new movement special in Survival) is pushed to the nearest free tile. Only with Wall Passer (owner,
+  // 2026-12-18: walking into a brick's cell as it crumbled away played its sound and look without it).
+  const inside = hasSpecial(p.load, 'wallpass') && inBrick(w, p);
   if (inside !== !!p.phasing) {
     p.phasing = inside;
     w.events.push({ e: 'ghost', on: inside, pid: p.id });
@@ -168,8 +169,8 @@ export function updatePlayer(w: World, inputIn: Input, dt: number, p: Player = w
       const ex = w.hazards.slime.find((s) => s.x === lx && s.y === ly);
       if (ex) {
         ex.t = SPECIAL_NUMBERS.slimeLife;
-        ex.lv = Math.max(ex.lv ?? 0, p.load.cat.move);
-      } else w.hazards.slime.push({ x: lx, y: ly, t: SPECIAL_NUMBERS.slimeLife, lv: p.load.cat.move });
+        ex.lv = Math.max(ex.lv ?? 0, specialLv(p.load, 'slime'));
+      } else w.hazards.slime.push({ x: lx, y: ly, t: SPECIAL_NUMBERS.slimeLife, lv: specialLv(p.load, 'slime') });
     }
     p.lastCell = cell;
   }
@@ -185,7 +186,7 @@ export function updatePlayer(w: World, inputIn: Input, dt: number, p: Player = w
 
   // Regeneration.
   if (hasSpecial(p.load, 'regen') && p.hp < p.maxHp) {
-    p.regenAcc += p.maxHp * SPECIAL_NUMBERS.regen(p.load.cat.util) * dt;
+    p.regenAcc += p.maxHp * SPECIAL_NUMBERS.regen(specialLv(p.load, 'regen')) * dt;
     if (p.regenAcc >= 1) {
       const n = Math.floor(p.regenAcc);
       p.regenAcc -= n;
@@ -247,7 +248,7 @@ function kick(w: World, p: Player, b: Bomb, d: Dir): void {
   b.kickedBy = 'player';
   // Owner: a bomb you kicked deals less damage, upgrades bring it back up to 100% (applied when it goes off).
   b.kickedByPlayer = true;
-  b.kickLv = p.load.cat.util;
+  b.kickLv = specialLv(p.load, 'kick');
   b.kickDir = d;
   b.kickSpeed = b.slideSpeed;
   p.kickT = 0.3;

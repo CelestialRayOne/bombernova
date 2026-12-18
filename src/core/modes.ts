@@ -1,7 +1,7 @@
 // Battle and Survival setups (owner, 2026-12-15): what players choose before a match, kept with the save. The
 // modes' rules come later; these are the settings their menus offer.
 import { type Boards, sanitizeBoards } from './scores';
-import { SURVIVAL_DIFFICULTIES, type SurvivalDifficulty } from './survivalRules';
+import { LEVEL_SECONDS, SURVIVAL_DIFFICULTIES, type SurvivalDifficulty } from './survivalRules';
 import { type LevelType, SPECIAL_TYPES } from './types';
 
 /** Players in one Battle (owner: 8). */
@@ -19,8 +19,17 @@ export const SURVIVAL_COLS = 45;
 export const SUDDEN_DEATH_AT = 180;
 /** Escalating hazards reach the hardest campaign version after this long (owner): 3 minutes in Battle... */
 export const BATTLE_PEAK = 180;
-/** ...and 500 seconds in Survival, when the players' power peaks too (owner). */
+/** ...and 500 seconds in Survival on Normal, when the players' power peaks too (owner). */
 export const SURVIVAL_PEAK = 500;
+
+/**
+ * When a Survival run's Escalating hazards peak, by difficulty (owner, 2026-12-18: the setup said 500 s whatever the
+ * difficulty): they keep pace with the robots, who grow a level every 10 / 8 / 6 s on Easy / Normal / Hard (choice):
+ * Easy 625 s, Normal 500 s (owner), Hard 375 s.
+ */
+export function survivalPeak(d: SurvivalDifficulty): number {
+  return (SURVIVAL_PEAK * LEVEL_SECONDS[d]) / LEVEL_SECONDS.normal;
+}
 
 /**
  * Special levels in Battle (owner): Classic keeps a type at its simplest (only 1x1 meteors, the fewest train tracks...);

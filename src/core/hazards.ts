@@ -1,12 +1,12 @@
 // Special level hazards: quantum walls, laser beams, water, asteroids, trains, toxic pools, teleport pads,
 // slime and boss puddles, plus belt-carried pickups.
 import { bossCovers } from './boss';
-import { damagePlayer, killPlayer, SCRAP_BURST } from './combat';
+import { damagePlayer, isPowerPickup, killPlayer, powerCells, powerClaims, powerSpot, SCRAP_BURST } from './combat';
 import { crushCheck } from './player';
 import { isSoft, isWall, nearestCell, robotBlocked } from './physics';
 import { applyPower } from './powers';
 import { DX, DY, type Dir, Tile } from './types';
-import type { Player, World } from './world';
+import type { Pickup, Player, World } from './world';
 
 const QUANTUM_WARN = 1.2;
 const QUANTUM_ON = 0.55;
@@ -105,7 +105,8 @@ function updateQuantum(w: World): void {
       for (const b of w.bombs) if (Math.round(b.x) === x && Math.round(b.y) === y) b.fuse = Math.min(b.fuse, 0);
       for (const pk of w.pickups) {
         if (Math.round(pk.x) === x && Math.round(pk.y) === y) {
-          const spot = nearestCell(w, x, y, (cx, cy) => !isWall(w, cx, cy) && !isSoft(w, cx, cy));
+          // A power-up is pushed out onto a cell with none on it (owner, 2026-12-18: they never overlap).
+          const spot = isPowerPickup(pk) ? powerSpot(w, x, y, pk) : nearestCell(w, x, y, (cx, cy) => !isWall(w, cx, cy) && !isSoft(w, cx, cy));
           if (spot) {
             pk.x = spot[0];
             pk.y = spot[1];
@@ -299,10 +300,20 @@ function updateTrains(w: World, dt: number): void {
     for (const b of w.bombs) if (Math.round(b.y) === t.row && b.x + 0.5 > x0 && b.x - 0.5 < x1 && b.fuse > 0) b.fuse = 0;
     for (const pk of w.pickups) {
       if (Math.round(pk.y) === t.row && pk.x + 0.5 > x0 && pk.x - 0.5 < x1) {
-        const ny = !isWall(w, Math.round(pk.x), t.row - 1) && !isSoft(w, Math.round(pk.x), t.row - 1) ? t.row - 1 : t.row + 1;
-        if (!isWall(w, Math.round(pk.x), ny) && !isSoft(w, Math.round(pk.x), ny)) {
-          pk.y = ny;
-          pk.x = Math.round(pk.x);
+        const px = Math.round(pk.x);
+        const open = (y: number) => !isWall(w, px, y) && !isSoft(w, px, y);
+        const ny = open(t.row - 1) ? t.row - 1 : t.row + 1;
+        if (!open(ny)) continue;
+        // A power-up goes beside the track onto a cell with none on it (owner, 2026-12-18: they never overlap); a
+        // power-up on both sides: the nearest free cell off the track.
+        const taken = isPowerPickup(pk) ? powerCells(w, pk) : null;
+        const side = !taken ? ny : [t.row - 1, t.row + 1].find((y) => open(y) && !taken.has(y * w.W + px));
+        const spot: [number, number] | null = side !== undefined ? [px, side]
+          : powerSpot(w, px, ny, pk, (i) => Math.floor(i / w.W) === t.row);
+        if (spot) {
+          pk.x = spot[0];
+          pk.y = spot[1];
+          pk.slideDir = null;
         }
       }
     }
@@ -408,6 +419,8 @@ export const SCRAP_REACH = 2;
 
 export function updatePickups(w: World, dt: number): void {
   const belt = w.hazards.belt;
+  // Which power-up is on or riding into each cell, made when first needed this step; one moving on adds the cell ahead.
+  let claims: Map<number, Pickup[]> | null = null;
   for (const pk of w.pickups) {
     pk.age += dt;
     if (belt) {
@@ -416,7 +429,20 @@ export function updatePickups(w: World, dt: number): void {
       const d = belt.dirs[cy * w.W + cx] ?? -1;
       if (pk.homing) continue;
       const at = Math.abs(pk.x - cx) < 1e-6 && Math.abs(pk.y - cy) < 1e-6;
-      if (at) pk.slideDir = d >= 0 && !isWall(w, cx + DX[d]!, cy + DY[d]!) && !isSoft(w, cx + DX[d]!, cy + DY[d]!) ? (d as Dir) : null;
+      // A power-up waits behind another on or riding into the cell ahead (owner, 2026-12-18: power-ups never overlap;
+      // two that met on a cell rode the belt round on top of each other).
+      if (at) {
+        let go = d >= 0 && !isWall(w, cx + DX[d]!, cy + DY[d]!) && !isSoft(w, cx + DX[d]!, cy + DY[d]!);
+        if (go && isPowerPickup(pk)) {
+          claims ??= powerClaims(w);
+          const ahead = (cy + DY[d]!) * w.W + cx + DX[d]!;
+          const by = claims.get(ahead);
+          if (by?.some((q) => q !== pk)) go = false;
+          else if (by) by.push(pk);
+          else claims.set(ahead, [pk]);
+        }
+        pk.slideDir = go ? (d as Dir) : null;
+      }
       if (pk.slideDir !== null) {
         const sd = pk.slideDir;
         const tx = at ? cx + DX[sd]! : DX[sd]! > 0 ? Math.floor(pk.x) + 1 : DX[sd]! < 0 ? Math.ceil(pk.x) - 1 : cx;

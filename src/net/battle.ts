@@ -13,6 +13,12 @@ import { asWorld, decodeValue, encodeValue, hashValue, hashWorld, restore, snaps
 
 /** The round card between rounds, as on one PC: 4 s. */
 export const CARD_FRAMES = 240;
+/**
+ * Each round opens with a count (ROUND n, then GO!, 1.5 s as on one PC) during which the round's world waits: nobody
+ * moves, bots neither (owner, 2026-12-18: the bots started before the players could). It's the game's own, so it ends
+ * on the same frame on every PC.
+ */
+export const READY_FRAMES = 90;
 
 /** A newcomer takes a seat in a match: a bot's (it keeps its team), or a new one at the end. */
 function claim(m: BattleMatch, seat: number, who: Who): void {
@@ -40,6 +46,8 @@ export interface NetBattleState {
   phase: 'play' | 'card' | 'over';
   /** Frames of the card still to go. */
   cardLeft: number;
+  /** Frames of the round's opening count still to go (0: the round is on). */
+  ready: number;
   /** The round just won: by which side (null: a draw), the match after it, and who has won it all (if anyone). */
   last: { winner: number | null; next: BattleMatch; champion: number | null } | null;
   /** Frames played since the match began (the session's frame), and the one the card came up on. */
@@ -88,7 +96,7 @@ export class NetBattle implements NetGame {
 
   constructor(match: BattleMatch) {
     const m = canonicalMatch(match);
-    this.state = { match: m, phase: 'play', cardLeft: 0, last: null, frame: 0, cardFrom: -1, roundFrom: 0 };
+    this.state = { match: m, phase: 'play', cardLeft: 0, ready: READY_FRAMES, last: null, frame: 0, cardFrom: -1, roundFrom: 0 };
     this.world = roundWorld(m);
   }
 
@@ -96,6 +104,11 @@ export class NetBattle implements NetGame {
     const s = this.state;
     s.frame++;
     if (s.phase === 'play') {
+      // The opening count: the round's world waits.
+      if (s.ready > 0) {
+        s.ready--;
+        return;
+      }
       step(this.world, inputs);
       if (this.world.status !== 'play') {
         const winner = this.world.battle?.winner ?? null;
@@ -115,6 +128,7 @@ export class NetBattle implements NetGame {
       s.match = s.last!.next;
       s.last = null;
       s.phase = 'play';
+      s.ready = READY_FRAMES;
       s.roundFrom = s.frame;
       this.world = roundWorld(s.match);
     }
@@ -128,7 +142,7 @@ export class NetBattle implements NetGame {
 
   /** Only a cadet still in the round plays by its input: nobody's input matters on a card or to a wreck. */
   inputMatters(seat: number): boolean {
-    if (this.state.phase !== 'play') return false;
+    if (this.state.phase !== 'play' || this.state.ready > 0) return false;
     const p = this.world.players[seat];
     return !!p && !p.dead && !p.bot;
   }

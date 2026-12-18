@@ -2,21 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { addBomb, breakBrick, explode, GOLDEN_BOSS_MULT } from './bombs';
 import { damagePlayer, killRobot } from './combat';
 import { HARDEST_LEVEL } from './escalate';
-import { SURVIVAL_COLS, SURVIVAL_PEAK, survivalKey } from './modes';
+import { SURVIVAL_COLS, SURVIVAL_PEAK, survivalKey, survivalPeak } from './modes';
 import { applyPower, WALL_BASIC, WALL_SPECIAL } from './powers';
-import { BASIC, PER_LEVEL, PLAYER_BASE } from './progress';
+import { BASIC, PER_LEVEL, PLAYER_BASE, SPECIAL_NUMBERS } from './progress';
 import { generate, waterTank } from './gen';
 import { step } from './sim';
 import { createSurvival, openPortal, START_ESCAPE, startEscape, survivalArena, survivalLoadout, type SurvivalSpec } from './survival';
 import {
   CAMPAIGN_TOP, DIFFICULTY_SCORE, DROP_LEVELS, DRY_MAX, ESCALATING_SCORE, LEVEL_SECONDS, OVERDRIVE_AFTER, PACE_SECONDS, PORTAL_EVERY,
   PORTALS_START, robotCap, ROBOT_POINTS, robotPoints, SECONDS_PER_LEVEL, spawnInterval, SURVIVAL_SPECIALS, survivalLevel, survivalMix,
-  survivalPace, survivalScales, wallDeck, wallSpecials,
+  survivalPace, survivalScales, wallDeck, wallSpecials, SURVIVAL_DIFFICULTIES, SPECIAL_DROP, DROP_CHANCE,
 } from './survivalRules';
 import { levelInfo } from './levels';
 import { makeRobot, ROBOT_DEFS } from './robots';
 import { Rng } from './rng';
-import { BASIC_UPGRADES, CATEGORIES, hasSpecial, ROWS, SPECIAL_CATEGORY, SPECIAL_IDS, Tile } from './types';
+import { BASIC_UPGRADES, CATEGORIES, hasSpecial, ROWS, SPECIAL_CATEGORY, SPECIAL_IDS, specialLv, Tile } from './types';
 import { NO_INPUT, type World } from './world';
 
 const spec = (over: Partial<SurvivalSpec> = {}): SurvivalSpec => ({ type: 'regular', escalating: false, players: 1, seed: 99, ...over });
@@ -340,26 +340,33 @@ describe('Survival (game modes, milestone 6)', () => {
     expect(p.load.bombs).toBe(PLAYER_BASE.bombs + PER_LEVEL.bombs * BASIC.bombs.max);
   });
 
-  it('specials stack (owner): every one is kept; each one after the first of a kind raises that kind a level, up to 5', () => {
+  it('specials stack (owner): every one is kept, and each levels by itself, up to 5 (owner, 2026-12-18: not by its kind)', () => {
     const w = createSurvival(spec());
     const p = w.player;
     w.survival!.level = 120;
-    applyPower(w, p, 'pierce');
-    expect(hasSpecial(p.load, 'pierce')).toBe(true);
-    // However strong the robots are, the first one starts at the bottom.
-    expect(p.load.cat.flame).toBe(0);
+    // The owner's example: two Lingering Flames and a Golden Flame.
+    applyPower(w, p, 'linger');
+    applyPower(w, p, 'linger');
     applyPower(w, p, 'golden');
-    expect(hasSpecial(p.load, 'golden') && hasSpecial(p.load, 'pierce')).toBe(true);
-    expect(p.load.cat.flame).toBe(1);
-    // A whole kind at once: Remote Control, Line Bombs and Echo Bombs.
+    expect(hasSpecial(p.load, 'linger') && hasSpecial(p.load, 'golden')).toBe(true);
+    // However strong the robots are, the first one of a special starts at the bottom; the second one is a level up.
+    expect(specialLv(p.load, 'linger')).toBe(1);
+    expect(specialLv(p.load, 'golden')).toBe(0);
+    // What they do follows their own level: Golden Flame's chance is its level 0's, not Lingering Flame's 1.
+    expect(SPECIAL_NUMBERS.goldenChance(specialLv(p.load, 'golden'))).toBe(SPECIAL_NUMBERS.goldenChance(0));
+    // A whole kind at once: Remote Control, Line Bombs and Echo Bombs, each at the bottom.
     for (const s of ['remote', 'line', 'echo'] as const) applyPower(w, p, s);
-    expect(['remote', 'line', 'echo'].every((s) => hasSpecial(p.load, s as 'remote'))).toBe(true);
-    expect(p.load.cat.bomb).toBe(2);
+    expect(['remote', 'line', 'echo'].map((s) => specialLv(p.load, s as 'remote'))).toEqual([0, 0, 0]);
     for (let i = 0; i < 9; i++) applyPower(w, p, 'pierce');
-    expect(p.load.cat.flame).toBe(5);
-    // Another kind starts at the bottom of its own.
-    applyPower(w, p, 'kick');
-    expect(p.load.cat.util).toBe(0);
+    expect(specialLv(p.load, 'pierce')).toBe(5);
+    expect(specialLv(p.load, 'linger')).toBe(1);
+    // The game's own numbers go by it: a blast's lingering fire burns at Lingering Flame's level, not its kind's.
+    expect(p.load.cat.flame).toBe(0);
+  });
+
+  it('specials are three times the share of drops they were (4%, now 12%), and each robot still brings an upgrade 48% of the time', () => {
+    expect(SPECIAL_DROP).toBe(0.12);
+    expect(DROP_CHANCE * (1 - SPECIAL_DROP)).toBeCloseTo(0.5 * 0.96, 10);
   });
 
   it('robots drop only upgrades someone can still grow; once everyone is at the top, only the rare specials', () => {
@@ -540,17 +547,25 @@ describe('Survival (game modes, milestone 6)', () => {
     expect(w.status).toBe('lost');
   });
 
-  it('Escalating hazards reach the hardest campaign version at 500 s; Classic stays as it was', () => {
-    const e = createSurvival(spec({ type: 'asteroid', escalating: true }));
-    untouchable(e);
-    e.survival!.portals = [];
-    const from = e.hazardLevel!;
-    e.time = SURVIVAL_PEAK / 2;
-    run(e, 0.1);
-    expect(e.hazardLevel).toBeGreaterThan(from);
-    e.time = SURVIVAL_PEAK + 1;
-    run(e, 0.1);
-    expect(e.hazardLevel).toBe(HARDEST_LEVEL);
+  it('Escalating hazards reach the hardest campaign version at 500 s on Normal, with the robots on Easy and Hard; Classic stays as it was', () => {
+    // Owner, 2026-12-18: the setup said 500 s whatever the difficulty. They keep pace with the robots' growth.
+    expect(SURVIVAL_DIFFICULTIES.map(survivalPeak)).toEqual([625, SURVIVAL_PEAK, 375]);
+    for (const difficulty of SURVIVAL_DIFFICULTIES) {
+      const peak = survivalPeak(difficulty);
+      const e = createSurvival(spec({ type: 'asteroid', escalating: true, difficulty }));
+      untouchable(e);
+      e.survival!.portals = [];
+      const from = e.hazardLevel!;
+      e.time = peak / 2;
+      run(e, 0.1);
+      expect(e.hazardLevel, difficulty).toBeGreaterThan(from);
+      e.time = peak - 15;
+      run(e, 0.1);
+      expect(e.hazardLevel, difficulty).toBeLessThan(HARDEST_LEVEL);
+      e.time = peak + 1;
+      run(e, 0.1);
+      expect(e.hazardLevel, difficulty).toBe(HARDEST_LEVEL);
+    }
     const c = createSurvival(spec({ type: 'asteroid' }));
     untouchable(c);
     c.survival!.portals = [];
@@ -558,6 +573,55 @@ describe('Survival (game modes, milestone 6)', () => {
     c.time = SURVIVAL_PEAK + 1;
     run(c, 0.1);
     expect(c.hazardLevel).toBe(lv);
+  });
+
+  it("a portal opening walled in by bricks breaks a way out to where the cadet can walk, the bricks' power-ups kept (owner, 2026-12-18)", () => {
+    for (const seed of [3, 4, 5, 6]) {
+      const w = createSurvival(spec({ seed }));
+      w.survival!.portals = [];
+      // Bricks everywhere but the cadet's own cell and the steel.
+      const p = w.player;
+      const home = Math.round(p.y) * w.W + Math.round(p.x);
+      for (let i = 0; i < w.tiles.length; i++) if (w.tiles[i] === Tile.Floor && i !== home) w.tiles[i] = Tile.Soft;
+      const hidden = [...w.hidden].filter((h) => h).sort().join(',');
+      expect(openPortal(w, 0.5)).toBe(true);
+      const portal = w.survival!.portals[0]!;
+      // A walkable way from the portal to the cadet (bombs aside: none here).
+      const W = w.W;
+      const seen = new Set([portal.y * W + portal.x]);
+      const q = [portal.y * W + portal.x];
+      for (let h = 0; h < q.length; h++) {
+        const c = q[h]!;
+        for (const k of [c - 1, c + 1, c - W, c + W]) {
+          if (seen.has(k) || k < 0 || k >= w.tiles.length || w.tiles[k] !== Tile.Floor) continue;
+          seen.add(k);
+          q.push(k);
+        }
+      }
+      expect(seen.has(home), `seed ${seed}`).toBe(true);
+      // Every power-up the arena hid is still hidden somewhere.
+      expect([...w.hidden].filter((h) => h).sort().join(','), `seed ${seed}`).toBe(hidden);
+    }
+  });
+
+  it('robots come for the cadet from anywhere, on screen or off (owner, 2026-12-18: they wandered until close)', () => {
+    const w = createSurvival(spec({ seed: 12 }));
+    untouchable(w);
+    w.survival!.portals = [];
+    // An open arena: nothing between them but floor.
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) if (w.tiles[y * w.W + x] === Tile.Soft) w.tiles[y * w.W + x] = Tile.Floor;
+    const p = w.player;
+    // Far off (the camera shows only part of the arena; nothing of it here).
+    w.viewX0 = -100;
+    w.viewX1 = -90;
+    const far = p.x < w.W / 2 ? w.W - 3 : 2;
+    const r = makeRobot(w, 'walker', far, p.y < w.H / 2 ? w.H - 3 : 2, false);
+    w.robots.push(r);
+    const d0 = Math.abs(r.x - p.x) + Math.abs(r.y - p.y);
+    expect(d0).toBeGreaterThan(20);
+    run(w, 25);
+    const d1 = Math.abs(r.x - p.x) + Math.abs(r.y - p.y);
+    expect(d1).toBeLessThan(3);
   });
 
   it('best times are kept per level type, solo and co-op apart', () => {

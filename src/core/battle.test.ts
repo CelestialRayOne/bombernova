@@ -154,6 +154,53 @@ describe('Battle (game modes, milestone 5)', () => {
     expect(w.echoes.length).toBe(4);
   });
 
+  it('as many bombs and as long flames as you pick up; speed tops out at 9 (owner, 2026-12-18: uncapped, the speed cap up 50%)', () => {
+    const w = createBattle(spec());
+    still(w);
+    const p = w.players[0]!;
+    for (let i = 0; i < 20; i++) for (const pw of ['bomb', 'flame', 'speed'] as const) applyPower(w, p, pw);
+    expect(p.load.bombs).toBe(BATTLE_BASE.bombs + 20);
+    expect(p.load.range).toBe(BATTLE_BASE.range + 20);
+    expect(p.load.speed).toBe(9);
+    // Everything that counted is carried (it scatters when the cadet goes down); speed-ups past the top did nothing.
+    const carried = (k: string) => (p.carried ?? []).filter((x) => x === k).length;
+    expect([carried('bomb'), carried('flame'), carried('speed')]).toEqual([20, 20, (9 - BATTLE_BASE.speed) / SPEED_STEP]);
+    // Twenty bombs laid, every one of them out at once.
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    p.y = 8;
+    for (let x = 2; x < 23; x++) {
+      p.x = x;
+      step(w, w.players.map((q) => (q === p ? { ...NO_INPUT, bomb: true } : NO_INPUT)));
+      step(w, w.players.map(() => NO_INPUT));
+    }
+    expect(w.bombs.filter((b) => b.by === p.id).length).toBe(21);
+  });
+
+  it("an echo never burns a power-up, not even one its first blast just uncovered (owner, 2026-12-18)", () => {
+    const w = createBattle(spec());
+    still(w);
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    const p = w.players[0]!;
+    applyPower(w, p, 'echo');
+    p.x = 1;
+    p.y = 12;
+    // A brick hiding a power-up two tiles from the bomb: the blast breaks it, the echo comes back through it.
+    w.tiles[8 * w.W + 7] = Tile.Soft;
+    w.hidden[8 * w.W + 7] = POWER_CODE + POWER_LIST.indexOf('flame');
+    w.bombs.push(bomb(w, 5, 8, p.id, { fuse: 0.05 }));
+    run(w, 0.2);
+    expect(w.pickups.some((pk) => pk.kind === 'power' && pk.x === 7 && pk.y === 8)).toBe(true);
+    expect(w.echoes.length).toBe(1);
+    // The echo bursts over it (long after the 0.6 s a new power-up is safe from the flames that freed it).
+    for (const pk of w.pickups) pk.age = 5;
+    run(w, SPECIAL_NUMBERS.echoDelay + 0.5);
+    expect(w.echoes.length).toBe(0);
+    expect(w.pickups.some((pk) => pk.kind === 'power' && pk.power === 'flame' && pk.x === 7 && pk.y === 8)).toBe(true);
+    // Any other flame still burns one left lying (the classic rule).
+    explode(w, bomb(w, 5, 8, 1));
+    expect(w.pickups.some((pk) => pk.x === 7 && pk.y === 8)).toBe(false);
+  });
+
   it('Golden Flame in Battle makes every bomb golden (owner, 2026-12-17: 100%)', () => {
     const w = createBattle(spec());
     still(w);
@@ -198,9 +245,12 @@ describe('Battle (game modes, milestone 5)', () => {
     for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
     const [a, b] = w.players;
     for (const pw of ['bomb', 'bomb', 'flame', 'speed', 'remote', 'echo'] as const) applyPower(w, b!, pw);
-    // At its top a basic one does nothing, so it isn't kept to scatter; the curse never is.
-    b!.load.bombs = 8;
-    applyPower(w, b!, 'bomb');
+    // At its top (speed: bombs and flames have none) a basic one does nothing, so it isn't kept to scatter; the curse
+    // never is.
+    const speed = b!.load.speed;
+    b!.load.speed = 9;
+    applyPower(w, b!, 'speed');
+    b!.load.speed = speed;
     applyPower(w, b!, 'curse');
     const kept = [...b!.carried!];
     expect(kept.sort()).toEqual(['bomb', 'bomb', 'echo', 'flame', 'remote', 'speed']);

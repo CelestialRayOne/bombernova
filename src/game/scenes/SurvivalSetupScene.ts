@@ -2,7 +2,7 @@
 // 2026-12-16: Escalating peaks after 500 s, with the players' power), see how the mode works, and start: alone, or
 // with friends on this PC (the lobby first). The choices are saved, with the best times.
 import Phaser from 'phaser';
-import { ARENA_TYPES, type ArenaType, HAZARDS, MAX_COOP_PLAYERS, SURVIVAL_COLS, SURVIVAL_PEAK } from '../../core/modes';
+import { ARENA_TYPES, type ArenaType, HAZARDS, MAX_COOP_PLAYERS, SURVIVAL_COLS, survivalPeak } from '../../core/modes';
 import { BOARD_TYPES, boardOf } from '../../core/scores';
 import { DIFFICULTY_SCORE, ESCALATING_SCORE, SURVIVAL_DIFFICULTIES, type SurvivalDifficulty } from '../../core/survivalRules';
 import { type LevelType, ROWS } from '../../core/types';
@@ -97,7 +97,7 @@ export class SurvivalSetupScene extends Phaser.Scene {
         ? 'A plain arena: bricks, steel and robots.'
         : s.hazards === 'classic'
           ? 'The level type at its simplest all game.'
-          : `The level type grows with the robots, up to the hardest campaign version after ${SURVIVAL_PEAK} seconds.`}\n${DIFFICULTY_TEXT[s.difficulty]}`);
+          : `The level type grows with the robots, up to the hardest campaign version after ${survivalPeak(s.difficulty)} seconds.`}\n${DIFFICULTY_TEXT[s.difficulty]}`);
     };
     const typeSel = selector(this, x0 + 14, rowY, rowW, 44, 'LEVEL TYPE', ARENA_TYPES.map(arenaName), ARENA_TYPES.indexOf(s.arena), (i) => {
       s.arena = ARENA_TYPES[i] as ArenaType;

@@ -5,7 +5,7 @@ import type { Input } from '../core/world';
 import { newMatch } from '../game/match';
 import { killPlayer } from '../core/combat';
 import type { BattleMatch } from '../game/match';
-import { CARD_FRAMES, NetBattle } from './battle';
+import { CARD_FRAMES, NetBattle, READY_FRAMES } from './battle';
 import { canonical, NEUTRAL_INPUT, packInput, unpackInput } from './inputs';
 import { LoopbackNet } from './loopback';
 import { decodeControl } from './protocol';
@@ -142,6 +142,41 @@ describe('online play: a Battle match, round after round (src/net/battle.ts)', {
     }
     expect(checked).toBeGreaterThan(20);
     for (const p of m.peers) expect(p.session.getStats().desyncs).toBe(0);
+  });
+
+  it('every round opens with a count, the same frames everywhere (owner, 2026-12-18): nobody moves, bots neither, then all at once', () => {
+    const g = new QuickBattle(newMatch(setup(1, 3, 3), null, 9));
+    const right = canonical({ dir: 1, mx: 1, my: 0, bomb: true, specialDown: false, specialHeld: false, specialUp: false });
+    const at = () => g.world.players.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`);
+    const play = (n: number) => {
+      for (let f = 0; f < n; f++) {
+        g.step([right, NEUTRAL_INPUT, NEUTRAL_INPUT, NEUTRAL_INPUT]);
+        g.takeEvents();
+      }
+    };
+    const start = at();
+    for (let f = 0; f < READY_FRAMES; f++) {
+      // Pressing makes no difference yet (nothing to roll back for).
+      expect(g.inputMatters(0)).toBe(false);
+      play(1);
+    }
+    expect(g.world.time).toBe(0);
+    expect(at()).toEqual(start);
+    expect(g.world.bombs.length).toBe(0);
+    expect(g.inputMatters(0)).toBe(true);
+    // Then everyone at once: the cadet and the bots get going.
+    play(150);
+    const now = at();
+    expect(now[0]).not.toBe(start[0]);
+    expect(now.slice(1).some((x, i) => x !== start[i + 1])).toBe(true);
+    // The next round opens with it too.
+    for (let f = 0; f < 60 * 120 && g.state.match.round < 2; f++) play(1);
+    expect(g.state.match.round).toBe(2);
+    expect(g.state.ready).toBe(READY_FRAMES - 0);
+    const second = at();
+    play(READY_FRAMES);
+    expect(g.world.time).toBe(0);
+    expect(at()).toEqual(second);
   });
 
   it('a player who leaves mid-match stays a bot in the rounds after, on every PC', () => {

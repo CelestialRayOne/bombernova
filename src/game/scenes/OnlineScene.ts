@@ -442,7 +442,8 @@ export class OnlineScene extends Phaser.Scene {
       start();
     }, { size: 16 });
     cont.add([wait.root, go.root]);
-    layer.initial(wait.nav);
+    // START was pressed on purpose (it's never where the keys land first): Enter again starts; Esc waits.
+    layer.initial(go.nav);
   }
 
   private lobbyView(hub: NetHub): void {
@@ -473,8 +474,9 @@ export class OnlineScene extends Phaser.Scene {
     const eff = onlineSlots(setup, members);
     const push = () => {
       if (!host) return;
+      // The screen is drawn again from the new rules (the keys keep their place): START comes on once there's a
+      // bot to play (owner, 2026-12-18: it stayed off).
       l.setSetup(setup);
-      this.shownStatus = this.statusKey(hub);
       // The host keeps these rules for next time.
       c.progress.modes.battle = { ...structuredClone(setup), slots: c.progress.modes.battle.slots.map((s, i) => (i === 0 ? s : setup.slots[i] ?? s)) };
       c.commit();

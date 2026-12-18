@@ -1373,7 +1373,7 @@ export class WorldView {
 
   /**
    * What a power-up is called when it is picked up. `levels`: what a Survival upgrade added, or the level a Survival
-   * special's kind is at now.
+   * special is at now (each levels by itself).
    */
   static powerName(power: PowerId, levels?: number): string {
     if (isUpgradePower(power)) {

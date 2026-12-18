@@ -4,7 +4,7 @@ import { bombAt, isSoft, isWall } from './physics';
 import { battlePower, burnPowers, POWER_CODE, POWER_HIDDEN, POWER_LIST, WALL_BASIC, WALL_SPECIAL, wallPower } from './powers';
 import { SPECIAL_NUMBERS } from './progress';
 import { bossCovers, damageBoss } from './boss';
-import { DX, DY, type Dir, hasSpecial, type Loadout, SPECIAL_IDS, Tile } from './types';
+import { DX, DY, type Dir, hasSpecial, specialLv, type Loadout, SPECIAL_IDS, Tile } from './types';
 import type { Bomb, BombKind, Explosion, FlameCell, PendingEcho, Player, World } from './world';
 
 export const FUSE = 2.2;
@@ -52,10 +52,10 @@ export function addBomb(w: World, x: number, y: number, kind: BombKind, opts: Pa
   const by = mine ? (opts.by ?? 0) : undefined;
   const lo = loadOf(w, by);
   if (kind === 'normal' && mine && hasSpecial(lo, 'remote')) kind = 'remote';
-  const fuse = kind === 'remote' ? SPECIAL_NUMBERS.remoteFuse(lo.cat.bomb) : FUSE;
+  const fuse = kind === 'remote' ? SPECIAL_NUMBERS.remoteFuse(specialLv(lo, 'remote')) : FUSE;
   // In Battle every bomb of a cadet with Golden Flame is golden (owner, 2026-12-17); elsewhere a chance by its level.
   const golden = (kind === 'normal' || kind === 'remote') && opts.owner !== 'boss' && hasSpecial(lo, 'golden') &&
-    (w.mode === 'battle' || w.rng.chance(SPECIAL_NUMBERS.goldenChance(lo.cat.flame)));
+    (w.mode === 'battle' || w.rng.chance(SPECIAL_NUMBERS.goldenChance(specialLv(lo, 'golden'))));
   // Battle's Tiny Flames curse (choice): one tile out.
   const range = by !== undefined && w.players[by]?.curse === 'tiny' ? 2 : lo.range;
   const b: Bomb = {
@@ -94,7 +94,7 @@ export function playerLayBomb(w: World, p: Player = w.player): void {
  * (owner): its cell is skipped and the line carries on past it.
  */
 export function lineLength(load: Loadout): number {
-  return Math.min(load.bombs, Math.max(2, Math.round(load.bombs * SPECIAL_NUMBERS.lineShare(load.cat.bomb))));
+  return Math.min(load.bombs, Math.max(2, Math.round(load.bombs * SPECIAL_NUMBERS.lineShare(specialLv(load, 'line')))));
 }
 
 function layLine(w: World, p: Player, cx: number, cy: number): void {
@@ -378,12 +378,12 @@ export function explode(w: World, b: Bomb): void {
   const cy = Math.round(b.y);
   // Whose specials shape it: its cadet's.
   const lo = loadOf(w, b.owner === 'player' ? (b.by ?? 0) : undefined);
-  const pierceMax = b.owner === 'player' && hasSpecial(lo, 'pierce') ? SPECIAL_NUMBERS.pierce(lo.cat.flame) : 0;
+  const pierceMax = b.owner === 'player' && hasSpecial(lo, 'pierce') ? SPECIAL_NUMBERS.pierce(specialLv(lo, 'pierce')) : 0;
   const range = b.golden ? w.W : b.range;
   const side = blastSide(b.owner, b.by);
   const { cells, broken } = blastCells(w, cx, cy, range, pierceMax, b, false, side);
   // Kick (owner): a bomb you kicked deals a share of its damage, which upgrades bring back up to 100%.
-  const damage = b.kickedByPlayer ? b.damage * SPECIAL_NUMBERS.kickDamage(b.kickLv ?? lo.cat.util) : b.damage;
+  const damage = b.kickedByPlayer ? b.damage * SPECIAL_NUMBERS.kickDamage(b.kickLv ?? specialLv(lo, 'kick')) : b.damage;
   // Flames reaching a bomb in the centre cell too (stacked bombs cannot happen, but kicked ones can pass).
   const ex: Explosion = {
     id: w.nextId++, x: cx, y: cy, damage, owner: b.owner, golden: b.golden, t: FLAME_LIFE, life: FLAME_LIFE,
@@ -395,7 +395,7 @@ export function explode(w: World, b: Bomb): void {
   // Echo Bombs (owner): every bomb of yours bursts again from the same spot a moment later, for a share of the damage.
   if (b.owner === 'player' && hasSpecial(lo, 'echo')) {
     w.echoes.push({
-      t: SPECIAL_NUMBERS.echoDelay, x: cx, y: cy, range, damage: damage * SPECIAL_NUMBERS.echo(lo.cat.bomb), golden: b.golden,
+      t: SPECIAL_NUMBERS.echoDelay, x: cx, y: cy, range, damage: damage * SPECIAL_NUMBERS.echo(specialLv(lo, 'echo')), golden: b.golden,
       ...(b.by !== undefined ? { by: b.by } : {}),
       // Where it will reach, as things stand (the bricks just broken are collapsing now): for the robots' danger map.
       cells: blastCells(w, cx, cy, range, pierceMax, null, true, side, false).cells.map((c) => ({ ...c })),
@@ -412,7 +412,7 @@ export function explode(w: World, b: Bomb): void {
  */
 function burstEcho(w: World, e: PendingEcho): void {
   const lo = loadOf(w, e.by ?? 0);
-  const pierceMax = hasSpecial(lo, 'pierce') ? SPECIAL_NUMBERS.pierce(lo.cat.flame) : 0;
+  const pierceMax = hasSpecial(lo, 'pierce') ? SPECIAL_NUMBERS.pierce(specialLv(lo, 'pierce')) : 0;
   // The spot itself may have turned to steel (a quantum wall): then the echo has nowhere to burst.
   if (isWall(w, e.x, e.y)) return;
   const { cells, broken } = blastCells(w, e.x, e.y, e.range, pierceMax, null, true, blastSide('player', e.by));
@@ -472,7 +472,8 @@ export function breakBrick(w: World, x: number, y: number): void {
  */
 function applyFlames(w: World, ex: Explosion): void {
   const onCell = (x: number, y: number) => ex.cells.some((c) => c.x === x && c.y === y);
-  burnPowers(w, ex.cells);
+  // An echo never burns power-ups (owner, 2026-12-18: it burned the ones its first blast had just uncovered).
+  if (!ex.echo) burnPowers(w, ex.cells);
   for (const p of w.players) {
     if (p.dead || p.won || !onCell(Math.round(p.x), Math.round(p.y))) continue;
     const hit = (ex.hitPlayers ??= new Set());
@@ -482,7 +483,7 @@ function applyFlames(w: World, ex: Explosion): void {
     const own = ex.owner === 'player' && (ex.by ?? 0) === p.id;
     if (ex.owner === 'player') p.killer = ex.by ?? 0;
     let dmg = ex.damage;
-    if (own && hasSpecial(p.load, 'shield')) dmg *= 1 - SPECIAL_NUMBERS.shield(p.load.cat.util);
+    if (own && hasSpecial(p.load, 'shield')) dmg *= 1 - SPECIAL_NUMBERS.shield(specialLv(p.load, 'shield'));
     damagePlayer(w, dmg, ex.owner !== 'player' ? 'a boss bomb' : own ? 'your own bomb' : "a teammate's bomb", undefined, p);
     // Knockback only from the flames themselves (owner), never from standing near a blast; closer = further (owner).
     knockPlayer(w, ex.x, ex.y, Math.max(2.2, Math.hypot(p.x - ex.x, p.y - ex.y) + 0.5), 2.4, p);
@@ -555,7 +556,7 @@ export function updateExplosions(w: World, dt: number): void {
         for (const c of ex.cells) {
           if (isWall(w, c.x, c.y)) continue;
           const existing = w.lingers.find((l) => l.x === c.x && l.y === c.y);
-          const dmg = ex.damage * SPECIAL_NUMBERS.lingerTick(lo.cat.flame);
+          const dmg = ex.damage * SPECIAL_NUMBERS.lingerTick(specialLv(lo, 'linger'));
           if (existing) {
             existing.t = SPECIAL_NUMBERS.lingerTime;
             existing.damage = Math.max(existing.damage, dmg);
@@ -573,7 +574,7 @@ export function updateExplosions(w: World, dt: number): void {
     l.tick -= dt;
     if (l.tick > 0) continue;
     l.tick += 0.5;
-    for (const r of w.robots) if (r.state !== 'dying' && Math.round(r.x) === l.x && Math.round(r.y) === l.y) damageRobot(w, r, l.damage, false);
+    for (const r of w.robots) if (r.state !== 'dying' && Math.round(r.x) === l.x && Math.round(r.y) === l.y) damageRobot(w, r, l.damage, false, false);
     // A boss burns as one: one tick every 0.5 s however many burning cells it covers (it used to take one per cell,
     // so a single bomb's fire could hurt it several times at once).
     if (boss && !boss.dead && (boss.lingerCd ?? 0) <= 0 && bossCovers(boss, l.x, l.y)) {

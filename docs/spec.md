@@ -94,6 +94,11 @@ building, tunable at any time; change this file when a choice changes.
   special (Remote Control's detonator), Esc/P = pause. No movement key since Wall Passer is always on **(owner,
   2026-12-17: get rid of the activation key)**; nothing else needed one. On touch only Remote Control shows a
   button. Rebindable in Settings > Controls.
+- A direction held through a pause, a level's card, the count before GO! or the break between rounds moves the cadet
+  the moment play is back, and one pressed while the keys are off counts too (fixed 2026-12-18, owner: movement keys
+  now and then did nothing; a direction pressed while they were off was ignored until let go and pressed again, as
+  the key's repeats were taken for a key already down). The bomb and special keys held through a pause or card still
+  count only once pressed again, so the press that closes a menu never lays a bomb.
 - Controllers **(owner: full controller support, menus included)**. Choice: the browser Gamepad API (Steam Input
   presents any controller as an Xbox one, and lets players remap it), every connected controller steers the one
   cadet. Left stick (8 equal 45° slices, 0.3 dead zone) or D-pad moves, like the keyboard's 8 directions; A or RT lays
@@ -376,7 +381,8 @@ levels, pricier than basic upgrades **(owner)**.
     blast just broke, it burns through them and breaks the next brick behind **(owner, 2026-12-16)**; a wall stops it
     as usual. It hurts robots (through their 0.45 s, see above), bosses, the cursed portal and you like any of your
     flames (Flame Shield applies), sets off bombs in its way and can leave lingering fire. A golden bomb's echo is
-    golden too: endless range, robots destroyed outright, double damage to bosses **(owner)**. Every echo is drawn
+    golden too: endless range, robots destroyed outright, double damage to bosses **(owner)**. An echo never burns a
+    power-up, not even one its first blast just uncovered **(owner, 2026-12-18)**. Every echo is drawn
     as cold blue plasma, a golden one too **(owner)**, with a softer, higher boom; robots keep out of an echo still to
     come. No button, no quota. A save that had Cluster Bombs has Echo Bombs instead.
   - Line bombs: pressing the bomb button twice on the same tile lays bombs in a line in the direction you face: 50%
@@ -391,7 +397,9 @@ levels, pricier than basic upgrades **(owner)**.
     is drawn see-through, with a faint ring and a soft phasing sound as it slips in. A cadet that loses it inside one
     (a new movement special in Survival) is pushed to the nearest free tile: only one whose box really is in a brick
     (fixed 2026-12-17, owner: running on the spot by walls; it tested the cells next to the cadet's own whenever it
-    was the least bit off the middle, and snapped every cadet beside a brick back to the middle of its tile).
+    was the least bit off the middle, and snapped every cadet beside a brick back to the middle of its tile). Without
+    it, nothing about bricks phases you (fixed 2026-12-18, owner: walking into a brick as it crumbled played the
+    phasing look and sound for a moment after it went).
   - Slime skates: you leave a slime trail that lasts 1.5 s and slows robots by 30%, plus 8% per level **(owner)**;
     bosses are 50% resistant to it: half the slowdown **(owner, 2026-12-17)**. Its look **(owner, 2026-12-17: one
     continuous path, not a puddle per cell)**: a ribbon of see-through green goo along the way the cadet went, a darker
@@ -408,7 +416,9 @@ levels, pricier than basic upgrades **(owner)**.
   - Lingering flame: flame tiles keep burning for 2 s **(owner, 2026-12-16; it was 1.5)** and deal damage over time,
     at most 50% of the flame's damage per second **(owner)**; choice: 15% a second with no upgrade, +7% per level.
     Upgrades raise the damage **(owner)**. It never hurts the player **(owner, 2026-12-16; it used to)**, and it
-    doesn't provoke: a robot burning in it doesn't start hunting you, a phantom doesn't rush at you **(owner)**. It looks
+    doesn't provoke: a robot burning in it doesn't start hunting you, a phantom doesn't rush at you **(owner)**. Its
+    burn neither starts a robot's 0.45 s of invulnerability nor is stopped by it **(owner, 2026-12-18: a robot standing
+    in it sometimes took nothing from a bomb's blast, which must never happen)**: it ticks at its own pace. It looks
     like an actual fire **(owner)**, the cells just slightly on fire, very slightly **(owner, 2026-12-17: it was too
     much in the way)**: choice: a light scorch, a faint warm glow and four little flames licking low along the floor of
     each cell (on the floor, under everyone), now and then a spark; it flares up and dies down at the end.
@@ -625,6 +635,10 @@ levels, pricier than basic upgrades **(owner)**.
   at `/dev/preview.html` **(owner)**. The picker lists only the sounds that still need a pick **(owner)**;
   `/dev/preview.html?all` shows every sound.
 - All audio is silent while the game's tab or window does not have focus **(owner)**.
+- A sound or track that fails to load is tried again (after 1.5 s and 5 s), then logged, and tried once more when it's
+  wanted (choice, 2026-12-18: the owner's desktop app had lost many sounds: it reads the game's files from the build
+  folder, and builds made while it ran left the sounds it was loading just then silent until a restart). The menu
+  click (owner, 2026-12-18: "give me 20 examples"): 20 new candidates, with the click in the game now kept as #1.
 - Menu music starts as soon as the browser allows audio (a first click or key press anywhere if it blocks
   autoplay). Boss levels play level music until the boss comes on screen, then the boss track **(owner)**.
 - Special-level hazard sounds (belts, beams, trains, asteroids, quantum walls...) are positional: silent far
@@ -727,21 +741,24 @@ Battle (built 2026-12-16; choices on the owner's rules):
   to open floor away from every start), and a laser beam running through a start's cells goes, all of it (its
   emitters become steel). Cadets start in the corners, then the middle of each edge; each start spot and the two
   cells beside it are clear and safe. A new arena every round; RANDOM picks a new type every round.
-- Everyone starts with one bomb, flames two tiles out and the campaign's base speed; power-ups take you to 8 bombs,
-  flames 9 out and double speed (+0.5 a speed-up). Of the basic power-ups, bombs and flames are 40% each, speed 20%.
-  Specials: Remote Control, Line Bombs, Echo Bombs, Kick, Wall Passer, Piercing and Golden Flame, and the curse, all
-  equally likely. What a brick holds is settled as it breaks: no special one until 30% of the arena's bricks are
-  broken, and each special one turns up once a round at most **(owner, 2026-12-17)** (choice: the curse counts as one
-  too). Power-ups stack **(owner, 2026-12-17)**: a cadet keeps every special it picks up, Line Bombs, Remote Control and
-  Echo Bombs at once (a line of remote bombs that echo), each at its full power, level 5 of 5 **(owner, 2026-12-17; it
-  was 2)**: Line Bombs lay every bomb you have, Piercing goes through 6 bricks, every bomb is golden with Golden
-  Flame **(owner, 2026-12-17: 100% in Battle)**, Wall Passer keeps full speed in a brick, remote bombs wait 8 s (bots
-  with Golden Flame plan every bomb as golden, flames to the walls). A cadet who goes down has
-  its power-ups scatter over the arena 3 s later, as in Atomic Bomberman **(owner, 2026-12-17)**: choice: everything
-  it picked up that did something (a basic one taken at its top doesn't count, the curse never does), each flying in
-  0.8 s from where it went down to an open cell picked at random (no bomb, power-up, cadet, flame, falling steel or
-  deadly floor). Flames burn power-ups left lying in them (not in the blast that freed them). Anything that hurts
-  kills: toxic sludge, laser beams, trains and meteors too.
+- Everyone starts with one bomb, flames two tiles out and the campaign's base speed; power-ups take you to as many bombs
+  and as long flames as you pick up **(owner, 2026-12-18: uncapped; they stopped at 8 bombs and flames 9 out)**, and up
+  to speed 9 **(owner: the cap up 50%, from double the base speed, 6)**, +0.5 a speed-up. Of the basic power-ups, bombs
+  and flames are 40% each, speed 20%. Specials: Remote Control, Line Bombs, Echo Bombs, Kick, Wall Passer, Piercing and
+  Golden Flame, and the curse, all equally likely. What a brick holds is settled as it breaks: no special one until 30%
+  of the arena's bricks are broken, and each special one turns up once a round at most **(owner, 2026-12-17)** (choice:
+  the curse counts as one too). Power-ups stack **(owner, 2026-12-17)**: a cadet keeps every special it picks up, Line
+  Bombs, Remote Control and Echo Bombs at once (a line of remote bombs that echo), each at its full power, level 5 of 5
+  **(owner, 2026-12-17; it was 2)**: Line Bombs lay every bomb you have, Piercing goes through 6 bricks, every bomb is
+  golden with Golden Flame **(owner, 2026-12-17: 100% in Battle)**, Wall Passer keeps full speed in a brick, remote
+  bombs wait 8 s (bots with Golden Flame plan every bomb as golden, flames to the walls). A cadet who goes down has its
+  power-ups scatter over the arena 3 s later, as in Atomic Bomberman **(owner, 2026-12-17)**: choice: everything it
+  picked up that did something (a basic one taken at its top doesn't count, the curse never does), each flying in 0.8 s
+  from where it went down to an open cell picked at random (no bomb, power-up, cadet, flame, falling steel or deadly
+  floor, nor a power-up sliding onto it on a belt). Power-ups never lie on top of one another **(owner, 2026-12-18)**:
+  on a belt each keeps a cell behind the one ahead, and a train pushes one onto a free cell. Flames burn power-ups left
+  lying in them (not in the blast that freed them). Anything that hurts kills: toxic sludge, laser beams, trains and
+  meteors too.
 - The curse (the classic skull): for 15 s one of six troubles, at random: half speed, too fast, tiny flames, no bombs,
   dropping bombs wherever it goes, reversed controls. A cursed cadet who touches another passes it on (and can't catch
   it straight back for 2 s).
@@ -790,7 +807,10 @@ Battle (built 2026-12-16; choices on the owner's rules):
   further from fire and want more to spare. They keep off teleport pads (one stepped on unawares threw them somewhere
   they hadn't looked). In water they go for air once what is left is twice the way to a bubble plus 40% of a tank,
   keep to the same bubble while dodging, prefer one no opponent is waiting by, blast their way to one through bricks
-  in time, and stay in it until nearly full; stuck for a way, they wait rather than wander off. Measured 2026-12-17
+  in time, and stay in it until nearly full; stuck for a way, they wait rather than wander off. With half a tank or
+  less, one fleeing a blast flees into air when it safely can (2026-12-18: with no caps on bombs and flames, long
+  blasts kept bots dodging under water until they drowned; over 144 water rounds of four bots, every level, Classic
+  and Escalating, 8 drowned, against 26 before). Measured 2026-12-17
   over bot-only rounds of 240 s, four Hard bots, 5 seeds a type, Classic and Escalating: no own-bomb deaths on ice,
   belts or teleport arenas (16 of 16 deaths were their own on ice before), none to pads, drowning 0 in Classic water
   and 1 in 24 bots at the hardest Escalating water; what is left is mostly a way out cut off by someone else's bomb.
@@ -812,13 +832,17 @@ Survival (built 2026-12-16; choices on the owner's rules):
   with the bricks cleared two cells out each way and, if that still leaves no way out of a first bomb's flames within
   4 steps, the bricks on the way out too: about 1 run in 150). Everyone starts as the campaign's base cadet (no Gear
   Shop upgrades), so every run's time means the same. No scraps for the campaign.
-- Two portals open at the start, at least 12 cells from the cadets; another every 75 s, up to 6. Each sends out a
-  robot every 7 s at first, every 2.5 s from pace 90; at most 6 robots are out at once, one more every 6 of pace and
-  a quarter more for each extra player; the pace is 1 + t / 5 s (choice, 2026-12-17: it kept the clock it had, so the
-  robots growing more slowly doesn't also slow the start). Out of a portal, robots come looking for you (always on the
-  move). The robots that come out are the campaign's level 1 + t / 8 s **(owner, 2026-12-17: one level every 8 s, it
-  was 5; they grew too strong too fast for the few power-ups you have by then)**: its kinds, HP, damage, speed and wits;
-  past level 150 they keep growing on the same curves (speed tops out at 1.9 times).
+- Two portals open at the start, at least 12 cells from the cadets; another every 75 s, up to 6. Each sends out a robot
+  every 7 s at first, every 2.5 s from pace 90; at most 6 robots are out at once, one more every 6 of pace and a quarter
+  more for each extra player; the pace is 1 + t / 5 s (choice, 2026-12-17: it kept the clock it had, so the robots
+  growing more slowly doesn't also slow the start). Out of a portal, every robot comes for the nearest cadet, wherever
+  it is, on screen or off **(owner, 2026-12-18: "after all, it's survival"; they locked on only within a few tiles and
+  wandered otherwise, so you had to go and find them)**, dodging blasts as before. Every portal has a clear way to the
+  cadets **(owner, 2026-12-18)**: one that opens walled in by bricks breaks those on its way out to where the cadets can
+  walk (choice: the way through the fewest bricks; what they hid goes into other bricks). The robots that come out are
+  the campaign's level 1 + t / 8 s **(owner, 2026-12-17: one level every 8 s, it was 5; they grew too strong too fast
+  for the few power-ups you have by then)**: its kinds, HP, damage, speed and wits; past level 150 they keep growing on
+  the same curves (speed tops out at 1.9 times).
 - Difficulty **(owner, 2026-12-17)**: Easy, Normal or Hard on the setup (Normal by default). Easy: the robots grow a
   level every 10 s and the bricks hide 50% more basic power-ups; Normal: 8 s, as above; Hard: 6 s and 50% fewer (the
   specials in the bricks stay one of each kind). Choice: Easy scores half, Hard half again; the setup describes each in
@@ -838,11 +862,23 @@ Survival (built 2026-12-16; choices on the owner's rules):
   columns (choice, 2026-12-17; the owner ran out of air with none in sight: the arena was made like level 1, which has
   none), the oxygen bar under the top bar. No teleport room sealed off behind steel (the robots never follow anyone
   through a pad: it would be a place to sit out the run).
-- Half the destroyed robots drop a power-up, and never three in a row go without one (choice, 2026-12-17: it was
-  30%, and the owner killed ten robots for nothing). Each extra player brings 50% more **(owner)**: with three or
-  more every robot drops one, with four now and then two. A drop is a campaign upgrade some cadet can still grow
-  (damage and HP 32% each, range, speed and bombs 12% each; none wasted on an upgrade everyone has topped out), or
-  4% of the time a special (any of the 12). Once nobody can grow any more, only the specials still drop.
+- A little over half (54.5%) of the destroyed robots drop a power-up, and never three in a row go without one
+  (choice, 2026-12-17: it was 30%, and the owner killed ten robots for nothing; half until 2026-12-18). Each extra
+  player brings 50% more **(owner)**: with three or more every robot drops one, with four now and then two. A drop is
+  a campaign upgrade some cadet can still grow (damage and HP 32% each, range, speed and bombs 12% each; none wasted
+  on an upgrade everyone has topped out), or 12% of the time a special (any of the 12) **(owner, 2026-12-18: more of
+  them now that each levels by itself, so they top out about when they did, and a run meets more different ones; it
+  was 4%)**. Choice: topping out every special takes about three times the specials that topping out every kind did
+  (115 against 38, modelled), so three times the share; the drop chance rose with it so the upgrades come as before
+  (the same with three or more players; with fewer, the never-three-in-a-row rule fills in less, so 1% fewer for two
+  and 3% fewer alone). Once nobody can grow any more, only the specials still drop.
+- Power-ups never lie on top of one another **(owner, 2026-12-18)**: a robot destroyed where one lies drops its own
+  on the nearest free cell, hopping out of the wreck to it (choice: open floor with no power-up or bomb, the way a
+  cadet walks from there, one of the nearest at random). A phantom destroyed inside a brick drops it outside the brick
+  (it went into the brick, out of reach, and the brick's own power-up came out on top of it). On a belt a power-up
+  keeps a cell behind the one ahead, and none is dropped onto a cell another is sliding onto (the two rode the belt
+  round on top of each other); a train or a wall turning solid pushes one onto a free cell (Battle and the campaign
+  alike).
 - The bricks hide power-ups too **(owner, 2026-12-17)**: breaking them all gives about 10-15% of all the basic power
   there is **(owner)**, and one special of each kind (Bomb Type, Movement, Flames, Utility), which one at random and only
   that one **(owner)**. Choice: a set number rather than a chance per brick, so every run gives the same: 12.5% of the
@@ -857,8 +893,10 @@ Survival (built 2026-12-16; choices on the owner's rules):
   never past the Gear Shop's top level, so a cadet who destroys a robot every two or three seconds tops out around
   the 8-minute mark and one who destroys more gets there sooner. HP picked up heals as much as it adds. Specials stack
   as in Battle **(owner, 2026-12-17)**: every one picked up is kept, several of a kind at once (Remote Control, Line
-  Bombs and Echo Bombs together). The first of a kind starts at the bottom; each one after it of that kind, another or
-  the same again, raises the kind a level, up to 5 (choice).
+  Bombs and Echo Bombs together). Each levels by itself **(owner, 2026-12-18: they shared their kind's level, so the
+  right one found early made a run much easier)**: the first of a special starts at the bottom and each one more of
+  the same special takes it a level up, to 5; two Lingering Flames and a Golden Flame are Lingering Flame at level 1
+  and Golden Flame at 0.
 - A score **(owner, 2026-12-17: robots destroyed and power-ups were not enough; robots should give more and more, so it
   shows how far someone got)**: every robot destroyed scores its points times the level the robots have reached (choice:
   half its kind's base HP: a walker or a laser bot 10, a hunter 16, a charger 14, a phantom 12, a kicker 15, a mini 5;
@@ -873,9 +911,11 @@ Survival (built 2026-12-16; choices on the owner's rules):
   board's best), where it came on its level type's board and on the board of them all (#3 ON WATER LEVEL · #7 OF ALL),
   how long it lasted (the longest time is still kept per level type, solo and co-op apart), robots destroyed and
   power-ups; AGAIN, SCORES, SETUP or MAIN MENU. The HUD shows the time in the middle, the robots destroyed and the
-  score. Pause: RESTART, SETTINGS, SURVIVAL SETUP, QUIT. Escalating hazards grow from the type's first campaign level
-  to level 149's version by 500 s. A level type with none is called the PLAIN ARENA in Survival and Battle (choice,
-  2026-12-17: CLASSIC ARENA read like the Classic hazards).
+  score. Pause: RESTART, SETTINGS, SURVIVAL SETUP, QUIT. Escalating hazards grow from the type's first campaign level to
+  level 149's version by 500 s on Normal; they keep pace with the robots on Easy and Hard (625 s and 375 s, as the
+  robots grow a level every 10 / 8 / 6 s; choice, after the owner saw the setup say 500 s whatever the difficulty). A
+  level type with none is called the PLAIN ARENA in Survival and Battle (choice, 2026-12-17: CLASSIC ARENA read like the
+  Classic hazards).
 
 - Online play: Steam lobbies (friends join from the friends list, by invite, or with a lobby code: all three, owner),
   random players through Quick Match, and Steam's relayed peer-to-peer networking. When the host leaves, the next
@@ -945,15 +985,19 @@ Survival (built 2026-12-16; choices on the owner's rules):
   PLAY. HOST A LOBBY gives a lobby code, shown big at the top of the lobby with COPY **(owner, 2026-12-18: make it
   obvious)**; JOIN WITH A CODE types it in (or pastes it; codes have no O, 0, I or 1). The host waits for people to
   join and starts when everyone is in **(owner: "like in any game ever")**: START is never where a key press lands
-  first, and starting alone asks first (START WITH BOTS / WAIT FOR PLAYERS). The others' screens say WAITING FOR (the
+  first, and starting alone asks first (START WITH BOTS / WAIT FOR PLAYERS; Enter starts, since START was pressed on
+  purpose). A seat the host gives a bot turns START on at once **(owner, 2026-12-18: it stayed off, so a match with only
+  bots couldn't start)**. The others' screens say WAITING FOR (the
   host) TO START THE MATCH. The lobby lists everyone in the order they came
   (the host first, with each one's ping) and the host's rules: arena, hazards, rounds, sudden death, teams, the two
   power-up sliders, and a bot or nothing for each seat no player took (choice: the host's rules are kept as their
   Battle setup). Players take the first seats in that order, each in the suit they wear from Cosmetics (owner: two
   who wear the same colour both keep it). START BATTLE takes everyone in. Choices:
   - Rounds go on by themselves: the card between rounds counts down the game's own 4 s, so the next round starts on
-    the same frame on every PC; it comes up only once its frame is certain (no card from a guess). Once the match is
-    won: BACK TO LOBBY (the host can start the next one) or MAIN MENU.
+    the same frame on every PC; it comes up only once its frame is certain (no card from a guess). Each round opens
+    with the game's own 1.5 s count (ROUND n, then GO!) in which nobody moves, the bots neither **(owner, 2026-12-18:
+    the bots started before the players could)**. Once the match is won: BACK TO LOBBY (the host can start the next
+    one) or MAIN MENU.
   - Nothing pauses online: the pause key opens a menu (RESUME, SETTINGS, LEAVE MATCH, QUIT TO MAIN MENU) while the
     match goes on and your cadet stands still. Leaving puts a bot in your seat for the rest of the match.
   - The top bar shows the worst ping (green, yellow over 110 ms, red over 200 ms); after a quarter second of waiting,
@@ -1029,17 +1073,18 @@ Survival (built 2026-12-16; choices on the owner's rules):
   player for themselves when teams are off. Quick Match fills empty seats with bots after a while, and players can
   choose to wait longer for people **(owner)**. Choice: the default setup is you and three Normal bots; RANDOM is also a
   level type.
-- Survival: choose the level type **(owner)** (choice: RANDOM too); last as long as you can. Robots come out of
-  portals; over time more robot types, more base stats, better AI and more portals **(owner)**, about one campaign
-  level stronger every 8 seconds (800 s feels like level 100) **(owner, 2026-12-17; it was 5)**, gradually; the setup screen doesn't give
-  these numbers **(owner, 2026-12-16)**. Robots drop the power-ups: the
-  campaign upgrades plus rare specials, balanced so players grow about as fast as the robots until they reach their
-  peak (about the 8-minute mark), while the robots never stop growing **(owner)**. Player HP and flame damage apply
-  **(owner)**; revives as in co-op, but a downed cadet never bleeds out **(owner)**. +50% power-ups for each extra player
-  **(owner)**. The arena is 45 columns x 17 rows **(owner: 17 rows everywhere)**. Hazards Classic or Escalating too **(owner, 2026-12-16)**:
-  Escalating grows them up to the hardest campaign version after 500 seconds, when the players' power peaks
-  **(owner)**; choice: Escalating by default (the mode is about everything getting harder). Steam leaderboards for the
-  time survived, per level type, solo and co-op **(owner)**.
+- Survival: choose the level type **(owner)** (choice: RANDOM too); last as long as you can. Robots come out of portals;
+  over time more robot types, more base stats, better AI and more portals **(owner)**, about one campaign level stronger
+  every 8 seconds (800 s feels like level 100) **(owner, 2026-12-17; it was 5)**, gradually; the setup screen doesn't
+  give these numbers **(owner, 2026-12-16)**. Robots drop the power-ups: the campaign upgrades plus rare specials,
+  balanced so players grow about as fast as the robots until they reach their peak (about the 8-minute mark), while the
+  robots never stop growing **(owner)**. Player HP and flame damage apply **(owner)**; revives as in co-op, but a downed
+  cadet never bleeds out **(owner)**. +50% power-ups for each extra player **(owner)**. The arena is 45 columns x 17
+  rows **(owner: 17 rows everywhere)**. Hazards Classic or Escalating too **(owner, 2026-12-16)**: Escalating grows them
+  up to the hardest campaign version after 500 seconds on Normal, when the players' power peaks **(owner)** (625 s on
+  Easy, 375 s on Hard, with the robots: choice, 2026-12-18; the setup says which); choice: Escalating by default (the
+  mode is about everything getting harder). Steam leaderboards for the time survived, per level type, solo and co-op
+  **(owner)**.
 - Launch with Steam achievements, cloud saves, rich presence and the Survival leaderboards **(owner)**.
 
 ## Out of scope for now (owner)
