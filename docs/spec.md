@@ -885,6 +885,8 @@ levels, pricier than basic upgrades **(owner)**.
 - Every boss move has its own sound id, one per boss and move, with 20 candidates each **(owner, 2026-12-19: "20 sound
   examples for every single sound you recycled for bosses")**, grouped by boss in the picker (`src/game/bossSfx.ts`).
   Until a pick is installed for one, the move keeps the ordinary game sound it was voiced with, pitched to the boss.
+  Each set's first row, 00 CURRENT, plays that sound as the game does (its pitch, and its loudness next to a pick) to
+  compare the candidates with **(owner, 2026-12-19)**; ` plays it from the keyboard, and it is never installed.
 - All audio is silent while the game's tab or window does not have focus **(owner)**.
 - A sound or track that fails to load is tried again (after 1.5 s and 5 s), then logged, and tried once more when it's
   wanted (choice, 2026-12-18: the owner's desktop app had lost many sounds: it reads the game's files from the build

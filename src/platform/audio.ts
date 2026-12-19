@@ -85,6 +85,11 @@ const LEVEL: Partial<Record<SfxId, number>> = {
   bubbles: 0.35, robotHurt: 0.5, uiClick: 0.5, slime: 0.4, toxic: 0.45, quantum: 0.55, step: 0.2,
 } as Partial<Record<SfxId, number>>;
 
+/** A sound's base mix level (the dev sound picker plays a boss move's current sound at the loudness the game gives it). */
+export function sfxLevel(id: SfxId): number {
+  return LEVEL[id] ?? 0.7;
+}
+
 export function webAudio(): AudioService {
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;

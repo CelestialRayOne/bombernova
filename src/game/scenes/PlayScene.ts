@@ -12,7 +12,7 @@ import type { SurvivalDifficulty } from '../../core/survivalRules';
 import { createSurvival } from '../../core/survival';
 import { addPlayer, coopScale, createLevel, enemiesCleared, refreshLoadouts, step } from '../../core/sim';
 import { type BasicUpgrade, LEVEL_COUNT, type LevelType, STEP } from '../../core/types';
-import { type BossFx, type GameEvent, NO_INPUT, type Player, type World } from '../../core/world';
+import { type GameEvent, NO_INPUT, type Player, type World } from '../../core/world';
 import type { OnlineMatch } from '../../net/online';
 import type { LoopHandle, MusicId, SfxId } from '../../platform';
 import { registerTheme } from '../art/textures';
@@ -25,7 +25,7 @@ import { lookOf, wornSuit } from '../../core/skins';
 import { TEAM_CSS } from './BattleSetupScene';
 import { padsPressing } from '../pad';
 import { dayOf } from '../format';
-import { BOSS_DEATH_SFX, bossMoveSound, ownOr } from '../bossSfx';
+import { BOSS_DEATH_RECYCLED, BOSS_DEATH_SFX, BOSS_FX_SFX, bossMoveSound, ownOr } from '../bossSfx';
 import { ctx } from '../services';
 import { BASIC_NAMES } from '../strings';
 import { SplitCam } from '../view/splitCam';
@@ -99,79 +99,6 @@ function falloff(d: number, range = 8): number {
   const k = Math.max(0, Math.min(1, 1 - (d - 1.5) / (range - 1.5)));
   return k * k;
 }
-
-/**
- * Each boss move's recycled sound: the clip, its volume and its pitch (playback rate). It plays until the owner installs
- * the move's own sound (bossSfx.ts), which then plays at this volume.
- */
-const BOSS_FX_SFX: Partial<Record<BossFx, [SfxId, number, number]>> = {
-  hookAim: ['chargerRev', 0.8, 0.7],
-  hookThrow: ['chargerDash', 0.9, 0.75],
-  hooked: ['robotAttack', 1, 0.7],
-  stompWarn: ['robotSwing', 0.8, 0.6],
-  walls: ['bombBump', 0.8, 0.6],
-  chargeAim: ['chargerRev', 1, 0.65],
-  charge: ['chargerDash', 1, 0.7],
-  smash: ['bossStomp', 0.9, 0.9],
-  stun: ['robotHurt', 0.8, 0.6],
-  warpWarn: ['phantomPhase', 0.9, 0.7],
-  warp: ['teleport', 1, 0.7],
-  nova: ['bossShot', 1, 0.75],
-  novaBack: ['wallPass', 0.6, 0.8],
-  flicker: ['phantomPhase', 0.7, 1.3],
-  bolt: ['laserFire', 0.6, 1.4],
-  boltStick: ['bombBump', 0.35, 1.5],
-  recall: ['quantum', 0.9, 0.8],
-  heal: ['powerup', 0.6, 0.7],
-  cageWarn: ['laserCharge', 1, 0.6],
-  cage: ['laserFire', 1, 0.6],
-  cageEnd: ['laserCharge', 0.7, 0.4],
-  // Owner, 2026-12-19: the Flicker's nova, its channel then the burst; the Hydra's opening stomp.
-  channel: ['laserCharge', 0.85, 1.25],
-  flickerNova: ['laserFire', 1, 1.1],
-  clearStomp: ['bossStomp', 1, 0.55],
-  // The Nano Hive: its guarded body letting out chargers, the floor its arms crossed tearing open.
-  hiveBots: ['splitterSplit', 0.85, 0.7],
-  trench: ['brickBreak', 0.9, 0.4],
-  laser: ['laserCharge', 0.8, 0.9],
-  meteors: ['asteroidWarn', 0.5, 1.2],
-  big2: ['asteroidWarn', 0.8, 0.85],
-  big3: ['asteroidWarn', 1, 0.6],
-  tracks: ['trainWarn', 1, 0.8],
-  goo: ['slime', 0.9, 0.6],
-  gooHit: ['slime', 1, 0.8],
-  bombs: ['bombPlace', 0.9, 0.7],
-  kickBomb: ['kick', 1, 0.8],
-  remote: ['remoteClick', 1, 0.8],
-  // Bosses 11 to 15 (owner, 2026-12-18).
-  split: ['splitterSplit', 1, 0.5],
-  lasers: ['laserCharge', 0.9, 0.8],
-  lift: ['robotSwing', 0.9, 0.45],
-  wave: ['bossStomp', 1, 0.7],
-  shock: ['bossStomp', 1, 0.55],
-  footfall: ['bossStomp', 0.6, 0.6],
-  pillar: ['brickBreak', 1, 0.5],
-  partBreak: ['brickBreak', 1, 0.6],
-  zap: ['laserFire', 0.7, 1.6],
-  arms: ['chargerDash', 1, 0.5],
-  immune: ['bombBump', 0.5, 1.4],
-  blue: ['quantum', 0.8, 1.2],
-  yellow: ['quantum', 0.8, 0.8],
-  nova8: ['explodeBig', 0.8, 0.9],
-  flare: ['beamHum', 1, 0.7],
-  sunburn: ['explodeBig', 1, 0.6],
-  tpOut: ['teleport', 0.8, 0.7],
-  tpIn: ['phantomPhase', 0.8, 0.7],
-  reapWarn: ['robotSwing', 1, 0.5],
-  reap: ['robotAttack', 1, 0.6],
-  chaos: ['phantomPhase', 1, 0.5],
-  behind: ['phantomPhase', 1, 0.4],
-  realm: ['bossRoar', 1, 0.6],
-  realmEnd: ['portalOpen', 1, 0.8],
-  nuke: ['asteroidWarn', 1, 0.5],
-  nukeHit: ['explodeBig', 1, 0.45],
-  grab: ['chargerDash', 0.9, 0.75],
-};
 
 export class PlayScene extends Phaser.Scene {
   static readonly KEY = 'Play';
@@ -970,18 +897,19 @@ export class PlayScene extends Phaser.Scene {
         // Its death's beats (bossDeath.ts): the blow, blasts crackling on, three big ones, the final one.
         // Each its own sound once the owner has picked it (bossSfx.ts), until then the blasts it borrowed.
         const has = (id: SfxId) => ctx().hasSfx(id);
-        const blow = ownOr(BOSS_DEATH_SFX.blow, 'explodeBig', undefined, has);
-        this.sfx(blow.id, 0.8, ev.x, blow.rate);
+        const R = BOSS_DEATH_RECYCLED;
+        const blow = ownOr(BOSS_DEATH_SFX.blow, R.blow[0], undefined, has);
+        this.sfx(blow.id, R.blow[1], ev.x, blow.rate);
         for (let k = 0; k < 9; k++) {
           this.time.delayedCall(250 + k * 290 + Math.random() * 120, () => {
-            const pop = ownOr(BOSS_DEATH_SFX.crackle, 'explode', 1.1 + Math.random() * 0.4, has);
-            this.sfx(pop.id, 0.35 + k * 0.03, ev.x, pop.rate);
+            const pop = ownOr(BOSS_DEATH_SFX.crackle, R.crackle[0], R.crackle[2] - 0.2 + Math.random() * 0.4, has);
+            this.sfx(pop.id, R.crackle[1] - 0.12 + k * 0.03, ev.x, pop.rate);
           });
         }
         for (const at of DEATH_SHOW.big) {
           this.time.delayedCall(at * 1000, () => {
-            const big = ownOr(BOSS_DEATH_SFX.blast, 'explodeBig', 0.85, has);
-            this.sfx(big.id, 1, ev.x, big.rate);
+            const big = ownOr(BOSS_DEATH_SFX.blast, R.blast[0], R.blast[2], has);
+            this.sfx(big.id, R.blast[1], ev.x, big.rate);
           });
         }
         this.time.delayedCall(DEATH_SHOW.end * 1000, () => this.sfx('bossDeath'));

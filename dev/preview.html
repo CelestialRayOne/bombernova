@@ -80,6 +80,8 @@
       .tags { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--faint); }
       .pill { font-size: 10px; font-weight: 700; letter-spacing: 0.06em; padding: 1px 6px; border-radius: 4px; background: var(--ok); color: #03160b; margin-left: 6px; vertical-align: 1px; }
       .pill.kept { background: rgba(56, 217, 245, 0.16); color: var(--accent); margin: 0 6px 0 0; }
+      .pill.now { background: rgba(255, 200, 60, 0.18); color: #ffc83c; margin: 0 6px 0 0; }
+      tr.cand.now td { border-bottom: 1px solid rgba(255, 200, 60, 0.35); }
       .pill.note { background: rgba(255, 92, 168, 0.14); color: var(--accent2); margin: 0 6px 0 0; text-transform: uppercase; }
       .name .badge.new { background: var(--accent); color: #031418; }
       .sound.pending { border-color: rgba(56, 217, 245, 0.45); }
@@ -112,7 +114,7 @@
       <nav id="nav"></nav>
       <div class="keys">
         <kbd>&uarr;</kbd><kbd>&darr;</kbd> candidate and play &nbsp; <kbd>&larr;</kbd><kbd>&rarr;</kbd> or <kbd>J</kbd><kbd>K</kbd> previous / next sound &nbsp;
-        <kbd>Space</kbd> play / stop &nbsp; <kbd>1</kbd>-<kbd>9</kbd>,<kbd>0</kbd> play candidate 1-10 (with <kbd>Shift</kbd>: 11-20) &nbsp;
+        <kbd>Space</kbd> play / stop &nbsp; <kbd>1</kbd>-<kbd>9</kbd>,<kbd>0</kbd> play candidate 1-10 (with <kbd>Shift</kbd>: 11-20) &nbsp; <kbd>`</kbd> play the current sound (row 00) &nbsp;
         <kbd>I</kbd> play installed &nbsp; <kbd>Enter</kbd> add / remove variant &nbsp; <kbd>C</kbd> copy command &nbsp; <kbd>L</kbd> loop
       </div>
     </header>

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { nullAudio } from '../platform';
 import { SFX, type SfxId } from '../platform/soundIds';
-import { BOSS_DEATH_SFX, BOSS_MOVE_SFX, bossMoveSound, ownOr } from './bossSfx';
+import { BOSS_DEATH_RECYCLED, BOSS_DEATH_SFX, BOSS_FX_SFX, BOSS_MOVE_SFX, bossMoveSound, ownOr, recycledFor } from './bossSfx';
 
 // Node's file system (the game's own code is browser code, so no Node types here).
 type Fs = { existsSync(p: URL): boolean };
@@ -34,6 +34,21 @@ describe('boss move sounds (src/game/bossSfx.ts)', () => {
     expect(bossMoveSound('gearhead', 'step', undefined, has)).toBeNull();
     expect(ownOr('bossDeathBlast', 'explodeBig', 0.85, () => false)).toEqual({ id: 'explodeBig', rate: 0.85 });
     expect(ownOr('bossDeathBlast', 'explodeBig', 0.85, () => true)).toEqual({ id: 'bossDeathBlast' });
+  });
+
+  it('every own id knows the sound the game plays for it now: the picker\'s row 00 (owner, 2026-12-19)', () => {
+    for (const [kind, moves] of Object.entries(BOSS_MOVE_SFX)) {
+      for (const [what, id] of Object.entries(moves ?? {})) {
+        const r = BOSS_FX_SFX[what as keyof typeof BOSS_FX_SFX];
+        expect(r, `${kind} ${what}`).toBeDefined();
+        expect(recycledFor(id)).toBe(r);
+        // The borrowed sound is an installed one, so row 00 has a file to play.
+        expect(existsSync(new URL(`../assets/sfx/${r![0]}-1.wav`, import.meta.url)), r![0]).toBe(true);
+      }
+    }
+    expect(recycledFor(BOSS_DEATH_SFX.blast)).toEqual(['explodeBig', 1, 0.85]);
+    expect(recycledFor(BOSS_DEATH_SFX.crackle)).toBe(BOSS_DEATH_RECYCLED.crackle);
+    expect(recycledFor('explode')).toBeUndefined();
   });
 
   it('the audio knows which sounds are installed: exactly those with a file in src/assets/sfx', () => {

@@ -6,7 +6,9 @@
 import { MUSIC as GAME_MUSIC, SFX as GAME_SFX } from '../src/platform/soundIds';
 import { bossName } from '../src/core/levels';
 import type { BossKind } from '../src/core/types';
-import { BOSS_DEATH_SFX, BOSS_MOVE_SFX } from '../src/game/bossSfx';
+import { BOSS_DEATH_SFX, BOSS_MOVE_SFX, recycledFor } from '../src/game/bossSfx';
+import { sfxLevel } from '../src/platform/audio';
+import type { SfxId } from '../src/platform/soundIds';
 import { CANDIDATE_MUSIC, CANDIDATE_SFX, CANDIDATE_TARGET } from './candidateSfx';
 
 // Owner: the picker only lists what still needs a pick (the sets in pending.json); /dev/preview.html?all shows every
@@ -81,6 +83,21 @@ let pendingStamp = '';
 function installedNs(id: string): number[] {
   return (chosen[id] ?? []).flatMap((x) => (typeof x === 'number' ? [x] : /^\d+(\+\d+)*$/.test(x) ? x.split('+').map(Number) : []));
 }
+/**
+ * Row 00 of a boss move (owner, 2026-12-19: "include the current sound as the first sound so I can tell the
+ * difference"): the game sound it plays now, at its pitch, and at the loudness the game gives it next to a pick (a
+ * pick plays at the same move volume, at the base mix level every new sound gets).
+ */
+interface Current { id: SfxId; rate: number; vol: number }
+function currentOf(id: string): Current | undefined {
+  const r = recycledFor(id as SfxId);
+  return r ? { id: r[0], rate: r[2], vol: Math.min(1, sfxLevel(r[0]) / sfxLevel(id as SfxId)) } : undefined;
+}
+/** The row numbers of an id, in page order: 0 (its current sound) first when it has one. */
+function rowNs(id: string): number[] {
+  const ns = entry(id)?.candidates.map((c) => c.n) ?? [];
+  return currentOf(id) && ns.length ? [0, ...ns] : ns;
+}
 const picked = new Map<string, number[]>(); // the command's candidate list per id (starts as the installed one)
 const order: string[] = []; // ids in page order
 let cur = ''; // current id
@@ -126,15 +143,22 @@ function stop(): void {
   setPlaying(null, '');
 }
 
-function play(url: string, key: string, row: HTMLElement | null, loop: boolean): void {
+function play(url: string, key: string, row: HTMLElement | null, loop: boolean, rate = 1, vol = 1): void {
   if (playingKey === key && !audio.paused) { stop(); return; }
   setPlaying(row, key);
   audio.loop = loop || loopAll;
   audio.src = url;
   audio.currentTime = 0;
+  // A pitch as the game plays it: faster is higher, as WebAudio's playback rate.
+  audio.preservesPitch = false;
+  audio.defaultPlaybackRate = rate;
+  audio.playbackRate = rate;
+  audio.volume = vol;
   audio.play().catch((e: unknown) => {
+    // A sound cut short by the next one rejects too: only clear the row if this one is still the one playing.
+    if ((e as { name?: string }).name === 'AbortError') return;
     console.warn('play failed', e);
-    setPlaying(null, '');
+    if (playingKey === key) setPlaying(null, '');
   });
 }
 audio.addEventListener('ended', () => setPlaying(null, ''));
@@ -149,7 +173,21 @@ function candUrl(id: string, c: Candidate): string {
   return `./sfx-candidates/${id}/${c.file}`;
 }
 
+/** Each press of row 00 plays the next of the current sound's installed variants (the game picks one at random). */
+const currentTurn = new Map<string, number>();
+function playCurrent(id: string): void {
+  const c = currentOf(id);
+  if (!c) return;
+  setFocus(id, 0);
+  const vs = Math.max(1, chosen[c.id]?.length ?? 1);
+  const k = (currentTurn.get(id) ?? 0) % vs;
+  currentTurn.set(id, k + 1);
+  const row = document.querySelector<HTMLElement>(`tr[data-id="${id}"][data-n="0"]`);
+  play(`../src/assets/sfx/${c.id}-${k + 1}.wav?v=${chosenStamp.length}`, `${id}#cur${k}`, row, false, c.rate, c.vol);
+}
+
 function playCandidate(id: string, n: number): void {
+  if (n === 0) { playCurrent(id); return; }
   const e = entry(id);
   const c = e?.candidates.find((x) => x.n === n);
   if (!e || !c) return;
@@ -177,7 +215,8 @@ function playInstalled(id: string): void {
 // ---- Rendering.
 function command(id: string): string {
   const own = (chosen[id] ?? []).filter((x): x is number => typeof x === 'number');
-  const ns = picked.get(id) ?? (own.length ? own : [focusN.get(id) ?? 1]);
+  const ns = (picked.get(id) ?? (own.length ? own : [focusN.get(id) ?? 1])).filter((n) => n > 0);
+  if (!ns.length) return `(00 is the current sound: nothing to install)`;
   // A candidate-only set installs into its game id (levelled to peak 0.9). A candidate music set has no game id yet:
   // the copied text names the pick ("musicPool#12", as chosen.json records a track taken from another set).
   const to = target(id);
@@ -208,7 +247,16 @@ function renderSound(id: string): HTMLElement {
     sec.insertAdjacentHTML('beforeend', '<div class="empty"></div>'); // text set by refreshSound (depends on chosen.json)
   } else {
     const t = document.createElement('table');
-    t.innerHTML = cands.map((c) => `
+    const now = currentOf(id);
+    const curRow = now ? `
+      <tr class="cand now" data-id="${id}" data-n="0">
+        <td class="play"><button class="pb" data-act="play" aria-label="Play the current sound">${ICON_PLAY}</button></td>
+        <td class="num">00</td>
+        <td class="title"><span class="t"><span class="pill now">CURRENT</span>What the game plays now: ${esc(now.id)}${now.rate !== 1 ? `, pitch x${now.rate}` : ''}</span>
+          <span class="tags">the sound this move borrowed, to compare the candidates with</span><div class="prog"></div></td>
+        <td class="author">in the game</td><td class="dur"></td><td class="link"></td>
+      </tr>` : '';
+    t.innerHTML = curRow + cands.map((c) => `
       <tr class="cand" data-id="${id}" data-n="${c.n}">
         <td class="play"><button class="pb" data-act="play" aria-label="Play ${c.n}">${ICON_PLAY}</button></td>
         <td class="num">${pad(c.n)}</td>
@@ -291,7 +339,7 @@ function setCurrent(id: string, scroll = true): void {
   document.getElementById(`s-${prev}`)?.classList.remove('current');
   const sec = document.getElementById(`s-${id}`);
   sec?.classList.add('current');
-  if (!focusN.has(id)) focusN.set(id, installedNs(id)[0] ?? 1);
+  if (!focusN.has(id)) focusN.set(id, installedNs(id)[0] ?? rowNs(id)[0] ?? 1);
   if (prev) refreshSound(prev);
   refreshSound(id);
   if (scroll) sec?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -305,6 +353,7 @@ function setFocus(id: string, n: number): void {
 }
 
 function togglePick(id: string, n: number): void {
+  if (n === 0) return; // the current sound is not a pick
   const base = picked.get(id) ?? [];
   const next = base.includes(n) ? base.filter((x) => x !== n) : isMusic(id) ? [n] : [...base, n];
   picked.set(id, next.length ? next : [n]);
@@ -313,6 +362,7 @@ function togglePick(id: string, n: number): void {
 
 /** Auditioning a candidate puts it in the command, unless several variants are being collected (Enter / Shift-click). */
 function selectOne(id: string, n: number): void {
+  if (n === 0) return;
   if ((picked.get(id)?.length ?? 0) > 1) return;
   picked.set(id, [n]);
   refreshSound(id);
@@ -418,7 +468,7 @@ document.addEventListener('keydown', (ev) => {
   if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
   const vis = visibleOrder();
   const e = entry(cur);
-  const ns = e?.candidates.map((c) => c.n) ?? [];
+  const ns = e ? rowNs(cur) : [];
   const fn = focusN.get(cur) ?? ns[0] ?? 1;
   const moveSound = (d: number): void => {
     const i = vis.indexOf(cur);
@@ -439,7 +489,8 @@ document.addEventListener('keydown', (ev) => {
     const d = Number(ev.code.slice(5));
     const n = (d === 0 ? 10 : d) + (ev.shiftKey ? 10 : 0);
     if (ns.includes(n)) { selectOne(cur, n); playCandidate(cur, n); }
-  } else if (k === 'i' || k === 'I') playInstalled(cur);
+  } else if (ev.code === 'Backquote') playCurrent(cur);
+  else if (k === 'i' || k === 'I') playInstalled(cur);
   else if (k === 'Enter') togglePick(cur, fn);
   else if (k === 'c' || k === 'C') void copyCommand(cur, document.querySelector(`#s-${cur} [data-act="copy"]`));
   else if (k === 'l' || k === 'L') { loopAll = !loopAll; audio.loop = loopAll; toast(`Loop all: ${loopAll ? 'on' : 'off'}`); }
