@@ -521,10 +521,10 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
       const cg = this.add.graphics();
       drawPanel(cg, px + 30, y, pw - 60, bh0, UI.gold, 14, UI.panel2);
       cont.add(cg);
-      const dep = text(this, width / 2 + 14, y + bh0 * 0.36, `+${formatGold(f.deposit)} SCRAPS FOR COSMETICS`, k ? 18 : 21, CSS.gold, { title: true }).setOrigin(0.5);
+      const dep = text(this, width / 2 + 14, y + bh0 * 0.36, f.testing ? 'NO SCRAPS DEPOSITED' : `+${formatGold(f.deposit)} SCRAPS FOR COSMETICS`, k ? 18 : 21, CSS.gold, { title: true }).setOrigin(0.5);
       cont.add(dep);
       cont.add(this.add.image(dep.x - dep.width / 2 - 18, dep.y, 'icon_gold').setScale(k ? 0.42 : 0.5));
-      cont.add(text(this, width / 2, y + bh0 * 0.74, 'Every scrap this run collected, spent or not.', k ? 13 : 15, CSS.dim).setOrigin(0.5));
+      cont.add(text(this, width / 2, y + bh0 * 0.74, f.testing ? 'A testing cheat or bracket was on.' : 'Every scrap this run collected, spent or not.', k ? 13 : 15, CSS.dim).setOrigin(0.5));
     } else {
       cont.add(text(this, width / 2, y, r.cause ? `Destroyed by ${r.cause}` : 'Destroyed', 22, CSS.ink).setOrigin(0.5));
       y += 38;

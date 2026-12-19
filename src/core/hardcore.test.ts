@@ -226,7 +226,7 @@ describe('hardcore: Cosmetics spends every scrap together (owner, 2026-12-19)', 
   });
 });
 
-describe('hardcore and the testing cheats (choice)', () => {
+describe('hardcore and the testing cheats', () => {
   it('MAXOUT acts on the campaign being played, and the other campaign can\'t be picked until it is typed again', () => {
     const p = playedSoft();
     switchCampaign(p, 'hard');
@@ -242,15 +242,17 @@ describe('hardcore and the testing cheats (choice)', () => {
     expect(switchCampaign(p, 'soft')).toBe(true);
   });
 
-  it('a bracket in hardcore pays at the hardcore rate; a fall under it is undone by MAX0, the vault with it', () => {
+  it('a bracket in hardcore pays at the hardcore rate; a fall under it deposits nothing, and MAX0 puts the run back', () => {
     const p = playedSoft();
     switchCampaign(p, 'hard');
     applyBracket(p, 20);
     expect(p.gold).toBe(Math.round(goldBy(20) * HARDCORE_SCRAPS));
     expect(p.earned).toBe(p.gold);
     expect(p.cleared.length).toBe(20);
-    settleLevel(p, 21, false, 0);
-    expect(p.vault).toBe(Math.round(goldBy(20) * HARDCORE_SCRAPS));
+    const pay = settleLevel(p, 21, false, 0);
+    expect(pay.fall).toEqual({ deposit: 0, levels: 20, testing: true });
+    expect(p.vault).toBe(0);
+    expect(slotOf(p, 'hard')).toEqual(freshSlot());
     applyBracket(p, 0);
     expect(p.vault).toBe(0);
     expect(p.hcFalls).toBe(0);
@@ -259,5 +261,24 @@ describe('hardcore and the testing cheats (choice)', () => {
     switchCampaign(p, 'soft');
     applyBracket(p, 20);
     expect(p.gold).toBe(goldBy(20));
+  });
+
+  it('a death under MAXOUT still ends the hardcore run but deposits nothing and sets no record (owner, 2026-12-19: "No")', () => {
+    const p = playedSoft();
+    switchCampaign(p, 'hard');
+    p.earned = 4_000;
+    p.cleared = [1, 2, 3];
+    toggleCheat(p);
+    const pay = settleLevel(p, 4, false, 300);
+    expect(pay.fall).toEqual({ deposit: 0, levels: 3, testing: true });
+    expect(p.vault).toBe(0);
+    expect(p.hcFalls).toBe(0);
+    expect(p.hcBest).toBe(0);
+    expect(cosmeticScraps(p)).toBe(walletOf(p).soft + walletOf(p).hard);
+    expect(slotOf(p, 'hard')).toEqual(freshSlot());
+    // Typed again, the cheat puts the run from before it back; the same death then deposits as ever.
+    toggleCheat(p);
+    p.earned = 4_000;
+    expect(settleLevel(p, 4, false, 300).fall).toEqual({ deposit: 4_300, levels: 3 });
   });
 });

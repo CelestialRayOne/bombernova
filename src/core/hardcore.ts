@@ -102,6 +102,8 @@ export function bank(p: Progress, amount: number): void {
 export interface Fall {
   deposit: number;
   levels: number;
+  /** The testing cheat or a bracket was on: the run still ended, but nothing went to the vault (owner, 2026-12-19). */
+  testing?: true;
 }
 
 /**
@@ -111,8 +113,14 @@ export interface Fall {
  */
 export function fallHardcore(p: Progress, unbanked = 0): Fall | null {
   if (!isHardcore(p)) return null;
-  const deposit = Math.max(0, p.earned) + Math.max(0, Math.round(unbanked));
   const levels = p.cleared.length;
+  // A death under the testing cheat or a bracket deposits nothing and counts for no record (owner, 2026-12-19: "No").
+  // The run still starts over: a death is a death.
+  if (p.cheat || p.bracket) {
+    putSlot(p, freshSlot());
+    return { deposit: 0, levels, testing: true };
+  }
+  const deposit = Math.max(0, p.earned) + Math.max(0, Math.round(unbanked));
   p.vault += deposit;
   p.hcBest = Math.max(p.hcBest, levels);
   p.hcFalls++;

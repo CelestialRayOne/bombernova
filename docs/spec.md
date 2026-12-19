@@ -223,10 +223,11 @@ building, tunable at any time; change this file when a choice changes.
   Choice: one rate on every drop of a hardcore level (World.goldScale, so the scraps on the floor, the +N floating
   and the HUD's count all show the higher amounts), and the bonus and the pile at the same rate. Replays still pay
   half of that.
-- What counts as a death (choice): the level is lost, the moment it is (every cadet dead, so in co-op every cadet
+- What counts as a death (owner, 2026-12-19: "only death counts as a death"): the level is lost, the moment it is (every cadet dead, so in co-op every cadet
   down and bled out; same-screen co-op plays the save's campaign, hardcore included). It is saved at once, like a win,
   so quitting during the death doesn't save the run. Leaving a level by the pause menu (RESTART, GEAR SHOP, QUIT) is
-  not a death, as in softcore: only the level's own scraps are lost (owner to decide whether hardcore should count it).
+  not a death, as in softcore: only the level's own scraps are lost **(owner)**. In co-op the run ends only when the
+  whole team is down **(owner)**.
 - Picking (choice): the Campaign screen has two tabs under its title, SOFTCORE and HARDCORE (LB / RB or Q / E), the
   same blue as every menu button, grey for the one not picked. Picking one plays it from where it was left; the
   other waits. Under the tabs a line says what the picked one means (hardcore's in red). With HARDCORE picked the
@@ -245,8 +246,9 @@ building, tunable at any time; change this file when a choice changes.
 - The testing cheat and brackets (choice) act on the campaign being played; while one is on, the other campaign
   can't be picked (the tab says to type MAXOUT again, or MAX0, first), so putting the save back finds everything where
   it was. In hardcore a bracket gives the scraps at the hardcore rate, all counted as collected. A hardcore death
-  while one is on resets and deposits as usual, and putting the save back undoes that too (deposit included), so
-  the cheats never hand scraps to Cosmetics for good.
+  while one is on still starts the run over but deposits nothing and sets no record **(owner, 2026-12-19)**; the
+  card says NO SCRAPS DEPOSITED, a testing cheat or bracket was on. Putting the save back brings the run from before
+  back.
 
 ## Units
 
@@ -721,7 +723,7 @@ levels, pricier than basic upgrades **(owner)**.
   only player 1's looks show (choice). Flames and bombs: yours only on your cadet.
 
 - Paid from every scrap the save has (owner, 2026-12-19, with Hardcore): the top right shows the sum and, under it,
-  where it is (FALLEN RUNS, SOFTCORE, HARDCORE). Choice: a look is paid from fallen hardcore runs' deposits first
+  where it is (FALLEN RUNS, SOFTCORE, HARDCORE). A look is paid from fallen hardcore runs' deposits first **(owner, 2026-12-19: this order)**
   (they buy nothing else), then softcore's scraps, hardcore's last (a hardcore run is the one a weaker cadet can lose
   whole, and its scraps come to Cosmetics anyway when it falls); no balance ever goes below zero, and the BUY card
   says what it takes from each.
