@@ -31,5 +31,11 @@ export default defineConfig({
       },
     },
   },
-  server: { host: true, port: 5190 },
+  server: {
+    host: true,
+    port: 5190,
+    // The sound candidates and their raw pools (git-ignored, tens of thousands of files rewritten by the dev sound
+    // scripts) are only served, never built: watching them kept the dev server busy on several cores.
+    watch: { ignored: ['**/dev/sfx-raw/**', '**/dev/sfx-candidates/**', '**/dev-plans/**'] },
+  },
 });

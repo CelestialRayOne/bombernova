@@ -6,9 +6,9 @@ import { SFX, type SfxId } from '../platform/soundIds';
 import { BOSS_DEATH_RECYCLED, BOSS_DEATH_SFX, BOSS_FX_SFX, BOSS_MOVE_SFX, bossMoveSound, ownOr, recycledFor } from './bossSfx';
 
 // Node's file system (the game's own code is browser code, so no Node types here).
-type Fs = { existsSync(p: URL): boolean };
+type Fs = { existsSync(p: URL): boolean; readFileSync(p: URL, enc: 'utf8'): string };
 const fsModule = 'node:fs';
-const { existsSync } = (await import(/* @vite-ignore */ fsModule)) as Fs;
+const { existsSync, readFileSync } = (await import(/* @vite-ignore */ fsModule)) as Fs;
 
 const ownIds = [...Object.values(BOSS_MOVE_SFX).flatMap((m) => Object.values(m ?? {})), ...Object.values(BOSS_DEATH_SFX)];
 
@@ -49,6 +49,19 @@ describe('boss move sounds (src/game/bossSfx.ts)', () => {
     expect(recycledFor(BOSS_DEATH_SFX.blast)).toEqual(['explodeBig', 1, 0.85]);
     expect(recycledFor(BOSS_DEATH_SFX.crackle)).toBe(BOSS_DEATH_RECYCLED.crackle);
     expect(recycledFor('explode')).toBeUndefined();
+  });
+
+  it('every own id has its candidate search, from the sound it plays now (owner, 2026-12-19: "do it properly")', () => {
+    // scripts/match-sfx.mjs starts from the recycled sound's own recording (Freesound's similar sounds), found by its
+    // credit; then its queries. A move without either would get no candidates.
+    const cfg = JSON.parse(readFileSync(new URL('../../scripts/sfx-match.json', import.meta.url), 'utf8')) as Record<string, { queries?: string[] }>;
+    const credits = readFileSync(new URL('../../CREDITS.md', import.meta.url), 'utf8');
+    for (const id of ownIds) {
+      expect(cfg[id]?.queries?.length ?? 0, id).toBeGreaterThanOrEqual(8);
+      const src = recycledFor(id)![0];
+      expect(credits, `${id}: ${src} has a Freesound credit`).toMatch(new RegExp(`\\| \`${src}\` \\| \`sfx/${src}-1\\.wav\` \\| \\[[^\\]]*\\]\\(https://freesound\\.org/people/[^/]+/sounds/\\d+/\\)`));
+    }
+    expect(Object.keys(cfg).filter((k) => !k.startsWith('_')).sort()).toEqual([...ownIds].sort());
   });
 
   it('the audio knows which sounds are installed: exactly those with a file in src/assets/sfx', () => {

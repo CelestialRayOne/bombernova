@@ -1,0 +1,1550 @@
+{
+ "_exclude": [
+  "voice",
+  "vocal",
+  "speech",
+  "talking",
+  "singing",
+  "sing",
+  "spoken",
+  "words",
+  "narrator",
+  "announcer",
+  "countdown",
+  "music",
+  "melody",
+  "song",
+  "jingle",
+  "piano",
+  "guitar",
+  "violin",
+  "ukulele",
+  "loop",
+  "ambience",
+  "ambient",
+  "atmosphere",
+  "field-recording",
+  "soundscape",
+  "birds",
+  "dog",
+  "cat",
+  "baby",
+  "laugh",
+  "scream",
+  "8bit",
+  "8-bit",
+  "chiptune",
+  "nes",
+  "gameboy",
+  "coin",
+  "ui",
+  "menu",
+  "notification",
+  "button",
+  "voices",
+  "snare",
+  "hihat",
+  "hi-hat",
+  "cymbal",
+  "bpm",
+  "tunes",
+  "beat",
+  "drumloop",
+  "breath",
+  "breathing",
+  "exhale",
+  "inhale",
+  "exhalaciones",
+  "sigh",
+  "yawn",
+  "cough",
+  "animal",
+  "animals",
+  "ostrich",
+  "bird",
+  "snort",
+  "horse",
+  "cow",
+  "pig",
+  "chicken",
+  "goat",
+  "sheep",
+  "duck",
+  "frog",
+  "monkey",
+  "clarinet",
+  "flute",
+  "saxophone",
+  "sax",
+  "trumpet",
+  "trombone",
+  "tuba",
+  "cello",
+  "harp",
+  "accordion",
+  "harmonica",
+  "kazoo",
+  "instrument"
+ ],
+ "bossGearheadHookAim": {
+  "queries": [
+   "machine charge",
+   "charge up machine",
+   "mechanical charge up",
+   "power up sci-fi",
+   "robot power up",
+   "generator spin up",
+   "weapon charge",
+   "turbine spin up",
+   "engine whine rising",
+   "servo whine",
+   "ratchet charge",
+   "lock on charge"
+  ]
+ },
+ "bossGearheadHookThrow": {
+  "queries": [
+   "missile blast",
+   "missile launch",
+   "rocket launch",
+   "rocket boost",
+   "jet blast",
+   "thruster burst",
+   "boost whoosh",
+   "afterburner",
+   "launch blast",
+   "rocket whoosh",
+   "harpoon launch",
+   "chain launch"
+  ]
+ },
+ "bossGearheadHooked": {
+  "queries": [
+   "clank crash",
+   "metal crash hit",
+   "heavy metal impact",
+   "metal clank impact",
+   "metal smash",
+   "armor impact",
+   "heavy hit metal",
+   "metal collision",
+   "crash impact",
+   "car crash clank",
+   "heavy clamp",
+   "winch clank"
+  ]
+ },
+ "bossGearheadStompWarn": {
+  "queries": [
+   "servo",
+   "robot servo",
+   "robotic movement",
+   "servo motor",
+   "robotic swish",
+   "mech movement",
+   "hydraulic servo",
+   "robot arm",
+   "actuator",
+   "servo whine",
+   "hydraulic lift",
+   "pneumatic servo"
+  ]
+ },
+ "bossHaulerWalls": {
+  "queries": [
+   "thump",
+   "heavy thump",
+   "thud",
+   "low thud",
+   "body thump",
+   "impact thud",
+   "punchy thud",
+   "deep thump",
+   "wood thump",
+   "dull impact",
+   "heavy throw",
+   "crate thump"
+  ]
+ },
+ "bossHaulerChargeAim": {
+  "queries": [
+   "machine charge",
+   "charge up machine",
+   "mechanical charge up",
+   "power up sci-fi",
+   "robot power up",
+   "generator spin up",
+   "weapon charge",
+   "turbine spin up",
+   "engine whine rising",
+   "servo whine",
+   "engine rev",
+   "diesel rev"
+  ]
+ },
+ "bossHaulerCharge": {
+  "queries": [
+   "missile blast",
+   "missile launch",
+   "rocket launch",
+   "rocket boost",
+   "jet blast",
+   "thruster burst",
+   "boost whoosh",
+   "afterburner",
+   "launch blast",
+   "rocket whoosh",
+   "vehicle boost",
+   "tank accelerate"
+  ]
+ },
+ "bossHaulerSmash": {
+  "queries": [
+   "dubstep kick",
+   "sub kick",
+   "heavy kick",
+   "cinematic impact",
+   "boom impact",
+   "deep impact",
+   "sub drop",
+   "trailer hit",
+   "heavy boom",
+   "low impact",
+   "vehicle crash impact",
+   "heavy crash boom"
+  ]
+ },
+ "bossWeaverWarpWarn": {
+  "queries": [
+   "zoom up",
+   "zoom whoosh",
+   "sci-fi zoom",
+   "rising whoosh",
+   "swoosh up",
+   "pitch up whoosh",
+   "warp zoom",
+   "sweep up",
+   "short riser",
+   "sci-fi fly by",
+   "cosmic charge",
+   "space zoom"
+  ]
+ },
+ "bossWeaverWarp": {
+  "queries": [
+   "fweeng",
+   "teleport",
+   "sci-fi teleport",
+   "warp",
+   "phaser sweep",
+   "laser sweep",
+   "zap sweep",
+   "beam up",
+   "sci-fi sweep",
+   "sci-fi transition",
+   "space warp",
+   "teleport heavy"
+  ]
+ },
+ "bossWeaverNova": {
+  "queries": [
+   "heavy blaster",
+   "blaster shot",
+   "railgun",
+   "plasma shot",
+   "sci-fi cannon",
+   "energy blast",
+   "laser cannon",
+   "plasma cannon",
+   "blaster",
+   "sci-fi gun shot",
+   "energy burst",
+   "shockwave blast"
+  ]
+ },
+ "bossWeaverNovaBack": {
+  "queries": [
+   "sci-fi whoosh",
+   "resonant whoosh",
+   "energy whoosh",
+   "flanger whoosh",
+   "phaser whoosh",
+   "futuristic whoosh",
+   "swoosh sci-fi",
+   "reverse whoosh",
+   "sci-fi swish",
+   "whoosh",
+   "reverse energy",
+   "suck in whoosh"
+  ]
+ },
+ "bossFlickerPhase": {
+  "queries": [
+   "zoom up",
+   "zoom whoosh",
+   "sci-fi zoom",
+   "rising whoosh",
+   "swoosh up",
+   "pitch up whoosh",
+   "warp zoom",
+   "sweep up",
+   "short riser",
+   "sci-fi fly by",
+   "glitch zoom",
+   "digital glitch"
+  ]
+ },
+ "bossFlickerBolt": {
+  "queries": [
+   "laser shot",
+   "laser",
+   "laser gun",
+   "pew",
+   "small blaster",
+   "laser zap",
+   "sci-fi shot",
+   "laser blast",
+   "zap",
+   "ray gun",
+   "magic shot",
+   "crystal shot"
+  ]
+ },
+ "bossFlickerBoltStick": {
+  "queries": [
+   "thump",
+   "heavy thump",
+   "thud",
+   "low thud",
+   "body thump",
+   "impact thud",
+   "punchy thud",
+   "deep thump",
+   "wood thump",
+   "dull impact",
+   "dart thud",
+   "arrow thud"
+  ]
+ },
+ "bossFlickerRecall": {
+  "queries": [
+   "laser charge up",
+   "energy charge up",
+   "sci-fi charge up",
+   "charging laser",
+   "power charge",
+   "charge up",
+   "energy shimmer",
+   "sci-fi shimmer",
+   "phaser",
+   "energy hum rise",
+   "magnetic pull",
+   "energy pull"
+  ]
+ },
+ "bossFlickerHeal": {
+  "queries": [
+   "power up",
+   "powerup",
+   "spacey power up",
+   "1up",
+   "level up sci-fi",
+   "magic power up",
+   "bonus sci-fi",
+   "pickup sci-fi",
+   "heal sci-fi",
+   "energy pickup",
+   "crystal power up",
+   "heal chime"
+  ]
+ },
+ "bossFlickerChannel": {
+  "queries": [
+   "laser charge up",
+   "laser charge",
+   "energy charge up",
+   "sci-fi charge up",
+   "beam charge",
+   "charging laser",
+   "plasma charge",
+   "railgun charge",
+   "power charge",
+   "charge up",
+   "crystal charge",
+   "magic charge up"
+  ]
+ },
+ "bossFlickerNova": {
+  "queries": [
+   "laser shot",
+   "laser",
+   "laser gun",
+   "pew",
+   "small blaster",
+   "laser zap",
+   "sci-fi shot",
+   "laser blast",
+   "zap",
+   "ray gun",
+   "magic burst",
+   "crystal burst"
+  ]
+ },
+ "bossPrismLaser": {
+  "queries": [
+   "laser charge up",
+   "laser charge",
+   "energy charge up",
+   "sci-fi charge up",
+   "beam charge",
+   "charging laser",
+   "plasma charge",
+   "railgun charge",
+   "power charge",
+   "charge up",
+   "crystal laser",
+   "glassy charge"
+  ]
+ },
+ "bossPrismCageWarn": {
+  "queries": [
+   "laser charge up",
+   "laser charge",
+   "energy charge up",
+   "sci-fi charge up",
+   "beam charge",
+   "charging laser",
+   "plasma charge",
+   "railgun charge",
+   "power charge",
+   "charge up",
+   "power building",
+   "deep charge up"
+  ]
+ },
+ "bossPrismCage": {
+  "queries": [
+   "laser shot",
+   "laser",
+   "laser gun",
+   "pew",
+   "small blaster",
+   "laser zap",
+   "sci-fi shot",
+   "laser blast",
+   "zap",
+   "ray gun",
+   "force field on",
+   "energy barrier"
+  ]
+ },
+ "bossPrismCageEnd": {
+  "queries": [
+   "laser charge up",
+   "laser charge",
+   "energy charge up",
+   "sci-fi charge up",
+   "beam charge",
+   "charging laser",
+   "plasma charge",
+   "railgun charge",
+   "power charge",
+   "charge up",
+   "power down",
+   "energy down"
+  ]
+ },
+ "bossLeviathanChargeAim": {
+  "queries": [
+   "machine charge",
+   "charge up machine",
+   "mechanical charge up",
+   "power up sci-fi",
+   "robot power up",
+   "generator spin up",
+   "weapon charge",
+   "turbine spin up",
+   "engine whine rising",
+   "servo whine",
+   "machine growl",
+   "electric charge"
+  ]
+ },
+ "bossLeviathanCharge": {
+  "queries": [
+   "missile blast",
+   "missile launch",
+   "rocket launch",
+   "rocket boost",
+   "jet blast",
+   "thruster burst",
+   "boost whoosh",
+   "afterburner",
+   "launch blast",
+   "rocket whoosh",
+   "water rush boost",
+   "underwater rush"
+  ]
+ },
+ "bossLeviathanHorns": {
+  "queries": [
+   "clank crash",
+   "metal crash hit",
+   "heavy metal impact",
+   "metal clank impact",
+   "metal smash",
+   "armor impact",
+   "heavy hit metal",
+   "metal collision",
+   "crash impact",
+   "car crash clank",
+   "metal clang heavy",
+   "heavy clang"
+  ]
+ },
+ "bossLeviathanSmash": {
+  "queries": [
+   "dubstep kick",
+   "sub kick",
+   "heavy kick",
+   "cinematic impact",
+   "boom impact",
+   "deep impact",
+   "sub drop",
+   "trailer hit",
+   "heavy boom",
+   "low impact",
+   "stone crash boom",
+   "massive impact"
+  ]
+ },
+ "bossLeviathanStun": {
+  "queries": [
+   "flame burst",
+   "fire burst",
+   "combust",
+   "ignite",
+   "gas ignite",
+   "flame whoosh",
+   "burner ignite",
+   "fire puff",
+   "propane burst",
+   "flare burst",
+   "short circuit",
+   "sputter"
+  ]
+ },
+ "bossMeteorCall": {
+  "queries": [
+   "falling bomb",
+   "bomb falling",
+   "bomb whistle",
+   "falling whistle",
+   "incoming whistle",
+   "shell whistle",
+   "missile incoming",
+   "whistle down",
+   "incoming artillery",
+   "falling object whistle",
+   "fireball whoosh",
+   "incoming whoosh"
+  ]
+ },
+ "bossMeteorBig2": {
+  "queries": [
+   "falling bomb",
+   "bomb falling",
+   "bomb whistle",
+   "falling whistle",
+   "incoming whistle",
+   "shell whistle",
+   "missile incoming",
+   "whistle down",
+   "incoming artillery",
+   "falling object whistle",
+   "incoming roar",
+   "heavy incoming"
+  ]
+ },
+ "bossMeteorBig3": {
+  "queries": [
+   "falling bomb",
+   "bomb falling",
+   "bomb whistle",
+   "falling whistle",
+   "incoming whistle",
+   "shell whistle",
+   "missile incoming",
+   "whistle down",
+   "incoming artillery",
+   "falling object whistle",
+   "sky roar",
+   "rumble incoming"
+  ]
+ },
+ "bossLocomotorTracks": {
+  "queries": [
+   "train horn",
+   "horn pitch",
+   "air horn",
+   "ship horn",
+   "foghorn",
+   "horn blast",
+   "truck horn",
+   "horn doppler",
+   "alarm horn",
+   "train whistle",
+   "rails clank",
+   "steel horn"
+  ]
+ },
+ "bossLocomotorChargeAim": {
+  "queries": [
+   "machine charge",
+   "charge up machine",
+   "mechanical charge up",
+   "power up sci-fi",
+   "robot power up",
+   "generator spin up",
+   "weapon charge",
+   "turbine spin up",
+   "engine whine rising",
+   "servo whine",
+   "steam pressure",
+   "boiler whine"
+  ]
+ },
+ "bossLocomotorCharge": {
+  "queries": [
+   "missile blast",
+   "missile launch",
+   "rocket launch",
+   "rocket boost",
+   "jet blast",
+   "thruster burst",
+   "boost whoosh",
+   "afterburner",
+   "launch blast",
+   "rocket whoosh",
+   "train rush",
+   "steam blast"
+  ]
+ },
+ "bossLocomotorSmash": {
+  "queries": [
+   "dubstep kick",
+   "sub kick",
+   "heavy kick",
+   "cinematic impact",
+   "boom impact",
+   "deep impact",
+   "sub drop",
+   "trailer hit",
+   "heavy boom",
+   "low impact",
+   "brake impact",
+   "heavy halt boom"
+  ]
+ },
+ "bossSludgeGoo": {
+  "queries": [
+   "splat",
+   "slime splat",
+   "wet splat",
+   "squelch",
+   "goo splat",
+   "mud splat",
+   "squish",
+   "gore splat",
+   "juicy splat",
+   "wet slap",
+   "goo throw",
+   "slime launch"
+  ]
+ },
+ "bossSludgeGooHit": {
+  "queries": [
+   "splat",
+   "slime splat",
+   "wet splat",
+   "squelch",
+   "goo splat",
+   "mud splat",
+   "squish",
+   "gore splat",
+   "juicy splat",
+   "wet slap",
+   "acid splat",
+   "sizzle splat"
+  ]
+ },
+ "bossInfernoBombs": {
+  "queries": [
+   "thud",
+   "loud thud",
+   "heavy thud",
+   "drop thud",
+   "heavy drop",
+   "impact thud",
+   "keg drop",
+   "barrel drop",
+   "heavy object drop",
+   "thump",
+   "mortar thud",
+   "heavy bombs drop"
+  ]
+ },
+ "bossInfernoKick": {
+  "queries": [
+   "heavy kick",
+   "electro kick",
+   "heavy kick drum",
+   "punch impact",
+   "heavy punch",
+   "punchy hit",
+   "impact hit",
+   "sub kick",
+   "hard kick",
+   "metal punch",
+   "mechanical kick",
+   "heavy punch metal"
+  ]
+ },
+ "bossInfernoRemote": {
+  "queries": [
+   "button press",
+   "switch click",
+   "click",
+   "toggle switch",
+   "trigger click",
+   "beep click",
+   "detonator click",
+   "switch",
+   "mechanical click",
+   "button click",
+   "armed beep",
+   "trigger beep"
+  ],
+  "exclude": [
+   "voice",
+   "vocal",
+   "speech",
+   "talking",
+   "singing",
+   "sing",
+   "spoken",
+   "words",
+   "narrator",
+   "announcer",
+   "countdown",
+   "music",
+   "melody",
+   "song",
+   "jingle",
+   "piano",
+   "guitar",
+   "violin",
+   "ukulele",
+   "loop",
+   "ambience",
+   "ambient",
+   "atmosphere",
+   "field-recording",
+   "soundscape",
+   "birds",
+   "dog",
+   "cat",
+   "baby",
+   "laugh",
+   "scream",
+   "8bit",
+   "8-bit",
+   "chiptune",
+   "nes",
+   "gameboy",
+   "coin",
+   "menu",
+   "notification",
+   "voices",
+   "snare",
+   "hihat",
+   "hi-hat",
+   "cymbal",
+   "bpm",
+   "tunes",
+   "beat",
+   "drumloop",
+   "breath",
+   "breathing",
+   "exhale",
+   "inhale",
+   "exhalaciones",
+   "sigh",
+   "yawn",
+   "cough"
+  ]
+ },
+ "bossHydraChargeAim": {
+  "queries": [
+   "machine charge",
+   "charge up machine",
+   "mechanical charge up",
+   "power up sci-fi",
+   "robot power up",
+   "generator spin up",
+   "weapon charge",
+   "turbine spin up",
+   "engine whine rising",
+   "servo whine",
+   "servo wind up",
+   "cable tension"
+  ]
+ },
+ "bossHydraCharge": {
+  "queries": [
+   "missile blast",
+   "missile launch",
+   "rocket launch",
+   "rocket boost",
+   "jet blast",
+   "thruster burst",
+   "boost whoosh",
+   "afterburner",
+   "launch blast",
+   "rocket whoosh",
+   "cable whip",
+   "fast launch"
+  ]
+ },
+ "bossHydraSmash": {
+  "queries": [
+   "dubstep kick",
+   "sub kick",
+   "heavy kick",
+   "cinematic impact",
+   "boom impact",
+   "deep impact",
+   "sub drop",
+   "trailer hit",
+   "heavy boom",
+   "low impact",
+   "metal impact boom",
+   "heavy metal hit"
+  ]
+ },
+ "bossHydraLasers": {
+  "queries": [
+   "laser charge up",
+   "laser charge",
+   "energy charge up",
+   "sci-fi charge up",
+   "beam charge",
+   "charging laser",
+   "plasma charge",
+   "railgun charge",
+   "power charge",
+   "charge up",
+   "laser burst",
+   "triple laser"
+  ]
+ },
+ "bossHydraHookAim": {
+  "queries": [
+   "machine charge",
+   "charge up machine",
+   "mechanical charge up",
+   "power up sci-fi",
+   "robot power up",
+   "generator spin up",
+   "weapon charge",
+   "turbine spin up",
+   "engine whine rising",
+   "servo whine",
+   "targeting lock",
+   "lock on"
+  ]
+ },
+ "bossHydraHookThrow": {
+  "queries": [
+   "missile blast",
+   "missile launch",
+   "rocket launch",
+   "rocket boost",
+   "jet blast",
+   "thruster burst",
+   "boost whoosh",
+   "afterburner",
+   "launch blast",
+   "rocket whoosh",
+   "grapple launch",
+   "cable launch"
+  ]
+ },
+ "bossHydraHooked": {
+  "queries": [
+   "clank crash",
+   "metal crash hit",
+   "heavy metal impact",
+   "metal clank impact",
+   "metal smash",
+   "armor impact",
+   "heavy hit metal",
+   "metal collision",
+   "crash impact",
+   "car crash clank",
+   "claw clamp",
+   "grab clank"
+  ]
+ },
+ "bossHydraLift": {
+  "queries": [
+   "servo",
+   "robot servo",
+   "robotic movement",
+   "servo motor",
+   "robotic swish",
+   "mech movement",
+   "hydraulic servo",
+   "robot arm",
+   "actuator",
+   "servo whine",
+   "hydraulics strain",
+   "heavy servo"
+  ]
+ },
+ "bossHydraWave": {
+  "queries": [
+   "dubstep kick",
+   "sub kick",
+   "heavy kick",
+   "cinematic impact",
+   "boom impact",
+   "deep impact",
+   "sub drop",
+   "trailer hit",
+   "heavy boom",
+   "low impact",
+   "ground slam",
+   "rumble impact"
+  ]
+ },
+ "bossHydraSplit": {
+  "queries": [
+   "metal clatter",
+   "steel clatter",
+   "metal clank",
+   "cutlery drop",
+   "metal pieces fall",
+   "clatter",
+   "metal debris",
+   "metal objects drop",
+   "tin clatter",
+   "metal rattle",
+   "metal breaking apart",
+   "machine falls apart"
+  ]
+ },
+ "bossHydraOpening": {
+  "queries": [
+   "dubstep kick",
+   "sub kick",
+   "heavy kick",
+   "cinematic impact",
+   "boom impact",
+   "deep impact",
+   "sub drop",
+   "trailer hit",
+   "heavy boom",
+   "low impact",
+   "colossal slam",
+   "collapse boom"
+  ]
+ },
+ "bossHiveArmsAim": {
+  "queries": [
+   "machine charge",
+   "charge up machine",
+   "mechanical charge up",
+   "power up sci-fi",
+   "robot power up",
+   "generator spin up",
+   "weapon charge",
+   "turbine spin up",
+   "engine whine rising",
+   "servo whine",
+   "blades spin up",
+   "saw spin up"
+  ]
+ },
+ "bossHiveArms": {
+  "queries": [
+   "missile blast",
+   "missile launch",
+   "rocket launch",
+   "rocket boost",
+   "jet blast",
+   "thruster burst",
+   "boost whoosh",
+   "afterburner",
+   "launch blast",
+   "rocket whoosh",
+   "saw blade boost",
+   "grinder blast"
+  ]
+ },
+ "bossHivePillarBreak": {
+  "queries": [
+   "rock destroy",
+   "rock break",
+   "stone break",
+   "rubble",
+   "crumble",
+   "debris",
+   "concrete break",
+   "rocks smash",
+   "stone smash",
+   "destruction debris",
+   "armour shatter",
+   "metal collapse"
+  ]
+ },
+ "bossHiveCoil": {
+  "queries": [
+   "rock destroy",
+   "rock break",
+   "stone break",
+   "rubble",
+   "crumble",
+   "debris",
+   "concrete break",
+   "rocks smash",
+   "stone smash",
+   "destruction debris",
+   "electric power up",
+   "coil charge"
+  ]
+ },
+ "bossHiveZap": {
+  "queries": [
+   "laser shot",
+   "laser",
+   "laser gun",
+   "pew",
+   "small blaster",
+   "laser zap",
+   "sci-fi shot",
+   "laser blast",
+   "zap",
+   "ray gun",
+   "electric arc",
+   "lightning zap"
+  ]
+ },
+ "bossHiveRelease": {
+  "queries": [
+   "metal clatter",
+   "steel clatter",
+   "metal clank",
+   "cutlery drop",
+   "metal pieces fall",
+   "clatter",
+   "metal debris",
+   "metal objects drop",
+   "tin clatter",
+   "metal rattle",
+   "hatch open clatter",
+   "machines spill"
+  ]
+ },
+ "bossHiveTrench": {
+  "queries": [
+   "rock destroy",
+   "rock break",
+   "stone break",
+   "rubble",
+   "crumble",
+   "debris",
+   "concrete break",
+   "rocks smash",
+   "stone smash",
+   "destruction debris",
+   "ground crack",
+   "cave in"
+  ]
+ },
+ "bossSolarNovaWarn": {
+  "queries": [
+   "laser charge up",
+   "laser charge",
+   "energy charge up",
+   "sci-fi charge up",
+   "beam charge",
+   "charging laser",
+   "plasma charge",
+   "railgun charge",
+   "power charge",
+   "charge up",
+   "fire charge up",
+   "solar charge"
+  ]
+ },
+ "bossSolarNova": {
+  "queries": [
+   "explosion",
+   "big explosion",
+   "bomb explosion",
+   "blast",
+   "explosion boom",
+   "detonation",
+   "huge explosion",
+   "explosion debris",
+   "cinematic explosion",
+   "heavy explosion",
+   "fire explosion",
+   "flamethrower burst"
+  ]
+ },
+ "bossSolarFlare": {
+  "queries": [
+   "buzz",
+   "electric buzz",
+   "hum",
+   "electrical hum",
+   "ac hum",
+   "transformer hum",
+   "power hum",
+   "electric drone",
+   "neon buzz",
+   "generator hum",
+   "deep rising hum",
+   "swelling drone"
+  ]
+ },
+ "bossSolarSunburn": {
+  "queries": [
+   "explosion",
+   "big explosion",
+   "bomb explosion",
+   "blast",
+   "explosion boom",
+   "detonation",
+   "huge explosion",
+   "explosion debris",
+   "cinematic explosion",
+   "heavy explosion",
+   "fire blast",
+   "searing explosion"
+  ]
+ },
+ "bossSolarBlue": {
+  "queries": [
+   "laser charge up",
+   "energy charge up",
+   "sci-fi charge up",
+   "charging laser",
+   "power charge",
+   "charge up",
+   "energy shimmer",
+   "sci-fi shimmer",
+   "phaser",
+   "energy hum rise",
+   "cool shimmer",
+   "ice shimmer"
+  ]
+ },
+ "bossSolarYellow": {
+  "queries": [
+   "laser charge up",
+   "energy charge up",
+   "sci-fi charge up",
+   "charging laser",
+   "power charge",
+   "charge up",
+   "energy shimmer",
+   "sci-fi shimmer",
+   "phaser",
+   "energy hum rise",
+   "golden power up",
+   "warm surge"
+  ]
+ },
+ "bossSolarHeal": {
+  "queries": [
+   "power up",
+   "powerup",
+   "spacey power up",
+   "1up",
+   "level up sci-fi",
+   "magic power up",
+   "bonus sci-fi",
+   "pickup sci-fi",
+   "heal sci-fi",
+   "energy pickup",
+   "heal power up",
+   "bright heal"
+  ]
+ },
+ "bossReaperTpOut": {
+  "queries": [
+   "fweeng",
+   "teleport",
+   "sci-fi teleport",
+   "warp",
+   "phaser sweep",
+   "laser sweep",
+   "zap sweep",
+   "beam up",
+   "sci-fi sweep",
+   "sci-fi transition",
+   "dark teleport",
+   "void whoosh"
+  ]
+ },
+ "bossReaperTpIn": {
+  "queries": [
+   "zoom up",
+   "zoom whoosh",
+   "sci-fi zoom",
+   "rising whoosh",
+   "swoosh up",
+   "pitch up whoosh",
+   "warp zoom",
+   "sweep up",
+   "short riser",
+   "sci-fi fly by",
+   "dark arrival",
+   "cold whoosh"
+  ]
+ },
+ "bossReaperRaise": {
+  "queries": [
+   "servo",
+   "robot servo",
+   "robotic movement",
+   "servo motor",
+   "robotic swish",
+   "mech movement",
+   "hydraulic servo",
+   "robot arm",
+   "actuator",
+   "servo whine",
+   "blade servo",
+   "metal scrape servo"
+  ]
+ },
+ "bossReaperReap": {
+  "queries": [
+   "clank crash",
+   "metal crash hit",
+   "heavy metal impact",
+   "metal clank impact",
+   "metal smash",
+   "armor impact",
+   "heavy hit metal",
+   "metal collision",
+   "crash impact",
+   "car crash clank",
+   "blade impact",
+   "heavy slash hit"
+  ]
+ },
+ "bossReaperChaos": {
+  "queries": [
+   "zoom up",
+   "zoom whoosh",
+   "sci-fi zoom",
+   "rising whoosh",
+   "swoosh up",
+   "pitch up whoosh",
+   "warp zoom",
+   "sweep up",
+   "short riser",
+   "sci-fi fly by",
+   "dark pulse",
+   "dark zoom"
+  ]
+ },
+ "bossReaperBehind": {
+  "queries": [
+   "zoom up",
+   "zoom whoosh",
+   "sci-fi zoom",
+   "rising whoosh",
+   "swoosh up",
+   "pitch up whoosh",
+   "warp zoom",
+   "sweep up",
+   "short riser",
+   "sci-fi fly by",
+   "horror sting",
+   "dark whoosh sting"
+  ]
+ },
+ "bossReaperRealm": {
+  "queries": [
+   "neurobass",
+   "bass growl",
+   "dubstep growl",
+   "wobble bass",
+   "bass drone",
+   "sub bass",
+   "deep drone",
+   "growl synth",
+   "reese bass",
+   "braam",
+   "otherworldly boom",
+   "dark drone"
+  ]
+ },
+ "bossReaperRealmEnd": {
+  "queries": [
+   "rising activate",
+   "activate",
+   "power on",
+   "sci-fi activate",
+   "rising tone",
+   "startup",
+   "power up rising",
+   "energy rise",
+   "activation",
+   "sci-fi rise",
+   "portal close",
+   "reverse rise"
+  ]
+ },
+ "bossReaperStun": {
+  "queries": [
+   "flame burst",
+   "fire burst",
+   "combust",
+   "ignite",
+   "gas ignite",
+   "flame whoosh",
+   "burner ignite",
+   "fire puff",
+   "propane burst",
+   "flare burst",
+   "power drain",
+   "sputter fizzle"
+  ]
+ },
+ "bossOmegaLift": {
+  "queries": [
+   "servo",
+   "robot servo",
+   "robotic movement",
+   "servo motor",
+   "robotic swish",
+   "mech movement",
+   "hydraulic servo",
+   "robot arm",
+   "actuator",
+   "servo whine",
+   "colossal servo",
+   "hydraulic groan"
+  ]
+ },
+ "bossOmegaShock": {
+  "queries": [
+   "dubstep kick",
+   "sub kick",
+   "heavy kick",
+   "cinematic impact",
+   "boom impact",
+   "deep impact",
+   "sub drop",
+   "trailer hit",
+   "heavy boom",
+   "low impact",
+   "titanic boom",
+   "ground shake boom"
+  ]
+ },
+ "bossOmegaFootfall": {
+  "queries": [
+   "dubstep kick",
+   "sub kick",
+   "heavy kick",
+   "cinematic impact",
+   "boom impact",
+   "deep impact",
+   "sub drop",
+   "trailer hit",
+   "heavy boom",
+   "low impact",
+   "titan footstep",
+   "heavy footstep boom"
+  ]
+ },
+ "bossOmegaLaser": {
+  "queries": [
+   "laser charge up",
+   "laser charge",
+   "energy charge up",
+   "sci-fi charge up",
+   "beam charge",
+   "charging laser",
+   "plasma charge",
+   "railgun charge",
+   "power charge",
+   "charge up",
+   "heavy energy cannon",
+   "ion cannon charge"
+  ]
+ },
+ "bossOmegaReach": {
+  "queries": [
+   "missile blast",
+   "missile launch",
+   "rocket launch",
+   "rocket boost",
+   "jet blast",
+   "thruster burst",
+   "boost whoosh",
+   "afterburner",
+   "launch blast",
+   "rocket whoosh",
+   "arm extend boost",
+   "servo extend"
+  ]
+ },
+ "bossOmegaGrab": {
+  "queries": [
+   "missile blast",
+   "missile launch",
+   "rocket launch",
+   "rocket boost",
+   "jet blast",
+   "thruster burst",
+   "boost whoosh",
+   "afterburner",
+   "launch blast",
+   "rocket whoosh",
+   "steel fist",
+   "hydraulic clamp"
+  ]
+ },
+ "bossOmegaImmune": {
+  "queries": [
+   "thump",
+   "heavy thump",
+   "thud",
+   "low thud",
+   "body thump",
+   "impact thud",
+   "punchy thud",
+   "deep thump",
+   "wood thump",
+   "dull impact",
+   "shield deflect",
+   "ricochet"
+  ]
+ },
+ "bossOmegaPartBreak": {
+  "queries": [
+   "rock destroy",
+   "rock break",
+   "stone break",
+   "rubble",
+   "crumble",
+   "debris",
+   "concrete break",
+   "rocks smash",
+   "stone smash",
+   "destruction debris",
+   "armour blow apart",
+   "metal debris explosion"
+  ]
+ },
+ "bossOmegaNuke": {
+  "queries": [
+   "falling bomb",
+   "bomb falling",
+   "bomb whistle",
+   "falling whistle",
+   "incoming whistle",
+   "shell whistle",
+   "missile incoming",
+   "whistle down",
+   "incoming artillery",
+   "falling object whistle",
+   "missile whistle",
+   "nuke falling"
+  ]
+ },
+ "bossOmegaNukeHit": {
+  "queries": [
+   "explosion",
+   "big explosion",
+   "bomb explosion",
+   "blast",
+   "explosion boom",
+   "detonation",
+   "huge explosion",
+   "explosion debris",
+   "cinematic explosion",
+   "heavy explosion",
+   "nuclear explosion",
+   "mega explosion"
+  ]
+ },
+ "bossDeathBlow": {
+  "queries": [
+   "explosion",
+   "big explosion",
+   "bomb explosion",
+   "blast",
+   "explosion boom",
+   "detonation",
+   "huge explosion",
+   "explosion debris",
+   "cinematic explosion",
+   "heavy explosion",
+   "machine explosion",
+   "metal crunch explosion"
+  ]
+ },
+ "bossDeathCrackle": {
+  "queries": [
+   "small explosion",
+   "pipe bomb",
+   "small bomb",
+   "firecracker",
+   "pop explosion",
+   "small blast",
+   "grenade",
+   "short explosion",
+   "crack explosion",
+   "retro explosion",
+   "crackle pop",
+   "spark pop"
+  ]
+ },
+ "bossDeathBlast": {
+  "queries": [
+   "explosion",
+   "big explosion",
+   "bomb explosion",
+   "blast",
+   "explosion boom",
+   "detonation",
+   "huge explosion",
+   "explosion debris",
+   "cinematic explosion",
+   "heavy explosion",
+   "rolling explosion",
+   "explosion rumble"
+  ]
+ },
+ "_excludePattern": "\\d+\\s*bpm|\\bbpm\\b|\\[\\d+ ?bars?\\]",
+ "_excludeTitle": [
+  "girl",
+  "boy",
+  "man",
+  "woman",
+  "whistling",
+  "splash",
+  "footsteps",
+  "pasos"
+ ]
+}

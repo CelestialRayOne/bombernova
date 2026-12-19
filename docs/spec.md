@@ -887,6 +887,21 @@ levels, pricier than basic upgrades **(owner)**.
   Until a pick is installed for one, the move keeps the ordinary game sound it was voiced with, pitched to the boss.
   Each set's first row, 00 CURRENT, plays that sound as the game does (its pitch, and its loudness next to a pick) to
   compare the candidates with **(owner, 2026-12-19)**; ` plays it from the keyboard, and it is never installed.
+- The boss move candidates are found from that current sound, the way it was found to fit **(owner, 2026-12-19: the
+  first sets, searched by the real-world object, were "hot garbage"; "apply the same methodology to the samples")**:
+  the sounds that fit are designed game sounds, pitched to the boss, not recordings of the thing (the Hauler's charge
+  is a missile blast at x0.7, the stomp a dubstep kick). `scripts/match-sfx.mjs` gathers 100-250 CC0 recordings per
+  move: Freesound's similar sounds of the current sound's own recording, searches in sound-design words, then more like
+  the best found. `scripts/audio/match_sfx.py` scores each, at its best pitch (x0.44 to x1.41, a semitone apart) and
+  stretch, against the current sound as the game plays it (loudness shape, tone colour, rising pitch, steadiness, separate
+  hits, noisiness, bass; hiss, clipping, dull recordings and slices of music, voices or breaths lose out), and keeps
+  the 20 best (2 per uploader at most): cut to the current sound's length, the pitch baked in, levelled to its loudness
+  in the game (choice). A boss's moves never offer the same recording twice; they pick in turns, so moves that play the
+  same sound now (the Meteor Caller's three meteors) share the best ones (choice). Each set's spectrograms, row 00 on
+  top, are drawn to `dev/sfx-raw/_pool/<id>/sheet.png` to look over. The scripts keep the machine usable **(owner,
+  2026-12-19: "be more efficient with the resources (both CPU and RAM)")**: a recording is analysed at a pitch straight
+  from its samples, never resampled, the pitches searched coarse to fine, on 2 workers of one thread each at low
+  priority; the dev server does not watch the sound folders.
 - All audio is silent while the game's tab or window does not have focus **(owner)**.
 - A sound or track that fails to load is tried again (after 1.5 s and 5 s), then logged, and tried once more when it's
   wanted (choice, 2026-12-18: the owner's desktop app had lost many sounds: it reads the game's files from the build

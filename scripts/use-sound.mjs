@@ -86,7 +86,12 @@ for (const { file, m } of installed) {
   kept.push({ id, file, line: `| \`${id}\` | \`${file}\` | [${esc(m.title)}](${m.page}) | ${esc(m.author)} | CC0 |` });
 }
 kept.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id) || a.file.localeCompare(b.file, 'en', { numeric: true }));
-const md = `# Credits
+// The text around the table is the file's own (edited by hand since: OpenGameArt, the level music); only a missing or
+// table-less file starts from the text below.
+const TABLE_HEAD = '| Id | File | Source | Author | Licence |';
+const lines = old.split(/\r?\n/);
+const head = lines.indexOf(TABLE_HEAD);
+const fresh = `# Credits
 
 Sound effects and music in Bombernova are recordings from [Freesound](https://freesound.org), all released under
 **CC0 1.0 (public domain)**. Credit is given anyway. Sound effects are trimmed, faded, normalised and converted to mono
@@ -112,5 +117,12 @@ Only the table below is kept between runs.
 |---|---|---|---|---|
 ${kept.map((r) => r.line).join('\n')}
 `;
+let md = fresh;
+if (head >= 0) {
+  let end = head + 2;
+  while (end < lines.length && ROW.test(lines[end])) end++;
+  md = [...lines.slice(0, head + 2), ...kept.map((r) => r.line), ...lines.slice(end)].join('\n');
+  if (!md.endsWith('\n')) md += '\n';
+}
 fs.writeFileSync(CR, md);
 console.log(`${id}: chosen ${picks.join(', ')}; CREDITS.md and ${CH} updated`);
