@@ -2,9 +2,9 @@
 // open floor so each rule can be watched on its own.
 import { describe, expect, it } from 'vitest';
 import { damageBoss } from './boss';
-import { BRAINS, FLICKER, GEAR_HOOK, GEAR_STOMP, HAULER, INFERNO, LEVIATHAN, LOCO, locoRows, METEOR, PRISM, SLUDGE, WARP, WEAVER_RING, WEAVER_SUMMON } from './bossBrains';
+import { BRAINS, ENGAGE, FLICKER, FLICKER_NOVA, GEAR_HOOK, GEAR_STOMP, HAULER, INFERNO, LEVIATHAN, LOCO, locoRows, METEOR, PRISM, SLUDGE, WARP, WEAVER_RING, WEAVER_SUMMON } from './bossBrains';
 import { ASTEROID_KB_SCALE, asteroidKnockDist, asteroidKnockRadius } from './hazards';
-import { bodyCells, lineUp, SCREEN_TILES } from './bossKit';
+import { bodyCells, chargeEnd, half, lanes, lineUp, SCREEN_TILES } from './bossKit';
 import { breakBrick } from './bombs';
 import { defaultProgress, loadoutOf, SPECIAL_NUMBERS } from './progress';
 import { HOOK_LEVEL, makeRobot } from './robots';
@@ -30,6 +30,8 @@ function arena(level: number, x?: number, y = 8): { w: World; b: BossState } {
   w.player.y = y;
   w.viewX0 = 0;
   w.viewX1 = w.W;
+  // The bosses that wait for you (Brain.engage) are already engaged here; their waiting has its own test.
+  (b.mem ??= {}).engaged = 1;
   return { w, b };
 }
 
@@ -80,9 +82,8 @@ describe('the redesigned bosses (owner, 2026-12-18)', () => {
     expect(v('hauler')).toBeLessThanOrEqual(v('flicker'));
     expect(v('flicker')).toBeLessThan(v('inferno'));
     for (const k of ['hauler', 'weaver', 'flicker', 'meteor', 'locomotor', 'inferno'] as const) expect(v(k)).toBeGreaterThanOrEqual(2);
-    // Slow, but well above a crawl: about a third of a fresh cadet's speed.
-    expect(v('sludge')).toBeGreaterThanOrEqual(0.9);
-    expect(v('sludge')).toBeLessThan(1.2);
+    // Slow, but well above a crawl: half again its first redesign's 1 tile/s (owner, 2026-12-19).
+    expect(v('sludge')).toBe(1.5);
     // Measured: the Hauler covers its 2.1 tiles a second chasing you.
     const { w, b } = arena(20, 30, 8);
     b.awake = true;
@@ -437,6 +438,7 @@ describe('Flicker (level 40)', () => {
   it('every 15 s it calls its stuck bolts home and heals 0.5% of its HP for each one; a flame burns a stuck bolt away', () => {
     const { w, b } = arena(40, 30, 8);
     b.awake = true;
+    b.mem!.novaAt = 1e9;
     b.hp = Math.round(b.maxHp / 2);
     const put = (x: number, y: number) => w.projectiles.push({ id: w.nextId++, x, y, vx: 0, vy: 0, damage: 1, radius: 0.24, life: Infinity, style: 'hex', puddle: false, stuck: true });
     put(28, 3);
@@ -453,6 +455,52 @@ describe('Flicker (level 40)', () => {
     expect(b.hp - before).toBe(2 * Math.round(b.maxHp * FLICKER.heal));
     expect(FLICKER.heal).toBe(0.005);
     expect(w.projectiles.some((p) => p.back || p.stuck)).toBe(false);
+  });
+});
+
+describe('Flicker\'s nova (owner, 2026-12-19)', () => {
+  it('every 10 s it stops and channels for 2 s, then bursts into 16 bolts that are harmless for their first 2 cells', () => {
+    const { w, b } = arena(40, 30, 8);
+    b.awake = true;
+    const ev = run(w, FLICKER_NOVA.every + 0.1);
+    expect(fxs(ev, 'channel').length).toBe(1);
+    expect(b.action).toBe('channel');
+    // It stands and throws nothing while it channels.
+    const at = { x: b.x, y: b.y };
+    const during = run(w, FLICKER_NOVA.channel - 0.2);
+    expect(fxs(during, 'bolt').length).toBe(0);
+    expect(Math.hypot(b.x - at.x, b.y - at.y)).toBeLessThan(0.01);
+    // A cadet right beside it isn't hit by the burst.
+    // (2.6 from its middle: clear of its body, inside the 2 harmless cells past it)
+    w.player.x = b.x - 2.6;
+    w.player.y = b.y;
+    // (no aimed bolt at it meanwhile)
+    b.mem!.bolt = 1e9;
+    const ev2 = run(w, 0.5);
+    expect(fxs(ev2, 'flickerNova').length).toBe(1);
+    const ring = w.projectiles.filter((p) => p.quiet);
+    expect(ring.length).toBeGreaterThanOrEqual(FLICKER_NOVA.n - 2);
+    expect(ev2.filter((e) => e.e === 'playerHurt').length).toBe(0);
+    expect(FLICKER_NOVA.n).toBe(16);
+  });
+
+  it('its bolts stick and come home to heal it like the rest; a nova and a call due together queue, the nova first, then a second apart', () => {
+    const { w, b } = arena(40, 30, 8);
+    b.awake = true;
+    b.mem!.novaAt = w.time + 1;
+    b.mem!.callAt = w.time + 1;
+    b.mem!.bolt = 1e9;
+    let channelAt = -1;
+    let recallAt = -1;
+    run(w, 6, (ev) => {
+      if (fxs(ev, 'channel').length) channelAt = w.time;
+      if (fxs(ev, 'recall').length) recallAt = w.time;
+      return recallAt > 0;
+    });
+    expect(channelAt).toBeGreaterThan(0);
+    expect(recallAt).toBeGreaterThanOrEqual(channelAt + FLICKER_NOVA.channel + FLICKER_NOVA.gap - 0.05);
+    // The nova's bolts stuck in the arena's walls were called home.
+    expect(w.projectiles.some((p) => p.back)).toBe(true);
   });
 });
 
@@ -479,8 +527,9 @@ describe('Prism (level 50)', () => {
     run(w, 0.1);
     const c = b.cage!;
     expect(c).toBeTruthy();
-    expect([c.y0, c.y1]).toEqual([1, w.H - 2]);
-    expect(c.x1 - c.x0).toBe(w.H - 4);
+    // A square, with a row of floor between it and the top and bottom walls (owner, 2026-12-19).
+    expect([c.y0, c.y1]).toEqual([2, w.H - 3]);
+    expect(c.x1 - c.x0).toBe(c.y1 - c.y0);
     for (const [x, y] of [[c.x0, c.y0], [c.x1, c.y0], [c.x0, c.y1], [c.x1, c.y1]] as const) expect([Tile.Hard, Tile.Emitter]).toContain(w.tiles[y * w.W + x]);
     expect(w.player.x).toBeGreaterThan(c.x0);
     expect(w.player.x).toBeLessThan(c.x1);
@@ -541,8 +590,8 @@ describe('Leviathan (level 60)', () => {
     const lv60 = b0(60);
     expect(lv60.maxHp).toBeGreaterThan(b0(50).maxHp * 2.5);
     const { w, b } = arena(60);
-    b.x = 40.5;
-    b.y = 7.5;
+    b.x = 40;
+    b.y = 8;
     b.awake = true;
     w.player.x = 35;
     w.player.y = 8;
@@ -561,15 +610,31 @@ describe('Leviathan (level 60)', () => {
     expect(LEVIATHAN.cd).toBe(2);
   });
 
+  it('a 3x3 body (owner, 2026-12-19): nine cells, three lanes, lined up with you in any of its three rows', () => {
+    const { w, b } = arena(60);
+    expect(b.size).toBe(3);
+    b.x = 40;
+    b.y = 8;
+    expect(bodyCells(b).length).toBe(9);
+    expect(lanes(b, 3)).toEqual([7, 8, 9]);
+    for (const y of [7, 8, 9]) expect(lineUp(b, { ...w.player, x: 33, y }, 40)).toBe(3);
+    expect(lineUp(b, { ...w.player, x: 33, y: 10 }, 40)).toBe(null);
+    expect(lineUp(b, { ...w.player, x: 33, y: 6 }, 40)).toBe(null);
+    // Spawned on a cell's middle, its body square on the cells.
+    const fresh = b0(60);
+    expect(fresh.x % 1).toBe(0);
+    expect(fresh.y % 1).toBe(0);
+  });
+
   it('it scoops you up and carries you; pinned against a wall in your lane you take twice a charge\'s damage', () => {
     const { w, b } = arena(60);
-    // Boss on rows 7-8 at the right; you on row 8, a few tiles left; steel on row 8 further left (your lane only).
-    b.x = 40.5;
-    b.y = 7.5;
+    // Boss on rows 7-9 at the right; you on row 9, a few tiles left; steel on row 9 further left (your lane only).
+    b.x = 40;
+    b.y = 8;
     b.awake = true;
     w.player.x = 35;
-    w.player.y = 8;
-    w.tiles[8 * w.W + 28] = Tile.Hard;
+    w.player.y = 9;
+    w.tiles[9 * w.W + 28] = Tile.Hard;
     w.player.hp = w.player.maxHp = 10000;
     let carried = false;
     let hurt = 0;
@@ -577,7 +642,7 @@ describe('Leviathan (level 60)', () => {
       step(w, NO_INPUT);
       for (const e of w.events) if (e.e === 'playerHurt') hurt += e.dmg;
       w.events.length = 0;
-      if (b.action === 'dash' && Math.abs(w.player.x - (b.x - 1.42)) < 0.05) carried = true;
+      if (b.action === 'dash' && Math.abs(w.player.x - (b.x - 1.92)) < 0.05) carried = true;
     }
     expect(carried).toBe(true);
     expect(b.action).toBe('stun');
@@ -587,35 +652,37 @@ describe('Leviathan (level 60)', () => {
     expect(w.player.x).toBeCloseTo(28.5 + 0.4, 2);
   });
 
-  it('it charges through every wall; a wall only in its other lane doesn\'t stop it, and you, not pinned, take nothing', () => {
+  it('it charges through every wall; walls on its way don\'t stop it, and you, not pinned, take nothing', () => {
     const { w, b } = arena(60);
-    b.x = 40.5;
-    b.y = 7.5;
+    b.x = 40;
+    b.y = 8;
     b.awake = true;
     w.player.x = 35;
     w.player.y = 8;
-    // Steel on row 7 (its other lane), none on row 8.
-    w.tiles[7 * w.W + 28] = Tile.Hard;
+    // Steel on row 7 (another lane) halfway, none on row 8.
+    w.tiles[7 * w.W + 31] = Tile.Hard;
     w.player.hp = w.player.maxHp = 10000;
     let hurt = 0;
-    let stun = false;
+    let dashed = false;
     let minX = b.x;
     for (let t = 0; t < 6; t += STEP) {
       step(w, NO_INPUT);
       for (const e of w.events) if (e.e === 'playerHurt') hurt += e.dmg;
       w.events.length = 0;
-      stun ||= b.action === 'stun';
+      dashed ||= b.action === 'dash';
       minX = Math.min(minX, b.x);
+      if (dashed && b.action !== 'dash') break;
     }
-    expect(stun).toBe(false);
+    // Its first charge ran on past the steel, to open floor, and stopped there without a stun.
+    expect(b.action).not.toBe('stun');
     expect(hurt).toBe(0);
-    expect(minX).toBeLessThan(28);
+    expect(minX).toBeLessThan(29);
   });
 
-  it('with nobody caught it runs its lane to the end over steel and bricks, and isn\'t stunned', () => {
+  it('with nobody caught it runs its lane to the end over steel and bricks; open floor there, no stun', () => {
     const { w, b } = arena(60);
-    b.x = 40.5;
-    b.y = 7.5;
+    b.x = 40;
+    b.y = 8;
     b.awake = true;
     w.player.x = 20;
     w.player.y = 3;
@@ -629,7 +696,7 @@ describe('Leviathan (level 60)', () => {
     b.dashDir = 3;
     b.dashSpeed = LEVIATHAN.speed;
     b.timer = 0;
-    b.mem.perp = 7.5;
+    b.mem.perp = 8;
     b.mem.walls = 0;
     b.mem.far = 99;
     let stun = false;
@@ -640,10 +707,79 @@ describe('Leviathan (level 60)', () => {
     expect(b.x).toBeLessThan(33);
   });
 
+  it('a wall where its charge ends stuns it, always (owner, 2026-12-19): in front of it, or under it', () => {
+    for (const where of ['front', 'under', 'edge'] as const) {
+      const { w, b } = arena(60);
+      b.x = 40;
+      b.y = 8;
+      b.awake = true;
+      w.player.x = 20;
+      w.player.y = 3;
+      (b.mem ??= {}).dash = 1e9;
+      b.action = 'dashAim';
+      b.dashSpeed = LEVIATHAN.speed;
+      b.timer = 0;
+      b.mem.walls = 0;
+      b.mem.far = 99;
+      if (where === 'edge') {
+        // Down its column to the level's bottom wall.
+        b.dashDir = 2;
+        b.mem.perp = 40;
+      } else {
+        b.dashDir = 3;
+        b.mem.perp = 8;
+        const end = chargeEnd(w, b, 3, false, 99).to;
+        // A brick just past its nose there, or one under its body there.
+        const x = where === 'front' ? Math.round(end - 1.5) - 1 : Math.round(end);
+        w.tiles[9 * w.W + x] = Tile.Soft;
+      }
+      let stun = false;
+      run(w, 4, () => {
+        stun ||= b.action === 'stun';
+        return stun;
+      });
+      expect(stun, where).toBe(true);
+    }
+  });
+
   it('it charges 75% faster than its first redesign (5.5 tiles/s)', () => {
     expect(LEVIATHAN.speed).toBeCloseTo(5.5 * 1.75, 6);
     expect(LEVIATHAN.speedRage).toBeGreaterThan(LEVIATHAN.speed);
     expect(LEVIATHAN.cdRage).toBeLessThan(LEVIATHAN.cd);
+  });
+});
+
+describe('waiting bosses (owner, 2026-12-19)', () => {
+  for (const [kind, level] of [['leviathan', 60], ['locomotor', 80], ['sludge', 90], ['hydra', 110]] as const) {
+    it(`the ${kind} waits until you come 30% nearer than the screen's edge, or hurt it`, () => {
+      const { w, b } = arena(level);
+      delete b.mem!.engaged;
+      b.awake = true;
+      const x0 = b.x;
+      const y0 = b.y;
+      // Just outside: nothing.
+      w.player.x = b.x - half(b) - ENGAGE - 1;
+      w.player.y = Math.round(b.y);
+      const ev = run(w, 3);
+      expect(b.x).toBe(x0);
+      expect(b.y).toBe(y0);
+      expect(w.telegraphs.length).toBe(0);
+      expect(ev.filter((e) => e.e === 'playerHurt').length).toBe(0);
+      // Hurt from afar: it starts.
+      damageBoss(w, 1);
+      expect(b.mem!.engaged).toBe(1);
+    });
+  }
+
+  it('coming within reach wakes it too', () => {
+    const { w, b } = arena(60);
+    delete b.mem!.engaged;
+    b.awake = true;
+    w.player.x = b.x - half(b) - ENGAGE + 0.5;
+    w.player.y = Math.round(b.y);
+    run(w, 0.1);
+    expect(b.mem!.engaged).toBe(1);
+    expect(ENGAGE).toBeCloseTo(0.7 * SCREEN_TILES / 2, 6);
   });
 });
 
@@ -752,8 +888,9 @@ describe('Sludge Titan (level 90)', () => {
     b.awake = true;
     const x0 = b.x;
     run(w, 4);
-    expect(x0 - b.x).toBeGreaterThan(3);
-    expect(x0 - b.x).toBeLessThan(4.6);
+    // 1.5 tiles/s (owner, 2026-12-19).
+    expect(x0 - b.x).toBeGreaterThan(4.8);
+    expect(x0 - b.x).toBeLessThan(6.6);
     const toxic = w.hazards.toxic!;
     const trail = [...toxic].filter((v) => v === 1).length;
     expect(trail).toBeGreaterThanOrEqual(4);
@@ -762,7 +899,7 @@ describe('Sludge Titan (level 90)', () => {
     expect(toxic.length ? w.hazards.toxic![8 * w.W + Math.round(x0 + 0.5)] : 0).toBe(1);
   });
 
-  it('every 5 s (3 enraged) a slow homing goo: it hurts, slows you 80% for 3 s, and a wall stops it', () => {
+  it('every 5 s (3 enraged) a slow homing goo: it hurts, slows you 60% for 3 s (owner, 2026-12-19), and a wall stops it', () => {
     const { w, b } = arena(90, 30, 3);
     b.awake = true;
     w.player.hp = w.player.maxHp = 1e6;
@@ -777,6 +914,7 @@ describe('Sludge Titan (level 90)', () => {
     expect(flung).toBeGreaterThanOrEqual(2);
     expect(fxs(ev, 'gooHit').length).toBeGreaterThan(0);
     expect(slowed).toBe(SLUDGE.slow);
+    expect(SLUDGE.slow).toBe(0.6);
     // A dps check (owner): the goo hurts, harder than a plain bolt.
     expect(hurt).toBeGreaterThanOrEqual(Math.round(b.power * SLUDGE.dmg));
     // It homes: fired straight at you, it still reaches you after you've moved a few cells.
@@ -802,28 +940,47 @@ describe('Sludge Titan (level 90)', () => {
     expect(w.player.slowT).toBeUndefined();
     const x1 = w.player.x;
     for (let i = 0; i < 60; i++) step(w, { ...NO_INPUT, dir: 3 });
-    expect(slowGo).toBeLessThan((x1 - w.player.x) * 0.25);
+    // 60% slower (owner, 2026-12-19).
+    expect(slowGo).toBeLessThan((x1 - w.player.x) * 0.45);
+    expect(slowGo).toBeGreaterThan((x1 - w.player.x) * 0.3);
   });
 });
 
 describe('Inferno Core (level 100)', () => {
-  it('every 5 s ten bombs round you (never on you), two of them remote; no other attacks', () => {
+  it('every 5 s eight bombs thrown round you (never on you), two of them remote, each landing on its marker; no other attacks', () => {
     const { w, b } = arena(100, 33, 8);
     b.awake = true;
     w.player.safeT = 1e9;
+    (b.mem ??= {}).kick = 1e9;
     let volleys = 0;
     run(w, 7, (ev) => {
       if (fxs(ev, 'bombs').length) {
         volleys++;
-        const mine = w.bombs.filter((m) => m.owner === 'boss' && m.age === 0 && !m.slideDir);
+        // Nothing yet but the markers, one a bomb (owner, 2026-12-19: thrown, not appearing at once).
+        const lobs = w.telegraphs.filter((t) => t.style === 'lob' && t.total - t.t < 0.05);
+        expect(lobs.length).toBe(INFERNO.n);
+        expect(INFERNO.n).toBe(8);
+        expect(lobs.filter((t) => t.lob!.arm !== undefined).length).toBe(INFERNO.remotes);
+        expect(lobs.some((t) => t.cells[0]!.x === 33 && t.cells[0]!.y === 8)).toBe(false);
+        const before = new Set(w.bombs.map((m) => m.id));
+        expect(w.bombs.filter((m) => m.owner === 'boss' && m.age < 0.1).length).toBe(0);
+        const spots = lobs.map((t) => t.cells[0]!);
+        // Each lands where its marker was, when it runs out.
+        run(w, INFERNO.fly + INFERNO.n * INFERNO.stagger + 0.05);
+        const mine = w.bombs.filter((m) => m.owner === 'boss' && !before.has(m.id));
         expect(mine.length).toBe(INFERNO.n);
+        for (const m of mine) expect(spots.some((c) => c.x === m.x && c.y === m.y)).toBe(true);
         expect(mine.filter((m) => m.bossRemote !== undefined).length).toBe(INFERNO.remotes);
-        expect(mine.some((m) => m.x === 33 && m.y === 8)).toBe(false);
+        // A second longer (owner, 2026-12-19).
+        expect(mine.find((m) => m.bossRemote === undefined)!.maxFuse).toBe(3);
+        expect(mine.find((m) => m.bossRemote !== undefined)!.maxFuse).toBe(6);
       }
       for (const e of ev) expect(e.e).not.toBe('bossShot');
       for (const t of w.telegraphs) expect(t.style).not.toBe('beam');
     });
     expect(volleys).toBe(2);
+    expect(INFERNO.arm).toBeCloseTo(1.8, 6);
+    expect(INFERNO.kickFuse).toBeCloseTo(3.4, 6);
   });
 
   it('a remote bomb goes off the moment you step into its line (once armed), else after 5 s', () => {

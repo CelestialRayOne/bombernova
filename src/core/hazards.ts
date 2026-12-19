@@ -130,8 +130,7 @@ function updateBeams(w: World, dt: number): void {
   const cells = w.hazards.beamCells;
   for (const p of w.players) p.beamTick = Math.max(0, p.beamTick - dt);
   if (!cells) return;
-  // A bomb in a beam goes off at once (owner).
-  for (const b of w.bombs) if (b.fuse > 0 && !b.slideDir && cells[Math.round(b.y) * w.W + Math.round(b.x)] && onBeamLine(w, Math.round(b.x), Math.round(b.y))) b.fuse = 0;
+  // A bomb in a beam no longer goes off (owner, 2026-12-19: laid or kicked into one, it keeps its own fuse).
   for (const p of w.players) {
     if (p.dead) continue;
     const cx = Math.round(p.x);

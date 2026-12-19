@@ -1,6 +1,7 @@
 // Bosses: hovering 2x2 machines. The first ten (levels 10 to 100) are each their own fight (bossBrains.ts, owner
 // 2026-12-18); the rest are built from a shared attack toolkit here. Every boss enrages at 50%.
-import { type Brain, BRAINS, FLICKER, flickerCatch, type HurtSource } from './bossBrains';
+import { breakBrick } from './bombs';
+import { type Brain, BRAINS, ENGAGE, FLICKER, flickerCatch, type HurtSource, landLob } from './bossBrains';
 import { BRAINS2 } from './bossBrains2';
 import { floorNear, half, shoot, telegraph } from './bossKit';
 import { damagePlayer, killPlayer, knockPlayer, nearestPlayer, spawnPickup } from './combat';
@@ -9,7 +10,7 @@ import { isSoft, isWall, lineOfSight, nearestCell } from './physics';
 import { bossGold, SPECIAL_NUMBERS } from './progress';
 import { inView, makeRobot } from './robots';
 import { DX, DY, type BossKind, type Dir, type RobotKind, Tile } from './types';
-import type { BossPart, BossState, Telegraph, World } from './world';
+import type { BossPart, BossState, FlameCell, Telegraph, World } from './world';
 
 /** A boss's own brain, if it has one (every boss up to level 150 now: owner, 2026-12-18). */
 export function brainOf(k: BossKind): Brain | undefined {
@@ -17,7 +18,8 @@ export function brainOf(k: BossKind): Brain | undefined {
 }
 
 /** Cells to a side (owner, 2026-12-18: the Nano Hive is 4x4, and Omega Prime "needs to be way bigger"). */
-const SIZES: Partial<Record<BossKind, number>> = { hive: 4, omega: 4 };
+/** Bodies bigger than 2x2: the Leviathan 3x3 (owner, 2026-12-19), the Hive and Omega 4x4. */
+const SIZES: Partial<Record<BossKind, number>> = { leviathan: 3, hive: 4, omega: 4 };
 
 type Attack =
   | { a: 'stomp'; w: number; cd: number }
@@ -123,10 +125,12 @@ export function createBoss(w: World, kind: BossKind, x: number, y: number, arena
   const hp = Math.round(BOSS_BASE_HP * (1 + (w.info.level - 1) * 0.05) * def.hp * (1 + 0.03 * idx));
   const size = SIZES[kind] ?? 2;
   const h = size / 2;
+  const mid = size % 2 ? 0 : 0.5;
   return {
     ...(size !== 2 ? { size } : {}),
-    kind, name: bossName(kind), x: x + 0.5, y: y + 0.5, hp, maxHp: hp, phase: 1, action: 'idle', timer: 0, cds: {},
-    think: 1.5, vx: 0, vy: 0, gx: x + 0.5, gy: y + 0.5, flash: 0, invulnerable: false, visible: true, contactCd: 0,
+    // An odd-sized body's middle is a cell's middle; an even one's a cell corner.
+    kind, name: bossName(kind), x: x + mid, y: y + mid, hp, maxHp: hp, phase: 1, action: 'idle', timer: 0, cds: {},
+    think: 1.5, vx: 0, vy: 0, gx: x + mid, gy: y + mid, flash: 0, invulnerable: false, visible: true, contactCd: 0,
     awake: false, dead: false, anim: 0, dashDir: null, dashSpeed: 0, dashHit: false, hits: new Set(), enraged: false,
     minX: arenaX + 0.5, maxX: w.W - 1.5 - h, power: Math.round(14 * w.info.dmgScale), step: 0,
   };
@@ -174,6 +178,9 @@ export function flameBoss(w: World, cells: readonly { x: number; y: number }[], 
   if (!b.visible) return false;
   // Guarded as it was when the flames came: the blast that breaks its last pillar hasn't reached the body yet.
   const guarded = !!b.parts?.some((pt) => pt.guard && !pt.dead);
+  // The Nano Hive's pillars stand in the flame's way (owner, 2026-12-19): an arm of flame that reaches a standing
+  // pillar stops there, so the hive behind it takes nothing.
+  cells = shadowed(b, cells);
   b.parts?.forEach((pt, k) => {
     if (pt.dead || seen?.has(-10 - k) || !on((x, y) => inPart(pt, x, y))) return;
     seen?.add(-10 - k);
@@ -190,7 +197,29 @@ export function flameBoss(w: World, cells: readonly { x: number; y: number }[], 
   return any;
 }
 
+/** The flame cells left once each arm stops at the first standing pillar it reaches (that pillar's cells kept). */
+function shadowed(b: BossState, cells: readonly { x: number; y: number }[]): readonly { x: number; y: number }[] {
+  const pillars = b.parts?.filter((pt) => pt.kind === 'pillar' && !pt.dead) ?? [];
+  if (!pillars.length) return cells;
+  const stop = new Map<number, number>();
+  for (const c of cells as readonly Partial<FlameCell>[]) {
+    if (c.dir === undefined || c.dir < 0 || c.dist === undefined) continue;
+    if (pillars.some((pt) => inPart(pt, c.x!, c.y!))) stop.set(c.dir, Math.min(stop.get(c.dir) ?? Infinity, c.dist));
+  }
+  if (!stop.size) return cells;
+  return (cells as readonly Partial<FlameCell>[]).filter((c) => c.dir === undefined || c.dir < 0 || c.dist === undefined || c.dist <= (stop.get(c.dir) ?? Infinity)) as { x: number; y: number }[];
+}
+
+/** A boss that waits (Brain.engage) starts its fight. */
+function engageBoss(w: World, b: BossState): void {
+  const m = (b.mem ??= {});
+  if (m.engaged) return;
+  m.engaged = 1;
+  w.events.push({ e: 'bossFx', what: 'engage', x: b.x, y: b.y });
+}
+
 function hurtPart(w: World, b: BossState, pt: BossPart, dmg: number): void {
+  engageBoss(w, b);
   const d = Math.max(1, Math.round(dmg));
   pt.hp -= d;
   pt.flash = 0.15;
@@ -205,6 +234,7 @@ function hurtPart(w: World, b: BossState, pt: BossPart, dmg: number): void {
 /** One of the Hydra's bots hurt: the bar is all three together; the last one down is the boss's death. */
 function hurtBot(w: World, b: BossState, q: BossState, dmg: number): void {
   if (q.invulnerable) return;
+  engageBoss(w, b);
   const d = Math.max(1, Math.round(dmg));
   q.hp -= d;
   q.flash = 0.15;
@@ -233,6 +263,7 @@ export function damageBoss(w: World, dmg: number, source: HurtSource = 'blast'):
   const brain = brainOf(b.kind);
   const real = brain?.hurt ? brain.hurt(w, b, dmg, source) : dmg;
   if (real <= 0) return;
+  engageBoss(w, b);
   const d = Math.max(1, Math.round(real));
   b.hp -= d;
   b.flash = 0.15;
@@ -531,6 +562,16 @@ export function updateBoss(w: World, dt: number): void {
   for (const k of Object.keys(b.cds)) b.cds[k] = (b.cds[k] ?? 0) - dt;
   b.contactCd -= dt;
   const brain = brainOf(b.kind);
+  if (brain?.engage && !b.mem?.engaged) {
+    // Waiting (owner, 2026-12-19): until a cadet comes near or hurts it.
+    if (w.players.some((q) => !q.dead && !q.won && Math.abs(q.x - b.x) - half(b) <= ENGAGE)) engageBoss(w, b);
+    else {
+      b.vx = 0;
+      b.vy = 0;
+      if (brain.touch?.(b, w) ?? true) touch(w, b);
+      return;
+    }
+  }
   if (brain) {
     for (const pt of b.parts ?? []) pt.flash = Math.max(0, pt.flash - dt);
     brain.update(w, b, p, dt);
@@ -543,9 +584,9 @@ export function updateBoss(w: World, dt: number): void {
       for (const q of b.bodies) {
         q.flash = Math.max(0, q.flash - dt);
         q.contactCd -= dt;
-        if (!q.dead && (brain.touch?.(q) ?? true)) touch(w, q);
+        if (!q.dead && (brain.touch?.(q, w) ?? true)) touch(w, q);
       }
-    } else if (brain.touch?.(b) ?? true) touch(w, b);
+    } else if (brain.touch?.(b, w) ?? true) touch(w, b);
     return;
   }
 
@@ -800,6 +841,7 @@ export function updateAttacks(w: World, dt: number): void {
     }
     const cx = Math.round(pr.x);
     const cy = Math.round(pr.y);
+    if (pr.quiet && Math.hypot(pr.x - pr.quiet.x, pr.y - pr.quiet.y) < pr.quiet.r) continue;
     if (!pr.through && (isWall(w, cx, cy) || isSoft(w, cx, cy)) && !(pr.style === 'hex' && boltPasses(w, boss, cx, cy, x0, y0))) {
       if (pr.style === 'hex') {
         // The Flicker's bolts stick where they hit (owner), just out of the wall.
@@ -843,6 +885,12 @@ export function updateAttacks(w: World, dt: number): void {
       const cx = t.cells.reduce((a, c) => a + c.x, 0) / t.cells.length;
       const cy = t.cells.reduce((a, c) => a + c.y, 0) / t.cells.length;
       w.events.push({ e: 'impact', x: cx, y: cy, style: t.style });
+      if (t.lob) landLob(w, t);
+      if (t.style === 'nuke') {
+        // Omega Prime's missile: the bricks in its reach blown away, and its cloud.
+        for (const c of t.cells) if (isSoft(w, c.x, c.y)) breakBrick(w, c.x, c.y);
+        w.events.push({ e: 'bossFx', what: 'nukeHit', x: cx, y: cy });
+      }
       if (t.style === 'crate') {
         for (const c of t.cells) {
           const occupied = w.players.some((p) => Math.round(p.x) === c.x && Math.round(p.y) === c.y) ||

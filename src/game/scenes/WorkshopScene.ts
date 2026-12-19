@@ -2,6 +2,7 @@
 // Part of the campaign (owner, 2026-12-15): opened from the Campaign menu, the level map, a result card or the pause
 // menu; BACK returns there. LB/RB (or Q/E) switch tabs.
 import Phaser from 'phaser';
+import { isHardcore } from '../../core/hardcore';
 import { BOSSES } from '../../core/levels';
 import {
   BASIC, basicCost, buyBasic, buyCategory, CATEGORY_MAX, CATEGORY_NAMES, categoryCost, equip, loadoutOf, PER_LEVEL, SPECIALS,
@@ -117,7 +118,9 @@ Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } })
       },
     });
     const titleY = compact ? 30 : 38;
-    text(this, width / 2, titleY, 'GEAR SHOP', compact ? 32 : 40, CSS.gold, { title: true }).setOrigin(0.5);
+    const shopTitle = text(this, width / 2, titleY, 'GEAR SHOP', compact ? 32 : 40, CSS.gold, { title: true }).setOrigin(0.5);
+    // The hardcore campaign's own shop says so: its scraps and upgrades are kept apart (owner, 2026-12-19).
+    if (isHardcore(p)) text(this, width / 2 - shopTitle.width / 2 - 14, titleY, 'HARDCORE', compact ? 14 : 17, CSS.red, { title: true }).setOrigin(1, 0.5);
     const lv = Math.min(LEVEL_COUNT, this.next);
     // Owner: BACK and PLAY sit right by the upgrades, not up in the corners. Desktop: a row under the cards.
     // Phone (no room below): the row right above the cards, beside the tabs.

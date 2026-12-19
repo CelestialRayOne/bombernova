@@ -1232,7 +1232,7 @@ describe('this round (owner)', () => {
     damageRobot(w, r, 10);
     expect(r.hp).toBe(80);
   });
-  it('a laser beam sets a bomb off at once; a toxic pool does not', () => {
+  it('a laser beam no longer sets a bomb off (owner, 2026-12-19); it keeps its own fuse', () => {
     let l = 31;
     while (levelType(l) !== 'laser') l++;
     const w = createLevel(l, loadoutOf(defaultProgress()));
@@ -1242,9 +1242,8 @@ describe('this round (owner)', () => {
     const by = horiz ? beam.y0 : Math.min(beam.y0, beam.y1) + 1;
     w.bombs.push({ id: 700, x: bx, y: by, fuse: 99, maxFuse: 99, kind: 'normal', golden: false, range: 2, damage: 1, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
     w.player.hp = w.player.maxHp = 1e9;
-    step(w, NO_INPUT);
-    step(w, NO_INPUT);
-    expect(w.bombs.find((b) => b.id === 700)).toBeUndefined();
+    for (let i = 0; i < 30; i++) step(w, NO_INPUT);
+    expect(w.bombs.find((b) => b.id === 700)?.fuse).toBeGreaterThan(98);
   });
 });
 
@@ -1977,13 +1976,20 @@ describe('round: Echo Bombs, kick damage, golden and shield numbers, the cheat (
     expect(echo.cells.some((c) => c.y === 5 && c.x === 6)).toBe(true);
   });
 
-  it('kick: always 6 tiles/s (owner, 2026-12-18: 2 slower than 8); a bomb you kicked deals 50% damage with no upgrade, 100% at the top level', () => {
+  it('kick: always 6 tiles/s (owner, 2026-12-18: 2 slower than 8); a kicked bomb still sliding deals 50% damage with no upgrade, 100% at the top level; one come to rest deals all of it', () => {
     expect(SPECIAL_NUMBERS.kickSpeed).toBe(6);
     for (const lv of [0, 3, 5]) {
       const w = open(null, 'kick', lv);
       const r = sturdy(w, 8, 5);
-      explode(w, { ...bomb(1, 7, 5, 100), kickedByPlayer: true });
+      explode(w, { ...bomb(1, 7, 5, 100), kickedByPlayer: true, slideDir: 1, slideSpeed: 6 });
       expect(r.hp).toBe(5000 - [50, 80, 100][[0, 3, 5].indexOf(lv)]!);
+    }
+    {
+      // Stopped after the kick (owner, 2026-12-19): full damage.
+      const w = open(null, 'kick', 0);
+      const r = sturdy(w, 8, 5);
+      explode(w, { ...bomb(1, 7, 5, 100), kickedByPlayer: true, slideDir: null });
+      expect(r.hp).toBe(5000 - 100);
     }
     // The kick itself.
     const w = open(null, 'kick', 5);
@@ -2629,7 +2635,7 @@ describe('owner round, 2026-12-17: Wall Passer always on, slime and bosses', () 
         // A cadet far to its left; every move of its own put off.
         w.player.x = x0 - 12;
         w.player.y = b.y;
-        b.mem = { walls: 1e9, dash: 1e9, summon: 1e9, lasers: 1e9, hook: 1e9, charge: 1e9, wake: 0 };
+        b.mem = { walls: 1e9, dash: 1e9, summon: 1e9, lasers: 1e9, hook: 1e9, charge: 1e9, wake: 0, engaged: 1, opened: 0 };
         step(w, NO_INPUT);
       }
       return Math.abs(b.x - x0);

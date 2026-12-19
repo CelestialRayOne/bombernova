@@ -24,6 +24,11 @@ export interface AudioService {
   /** Plays a sound; the handle can cut it short (e.g. a rev that ends when the dash starts). */
   play(id: SfxId, opts?: PlayOptions): { stop(): void } | null;
   loop(id: SfxId, vol?: number): LoopHandle;
+  /**
+   * Whether a sound has its files in the game. A new id waits for the owner's pick (each boss move's own sound plays
+   * the recycled one it had until then: src/game/bossSfx.ts).
+   */
+  has(id: SfxId): boolean;
   music(id: MusicId | null): void;
   /** Pause everything (hidden window); resume restores. */
   suspend(on: boolean): void;
@@ -211,6 +216,7 @@ export function webAudio(): AudioService {
   }
 
   const api: AudioService = {
+    has: (id) => SFX_URLS.has(id),
     unlock() {
       if (!ctx) {
         try {
@@ -392,6 +398,7 @@ export function nullAudio(): AudioService {
     setVolumes() {},
     play: () => null,
     loop: () => ({ setVolume() {}, stop() {} }),
+    has: (id) => SFX_URLS.has(id),
     music() {},
     state: () => ({ music: null, rate: 0 }),
     suspend() {},

@@ -6,6 +6,7 @@
 // in with its lit bomb and the menu slides in on the left. Typing the testing cheat here (src/game/cheat.ts) opens
 // every level and maxes everything, or puts the save back.
 import Phaser from 'phaser';
+import { isHardcore } from '../../core/hardcore';
 import { applyBracket, goldBy } from '../../core/brackets';
 import { toggleCheat } from '../../core/progress';
 import { registerTitleArt, registerTitleBackdrop } from '../art/textures';
@@ -123,7 +124,7 @@ export class TitleScene extends Phaser.Scene {
 
     // Progress strip.
     const owned = p.owned.length;
-    const stats = `${formatGold(p.gold)} scraps   ·   ${p.cleared.length}/150 levels   ·   ${owned}/12 specials${p.cheat ? '   ·   CHEAT ON' : ''}${p.bracket ? `   ·   BRACKET ${p.cleared.length}` : ''}`;
+    const stats = `${isHardcore(p) ? 'HARDCORE   ·   ' : ''}${formatGold(p.gold)} scraps   ·   ${p.cleared.length}/150 levels   ·   ${owned}/12 specials${p.cheat ? '   ·   CHEAT ON' : ''}${p.bracket ? `   ·   BRACKET ${p.cleared.length}` : ''}`;
     text(this, 20, height - 34, stats, 18, CSS.gold).setDepth(20);
     const note = TitleScene.notice;
     if (note && note.until > this.game.loop.time) {

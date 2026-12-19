@@ -1,6 +1,7 @@
 // The level: runs the simulation at a fixed step, draws it, plays sounds, and settles results.
 import Phaser from 'phaser';
-import { BASIC, completionGold, deathPenalty, defaultKeys2, frontier, grantSpecial, loadoutOf, pickHiddenUpgrade, pickRareUpgrade } from '../../core/progress';
+import { BASIC, defaultKeys2, grantSpecial, loadoutOf, pickHiddenUpgrade, pickRareUpgrade, settleLevel } from '../../core/progress';
+import { bank, type Fall, levelGoldScale, scrapMult } from '../../core/hardcore';
 
 /** Chance a level's portal is cursed (owner: 10%, rolled at every level start). */
 const CURSE_CHANCE = 0.1;
@@ -24,6 +25,7 @@ import { lookOf, wornSuit } from '../../core/skins';
 import { TEAM_CSS } from './BattleSetupScene';
 import { padsPressing } from '../pad';
 import { dayOf } from '../format';
+import { BOSS_DEATH_SFX, bossMoveSound, ownOr } from '../bossSfx';
 import { ctx } from '../services';
 import { BASIC_NAMES } from '../strings';
 import { SplitCam } from '../view/splitCam';
@@ -73,12 +75,18 @@ export interface LevelResult {
   kills: number;
   time: number;
   firstClear: boolean;
+  /** A hardcore death: the run is over, its scraps deposited for Cosmetics (core/hardcore.ts). */
+  fall?: Fall | null;
 }
 
 /** Special-level hazard sounds peak at 70% of their old loudness (owner). */
 const HAZARD_MAX = 0.7;
-/** Playback rate of the asteroid whistle for 1x1, 2x2 and 3x3 rocks: lower for the bigger ones (owner, 2026-12-18). */
-const ASTEROID_PITCH = [1, 0.84, 0.7] as const;
+/**
+ * Playback rate of the asteroid whistle for 1x1, 2x2 and 3x3 rocks: lower for the bigger ones (owner, 2026-12-18),
+ * and quick enough that the 2.5 s whistle is over by the time the rock lands, 1.7 s after its warning (owner,
+ * 2026-12-19). Choice: the big ones a little lower still, each ending just before its rock lands.
+ */
+const ASTEROID_PITCH = [1.62, 1.54, 1.48] as const;
 /** Each level type's track (owner, 2026-12-16: one per special type; Space Station levels keep musicLevel). */
 const LEVEL_MUSIC: Readonly<Record<LevelType, MusicId>> = {
   regular: 'musicLevel', ice: 'musicIce', conveyor: 'musicConveyor', teleport: 'musicTeleport', quantum: 'musicQuantum',
@@ -92,7 +100,10 @@ function falloff(d: number, range = 8): number {
   return k * k;
 }
 
-/** Each boss move's sound: the clip, its volume and its pitch (playback rate). */
+/**
+ * Each boss move's recycled sound: the clip, its volume and its pitch (playback rate). It plays until the owner installs
+ * the move's own sound (bossSfx.ts), which then plays at this volume.
+ */
 const BOSS_FX_SFX: Partial<Record<BossFx, [SfxId, number, number]>> = {
   hookAim: ['chargerRev', 0.8, 0.7],
   hookThrow: ['chargerDash', 0.9, 0.75],
@@ -115,6 +126,13 @@ const BOSS_FX_SFX: Partial<Record<BossFx, [SfxId, number, number]>> = {
   cageWarn: ['laserCharge', 1, 0.6],
   cage: ['laserFire', 1, 0.6],
   cageEnd: ['laserCharge', 0.7, 0.4],
+  // Owner, 2026-12-19: the Flicker's nova, its channel then the burst; the Hydra's opening stomp.
+  channel: ['laserCharge', 0.85, 1.25],
+  flickerNova: ['laserFire', 1, 1.1],
+  clearStomp: ['bossStomp', 1, 0.55],
+  // The Nano Hive: its guarded body letting out chargers, the floor its arms crossed tearing open.
+  hiveBots: ['splitterSplit', 0.85, 0.7],
+  trench: ['brickBreak', 0.9, 0.4],
   laser: ['laserCharge', 0.8, 0.9],
   meteors: ['asteroidWarn', 0.5, 1.2],
   big2: ['asteroidWarn', 0.8, 0.85],
@@ -132,7 +150,6 @@ const BOSS_FX_SFX: Partial<Record<BossFx, [SfxId, number, number]>> = {
   wave: ['bossStomp', 1, 0.7],
   shock: ['bossStomp', 1, 0.55],
   footfall: ['bossStomp', 0.6, 0.6],
-  absorb: ['powerup', 0.8, 0.5],
   pillar: ['brickBreak', 1, 0.5],
   partBreak: ['brickBreak', 1, 0.6],
   zap: ['laserFire', 0.7, 1.6],
@@ -331,8 +348,9 @@ export class PlayScene extends Phaser.Scene {
     }
     // A boss whose special you already own drops extra scraps instead (owner).
     if (this.world.info.reward && prog.owned.includes(this.world.info.reward)) this.world.rewardOwned = true;
-    // Replaying a level you already cleared pays half (owner).
-    if (prog.cleared.includes(this.level)) this.world.goldScale = 0.5;
+    // Replaying a level you already cleared pays half (owner); hardcore pays 25% more from every scrap dropped (owner,
+    // 2026-12-19): bricks, robots, bosses, the void bots.
+    this.world.goldScale = levelGoldScale(prog, this.level);
     // The hidden upgrade is found once per level, ever (owner): on a replay its brick holds gold instead.
     if (prog.found.includes(this.level)) for (let i = 0; i < this.world.hidden.length; i++) if (this.world.hidden[i] === 3) this.world.hidden[i] = 1;
   }
@@ -886,7 +904,8 @@ export class PlayScene extends Phaser.Scene {
       case 'asteroidWarn':
         // The bigger the rock, the lower its whistle (owner, 2026-12-18; choice: about 3 and 6 semitones down for the
         // 2x2 and 3x3 rocks), with a little variation so no two sound quite alike.
-        this.sfxAt('asteroidWarn', 0.6 * HAZARD_MAX, ev.x, ev.y, 8, ASTEROID_PITCH[ev.size - 1]! * (0.97 + Math.random() * 0.06));
+        // (The variation only ever speeds it up, so it never outlasts the fall.)
+        this.sfxAt('asteroidWarn', 0.6 * HAZARD_MAX, ev.x, ev.y, 8, ASTEROID_PITCH[ev.size - 1]! * (1 + Math.random() * 0.04));
         break;
       case 'grow': {
         // Escalating hazards (grow.ts): a shimmer as something new is on its way, then its own sound as it lands.
@@ -907,6 +926,8 @@ export class PlayScene extends Phaser.Scene {
         else if (ev.style === 'meteor') this.sfx('explodeBig', 1, ev.x);
         else if (ev.style === 'stomp') this.sfx('bossStomp');
         else if (ev.style === 'beam') this.sfx('laserFire', 0.9);
+        // A thrown bomb lands with a soft thump (choice: the kick's; the bomb makes its own laying sound).
+        else if (ev.style === 'lob') this.sfx('kick', 0.45, ev.x);
         else this.sfx('explode', 0.5, ev.x);
         break;
       case 'trainWarn':
@@ -938,17 +959,31 @@ export class PlayScene extends Phaser.Scene {
         this.sfx('bossShot', 0.8);
         break;
       case 'bossFx': {
-        // The redesigned bosses' moves (owner, 2026-12-18), voiced from the game's own sounds, pitched to their size.
-        const s = BOSS_FX_SFX[ev.what];
-        if (s) this.sfxAt(s[0], s[1], ev.x, ev.y, 16, s[2]);
-        if (ev.what === 'big3') this.sfx('bossRoar', 0.7);
+        // The redesigned bosses' moves (owner, 2026-12-18), voiced from the game's own sounds, pitched to their size,
+        // until the owner picks each move its own (bossSfx.ts, owner 2026-12-19).
+        const s = bossMoveSound(this.world.boss?.kind, ev.what, BOSS_FX_SFX[ev.what], (id) => ctx().hasSfx(id));
+        if (s) this.sfxAt(s.id, s.vol, ev.x, ev.y, 16, s.rate);
+        if (ev.what === 'big3' && s?.rate !== undefined) this.sfx('bossRoar', 0.7);
         break;
       }
       case 'bossDie': {
         // Its death's beats (bossDeath.ts): the blow, blasts crackling on, three big ones, the final one.
-        this.sfx('explodeBig', 0.8, ev.x);
-        for (let k = 0; k < 9; k++) this.time.delayedCall(250 + k * 290 + Math.random() * 120, () => this.sfx('explode', 0.35 + k * 0.03, ev.x, 1.1 + Math.random() * 0.4));
-        for (const at of DEATH_SHOW.big) this.time.delayedCall(at * 1000, () => this.sfx('explodeBig', 1, ev.x, 0.85));
+        // Each its own sound once the owner has picked it (bossSfx.ts), until then the blasts it borrowed.
+        const has = (id: SfxId) => ctx().hasSfx(id);
+        const blow = ownOr(BOSS_DEATH_SFX.blow, 'explodeBig', undefined, has);
+        this.sfx(blow.id, 0.8, ev.x, blow.rate);
+        for (let k = 0; k < 9; k++) {
+          this.time.delayedCall(250 + k * 290 + Math.random() * 120, () => {
+            const pop = ownOr(BOSS_DEATH_SFX.crackle, 'explode', 1.1 + Math.random() * 0.4, has);
+            this.sfx(pop.id, 0.35 + k * 0.03, ev.x, pop.rate);
+          });
+        }
+        for (const at of DEATH_SHOW.big) {
+          this.time.delayedCall(at * 1000, () => {
+            const big = ownOr(BOSS_DEATH_SFX.blast, 'explodeBig', 0.85, has);
+            this.sfx(big.id, 1, ev.x, big.rate);
+          });
+        }
         this.time.delayedCall(DEATH_SHOW.end * 1000, () => this.sfx('bossDeath'));
         // The boss track ends with it; the level's own music comes back (owner).
         ctx().music(LEVEL_MUSIC[this.world.info.type]);
@@ -996,16 +1031,11 @@ export class PlayScene extends Phaser.Scene {
     const p = c.progress;
     const w = this.world;
     const won = w.players.some((q) => q.won);
-    const firstClear = won && !p.cleared.includes(this.level);
-    let bonus = 0;
-    let penalty = 0;
+    // Banking, the clear, a softcore death's penalty or a hardcore run's end (core/progress.ts settleLevel).
+    const pay = settleLevel(p, this.level, won, w.roundGold);
+    const { firstClear, bonus, penalty } = pay;
     let reward: string | null = null;
     if (won) {
-      bonus = completionGold(this.level, firstClear);
-      if (!firstClear) bonus = Math.round(bonus * 0.5);
-      p.gold += w.roundGold + bonus;
-      if (firstClear) p.cleared.push(this.level);
-      p.unlocked = frontier(p.cleared);
       if (w.info.reward && w.rewardTaken && this.rewardShown) {
         reward = this.rewardShown;
       } else if (w.info.reward && w.rewardTaken) {
@@ -1013,16 +1043,12 @@ export class PlayScene extends Phaser.Scene {
         grantSpecial(p, w.info.reward);
         if (!had) reward = w.info.reward;
       }
-    } else {
-      penalty = deathPenalty(p.gold);
-      p.gold -= penalty;
-      p.deaths++;
     }
     c.commit();
     c.inPlay = false;
     const result: LevelResult = {
       won, level: this.level, gold: w.roundGold, bonus, penalty, cause: (w.players.find((q) => q.dead) ?? w.player).deathCause, reward, kills: w.kills,
-      time: w.time, firstClear,
+      time: w.time, firstClear, fall: pay.fall,
     };
     this.result = result;
   }
@@ -1141,8 +1167,8 @@ export class PlayScene extends Phaser.Scene {
       refreshLoadouts(w, fresh);
       hud?.upgradeToast(`+1 ${BASIC_NAMES[id].toUpperCase()}!`, id);
     } else {
-      const gold = 100 + this.level * 12;
-      p.gold += gold;
+      const gold = Math.round((100 + this.level * 12) * scrapMult(p));
+      bank(p, gold);
       hud?.upgradeToast(`+${gold} SCRAPS!`, null);
     }
     c.commit();

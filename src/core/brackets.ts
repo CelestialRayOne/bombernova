@@ -1,6 +1,7 @@
 // Testing brackets (owner, 2026-12-18): type MAX10, MAX20 ... on the main menu to be a cadet who has just cleared every
 // level up to that one: no upgrades, the scraps such a cadet would have earned, the levels up to it cleared and the
 // next one open, and every special its bosses gave. MAX0 puts your own save back.
+import { scrapMult } from './hardcore';
 import { levelInfo } from './levels';
 import { defaultProgress, grantSpecial } from './progress';
 import { CATEGORIES, LEVEL_COUNT, type Progress } from './types';
@@ -14,18 +15,18 @@ export const LEVEL_GOLD: readonly number[] = [
   108, 121, 133, 150, 159, 195, 190, 227, 228, 659,
   267, 259, 297, 303, 330, 428, 454, 459, 465, 1070,
   533, 572, 586, 624, 659, 641, 706, 715, 746, 1488,
-  862, 981, 933, 1022, 1005, 1102, 1040, 1058, 1194, 2038,
-  1190, 1228, 1268, 1267, 1395, 1542, 1421, 1572, 1558, 2478,
-  1666, 1783, 1836, 1638, 1847, 1822, 1881, 1854, 1919, 3246,
-  2154, 2282, 2132, 2288, 2461, 2585, 2405, 2385, 2629, 3691,
-  2740, 2828, 2490, 2606, 3041, 3059, 3170, 3145, 3276, 4240,
-  3456, 3399, 3315, 3331, 3529, 3769, 3662, 3618, 3832, 5134,
-  4381, 3823, 4078, 4153, 4382, 4468, 4768, 4522, 4723, 5808,
-  4439, 4577, 4777, 4120, 5023, 5385, 5240, 5190, 5015, 6516,
-  5314, 5729, 5055, 5529, 5592, 5813, 5383, 6073, 5769, 7240,
-  6145, 6411, 6161, 6279, 6084, 6473, 6161, 6832, 6792, 13419,
-  6748, 6109, 6787, 6800, 7219, 6451, 7401, 7004, 7304, 13807,
-  7102, 7528, 7791, 7445, 7576, 7393, 7955, 7593, 7861, 15681,
+  862, 981, 933, 1022, 1005, 1102, 1040, 1058, 1233, 2038,
+  1190, 1228, 1268, 1271, 1400, 1542, 1412, 1572, 1558, 2502,
+  1666, 1783, 1836, 1638, 1822, 1822, 1919, 1846, 1910, 3222,
+  2194, 2282, 2132, 2268, 2461, 2585, 2325, 2405, 2629, 3583,
+  2795, 2828, 2490, 2552, 3047, 3059, 3164, 3173, 3276, 4240,
+  3456, 3399, 3309, 3275, 3525, 3769, 3598, 3618, 3830, 5120,
+  4290, 3872, 4065, 4290, 4415, 4426, 4790, 4522, 4797, 5808,
+  4353, 4723, 4955, 4120, 5030, 5348, 5152, 5154, 4999, 6313,
+  5274, 5712, 5055, 5529, 5488, 5752, 5439, 6057, 5769, 7240,
+  6118, 6294, 6224, 6279, 6003, 6473, 6161, 6832, 6715, 13437,
+  6748, 6109, 6796, 6800, 7248, 6451, 7191, 7004, 7444, 13767,
+  7102, 7658, 7738, 7445, 7576, 7393, 7924, 7756, 7850, 15435,
 ];
 
 /** The scraps a cadet who has cleared every level up to `level` (all of each) has earned. */
@@ -58,7 +59,10 @@ export function applyBracket(p: Progress, level: number): boolean {
   }
   delete p.cheat;
   const fresh = defaultProgress();
-  p.gold = goldBy(n);
+  // In the hardcore campaign at its rate (choice: the brackets act on the campaign being played), all of it counted as
+  // collected, so a fall deposits it (MAX0 then puts the vault back as it was too).
+  p.gold = Math.round(goldBy(n) * scrapMult(p));
+  p.earned = p.gold;
   p.basic = fresh.basic;
   p.cat = fresh.cat;
   p.owned = [];

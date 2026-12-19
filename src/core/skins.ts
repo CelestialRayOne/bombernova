@@ -3,6 +3,7 @@
 // eight, blue being everyone's), the colour of its flames and the colour of its bombs. Looks change nothing in play.
 // Real-money looks come later, and the owner means to put looks on Steam for players to trade (if possible): so
 // nothing hands them out for free, not even the testing cheat (owner).
+import { payCosmetic } from './hardcore';
 import type { Progress } from './types';
 
 export type SkinCategory = 'cadet' | 'flame' | 'bomb';
@@ -112,11 +113,13 @@ export function wearSkin(p: Progress, id: string): boolean {
   return true;
 }
 
-/** Buys an item (scraps permitting) and puts it on. */
+/**
+ * Buys an item (scraps permitting) and puts it on. It is paid from every scrap the save has (owner, 2026-12-19: the
+ * Cosmetics-only vault and both campaigns' scraps, summed): core/hardcore.ts payCosmetic.
+ */
 export function buySkin(p: Progress, id: string): boolean {
   const it = skinItem(id);
-  if (!it || ownsSkin(p, id) || p.gold < it.price) return false;
-  p.gold -= it.price;
+  if (!it || ownsSkin(p, id) || !payCosmetic(p, it.price)) return false;
   p.skins.owned.push(id);
   wearSkin(p, id);
   return true;

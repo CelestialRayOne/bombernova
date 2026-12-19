@@ -1,6 +1,7 @@
 // Card menus (owner, 2026-12-15): PLAY (Campaign, Battle, Survival), each mode's local / online choice, and co-op.
 // Modes still being built show their place with a COMING SOON badge.
 import Phaser from 'phaser';
+import { isHardcore } from '../../core/hardcore';
 import { UI } from '../config';
 import { NavLayer } from '../nav';
 import { type CardSpec, card, cardRow, header } from '../screens';
@@ -70,7 +71,7 @@ export class MenuScene extends Phaser.Scene {
             {
               id: 'campaign', title: 'CAMPAIGN',
               desc: '150 levels and 15 bosses. Upgrade your gear between missions. Alone or in co-op.',
-              foot: p.cleared.length ? `LEVEL ${next}  ·  ${p.cleared.length}/150 CLEARED` : 'START HERE',
+              foot: `${isHardcore(p) ? 'HARDCORE  ·  ' : ''}${p.cleared.length ? `LEVEL ${next}  ·  ${p.cleared.length}/150 CLEARED` : 'START HERE'}`,
               art: (c, x, y, _w, h) => {
                 V.cadet(this, c, x, y + h * 0.42, h * 0.9, { run: true });
               },

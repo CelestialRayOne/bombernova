@@ -123,7 +123,7 @@ function claw(w: World, b: BossState, dt: number, c: ClawCfg, caught: () => void
     return;
   }
   // The tip stops at a wall, a brick or a bomb in the lane the cadet is in.
-  const [l0, l1] = lanes(b, d);
+  const [l0, l1] = lanes(b, d) as [number, number];
   const lane = horiz ? (Math.round(q.y) === l1 ? l1 : l0) : Math.round(q.x) === l1 ? l1 : l0;
   const k = Math.round((horiz ? b.x : b.y) + (d === 1 || d === 2 ? 1 : -1) * (half(b) + h.len - 0.5));
   const tx = horiz ? k : lane;
@@ -147,6 +147,12 @@ export const HYDRA = {
   hook: { cd: 7, reach: 9, v: 15, aim: 0.75 },
   stomp: { lift: 1, gap: 0.2, reach: SCREEN_TILES * 0.6, dmg: 1.5, near: 2.5 },
   split: { t: 1.1 },
+  /**
+   * Its opening stomp (owner, 2026-12-19): as the fight starts it rears up for `lift` s and stomps, and a shock rolls
+   * out over the whole level at `v` tiles/s, breaking every brick and steel wall (the level's edge stays; no bot is
+   * hurt, nor you): the fight is in the open.
+   */
+  opening: { lift: 1.3, v: 30 },
   /** The bots once split: their speed, and each move's pause (much shorter: owner, "significantly more aggressive"). */
   bots: { speed: 2.3, hook: 3.5, hookAim: 0.55, lift: 0.8, lasers: 2.4, lasersWarn: 0.75, charge: 2.6, chargeAim: 0.6, chargeV: 17 },
 } as const;
@@ -187,6 +193,59 @@ function liftStomp(w: World, b: BossState, lift: number): void {
   fx(w, 'lift', b.x, b.y);
 }
 
+/** The Hydra's opening stomp: the rear-up, then the shock clearing the level ring by ring. True while it holds it. */
+function clearing(w: World, b: BossState, dt: number): boolean {
+  const m = mem(b);
+  if (m.opened === undefined) {
+    m.opened = 0;
+    b.action = 'lift';
+    b.timer = HYDRA.opening.lift;
+    m.opening = 1;
+    halt(b);
+    fx(w, 'lift', b.x, b.y);
+    return true;
+  }
+  if (m.opening === 1) {
+    halt(b);
+    b.timer -= dt;
+    if (b.timer > 0) return true;
+    m.opening = 2;
+    m.clearR = 0;
+    m.clearX = b.x;
+    m.clearY = b.y;
+    b.action = 'stomp';
+    b.timer = 0.7;
+    fx(w, 'clearStomp', b.x, b.y);
+    w.events.push({ e: 'bump', x: b.x, y: b.y });
+  }
+  if (m.opening === 2) {
+    // The shock rolls on while the fight goes on (it doesn't hold the Hydra up past its landing).
+    const r0 = m.clearR!;
+    const r1 = r0 + HYDRA.opening.v * dt;
+    m.clearR = r1;
+    for (let y = 1; y < w.H - 1; y++) {
+      for (let x = 1; x < w.W - 1; x++) {
+        const d = Math.hypot(x - m.clearX!, y - m.clearY!);
+        if (d < r0 || d >= r1) continue;
+        const i = y * w.W + x;
+        if (w.tiles[i] === Tile.Soft) breakBrick(w, x, y);
+        else if (w.tiles[i] === Tile.Hard) {
+          w.tiles[i] = Tile.Floor;
+          fx(w, 'wallGone', x, y);
+        }
+      }
+    }
+    if (r1 > Math.hypot(Math.max(m.clearX!, w.W - m.clearX!), w.H)) m.opening = 0;
+    if (b.action === 'stomp') {
+      halt(b);
+      b.timer -= dt;
+      if (b.timer <= 0) b.action = 'idle';
+      return true;
+    }
+  }
+  return false;
+}
+
 /** The charger head's run out along its lanes and back (the body stays put). Returns true while it's out. */
 function headRun(w: World, b: BossState, dt: number): boolean {
   const m = mem(b);
@@ -222,6 +281,7 @@ function headRun(w: World, b: BossState, dt: number): boolean {
 }
 
 const hydra: Brain = {
+  engage: true,
   speed: HYDRA.speed,
   update(w, b, p, dt) {
     const m = mem(b);
@@ -235,6 +295,7 @@ const hydra: Brain = {
       if (b.timer <= 0) split(w, b);
       return;
     }
+    if (clearing(w, b, dt)) return;
     switch (b.action) {
       case 'dashAim':
         // The charger head, aimed: the body holds still while the lane is outlined.
@@ -488,22 +549,25 @@ function chargerBot(w: World, q: BossState, p: Player, dt: number): void {
 /**
  * The Nano Hive (owner, 2026-12-18): 4x4, gigantic and extremely slow. Four tall pillars on its corners must be
  * destroyed, each on its own, before it can be hurt; each one down shows a tesla coil that strikes at you from afar
- * (more coils, more lightning). Flames on its middle before then are drunk up: it heals a little and lets out three
- * random bots. Its attack: five arms along five lines at you, razor blades on their tips running like a charge (slower),
- * tearing the floor into trenches for 2 s; a cadet in a trench is stuck. Enraged, everything comes more often.
+ * (more coils, more lightning). Its attack: five arms along five lines at you, razor blades on their tips running like
+ * a charge, then back in. Enraged, everything comes more often.
+ *
+ * Owner, 2026-12-19: no healing any more. A standing pillar stops a flame that reaches it (boss.ts), and a flame on its
+ * middle while the pillars stand lets out two chargers, at most once a second. The arms run 50% faster and come back
+ * much faster, hurting on the way back a cadet they missed going out; only once they're in does the floor they tore
+ * open into trenches, all at once, closing together 2 s later. A cadet in a trench falls in and is stuck until it
+ * closes (player.ts).
  */
 export const HIVE = {
   speed: 0.35,
   pillarHp: 0.14,
   coil: { cd: 3.4, warn: 0.9, dmg: 1.3 },
-  absorb: { heal: 0.02, n: 3, cd: 2.5 },
-  arms: { cd: 5.5, warn: 1, v: 7, reach: 16, dmg: 1.5, trench: 2, back: 22 },
+  guarded: { kind: 'charger' as RobotKind, n: 2, cd: 1 },
+  arms: { cd: 5.5, warn: 1, v: 7 * 1.5, reach: 16, dmg: 1.5, trench: 2, back: 40 },
   rage: 0.65,
 } as const;
 
 const PILLARS = [{ x: -1.5, y: -1.5 }, { x: 1.5, y: -1.5 }, { x: -1.5, y: 1.5 }, { x: 1.5, y: 1.5 }] as const;
-/** Robots its drink lets out: any kind but the void (owner: "3 random bots"). */
-const HIVE_BOTS: readonly RobotKind[] = ['walker', 'laser', 'hunter', 'charger', 'phantom', 'splitter', 'mini'];
 
 function hivePillars(w: World, b: BossState): void {
   if (!b.parts) {
@@ -562,12 +626,11 @@ const hive: Brain = {
   },
   hurt(w, b, dmg) {
     if (!b.parts?.some((pt) => pt.guard && !pt.dead)) return dmg;
-    // Its pillars still stand: it drinks the flame, heals a little and lets out three bots (owner).
-    if (ready(w, b, 'absorb')) {
-      arm(w, b, 'absorb', HIVE.absorb.cd);
-      b.hp = Math.min(b.maxHp, b.hp + Math.round(b.maxHp * HIVE.absorb.heal));
-      release(w, b, HIVE_BOTS, HIVE.absorb.n, 3, 4.5);
-      fx(w, 'absorb', b.x, b.y);
+    // Its pillars still stand: no harm done, but it lets out two chargers (owner, 2026-12-19), once a second at most.
+    if (ready(w, b, 'guarded')) {
+      arm(w, b, 'guarded', HIVE.guarded.cd);
+      release(w, b, [HIVE.guarded.kind], HIVE.guarded.n, 3, 4.5);
+      fx(w, 'hiveBots', b.x, b.y);
     }
     return 0;
   },
@@ -625,46 +688,66 @@ function blades(w: World, b: BossState, dt: number): void {
   const s = d === 1 || d === 2 ? 1 : -1;
   if (m.armBack) {
     m.armBack += dt;
+    // Coming back in, the blades hurt whoever they missed on the way out.
+    for (let k = 0; k < 5; k++) {
+      const n = m[`armN${k}`] ?? 0;
+      if (n <= 0) continue;
+      const tip = m.armEdge! + s * (Math.max(0, n - m.armBack * HIVE.arms.back) - 0.5);
+      bladeHit(w, b, horiz, m[`armL${k}`]!, tip);
+    }
     const out = Math.max(...[0, 1, 2, 3, 4].map((k) => m[`armN${k}`] ?? 0));
     if (out - m.armBack * HIVE.arms.back <= 0) {
       b.action = 'cast';
       b.timer = 0.6;
+      // In: the floor they tore opens, all of it at once, closing together.
+      const tr = w.hazards.trench ? new Float32Array(w.hazards.trench) : new Float32Array(w.W * w.H);
+      for (let k = 0; k < 5; k++) {
+        const n = m[`armN${k}`] ?? 0;
+        for (let c = 0; c < n; c++) {
+          const a = m.armEdge! + s * c;
+          const [x, y] = horiz ? [a, m[`armL${k}`]!] : [m[`armL${k}`]!, a];
+          if (w.tiles[y * w.W + x] === Tile.Floor) tr[y * w.W + x] = HIVE.arms.trench;
+        }
+      }
+      w.hazards.trench = tr;
+      fx(w, 'trench', b.x, b.y);
     }
     return;
   }
   const before = (m.armT ?? 0) * HIVE.arms.v;
   m.armT = (m.armT ?? 0) + dt;
   const at = m.armT * HIVE.arms.v;
-  const tr = (w.hazards.trench ??= new Float32Array(w.W * w.H));
   let running = false;
   for (let k = 0; k < 5; k++) {
     const n = m[`armN${k}`] ?? 0;
     const line = m[`armL${k}`]!;
     if (n <= 0) continue;
     if (at < n) running = true;
-    // The cells its blade passed this step: torn up (a brick in the way is shredded, a bomb set off).
+    // The cells its blade passed this step: a brick in the way is shredded, a bomb set off (the trench comes later).
     for (let c = Math.floor(before); c < Math.min(n, Math.floor(at) + 1); c++) {
       const a = m.armEdge! + s * c;
       const [x, y] = horiz ? [a, line] : [line, a];
       if (isSoft(w, x, y)) breakBrick(w, x, y);
-      if (w.tiles[y * w.W + x] === Tile.Floor) tr[y * w.W + x] = HIVE.arms.trench;
       for (const bm of w.bombs) if (Math.round(bm.x) === x && Math.round(bm.y) === y) bm.fuse = Math.min(bm.fuse, 0);
     }
     // The blade itself.
-    const tip = m.armEdge! + s * (Math.min(n, at) - 0.5);
-    for (const q of w.players) {
-      if (q.dead || q.won || m[`armHit${q.id}`]) continue;
-      const along = horiz ? q.x : q.y;
-      const perp = horiz ? q.y : q.x;
-      if (Math.abs(perp - line) < 0.55 && Math.abs(along - tip) < 0.75) {
-        m[`armHit${q.id}`] = 1;
-        damagePlayer(w, Math.round(b.power * HIVE.arms.dmg), b.name, 'kinetic', q);
-      }
+    bladeHit(w, b, horiz, line, m.armEdge! + s * (Math.min(n, at) - 0.5));
+  }
+  if (!running) m.armBack = 1e-6;
+}
+
+/** A blade at `tip` along its line: it hurts a cadet it meets, once an attack (out or back). */
+function bladeHit(w: World, b: BossState, horiz: boolean, line: number, tip: number): void {
+  const m = mem(b);
+  for (const q of w.players) {
+    if (q.dead || q.won || m[`armHit${q.id}`]) continue;
+    const along = horiz ? q.x : q.y;
+    const perp = horiz ? q.y : q.x;
+    if (Math.abs(perp - line) < 0.55 && Math.abs(along - tip) < 0.75) {
+      m[`armHit${q.id}`] = 1;
+      damagePlayer(w, Math.round(b.power * HIVE.arms.dmg), b.name, 'kinetic', q);
     }
   }
-  // A new array, so the view redraws the trenches.
-  w.hazards.trench = new Float32Array(tr);
-  if (!running) m.armBack = 1e-6;
 }
 
 // ---- 13. Solar Tyrant ------------------------------------------------------------------------------------------
@@ -679,7 +762,8 @@ export const SOLAR = {
   speed: 1.3,
   nova: { cd: 4.5, cdRage: 3.2, warn: 1, reach: 14, dmg: 1.5 },
   flare: { min: 5, max: 10, minRage: 4, maxRage: 7, warn: 3 },
-  star: { blue: 8, yellow: 6 },
+  // Swapping sooner (owner, 2026-12-19: too long spent waiting it out; it was 8 s blue, 6 s yellow).
+  star: { blue: 6, yellow: 3 },
 } as const;
 
 /** The eight beams' cells: straight out along its two lanes each way, and diagonally from each corner. */
@@ -763,6 +847,18 @@ const solar: Brain = {
         b.action = 'cast';
         b.timer = 0.6;
         fx(w, 'sunburn', b.x, b.y);
+        // Its flare blasts flames over everything it marked (owner, 2026-12-19), as its nova does (no fire left).
+        const tg = w.telegraphs.find((t) => t.style === 'sun');
+        const cells: FlameCell[] = (tg?.cells ?? sunlit(w, b)).map((c) => ({ x: c.x, y: c.y, part: 'c', end: false, dir: -1, dist: Math.hypot(c.x - b.x, c.y - b.y) }));
+        if (cells.length) {
+          const ex: Explosion = {
+            id: w.nextId++, x: b.x, y: b.y, damage: Math.round(b.power * SOLAR.nova.dmg), owner: 'boss', golden: false, t: FLAME_LIFE, life: FLAME_LIFE,
+            cells, hit: new Set(), playerHit: false, tone: 'sun',
+          };
+          w.explosions.push(ex);
+          w.events.push({ e: 'explode', id: ex.id, x: Math.round(b.x), y: Math.round(b.y), golden: false, size: cells.length, owner: 'boss' });
+          for (const c of cells) if (isSoft(w, c.x, c.y)) breakBrick(w, c.x, c.y);
+        }
       }
       return;
     }
@@ -816,27 +912,53 @@ const solar: Brain = {
 export const REAPER = {
   speed: 1.5,
   scythe: { cd: 8, warn: 1, r: 2.6, swing: 0.45, near: 1.9 },
-  chaos: { first: 30, cd: 30, n: 5, gap: 0.55 },
+  // Owner, 2026-12-19: every 20 s (was 30), two more bombs in the same time (seven, 0.55 s a hop for five before).
+  chaos: { first: 20, cd: 20, n: 7, gap: (5 * 0.55) / 7 },
   tp: { out: 0.35, in: 0.3 },
-  realm: { stun: 3, spawn: 0.25, first: 1.2 },
+  realm: { stun: 3, spawn: 0.25, first: 1.2, pause: 0.5 },
+  /** Harmless to touch for this long after it appears by you (owner, 2026-12-19). */
+  safe: 1,
 } as const;
 
-/** A free spot `d` tiles from the cadet for it to appear at (its whole body in the arena). */
+/**
+ * Where in the level it may appear: anywhere its body fits inside the outer walls (owner, 2026-12-19: its jumps to
+ * you failed when you were out of its arena, which used to bound them).
+ */
+function reach(w: World, b: BossState): { x0: number; x1: number; y0: number; y1: number } {
+  const h = half(b);
+  return { x0: 0.5 + h, x1: w.W - 1.5 - h, y0: 0.5 + h, y1: w.H - 1.5 - h };
+}
+
+/**
+ * A spot `d` tiles from the cadet for it to appear at: its body in the level, best on open floor (so a black bomb has
+ * somewhere to go), clear of the cadet.
+ */
 function nearCadet(w: World, b: BossState, p: Player, d: number): { x: number; y: number } {
-  const bd = bounds(w, b);
-  for (let t = 0; t < 24; t++) {
+  const bd = reach(w, b);
+  const h = half(b);
+  let best: { x: number; y: number } | null = null;
+  let bestScore = -1;
+  for (let t = 0; t < 32; t++) {
     const a = w.rng.range(0, Math.PI * 2);
     const x = Math.round(p.x + Math.cos(a) * d - 0.5) + 0.5;
     const y = Math.round(p.y + Math.sin(a) * d - 0.5) + 0.5;
     if (x < bd.x0 || x > bd.x1 || y < bd.y0 || y > bd.y1) continue;
-    return { x, y };
+    if (Math.abs(p.x - x) < h + 0.45 && Math.abs(p.y - y) < h + 0.45) continue;
+    const cells = bodyCells({ ...b, x, y });
+    const open = cells.filter((c) => w.tiles[c.y * w.W + c.x] === Tile.Floor).length;
+    if (open > bestScore) {
+      best = { x, y };
+      bestScore = open;
+      if (open === cells.length) break;
+    }
   }
+  if (best) return best;
   return { x: Math.max(bd.x0, Math.min(bd.x1, Math.round(p.x) + 1.5)), y: Math.max(bd.y0, Math.min(bd.y1, Math.round(p.y) + 0.5)) };
 }
 
 /** Behind the cadet: the side they face away from, its body right against them. */
 function behind(w: World, b: BossState, p: Player): { x: number; y: number } {
-  const bd = bounds(w, b);
+  const bd = reach(w, b);
   const d = p.facing;
   const x = Math.round(p.x - DX[d]! * 1.5 - 0.5) + 0.5;
   const y = Math.round(p.y - DY[d]! * 1.5 - 0.5) + 0.5;
@@ -866,11 +988,14 @@ const reaper: Brain = {
           b.visible = true;
           b.action = 'tpIn';
           b.timer = REAPER.tp.in;
+          m.safeUntil = w.time + REAPER.safe;
           fx(w, 'tpIn', b.x, b.y);
-          // A hop of its chaos leaves a black bomb where it lands.
+          // A hop of its chaos leaves a black bomb where it lands; they all start ticking with the last one down
+          // (owner, 2026-12-19: so they go off together).
           if (m.drop) {
             m.drop = 0;
             blackBomb(w, b);
+            if (!(m.hops! > 0)) lightBlackBombs(w);
           }
         }
         return;
@@ -925,6 +1050,8 @@ const reaper: Brain = {
         break;
     }
     casting(w, b, dt);
+    // A chaos cut short (the realm came first): its black bombs start ticking anyway.
+    if (!(m.hops! > 0)) lightBlackBombs(w);
     if (b.action === 'idle' && !p.dead) {
       if (m.realmRound) {
         // Half its HP gone (or it would die): behind you.
@@ -973,10 +1100,18 @@ const reaper: Brain = {
     }
     return dmg;
   },
-  touch(b) {
-    return b.action !== 'reap';
+  touch(b, w) {
+    const m = mem(b);
+    // Not as it cuts you, not for a second after appearing by you, nor all through its chaos of hops (owner,
+    // 2026-12-19: no touch and no knockback then).
+    return !(b.action === 'reap' || w.time < (m.safeUntil ?? 0) || (m.hops ?? 0) > 0);
   },
 };
+
+/** Its black bombs waiting for the last one: they start their fuse now, together. */
+function lightBlackBombs(w: World): void {
+  for (const bm of w.bombs) if (bm.bossVoid && bm.fuse === Infinity) bm.fuse = bm.maxFuse;
+}
 
 /** Out of sight now, in at `to` a moment later; `next` says what it does then (1 scythe, 2 another hop, 3 the reap). */
 function startTp(w: World, b: BossState, to: { x: number; y: number }, next: number): void {
@@ -1008,8 +1143,9 @@ function blackBomb(w: World, b: BossState): void {
   cells.sort((a, c) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(c.x - p.x, c.y - p.y));
   const c = cells[0];
   if (!c) return;
+  // Not ticking until the last of the chaos is down (lightBlackBombs).
   w.bombs.push({
-    id: w.nextId++, x: c.x, y: c.y, fuse: FUSE, maxFuse: FUSE, kind: 'boss', golden: false, range: 1, damage: Math.round(b.power * 2),
+    id: w.nextId++, x: c.x, y: c.y, fuse: Infinity, maxFuse: FUSE, kind: 'boss', golden: false, range: 1, damage: Math.round(b.power * 2),
     owner: 'boss', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0, bossVoid: true,
   });
   w.events.push({ e: 'bomb', x: c.x, y: c.y, kind: 'boss' });
@@ -1018,16 +1154,19 @@ function blackBomb(w: World, b: BossState): void {
 /** The cadets cut and gone to the spirit realm: the level is put away and an empty one takes its place. */
 function enterRealm(w: World, b: BossState, round: 1 | 2): void {
   const m = mem(b);
+  lightBlackBombs(w);
+  // The cadets' own bombs are gone as they go (owner, 2026-12-19); the rest wait for them to come back.
   b.realm = {
-    round, tiles: new Uint8Array(w.tiles), robots: w.robots, bombs: w.bombs, pickups: w.pickups, lingers: w.lingers, pads: w.hazards.pads,
-    left: CURSE_BOTS, spawnT: REAPER.realm.first, x: b.x, y: b.y,
+    round, tiles: new Uint8Array(w.tiles), robots: w.robots, bombs: w.bombs.filter((bm) => bm.owner !== 'player'), pickups: w.pickups,
+    lingers: w.lingers, pads: w.hazards.pads, left: CURSE_BOTS, spawnT: REAPER.realm.first, x: b.x, y: b.y,
+    from: w.players.map((q) => ({ x: q.x, y: q.y })),
   };
   for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
   w.robots = [];
   w.bombs = [];
   w.pickups = [];
   w.lingers = [];
-  w.hazards.pads = [];
+  // Its teleport pads work in the realm too (owner, 2026-12-19): they stay.
   w.explosions = [];
   w.echoes = [];
   w.projectiles = [];
@@ -1095,16 +1234,46 @@ function leaveRealm(w: World, b: BossState): void {
   w.projectiles = [];
   w.telegraphs = [];
   w.fieldT = 0;
-  for (const q of w.players) {
-    q.passBombs.clear();
-    if (free(Math.round(q.x), Math.round(q.y))) continue;
-    const c = nearestCell(w, Math.round(q.x), Math.round(q.y), free);
-    if (c) [q.x, q.y] = c;
-  }
   b.x = r.x;
   b.y = r.y;
+  for (const q of w.players) {
+    q.passBombs.clear();
+    // Back where they went from (owner, 2026-12-19).
+    const at = r.from?.[q.id];
+    if (at) {
+      q.x = at.x;
+      q.y = at.y;
+    }
+    q.kbLeft = 0;
+    if (!free(Math.round(q.x), Math.round(q.y))) {
+      const c = nearestCell(w, Math.round(q.x), Math.round(q.y), free);
+      if (c) [q.x, q.y] = c;
+    }
+    // On top of the Reaper: it stands two cells further off.
+    const h = half(b);
+    if (!q.dead && Math.abs(q.x - b.x) < h + 0.45 && Math.abs(q.y - b.y) < h + 0.45) {
+      const bd = reach(w, b);
+      const dx = b.x - q.x;
+      const dy = b.y - q.y;
+      const along = Math.abs(dx) >= Math.abs(dy);
+      const s = (along ? Math.sign(dx) : Math.sign(dy)) || 1;
+      let nx = b.x + (along ? s * 2 : 0);
+      let ny = b.y + (along ? 0 : s * 2);
+      // Against the level's edge: the other way.
+      if (nx < bd.x0 || nx > bd.x1 || ny < bd.y0 || ny > bd.y1) {
+        nx = b.x - (along ? s * 2 : 0);
+        ny = b.y - (along ? 0 : s * 2);
+        if (along && Math.abs(nx - q.x) < h + 0.45) nx = b.x - s * (h + 0.45 + Math.abs(dx) + 2);
+        if (!along && Math.abs(ny - q.y) < h + 0.45) ny = b.y - s * (h + 0.45 + Math.abs(dy) + 2);
+      }
+      b.x = Math.max(bd.x0, Math.min(bd.x1, nx));
+      b.y = Math.max(bd.y0, Math.min(bd.y1, ny));
+    }
+  }
   b.gx = b.x;
   b.gy = b.y;
+  // A moment's stillness to see where everything is (owner, 2026-12-19).
+  w.pauseT = REAPER.realm.pause;
   b.realm = undefined;
   b.visible = true;
   fx(w, 'realmEnd', b.x, b.y);
@@ -1131,10 +1300,11 @@ function leaveRealm(w: World, b: BossState): void {
  */
 export const OMEGA = {
   step: { slow: 1.6, fast: 0.55, warn: 0.35 },
-  laser: { cd: 2.4, warn: 0.75, hold: 0.3, dmg: 1.2, reach: 22 },
+  // Both hands fire, turn about (owner, 2026-12-19: twice the shots; each hand once every 2.4 s as before).
+  laser: { cd: 1.2, warn: 0.75, hold: 0.3, dmg: 1.2, reach: 22 },
   shock: { cd: 14, first: 8, lift: 1.2, gap: 0.2, reach: SCREEN_TILES * 0.65, dmg: 2.2, near: 3 },
   grab: { cd: 6, reach: 11, v: 14, pull: 9, slam: 0.7 },
-  nuke: { cd: 8, fall: 3, r: 5 },
+  nuke: { cd: 8, fall: 3, r: 5, near: [3, 6] as const },
   partHp: 0.12,
   rage: 0.7,
 } as const;
@@ -1208,29 +1378,25 @@ const omega: Brain = {
     m.wake ??= w.time;
     m.shockAt ??= w.time + OMEGA.shock.first;
     const k = b.enraged ? OMEGA.rage : 1;
-    // A missile falls once its head is gone.
+    // A missile falls once its head is gone; enraged, two (owner, 2026-12-19): one at you, one somewhere about itself.
     if (down(b, 'head') && w.time >= (m.nukeAt ?? 0) && !p.dead) {
       m.nukeAt = w.time + OMEGA.nuke.cd * k;
-      const cx = Math.round(p.x);
-      const cy = Math.round(p.y);
-      const cells: Cell[] = [];
-      for (let y = cy - OMEGA.nuke.r; y <= cy + OMEGA.nuke.r; y++) {
-        for (let x = cx - OMEGA.nuke.r; x <= cx + OMEGA.nuke.r; x++) if (inside(w, x, y) && Math.hypot(x - cx, y - cy) <= OMEGA.nuke.r + 0.3) cells.push({ x, y });
+      const at = [{ x: Math.round(p.x), y: Math.round(p.y) }];
+      if (b.enraged) {
+        const a = w.rng.range(0, Math.PI * 2);
+        const d = w.rng.range(OMEGA.nuke.near[0], OMEGA.nuke.near[1]);
+        at.push({ x: Math.max(1, Math.min(w.W - 2, Math.round(b.x + Math.cos(a) * d))), y: Math.max(1, Math.min(w.H - 2, Math.round(b.y + Math.sin(a) * d))) });
       }
-      telegraph(w, cells, OMEGA.nuke.fall, 0, 'nuke', { lethal: true, knockback: true, kbRadius: OMEGA.nuke.r + 2, kbDist: 2.5 });
-      m.nukeX = cx;
-      m.nukeY = cy;
-      m.nukeHit = w.time + OMEGA.nuke.fall;
-      fx(w, 'nuke', cx, cy);
-    }
-    if (m.nukeHit && w.time >= m.nukeHit) {
-      m.nukeHit = 0;
-      for (let y = m.nukeY! - OMEGA.nuke.r; y <= m.nukeY! + OMEGA.nuke.r; y++) {
-        for (let x = m.nukeX! - OMEGA.nuke.r; x <= m.nukeX! + OMEGA.nuke.r; x++) {
-          if (inside(w, x, y) && isSoft(w, x, y) && Math.hypot(x - m.nukeX!, y - m.nukeY!) <= OMEGA.nuke.r + 0.3) breakBrick(w, x, y);
+      for (const [n, c] of at.entries()) {
+        const cells: Cell[] = [];
+        for (let y = c.y - OMEGA.nuke.r; y <= c.y + OMEGA.nuke.r; y++) {
+          for (let x = c.x - OMEGA.nuke.r; x <= c.x + OMEGA.nuke.r; x++) if (inside(w, x, y) && Math.hypot(x - c.x, y - c.y) <= OMEGA.nuke.r + 0.3) cells.push({ x, y });
         }
+        // The pair's second a moment behind the first, as they leave its neck one after the other.
+        telegraph(w, cells, OMEGA.nuke.fall + n * 0.28, 0, 'nuke', { lethal: true, knockback: true, kbRadius: OMEGA.nuke.r + 2, kbDist: 2.5 });
+        fx(w, 'nuke', c.x, c.y);
       }
-      fx(w, 'nukeHit', m.nukeX!, m.nukeY!);
+      m.nukeN = (m.nukeN ?? 0) + at.length;
     }
     switch (b.action) {
       case 'step':
@@ -1301,18 +1467,9 @@ const omega: Brain = {
     if (ready(w, b, 'step')) {
       const fast = down(b, 'kneeL') && down(b, 'kneeR');
       arm(w, b, 'step', (fast ? OMEGA.step.fast : OMEGA.step.slow) * k);
-      // Slow, it paces about a way off you; on its second legs it stomps after you (owner).
-      const bd = bounds(w, b);
-      const near = (m.wx === undefined || Math.hypot(m.wx - b.x, m.wy! - b.y) < 1.2 || Math.hypot(m.wx - p.x, m.wy! - p.y) < 4);
-      if (!fast && near) {
-        for (let t = 0; t < 12; t++) {
-          m.wx = w.rng.range(bd.x0, bd.x1);
-          m.wy = w.rng.range(bd.y0, bd.y1);
-          if (Math.hypot(m.wx - p.x, m.wy - p.y) >= 4.5) break;
-        }
-      }
-      const g = fast ? { x: p.x, y: p.y } : { x: m.wx!, y: m.wy! };
-      startStep(w, b, g.x, g.y, fast);
+      // Always stomping after you, slowly (owner, 2026-12-19: it used to pace about and wait behind walls); far
+      // faster on its second legs.
+      startStep(w, b, p.x, p.y, fast);
     }
   },
   hurt(w, b, dmg) {

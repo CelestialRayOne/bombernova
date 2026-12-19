@@ -2,15 +2,16 @@
 import Phaser from 'phaser';
 import { bossName } from '../../core/levels';
 import { CATEGORY_NAMES, SPECIALS } from '../../core/progress';
+import { cosmeticScraps, isHardcore } from '../../core/hardcore';
 import { inAirAt, OXYGEN_WARN, oxygenOf } from '../../core/hazards';
 import { robotsAlive } from '../../core/robots';
-import { hasSpecial, LEVEL_COUNT, SPECIAL_CATEGORY, type Dir, type LevelType, type RobotKind, type SpecialId } from '../../core/types';
+import { hasSpecial, LEVEL_COUNT, SPECIAL_CATEGORY, type BossKind, type Dir, type LevelType, type RobotKind, type SpecialId } from '../../core/types';
 import type { GameEvent } from '../../core/world';
 import { CSS, UI } from '../config';
 import { actionPrompt, keyLabel } from '../input';
 import { inputDevice, NavLayer } from '../nav';
 import { ctx } from '../services';
-import { BOSS_TAUNTS, ROBOT_INTRO, ROBOT_NAMES, TIPS, TYPE_INTRO, TYPE_NAMES } from '../strings';
+import { BOSS_TAUNTS, BOSS_TIPS, ROBOT_INTRO, ROBOT_NAMES, TIPS, TYPE_INTRO, TYPE_NAMES } from '../strings';
 import { BLEED_OUT } from '../../core/coop';
 import { type BattleMatch, seatSide, sideName } from '../match';
 import { TEAM_CSS, TEAM_NAMES } from './BattleSetupScene';
@@ -31,6 +32,8 @@ export class HudScene extends Phaser.Scene {
   private hpText!: Phaser.GameObjects.Text;
   private goldText!: Phaser.GameObjects.Text;
   private levelText!: Phaser.GameObjects.Text;
+  /** HARDCORE under the level number in a hardcore campaign level (owner, 2026-12-19). */
+  private hcTag: Phaser.GameObjects.Text | null = null;
   private robotText!: Phaser.GameObjects.Text;
   private bossText!: Phaser.GameObjects.Text;
   private oxyText!: Phaser.GameObjects.Text;
@@ -100,6 +103,7 @@ export class HudScene extends Phaser.Scene {
     this.hpText = text(this, 0, 0, '', 18);
     this.goldText = text(this, 0, 0, '', 20, CSS.gold);
     this.levelText = text(this, 0, 0, '', 22, CSS.ink, { title: true }).setOrigin(0.5, 0.5);
+    this.hcTag = null;
     this.robotText = text(this, 0, 0, '', 20);
     this.bossText = text(this, 0, 0, '', 18, CSS.ink).setOrigin(0.5);
     this.oxyText = text(this, 0, 0, '', 16, CSS.cyan).setOrigin(0.5);
@@ -352,6 +356,40 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     this.tweens.add({ targets: nameT, scale: 1.06, duration: 420, yoyo: true, repeat: 1, ease: 'Sine.easeInOut' });
     this.tweens.add({ targets: cont, alpha: 1, duration: 200, yoyo: true, hold: 1300, onComplete: () => cont.destroy() });
     this.bossShownAt = this.time.now;
+    if (kind) this.time.delayedCall(1800, () => this.bossTips(kind));
+  }
+
+  /**
+   * The few things to know about this boss (owner, 2026-12-19: a very small tutorial at the start of each boss fight),
+   * in a slim card under where its banner was, for a few seconds.
+   */
+  private bossTips(kind: BossKind): void {
+    const tips = BOSS_TIPS[kind];
+    if (!tips?.length || !this.play.world.boss || this.play.world.boss.dead) return;
+    const { width } = this.scale;
+    const cont = this.add.container(0, 0);
+    const top = this.play.hudHeight + 8;
+    const lh = 26;
+    const h = 38 + tips.length * lh;
+    const pw = Math.min(width - 24, 820);
+    const x0 = (width - pw) / 2;
+    const g = this.add.graphics();
+    g.fillStyle(0x060a1c, 0.82).fillRoundedRect(x0, top, pw, h, 10);
+    g.lineStyle(2, UI.red, 0.9).strokeRoundedRect(x0, top, pw, h, 10);
+    cont.add(g);
+    cont.add(text(this, width / 2, top + 16, 'KNOW YOUR ENEMY', 15, CSS.red, { title: true }).setOrigin(0.5));
+    tips.forEach((t, k) => {
+      const avoid = t.startsWith('AVOID');
+      const [head, ...rest] = t.split(': ');
+      const line = text(this, x0 + 16, top + 32 + k * lh, `${head}:`, 17, avoid ? CSS.red : CSS.gold, { title: true }).setOrigin(0, 0);
+      const body = text(this, x0 + 16 + line.width + 8, top + 33 + k * lh, rest.join(': ').toUpperCase(), 16, CSS.ink).setOrigin(0, 0);
+      // Kept inside the card on a narrow screen.
+      const room = pw - 38 - line.width;
+      if (body.width > room) body.setScale(room / body.width);
+      cont.add([line, body]);
+    });
+    cont.setAlpha(0);
+    this.tweens.add({ targets: cont, alpha: 1, duration: 220, yoyo: true, hold: 5600, onComplete: () => cont.destroy() });
   }
 
   // ---- Pause ----
@@ -421,7 +459,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     });
   }
 
-  private quit(to: 'Title' | 'Map' | 'BattleSetup' | 'SurvivalSetup' | 'Scores', data?: object): void {
+  private quit(to: 'Title' | 'Map' | 'BattleSetup' | 'SurvivalSetup' | 'Scores' | 'Campaign' | 'Cosmetics', data?: object): void {
     ctx().music('musicMenu');
     this.scene.stop(this.play.scene.key);
     this.scene.start(to, data);
@@ -435,7 +473,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     const cont = this.add.container(0, 0);
     cont.add(dimmer(this, 0.72));
     const pw = Math.min(560, width - 40);
-    const ph = Math.min(r.reward ? 470 : r.won ? 400 : 330, height - 30);
+    const ph = Math.min(r.reward ? 470 : r.won ? 400 : r.fall ? 340 : 330, height - 30);
     const px = (width - pw) / 2;
     const py = (height - ph) / 2;
     const g = this.add.graphics();
@@ -443,7 +481,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     cont.add(g);
     // A bomb key or button still being pressed when the level ends must not click straight through.
     const layer = NavLayer.modal(this, cont, { armMs: 700 });
-    const title = r.won ? (r.level === LEVEL_COUNT ? 'CAMPAIGN COMPLETE!' : 'LEVEL CLEAR!') : 'MISSION FAILED';
+    const title = r.won ? (r.level === LEVEL_COUNT ? 'CAMPAIGN COMPLETE!' : 'LEVEL CLEAR!') : r.fall ? 'HARDCORE RUN OVER' : 'MISSION FAILED';
     // Short screens: tighter rows so the unlock panel, gold line and buttons never overlap.
     const k = ph < 440;
     const t = text(this, width / 2, py + (k ? 34 : 44), title, k ? 32 : 40, r.won ? CSS.lime : CSS.red, { title: true }).setOrigin(0.5).setScale(0.5);
@@ -470,6 +508,23 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
         cont.add(text(this, tx, y + (k ? 10 : 16), `UNLOCKED: ${s.name.toUpperCase()}`, k ? 17 : 20, CSS.gold, { title: true }));
         cont.add(text(this, tx, y + (k ? 34 : 46), `${CATEGORY_NAMES[SPECIAL_CATEGORY[s.id]]}. ${s.describe(ctx().progress.cat[SPECIAL_CATEGORY[s.id]])}`, k ? 13 : 15, CSS.dim, { style: { wordWrap: { width: pw - (k ? 160 : 180) } } }));
       }
+    } else if (r.fall) {
+      // A hardcore death (owner, 2026-12-19): the campaign starts over, and every scrap the run collected goes to Cosmetics.
+      const f = r.fall;
+      cont.add(text(this, width / 2, y, r.cause ? `Destroyed by ${r.cause}` : 'Destroyed', k ? 19 : 22, CSS.ink).setOrigin(0.5));
+      y += k ? 30 : 38;
+      cont.add(text(this, width / 2, y, `The hardcore campaign starts over from level 1.`, k ? 15 : 18, CSS.red).setOrigin(0.5));
+      y += k ? 22 : 28;
+      cont.add(text(this, width / 2, y, `This run cleared ${f.levels} level${f.levels === 1 ? '' : 's'}. Upgrades and specials are gone.`, k ? 14 : 16, CSS.dim).setOrigin(0.5));
+      y += k ? 30 : 40;
+      const bh0 = k ? 62 : 76;
+      const cg = this.add.graphics();
+      drawPanel(cg, px + 30, y, pw - 60, bh0, UI.gold, 14, UI.panel2);
+      cont.add(cg);
+      const dep = text(this, width / 2 + 14, y + bh0 * 0.36, `+${formatGold(f.deposit)} SCRAPS FOR COSMETICS`, k ? 18 : 21, CSS.gold, { title: true }).setOrigin(0.5);
+      cont.add(dep);
+      cont.add(this.add.image(dep.x - dep.width / 2 - 18, dep.y, 'icon_gold').setScale(k ? 0.42 : 0.5));
+      cont.add(text(this, width / 2, y + bh0 * 0.74, 'Every scrap this run collected, spent or not.', k ? 13 : 15, CSS.dim).setOrigin(0.5));
     } else {
       cont.add(text(this, width / 2, y, r.cause ? `Destroyed by ${r.cause}` : 'Destroyed', 22, CSS.ink).setOrigin(0.5));
       y += 38;
@@ -477,15 +532,22 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
       y += 34;
       cont.add(text(this, width / 2, y, 'Upgrades in the Gear Shop can help.', 18, CSS.dim).setOrigin(0.5));
     }
-    cont.add(text(this, width / 2, py + ph - (k ? 82 : 108), `Scraps: ${formatGold(ctx().progress.gold)}`, k ? 18 : 20, CSS.gold).setOrigin(0.5));
+    const scrapLine = r.fall ? `Scraps for Cosmetics: ${formatGold(cosmeticScraps(ctx().progress))}` : `Scraps: ${formatGold(ctx().progress.gold)}`;
+    cont.add(text(this, width / 2, py + ph - (k ? 82 : 108), scrapLine, k ? 18 : 20, CSS.gold).setOrigin(0.5));
     const by = py + ph - (k ? 38 : 50);
     const bh = k ? 46 : 54;
     const bw = Math.min(160, (pw - 60) / 3);
+    // A fallen hardcore run starts again at level 1 (NEW RUN); its scraps can be spent at once in Cosmetics.
     const primary = r.won
       ? (r.level < LEVEL_COUNT ? button(this, width / 2 + bw + 10, by, bw, bh, 'NEXT', () => this.play.restart(r.level + 1)) : null)
+      : r.fall ? button(this, width / 2 + bw + 10, by, bw, bh, 'NEW RUN', () => this.play.restart(1), { navId: 'newrun' })
       : button(this, width / 2 + bw + 10, by, bw, bh, 'RETRY', () => this.play.restart());
-    const shop = button(this, width / 2, by, bw, bh, 'GEAR SHOP', () => this.goWorkshop(r));
-    const map = button(this, width / 2 - bw - 10, by, bw, bh, 'MAP', () => this.quit('Map'));
+    const shop = r.fall
+      ? button(this, width / 2, by, bw, bh, 'COSMETICS', () => this.quit('Cosmetics'), { navId: 'cosmetics' })
+      : button(this, width / 2, by, bw, bh, 'GEAR SHOP', () => this.goWorkshop(r));
+    const map = r.fall
+      ? button(this, width / 2 - bw - 10, by, bw, bh, 'CAMPAIGN', () => this.quit('Campaign'), { navId: 'campaign' })
+      : button(this, width / 2 - bw - 10, by, bw, bh, 'MAP', () => this.quit('Map'));
     for (const b of [primary, shop, map]) if (b) cont.add(b.root);
     // Enter, Space or A: the next level (or retry), as before.
     layer.initial((primary ?? shop).nav);
@@ -682,6 +744,10 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     this.goldText.setText(`+${formatGold(w.roundGold)}`).setPosition(gx + 22, h / 2 - 13);
     // Level / robots / portal.
     this.levelText.setText(w.info.boss ? `BOSS ${w.info.level}` : `LEVEL ${w.info.level}`);
+    const hc = isHardcore(ctx().progress);
+    this.levelText.setY(hc ? h / 2 - h * 0.13 : h / 2);
+    if (hc) this.hcTag ??= text(this, 0, 0, 'HARDCORE', h < 56 ? 11 : 13, CSS.red, { title: true }).setOrigin(0.5);
+    this.hcTag?.setVisible(hc).setPosition(width / 2, h / 2 + h * 0.22);
     const alive = robotsAlive(w);
     this.robotText.setText(`${alive}`);
     this.robotIcon.setPosition(width / 2 + 110, h / 2);

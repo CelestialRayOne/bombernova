@@ -130,6 +130,8 @@ interface Nuke {
   t: number;
   x: number;
   y: number;
+  /** Seconds before it leaves (the second of an enraged pair). */
+  wait: number;
 }
 
 export class OmegaLook extends BossLook {
@@ -181,7 +183,7 @@ export class OmegaLook extends BossLook {
     this.claw.setVisible(false);
     for (let k = 0; k < NUKES; k++) {
       const fire = this.lit(this.fly, 'bom_glo', 0xffb040).setVisible(false);
-      this.nukes.push({ img: this.part('bom_nuke', this.fly, false).setVisible(false), fire, t: -1, x: 0, y: 0 });
+      this.nukes.push({ img: this.part('bom_nuke', this.fly, false).setVisible(false), fire, t: -1, x: 0, y: 0, wait: 0 });
     }
   }
 
@@ -587,16 +589,19 @@ export class OmegaLook extends BossLook {
 
     const aura = rage ? 0.4 + 0.15 * Math.sin(time * 7) : 0;
     this.auras.forEach((a) => a.setAlpha(aura).setScale(6.5 + aura * 2, 6 + aura * 2));
-    // --- Missile pods: their hatches open once its head is gone; a missile launches when a nuke is called in.
+    // --- Its missiles launch out of its neck once its head is gone (owner, 2026-12-19: not its shoulders, so the
+    // shoulder pods stay shut away).
     V.pods.forEach((pd, i) => {
       const p = up(G.pods[i]!);
-      pd.pod.setPosition(p.x, p.y).setVisible(headDead);
+      pd.pod.setPosition(p.x, p.y).setVisible(false);
+      pd.lid.setVisible(false);
       const open = headDead ? 1 : 0;
       const s = side ? 0.8 : i ? 1 : -1;
       pd.lid.setPosition(p.x + (side ? -14 : s * 10) * open, p.y - 26 - 22 * open).setRotation((side ? -0.9 : s * 0.9) * open);
     });
-    const cue = m.nukeHit ?? 0;
-    if (cue && cue !== this.nukeCue) this.launch(V, G, bx, by);
+    // One launch per missile called in (two at once enraged).
+    const cue = m.nukeN ?? 0;
+    for (let k = this.nukeCue; k < cue; k++) this.launch(V, G, bx, by, k - this.nukeCue);
     this.nukeCue = cue;
     this.poseNukes(dt);
 
@@ -837,12 +842,13 @@ export class OmegaLook extends BossLook {
     if (phase === 2 && Math.random() < 0.5) this.sparkAt(tip, 0xffd070);
   }
 
-  /** A missile off a shoulder pod, straight up and off the screen (the world draws its fall). */
-  private launch(V: OView, G: Geo, bx: number, by: number): void {
+  /** A missile out of its neck, straight up and off the screen (the world draws its fall); `k` the second of a pair. */
+  private launch(V: OView, G: Geo, bx: number, by: number, k = 0): void {
     const nk = this.nukes.find((n) => n.t < 0) ?? this.nukes[0]!;
-    const i = Math.random() < 0.5 || G.pods.length < 2 ? 0 : 1;
-    const p = this.toRoot({ x: G.pods[i]!.x + bx, y: G.pods[i]!.y + by });
+    // The neck: under where its head sat, between its halo and its core.
+    const p = this.toRoot({ x: G.halo.x + bx, y: G.halo.y + 46 + by });
     nk.t = 0;
+    nk.wait = 0.28 * k;
     nk.x = p.x;
     nk.y = p.y;
     this.burst(p.x, p.y - 10, 12, 360, 0xffc060);
@@ -852,7 +858,8 @@ export class OmegaLook extends BossLook {
 
   private poseNukes(dt: number): void {
     for (const n of this.nukes) {
-      if (n.t < 0) {
+      if (n.t < 0 || (n.wait ?? 0) > 0) {
+        if (n.wait) n.wait = Math.max(0, n.wait - dt);
         n.img.setVisible(false);
         n.fire.setVisible(false);
         continue;

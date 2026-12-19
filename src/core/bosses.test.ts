@@ -133,6 +133,8 @@ describe('bosses', () => {
       pin = false;
       hitTo(-1);
       expect(b.dead, `status ${w.status} ${w.player.deathCause}`).toBe(true);
+      // (Back from the Void Reaper's realm everything holds still a moment: owner, 2026-12-19.)
+      if (w.pauseT) run(w, w.pauseT + STEP / 2);
       // Its death plays out first (owner, 2026-12-18: at least 3 s); only then do the scraps and special drop, and
       // the portal can't open before.
       expect(w.pickups.some((p) => p.kind === 'special' || p.kind === 'goldBig')).toBe(false);

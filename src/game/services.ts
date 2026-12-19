@@ -39,6 +39,11 @@ export class GameContext {
     return this.services.audio.play(id, opts);
   }
 
+  /** Whether a sound has its files in the game (one still waiting for the owner's pick has none). */
+  hasSfx(id: SfxId): boolean {
+    return this.services.audio.has(id);
+  }
+
   music(id: MusicId | null): void {
     this.services.audio.music(id);
   }

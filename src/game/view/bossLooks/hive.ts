@@ -7,6 +7,7 @@
 // Its arms fold out of the side it faces and telescope along their lines, razor blades spinning at their tips, sparks
 // and grit where they bite the floor.
 import Phaser from 'phaser';
+import { HIVE } from '../../../core/bossBrains2';
 import type { Dir } from '../../../core/types';
 import type { BossState, World } from '../../../core/world';
 import { HV_EYE, HV_EYE_S, HV_HATCH, HV_MAW, HV_PILLAR_H, HV_SPIRE, HV_TOP, HV_TORUS } from '../../art/bossArt/hive';
@@ -592,7 +593,7 @@ export class HiveLook extends BossLook {
       const perp = line - perp0;
       const ap = Math.abs(perp);
       const rootP = Math.sign(perp) * (ap <= 1.5 ? ap : 1.5 + (ap - 1.5) * 0.25);
-      const len = mode === 'out' ? (back > 0 ? Math.max(0, n - back * 22) : Math.min(n, armT * 7)) : 0;
+      const len = mode === 'out' ? (back > 0 ? Math.max(0, n - back * HIVE.arms.back) : Math.min(n, armT * HIVE.arms.v)) : 0;
       const R = at(lerp(1.1, ROOT_A, u), rootP);
       const E = at(ELBOW_A, perp);
       const tipA = Math.max(ELBOW_A, 2 + len);

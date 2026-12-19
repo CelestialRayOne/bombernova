@@ -4,6 +4,9 @@
 // dev/sfx-candidates/pending.json lists ids whose set is new and still needs a pick ("NEW" badge); a candidate carried
 // over from an earlier set has `kept` ("KEPT (was #10)"), one with a `note` shows it as a label (e.g. the mood).
 import { MUSIC as GAME_MUSIC, SFX as GAME_SFX } from '../src/platform/soundIds';
+import { bossName } from '../src/core/levels';
+import type { BossKind } from '../src/core/types';
+import { BOSS_DEATH_SFX, BOSS_MOVE_SFX } from '../src/game/bossSfx';
 import { CANDIDATE_MUSIC, CANDIDATE_SFX, CANDIDATE_TARGET } from './candidateSfx';
 
 // Owner: the picker only lists what still needs a pick (the sets in pending.json); /dev/preview.html?all shows every
@@ -41,6 +44,9 @@ const GROUPS: [string, string[]][] = [
   ['Bombs and flames', ['bombPlace', 'fuse', 'explode', 'explodeBig', 'brickBreak', 'kick', 'bombBump', 'remoteClick']],
   ['Robots', ['robotHurt', 'robotDeath', 'robotAttack', 'laserCharge', 'laserFire', 'chargerRev', 'phantomPhase', 'splitterSplit']],
   ['Bosses', ['bossRoar', 'bossShot', 'bossStomp', 'bossDeath']],
+  // Each boss move's own sound (owner, 2026-12-19), a group per boss in fight order, then every boss's death.
+  ...Object.entries(BOSS_MOVE_SFX).map(([kind, moves]): [string, string[]] => [`Boss: ${bossName(kind as BossKind)}`, [...new Set(Object.values(moves))]]),
+  ['Boss deaths', Object.values(BOSS_DEATH_SFX)],
   ['Level hazards', ['portalReveal', 'portalOpen', 'teleport', 'slime', 'quantum', 'beamHum', 'conveyor', 'oxygenAlarm', 'bubbles', 'asteroidWarn', 'trainWarn', 'trainPass', 'toxic']],
   ['Player', ['footstep', 'playerHurt', 'playerDeath', 'gold', 'powerup', 'wallPass']],
   ['Player death candidates', Object.keys(CANDIDATE_SFX)],

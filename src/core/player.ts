@@ -126,6 +126,24 @@ export function updatePlayer(w: World, inputIn: Input, dt: number, p: Player = w
   }
   const blocked = (x: number, y: number) => playerBlocked(w, x, y, p);
 
+  // A Nano Hive's trench (owner, 2026-12-19): stepping into one, you fall in, right into the middle of its cell, and
+  // stay down there until it closes, when you climb back out.
+  if (inTrench(w, p.x, p.y)) {
+    if (p.fallen === undefined) w.events.push({ e: 'bossFx', what: 'fall', x: Math.round(p.x), y: Math.round(p.y) });
+    p.x = Math.round(p.x);
+    p.y = Math.round(p.y);
+    p.fallen = (p.fallen ?? 0) + dt;
+    p.kbLeft = 0;
+    p.vel = 0;
+    p.mvx = 0;
+    p.mvy = 0;
+    return;
+  }
+  if (p.fallen !== undefined) {
+    delete p.fallen;
+    w.events.push({ e: 'bossFx', what: 'climb', x: p.x, y: p.y });
+  }
+
   // Wall Passer (owner, 2026-12-17): always on. Into a brick and out again: the phasing sound. A cadet that loses it
   // inside one (a new movement special in Survival) is pushed to the nearest free tile. Only with Wall Passer (owner,
   // 2026-12-18: walking into a brick's cell as it crumbled away played its sound and look without it).

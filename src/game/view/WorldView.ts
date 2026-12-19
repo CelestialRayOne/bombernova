@@ -52,6 +52,8 @@ interface TelegraphView {
   ring: Phaser.GameObjects.Graphics | null;
   /** Omega Prime's falling missile. */
   nuke?: Img;
+  /** The Inferno Core's bomb in flight (owner, 2026-12-19: thrown onto its marker). */
+  lob?: Img;
   /** A beam at an angle (Omega Prime's hands), drawn as one line. */
   beam?: Phaser.GameObjects.Graphics;
   /** How far through its warning it got (a tesla coil's bolt is drawn as its strike ends). */
@@ -63,7 +65,7 @@ interface TelegraphView {
 
 /** The new bosses' warnings (owner, 2026-12-18), each its own colour. */
 const TG_COLOR: Partial<Record<Telegraph['style'], number>> = {
-  hook: 0xffb020,
+  hook: 0xffb020, lob: 0xff7a2a,
   wave: 0xffa040, blade: 0xff5a3a, zap: 0x7ff6ff, solar: 0xffd23a, sun: 0xffb020, scythe: 0xb56bff, nuke: 0xb4ff3a, foot: 0xff4a2a,
 };
 
@@ -129,6 +131,8 @@ export class WorldView {
   private deathShow: BossDeath | null = null;
   /** The bosses' own marks in the world: remote bombs' lines, the Sludge Titan's trail, goo on cadets. */
   private remoteG: Phaser.GameObjects.Graphics | null = null;
+  /** How far each cadet has sunk into a trench (0 to 1). */
+  private readonly fallK = new Map<number, number>();
   /** The Nano Hive's trenches, the bosses' weak spots, the spirit realm's veil (owner, 2026-12-18). */
   private trenchG: Phaser.GameObjects.Graphics | null = null;
   private partsG: Phaser.GameObjects.Graphics | null = null;
@@ -786,7 +790,7 @@ export class WorldView {
           this.shake(ev.style === 'stomp' ? 0.012 : 0.01, 220);
           const ring = this.scene.add.image(x, y, 'shock').setDepth(9300).setScale(0.4);
           this.scene.tweens.add({ targets: ring, scale: ev.style === 'stomp' ? 4 : 2, alpha: 0, duration: 400, onComplete: () => ring.destroy() });
-        } else if (ev.style === 'crate') {
+        } else if (ev.style === 'crate' || ev.style === 'lob') {
           this.smoke.explode(6, x, y);
         } else if (ev.style === 'strike' || ev.style === 'bubble') {
           this.sparks.explode(10, x, y);
@@ -1088,7 +1092,8 @@ export class WorldView {
         const key = b.bossVoid ? 'bomb_void' : b.kind === 'boss' ? (b.bossRemote !== undefined ? 'bomb_boss_remote' : 'bomb_boss') : b.kind === 'remote' ? (gold ? 'bomb_golden_remote' : skin ? `bomb_remote_${skin}` : 'bomb_remote')
           : gold ? 'bomb_golden' : skin ? `bomb_normal_${skin}` : 'bomb_normal';
         const img = this.scene.add.image(0, 0, key);
-        const label = b.kind === 'remote' ? this.scene.add.text(0, 0, '2.2', { fontFamily: FONT_UI, fontSize: '20px', fontStyle: 'bold', color: '#ff2a3a', stroke: '#120004', strokeThickness: 3 }).setOrigin(0.5) : null;
+        // The Inferno Core's bombs count down like a cadet's remote bomb (owner, 2026-12-19).
+        const label = b.kind === 'remote' || (b.kind === 'boss' && !b.bossVoid) ? this.scene.add.text(0, 0, '2.2', { fontFamily: FONT_UI, fontSize: '20px', fontStyle: 'bold', color: '#ff2a3a', stroke: '#120004', strokeThickness: 3 }).setOrigin(0.5) : null;
         const spark = b.kind !== 'remote' ? this.scene.add.image(0, 0, 'spark').setBlendMode(Phaser.BlendModes.ADD) : null;
         // The Inferno Core's remote bombs have a detonator, no fuse: the spark is their blinking antenna light.
         const fuse = b.kind !== 'remote' && b.bossRemote === undefined ? this.scene.add.graphics() : null;
@@ -1513,6 +1518,15 @@ export class WorldView {
         dir: p.facing, moving: p.moving, anim: p.anim, kick: p.kickT, flash: p.flash, ghost: !!p.phasing, dead: p.dead && !downed, deadT: p.deadT,
         deathKind: p.deathKind, won: p.won, wonT: p.wonT, time, downed,
       });
+      // Fallen into a Nano Hive's trench (owner, 2026-12-19): sinking into it, struggling, and back out once it closes.
+      const fk = this.fallK.get(p.id) ?? 0;
+      const fall = p.fallen !== undefined ? Math.min(1, fk + this.lastDt / 0.28) : Math.max(0, fk - this.lastDt / 0.22);
+      this.fallK.set(p.id, fall);
+      if (fall > 0) {
+        const k = fall * fall * (3 - 2 * fall);
+        const shake = p.fallen !== undefined && fall >= 1 ? Math.sin(time * 26) * 3 : 0;
+        rig.root.setPosition(x + shake, y + 40 * k).setScale(rig.root.scaleX * (1 - 0.3 * k), rig.root.scaleY * (1 - 0.3 * k)).setAlpha(1 - 0.35 * k);
+      } else rig.root.setAlpha(1);
       if (p.won && p.wonT < 0.05) this.ring(x, y - 40, 0x7ff6ff, 120);
       const h = (this.heads[p.id] ??= { bar: null, hp: -1, hitT: 0, tag: null, down: null, sparkT: 0, skull: null, ring: null });
       this.syncHeadBar(x, y, time, p, h);
@@ -1877,7 +1891,7 @@ export class WorldView {
     if (on !== this.realmOn) {
       this.realmOn = on;
       this.resyncTiles();
-      this.scene.cameras.main.flash(500, on ? 120 : 220, on ? 40 : 200, on ? 200 : 255);
+      // (No flash over the screen: owner, 2026-12-19.)
     }
     if (on && !this.realmVeil) {
       const w = this.w;
@@ -2035,6 +2049,42 @@ export class WorldView {
       case 'cage':
         this.shake(0.008, 260);
         break;
+      case 'wallGone': {
+        // The Hydra's opening shock breaking a steel wall (owner, 2026-12-19).
+        const i = Math.round(y) * this.w.W + Math.round(x);
+        this.refreshStatic(i);
+        this.smoke.explode(3, px, py);
+        this.sparks.explode(4, px, py);
+        break;
+      }
+      case 'fall':
+        this.smoke.explode(6, px, py + 20);
+        break;
+      case 'climb':
+        this.smoke.explode(4, px, py + 20);
+        break;
+      case 'clearStomp':
+        // Its opening stomp: a shock rolling out over the whole level (no flash: owner, 2026-12-19).
+        this.ring(px, py, 0xffc070, 900);
+        this.ring(px, py, 0xffffff, 600);
+        this.smoke.explode(24, px, py);
+        this.shake(0.02, 700);
+        break;
+      case 'channel':
+        // The Flicker gathering its nova for 2 s (owner, 2026-12-19: plainly channelling): rings drawing in on it,
+        // faster and brighter towards the burst.
+        for (let k = 0; k < 7; k++) {
+          const r = this.scene.add.image(px, py, 'ring').setTint(0x7ff6ff).setDepth(9350).setBlendMode(Phaser.BlendModes.ADD).setScale(4.2).setAlpha(0);
+          this.scene.tweens.add({
+            targets: r, scale: 0.35, alpha: { from: 0.25 + k * 0.1, to: 0.95 }, delay: k * 260, duration: 520 - k * 30, ease: 'Quad.easeIn',
+            onComplete: () => r.destroy(),
+          });
+        }
+        break;
+      case 'flickerNova':
+        this.ring(px, py, 0x7ff6ff, 420);
+        this.sparks.explode(14, px, py);
+        break;
       case 'cageEnd':
         // Its 15 s are up: the lasers and pillars go.
         this.resyncTiles();
@@ -2109,7 +2159,6 @@ export class WorldView {
         this.floatText(px, py - 280, 'HIDE BEHIND STEEL!', '#fff0a0', 34);
         break;
       case 'sunburn':
-        this.scene.cameras.main.flash(200, 255, 200, 120);
         this.shake(0.014, 400);
         break;
       case 'tpOut':
@@ -2141,12 +2190,12 @@ export class WorldView {
         this.floatText(px, py - 200, 'NUKE INCOMING', '#b4ff3a', 30);
         break;
       case 'nukeHit':
-        this.scene.cameras.main.flash(500, 220, 255, 160);
+        // No flash (owner, 2026-12-19): a blast ring, then a mushroom cloud that rises and lingers a while.
         this.shake(0.03, 700);
         this.ring(px, py, 0xb4ff3a, 700);
-        this.ring(px, py, 0xffffff, 450);
-        this.smoke.explode(30, px, py);
-        burst(40, 0xb4ff3a, 0);
+        this.smoke.explode(18, px, py);
+        burst(30, 0xb4ff3a, 0);
+        this.mushroom(px, py);
         break;
       case 'grab':
         burst(12, 0xffe080, -30);
@@ -2155,6 +2204,37 @@ export class WorldView {
       default:
         break;
     }
+  }
+
+  /**
+   * Omega Prime's missile cloud (owner, 2026-12-19): a stem of smoke rising off the blast into a rolling cap, glowing
+   * from inside at first, that drifts up and thins away over a few seconds.
+   */
+  private mushroom(x: number, y: number): void {
+    const s = this.scene;
+    const life = 4200;
+    const parts: Img[] = [];
+    const add = (dx: number, dy: number, sc: number, tint: number, alpha: number, delay: number, rise: number) => {
+      const img = s.add.image(x + dx, y + dy, 'puff').setDepth(9340).setTint(tint).setAlpha(0).setScale(sc * 0.3);
+      parts.push(img);
+      s.tweens.add({ targets: img, alpha, scale: sc, y: y + dy - rise * 0.35, duration: 500, delay, ease: 'Cubic.easeOut' });
+      s.tweens.add({ targets: img, alpha: 0, y: y + dy - rise, scale: sc * 1.25, delay: delay + 500, duration: life - delay - 500, ease: 'Sine.easeIn', onComplete: () => img.destroy() });
+    };
+    // The skirt of dust on the ground.
+    for (let k = 0; k < 9; k++) add((k - 4) * T * 0.6, T * 0.2, 3, 0x8a8478, 0.75, 0, 40);
+    // The stem.
+    for (let k = 0; k < 7; k++) add(Math.sin(k * 1.7) * 14, -k * T * 0.6, 2.4 - k * 0.1, 0x9a9080, 0.9, 80 + k * 60, 140);
+    // The cap: a ring of billows round a big crown, hot underneath.
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      add(Math.cos(a) * T * 1.9, -T * 4.4 + Math.sin(a) * T * 0.6, 3.4, k % 2 ? 0xb8ad98 : 0xa49882, 0.92, 380 + k * 20, 180);
+    }
+    add(0, -T * 4.7, 5, 0xc8bca6, 0.92, 420, 190);
+    add(0, -T * 3.9, 3.6, 0x8a7f6e, 0.9, 400, 180);
+    // Its glow, fading out of the cap as it cools.
+    const glow = s.add.image(x, y - T * 4.1, 'puff').setDepth(9341).setTint(0xb4ff3a).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setScale(4.5);
+    s.tweens.add({ targets: glow, alpha: 0.7, duration: 400, delay: 350, yoyo: true, hold: 500, onComplete: () => glow.destroy() });
+    void parts;
   }
 
   /** A jagged bolt of lightning from (x0, y0) to (x1, y1), flashing and gone in a moment. */
@@ -2235,6 +2315,14 @@ export class WorldView {
         }
         // Knockback reach rings grow brighter as the strike nears.
         v.ring?.setAlpha(0.45 + 0.55 * k);
+        if (v.lob && v.from) {
+          // Thrown in a high arc from its hands onto the marker, turning over as it flies.
+          const x0 = wx(v.from.x);
+          const y0 = wy(v.from.y);
+          const x = x0 + (v.at.x - x0) * k;
+          const y = y0 + (v.at.y - 4 - y0) * k - T * 2.2 * 4 * k * (1 - k);
+          v.lob.setVisible(true).setPosition(x, y).setScale(0.7 + 0.5 * Math.sin(Math.PI * k) * 0.6).setRotation(k * Math.PI * 2.5);
+        }
         if (v.rock) {
           // Owner: it falls from the very top of the screen, at the same speed as before, its burning tail streaming
           // behind it (no spinning).
@@ -2258,6 +2346,7 @@ export class WorldView {
         }
       } else {
         if (v.rock) v.rock.setVisible(false);
+        v.lob?.setVisible(false);
         v.tail?.setVisible(false);
         v.ring?.setVisible(false);
         if (t.style === 'beam') {
@@ -2276,6 +2365,7 @@ export class WorldView {
       if (v.style === 'zap' && v.from && v.k > 0.85) this.bolt(wx(v.from.x), wy(v.from.y) - 150, v.at.x, v.at.y);
       for (const i of v.imgs) i.destroy();
       v.nuke?.destroy();
+      v.lob?.destroy();
       v.beam?.destroy();
       v.rock?.destroy();
       v.tail?.destroy();
@@ -2287,7 +2377,7 @@ export class WorldView {
   private makeTelegraph(t: Telegraph): TelegraphView {
     const color = TG_COLOR[t.style] ?? (t.style === 'warp' ? 0xc74bff : t.lethal ? 0xff4a2a : t.style === 'beam' ? 0xff3fa4 : t.style === 'crate' ? 0xffd23a : t.style === 'bubble' ? 0x7fffe0 : t.style === 'asteroid' || t.style === 'meteor' ? 0xff9a3c : t.style === 'dash' ? 0xff5050 : 0xff3a4a);
     const imgs: Img[] = [];
-    const round = t.style === 'asteroid' || t.style === 'meteor';
+    const round = t.style === 'asteroid' || t.style === 'meteor' || t.style === 'lob';
     const bigRock = round && t.cells.length > 1;
     if (bigRock) {
       // One big target over the whole footprint (owner: 2x2 and 3x3 asteroids).
@@ -2300,9 +2390,14 @@ export class WorldView {
       const key = round ? 'target' : 'warn';
       const img = this.scene.add.image(wx(c.x), wy(c.y), key).setTint(color).setDepth(D_OVER + 0.8).setBlendMode(Phaser.BlendModes.ADD);
       if (t.style === 'beam' || t.style === 'dash') img.setTexture('white').setDisplaySize(T * 0.96, T * 0.7).setDepth(row(c.y) + 6);
+      if (t.style === 'lob') {
+        // Where a thrown bomb lands: a solid mark with a dark rim, plain on the palest floor (ice washed an added glow out).
+        imgs.push(this.scene.add.image(wx(c.x), wy(c.y), key).setTint(0x1a0600).setDepth(D_OVER + 0.79).setScale(1.12));
+        img.setBlendMode(Phaser.BlendModes.NORMAL);
+      }
       imgs.push(img);
     }
-    const rock = round ? this.scene.add.image(0, 0, 'asteroid').setDepth(9200).setVisible(false) : null;
+    const rock = round && t.style !== 'lob' ? this.scene.add.image(0, 0, 'asteroid').setDepth(9200).setVisible(false) : null;
     // Knockback reach (owner): rings out to the shockwave's radius, fainter the further from the impact.
     let ring: Phaser.GameObjects.Graphics | null = null;
     if (t.knockback && t.kbRadius !== undefined && t.cells.length) {
@@ -2319,9 +2414,10 @@ export class WorldView {
         ring.strokeCircle(cx, cy, R * f);
       }
     }
-    const tail = round ? this.scene.add.image(0, 0, 'asteroid_tail').setOrigin(0.5, (ASTEROID_TAIL.h - ASTEROID_TAIL.w / 2) / ASTEROID_TAIL.h).setDepth(9199).setBlendMode(Phaser.BlendModes.ADD).setVisible(false) : null;
+    const tail = round && t.style !== 'lob' ? this.scene.add.image(0, 0, 'asteroid_tail').setOrigin(0.5, (ASTEROID_TAIL.h - ASTEROID_TAIL.w / 2) / ASTEROID_TAIL.h).setDepth(9199).setBlendMode(Phaser.BlendModes.ADD).setVisible(false) : null;
     const at = t.cells.length ? { x: wx(t.cells.reduce((a, c) => a + c.x, 0) / t.cells.length), y: wy(t.cells.reduce((a, c) => a + c.y, 0) / t.cells.length) } : { x: 0, y: 0 };
     const v: TelegraphView = { imgs, rock, tail, lit: false, ring, k: 0, style: t.style, at, ...(t.from ? { from: t.from } : {}) };
+    if (t.lob) v.lob = this.scene.add.image(0, 0, t.lob.arm !== undefined ? 'bomb_boss_remote' : 'bomb_boss').setDepth(9200).setVisible(false);
     if (t.style === 'hook' && t.cells.length) {
       // Gearhead's claw (owner, 2026-12-18: a clearer warning of its path): its whole lane boxed in bold, with
       // chevrons running the way it will fly, over walls and all.
@@ -2364,7 +2460,9 @@ export class WorldView {
     }
     if (t.style === 'nuke') {
       v.nuke = this.scene.add.image(at.x, -400, 'nuke').setOrigin(0.5, 1).setScale(1.3).setVisible(false);
-      // Its blast's reach: rings out to the 5 cells (the cells blink as well).
+      // Its blast's reach: rings out to the 5 cells (the cells blink as well). This takes the knockback rings' place:
+      // those were left on the floor after the blast (owner, 2026-12-19: its warning stayed behind).
+      v.ring?.destroy();
       v.ring = this.scene.add.graphics().setDepth(D_OVER + 0.7).setBlendMode(Phaser.BlendModes.ADD);
       const R = Math.sqrt(t.cells.length / Math.PI) * T;
       v.ring.lineStyle(6, color, 0.9).strokeCircle(at.x, at.y, R);

@@ -201,7 +201,9 @@ export class LeviathanLook extends BossLook {
 
     // --- Which way it shows: the view swaps at once as it turns.
     if (this.turned) for (const v of ['side', 'front', 'back'] as const) this.views[v].setVisible(v === view);
-    this.rig.setScale(flip * SIZE, SIZE);
+    // Drawn to its body's size (owner, 2026-12-19: 3x3 now), its belly on the bottom row.
+    const k = (b.size ?? 2) / 2;
+    this.rig.setScale(flip * SIZE * k, SIZE * k).setPosition(0, T * (k - 1));
 
     // --- The body: swimming sway, rearing back to aim, the surge, the slump, sinking as it dies.
     const swim = time * (dashing ? 5 : 1.7);

@@ -62,11 +62,16 @@ export function half(b: BossState): number {
   return (b.size ?? 2) / 2;
 }
 
-/** The cells under the boss (four for a 2x2 one; the first is its top-left). */
+/** The first row or column (along the other axis) of a body this many tiles across, its middle at `at`. */
+export function firstLane(at: number, size: number): number {
+  return Math.round(at - size / 2 + 0.5);
+}
+
+/** The cells under the boss (four for a 2x2 one, nine for the 3x3 Leviathan; the first is its top-left). */
 export function bodyCells(b: BossState): Cell[] {
   const h = half(b);
-  const x0 = Math.round(b.x - 0.5) - (h - 1);
-  const y0 = Math.round(b.y - 0.5) - (h - 1);
+  const x0 = firstLane(b.x, h * 2);
+  const y0 = firstLane(b.y, h * 2);
   const out: Cell[] = [];
   for (let y = y0; y < y0 + h * 2; y++) for (let x = x0; x < x0 + h * 2; x++) out.push({ x, y });
   return out;
@@ -135,10 +140,11 @@ export function halt(b: BossState): void {
 export function lineUp(b: BossState, p: Player, reach: number): Dir | null {
   const px = Math.round(p.x);
   const py = Math.round(p.y);
-  const bx = Math.round(b.x - 0.5);
-  const by = Math.round(b.y - 0.5);
-  const inRows = py === by || py === by + 1;
-  const inCols = px === bx || px === bx + 1;
+  const n = (b.size ?? 2);
+  const bx = firstLane(b.x, n);
+  const by = firstLane(b.y, n);
+  const inRows = py >= by && py < by + n;
+  const inCols = px >= bx && px < bx + n;
   if (inRows && !inCols) {
     const d = p.x - b.x;
     if (Math.abs(d) <= reach) return d > 0 ? 1 : 3;
@@ -151,21 +157,23 @@ export function lineUp(b: BossState, p: Player, reach: number): Dir | null {
 }
 
 /** The boss's two lanes along `d`: its two rows (a charge along a row) or its two columns. */
-export function lanes(b: BossState, d: Dir): [number, number] {
-  return d === 1 || d === 3 ? [Math.round(b.y - 0.5), Math.round(b.y - 0.5) + 1] : [Math.round(b.x - 0.5), Math.round(b.x - 0.5) + 1];
+export function lanes(b: BossState, d: Dir): number[] {
+  const n = b.size ?? 2;
+  const l0 = firstLane(d === 1 || d === 3 ? b.y : b.x, n);
+  return Array.from({ length: n }, (_, k) => l0 + k);
 }
 
 /** The cells of the boss's two lanes from its body on along `d`, up to centre `to` (a charge's outline). */
 export function laneCells(w: World, b: BossState, d: Dir, to: number): Cell[] {
   const out: Cell[] = [];
-  const [l0, l1] = lanes(b, d);
+  const ls = lanes(b, d);
   const horiz = d === 1 || d === 3;
   const from = horiz ? b.x : b.y;
   const lo = Math.min(from, to) - 0.5;
   const hi = Math.max(from, to) + 0.5;
   const n = horiz ? w.W : w.H;
   for (let a = Math.max(1, Math.round(lo)); a <= Math.min(n - 2, Math.round(hi)); a++) {
-    for (const l of [l0, l1]) out.push(horiz ? { x: a, y: l } : { x: l, y: a });
+    for (const l of ls) out.push(horiz ? { x: a, y: l } : { x: l, y: a });
   }
   return out;
 }
@@ -185,20 +193,21 @@ export function chargeEnd(w: World, b: BossState, d: Dir, walls: boolean, far = 
   const s = d === 1 || d === 2 ? 1 : -1;
   const at = horiz ? b.x : b.y;
   const limit = horiz ? (s > 0 ? Math.min(bd.x1, at + far) : Math.max(bd.x0, at - far)) : s > 0 ? bd.y1 : bd.y0;
-  if (!walls) return { to: limit, blocked: [false, false] };
-  const [l0, l1] = lanes(b, d);
-  // The body reaches 1 tile either side of its middle; the first cell past its leading edge, then on outwards.
-  const edge = at + s;
+  const ls = lanes(b, d);
+  if (!walls) return { to: limit, blocked: ls.map(() => false) };
+  // The body reaches half its size either side of its middle; the first cell past its leading edge, then on outwards.
+  const h = half(b);
+  const edge = at + s * h;
   const first = s > 0 ? Math.ceil(edge + 0.5 - 1e-6) : Math.floor(edge - 0.5 + 1e-6);
-  const last = s > 0 ? Math.ceil(limit + 1 + 0.5 - 1e-6) : Math.floor(limit - 1 - 0.5 + 1e-6);
+  const last = s > 0 ? Math.ceil(limit + h + 0.5 - 1e-6) : Math.floor(limit - h - 0.5 + 1e-6);
   for (let k = first; s > 0 ? k <= last : k >= last; k += s) {
-    const hit = [l0, l1].map((l) => (horiz ? solidFor(w, k, l) : solidFor(w, l, k)));
-    if (hit[0] || hit[1]) {
-      const to = s > 0 ? k - 0.5 - 1 : k + 0.5 + 1;
+    const hit = ls.map((l) => (horiz ? solidFor(w, k, l) : solidFor(w, l, k)));
+    if (hit.some(Boolean)) {
+      const to = s > 0 ? k - 0.5 - h : k + 0.5 + h;
       return { to: s > 0 ? Math.min(limit, Math.max(at, to)) : Math.max(limit, Math.min(at, to)), blocked: hit };
     }
   }
-  return { to: limit, blocked: [false, false] };
+  return { to: limit, blocked: ls.map(() => false) };
 }
 
 /** Distance from the boss's middle to the cadet. */

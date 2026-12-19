@@ -20,6 +20,10 @@ export function newPlayer(id: number, load: Loadout, x: number, y: number, W: nu
 }
 /** The middle row. */
 const START_Y = Math.floor((ROWS - 1) / 2);
+/** The share of a level's width, from its left, where no phantom (purple bot) starts (owner, 2026-12-19). */
+export const PHANTOM_FREE = 0.25;
+/** The first level with two gates (full-height lines you must cross: laser, quantum, sludge) (owner, 2026-12-19). */
+export const TWO_GATES = 111;
 
 type Shape = readonly (readonly [number, number])[];
 const SHAPES: readonly Shape[] = [
@@ -344,7 +348,11 @@ export function generate(info: LevelInfo, load: Loadout): World {
     for (let i = 0; i < N; i++) if (interior(i % W, Math.floor(i / W)) && tiles[i] === Tile.Floor && !reserved[i] && !featureCell[i]) out.push(i);
     return out;
   };
-  /** Late-level gates (owner: from level 50 you HAVE to use the level's feature): x positions spread over the maze. */
+  /**
+   * Late-level gates (owner: from level 50 you HAVE to use the level's feature): x positions spread over the maze.
+   * Never two before level 111 (owner, 2026-12-19: only from the level after Regeneration's boss, so a long level's
+   * lost health can come back).
+   */
   const gateCount = (lv50: number, lv2: number) => (info.level >= lv2 ? 2 : info.level >= lv50 ? 1 : 0);
   const gateColumns = (n: number): number[] => {
     const lo = 9;
@@ -360,7 +368,7 @@ export function generate(info: LevelInfo, load: Loadout): World {
     hz.ice = { accel: 8.5 - 2.5 * k, decel: 3.8 - 1.2 * k };
     // Black ice (owner, later levels): patches with no control at all, bigger on higher levels, and full-height
     // strips you have to cross. Choice: from level 50, 2 + 1 per 20 columns + 1 per 30 levels patches of 3 to
-    // 4 + (level - 50) / 15 tiles (at most 14); strips one tile wide, one from level 70 and two from 110.
+    // 4 + (level - 50) / 15 tiles (at most 14); strips one tile wide, one from level 70 and two from 111 (owner, 2026-12-19).
     if (info.level >= 50) {
       const bi = new Uint8Array(N);
       const patches = blackIcePatches(info.level, W);
@@ -383,7 +391,7 @@ export function generate(info: LevelInfo, load: Loadout): World {
           blob.push(idx(nx, ny));
         }
       }
-      for (const sx of gateColumns(info.level >= 110 ? 2 : info.level >= 70 ? 1 : 0)) {
+      for (const sx of gateColumns(info.level >= TWO_GATES ? 2 : info.level >= 70 ? 1 : 0)) {
         for (let y = 1; y < H - 1; y++) {
           const i = idx(sx, y);
           if (reserved[i]) continue;
@@ -434,8 +442,8 @@ export function generate(info: LevelInfo, load: Loadout): World {
       }
     }
     // Gates (owner, level 50+): a full-height quantum column, so you get across only while it's switched off.
-    // Choice: one from level 50, two from 100; each gate switches as one group.
-    gateColumns(gateCount(50, 100)).forEach((gx, k) => {
+    // Choice: one from level 50, two from 111 (owner, 2026-12-19); each gate switches as one group.
+    gateColumns(gateCount(50, TWO_GATES)).forEach((gx, k) => {
       for (let y = 1; y < H - 1; y++) {
         const i = idx(gx, y);
         if (reserved[i]) continue;
@@ -451,8 +459,8 @@ export function generate(info: LevelInfo, load: Loadout): World {
   if (info.type === 'laser') {
     const beamCells = new Uint8Array(N);
     // Gates (owner, level 50+): a beam running the full height of the level, so you have to cross it. Choice: one
-    // from level 50, two from 100.
-    for (const gx of gateColumns(gateCount(50, 100))) {
+    // from level 50, two from 111 (owner, 2026-12-19).
+    for (const gx of gateColumns(gateCount(50, TWO_GATES))) {
       tiles[idx(gx, 1)] = Tile.Emitter;
       tiles[idx(gx, H - 2)] = Tile.Emitter;
       for (let y = 2; y < H - 2; y++) {
@@ -573,8 +581,9 @@ export function generate(info: LevelInfo, load: Loadout): World {
     const far = Math.max(6, Math.floor(W / 4));
     let pid = 0;
     // Rifts (owner, level 50+): full-height steel cuts the level apart; a pad pair is the only way on. Choice: one
-    // rift from level 50, two from 90. The far pad lands in a cleared 3x3 so it's never cramped (owner).
-    const rifts = gateColumns(info.level >= 90 ? 2 : info.level >= 50 ? 1 : 0);
+    // rift from level 50, two from 111 (owner, 2026-12-19: never two gates before then; it was 90). The far pad lands
+    // in a cleared 3x3 so it's never cramped (owner).
+    const rifts = gateColumns(info.level >= TWO_GATES ? 2 : info.level >= 50 ? 1 : 0);
     for (const rx of rifts) {
       for (let y = 1; y < H - 1; y++) {
         tiles[idx(rx, y)] = Tile.Hard;
@@ -744,8 +753,8 @@ export function generate(info: LevelInfo, load: Loadout): World {
       }
     }
     // Moats (owner, level 50+): a band of sludge across the whole height that you have to wade through. Choice: one
-    // from level 50, two from 100, one tile wide.
-    for (const gx of gateColumns(gateCount(50, 100))) {
+    // from level 50, two from 111 (owner, 2026-12-19), one tile wide.
+    for (const gx of gateColumns(gateCount(50, TWO_GATES))) {
       for (let y = 1; y < H - 1; y++) {
         const i = idx(gx, y);
         if (reserved[i] || featureCell[i]) continue;
@@ -840,6 +849,12 @@ export function generate(info: LevelInfo, load: Loadout): World {
     if (!pos) continue;
     let kind = rng.weighted(kinds, weights);
     if (info.newRobot && r % 3 === 1) kind = info.newRobot;
+    // No phantoms in the first quarter of the level (owner, 2026-12-19: not in the crowded start, before you have
+    // cleared any room): another of the level's kinds there instead.
+    if (kind === 'phantom' && pos[0] < Math.floor(W * PHANTOM_FREE)) {
+      const others = kinds.filter((k) => k !== 'phantom' && (info.mix[k] ?? 0) > 0);
+      kind = others.length ? rng.weighted(others, others.map((k) => info.mix[k] ?? 0)) : 'walker';
+    }
     spawnList.push({ x: pos[0], y: pos[1], kind });
     const [x, y] = pos;
     tiles[idx(x, y)] = Tile.Floor;

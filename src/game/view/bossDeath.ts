@@ -128,7 +128,6 @@ export class BossDeath {
     h.embers.explode(26, c.x, c.y);
     h.smoke.explode(12, c.x, c.y);
     h.shake(0.016 + n * 0.004, 380);
-    for (const cam of h.scene.cameras.cameras) if (cam.visible) cam.flash(140, 255, 230, 200);
     // The chain: blast after blast running out of it, one way and the other.
     const a = Math.random() * Math.PI * 2;
     for (const side of [1, -1]) {
@@ -141,14 +140,13 @@ export class BossDeath {
     }
   }
 
-  /** The end: the rig goes in one blast, white light over everything. */
+  /** The end: the rig goes in one blast of light (owner, 2026-12-19: no flash over the whole screen). */
   private final(): void {
     const h = this.h;
     const c = this.core(1);
     const s = this.rx / T;
-    for (const cam of h.scene.cameras.cameras) if (cam.visible) cam.flash(480, 255, 255, 255);
-    this.flash(c.x, c.y, 10 * s, 0xffffff, 700);
-    this.flash(c.x, c.y, 14 * s, this.tint, 1000);
+    this.flash(c.x, c.y, 6 * s, 0xffffff, 600);
+    this.flash(c.x, c.y, 10 * s, this.tint, 1000);
     for (const [col, size, delay] of [[0xffffff, 380, 0], [this.tint, 620, 80], [0xffffff, 900, 180]] as const) {
       h.scene.time.delayedCall(delay, () => h.ring(c.x, c.y, col, size * Math.max(1, s)));
     }

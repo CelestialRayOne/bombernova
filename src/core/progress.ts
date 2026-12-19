@@ -1,4 +1,5 @@
 // Upgrades, specials, economy and the derived loadout.
+import { type Fall, fallHardcore, bank, isHardcore, scrapMult } from './hardcore';
 import { defaultModes } from './modes';
 import { defaultSkins } from './skins';
 import {
@@ -95,6 +96,12 @@ export function defaultProgress(): Progress {
     deaths: 0,
     modes: defaultModes(),
     skins: defaultSkins(),
+    campaign: 'soft',
+    earned: 0,
+    shelf: null,
+    vault: 0,
+    hcBest: 0,
+    hcFalls: 0,
   };
 }
 
@@ -271,6 +278,38 @@ export function completionGold(level: number, firstClear: boolean): number {
 /** Death costs the round's gold (never banked) plus 5% of the saved gold (owner). */
 export function deathPenalty(savedGold: number): number {
   return Math.floor(savedGold * 0.05);
+}
+
+/** What a level's end did to the save's scraps (settleLevel). */
+export interface LevelPay {
+  firstClear: boolean;
+  /** The clear bonus paid (0 on a death). */
+  bonus: number;
+  /** Softcore death: the 5% of savings lost. */
+  penalty: number;
+  /** Hardcore death: the run that fell (the campaign is fresh now). */
+  fall: Fall | null;
+}
+
+/**
+ * A campaign level is over: banks the scraps collected (`roundGold`, already at the hardcore rate) and the clear bonus,
+ * marks it cleared; or, on a death, takes softcore's penalty or ends the hardcore run (core/hardcore.ts). Hardcore pays
+ * the bonus 25% higher too (owner: more scraps from every source). Specials and saving are the caller's.
+ */
+export function settleLevel(p: Progress, level: number, won: boolean, roundGold: number): LevelPay {
+  const firstClear = won && !p.cleared.includes(level);
+  if (won) {
+    const bonus = Math.round(completionGold(level, firstClear) * (firstClear ? 1 : 0.5) * scrapMult(p));
+    bank(p, roundGold + bonus);
+    if (firstClear) p.cleared.push(level);
+    p.unlocked = frontier(p.cleared);
+    return { firstClear, bonus, penalty: 0, fall: null };
+  }
+  p.deaths++;
+  if (isHardcore(p)) return { firstClear, bonus: 0, penalty: 0, fall: fallHardcore(p, roundGold) };
+  const penalty = deathPenalty(p.gold);
+  p.gold -= penalty;
+  return { firstClear, bonus: 0, penalty, fall: null };
 }
 
 export function buyBasic(p: Progress, id: BasicUpgrade): boolean {

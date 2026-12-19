@@ -72,6 +72,22 @@ export interface Settings {
   shake: boolean;
 }
 
+/** The two campaigns (owner, 2026-12-19): softcore (a death costs scraps) and hardcore (a death resets it all). */
+export type CampaignKind = 'soft' | 'hard';
+
+/** One campaign's own progress: what a hardcore death wipes, and what is kept apart between the two campaigns. */
+export interface CampaignSlot {
+  unlocked: number;
+  gold: number;
+  earned: number;
+  basic: Record<BasicUpgrade, number>;
+  cat: Record<Category, number>;
+  owned: SpecialId[];
+  equipped: Record<Category, SpecialId | null>;
+  cleared: number[];
+  found: number[];
+}
+
 export interface Progress {
   version: 1;
   /** Highest level the player may start. */
@@ -95,6 +111,20 @@ export interface Progress {
   modes: ModeSettings;
   /** Cosmetics: looks bought and worn (src/core/skins.ts). */
   skins: Skins;
+  /**
+   * Which campaign the campaign fields above (unlocked ... found, earned) belong to (owner, 2026-12-19): softcore, the
+   * usual one, or hardcore, where one death starts the whole campaign over (core/hardcore.ts).
+   */
+  campaign: CampaignKind;
+  /** Scraps this campaign has collected in all, spent ones included (a fallen hardcore run's deposit). */
+  earned: number;
+  /** The other campaign, put away while this one is played; null until it is first picked. */
+  shelf: CampaignSlot | null;
+  /** Cosmetics-only scraps: what fallen hardcore runs deposited. Never spent on campaign upgrades. */
+  vault: number;
+  /** Hardcore records: the most levels one hardcore run cleared before it fell, and how many runs fell. */
+  hcBest: number;
+  hcFalls: number;
   /** The testing cheat is on (owner): the save as it was before, to put back when it is typed again. */
   cheat?: Progress;
   /** A testing bracket is on (owner, MAX10, MAX20 ...): the save as it was before, put back by MAX0 (brackets.ts). */

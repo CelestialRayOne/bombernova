@@ -1213,3 +1213,64 @@ test.describe('online battle (netcode, 2026-12-18)', () => {
     await w.context.close();
   });
 });
+
+test.describe('hardcore campaign (owner, 2026-12-19)', () => {
+  type Hc = {
+    campaign: string; gold: number; earned: number; cleared: number[]; vault: number; hcFalls: number;
+    shelf: { gold: number; cleared: number[] } | null;
+  };
+  const hc = (page: Page) => page.evaluate(() => window.__game.progress() as unknown as Hc);
+
+  test('start hardcore, clear a level, die: the hardcore campaign starts over, its scraps go to Cosmetics, softcore untouched', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await page.waitForFunction(() => !!window.__game && window.__game.game.scene.isActive('Title'));
+    await page.waitForTimeout(1000);
+    await page.evaluate(() => window.__game.give(500));
+    await toCampaign(page);
+    // The HARDCORE tab: a fresh hardcore campaign, with none of softcore's scraps.
+    await clickLabel(page, 'Campaign', 'HARDCORE');
+    await page.waitForFunction(() => (window.__game.progress() as unknown as Hc).campaign === 'hard');
+    await page.waitForTimeout(300);
+    expect((await hc(page)).gold).toBe(0);
+    expect((await hc(page)).shelf?.gold).toBe(500);
+    // Starting it says what it means first.
+    await clickLabel(page, 'Campaign', 'START HARDCORE');
+    await page.waitForTimeout(300);
+    await clickLabel(page, 'Campaign', 'START');
+    await active(page, 'Play');
+    await untilRunning(page);
+    await page.evaluate(() => window.__game.win());
+    await page.waitForFunction(() => window.__game.world()?.status === 'won', null, { timeout: 15_000 });
+    await page.waitForTimeout(1200);
+    const won = await hc(page);
+    expect(won.cleared).toEqual([1]);
+    expect(won.gold).toBeGreaterThan(0);
+    expect(won.earned).toBe(won.gold);
+    await clickLabel(page, 'Hud', 'NEXT');
+    await page.waitForFunction(() => window.__game.world()?.info.level === 2, null, { timeout: 15_000 });
+    await untilRunning(page);
+    await page.evaluate(() => (window.__game as unknown as { hurt(pid: number, dmg: number): void }).hurt(0, 99999));
+    await page.waitForFunction(() => window.__game.world()?.status === 'lost', null, { timeout: 15_000 });
+    await page.waitForTimeout(1200);
+    const fell = await hc(page);
+    expect(fell.campaign).toBe('hard');
+    expect(fell.cleared).toEqual([]);
+    expect(fell.gold).toBe(0);
+    expect(fell.vault).toBe(won.earned);
+    expect(fell.hcFalls).toBe(1);
+    expect(fell.shelf?.gold).toBe(500);
+    // Straight to Cosmetics from the card: every scrap together, the vault and softcore's.
+    await clickLabel(page, 'Hud', 'COSMETICS');
+    await active(page, 'Cosmetics');
+    await page.waitForTimeout(600); // the async save
+    await page.reload();
+    await page.waitForFunction(() => !!window.__game && window.__game.game.scene.isActive('Title'));
+    const back = await hc(page);
+    expect(back.vault).toBe(fell.vault);
+    expect(back.campaign).toBe('hard');
+    expect(back.shelf?.gold).toBe(500);
+    expect(errors).toEqual([]);
+  });
+});

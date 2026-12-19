@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { switchCampaign } from '../core/hardcore';
 import { defaultProgress, toggleCheat } from '../core/progress';
 import { buySkin } from '../core/skins';
 import { bridgeSaveStore, DEFAULT_SAVE_KEY, LEGACY_SAVE_KEYS, localStorageSaveStore, parseProgress, sanitizeProgress } from './save';
@@ -154,5 +155,53 @@ describe('save: Echo Bombs and the cheat (owner, 2026-12-16)', () => {
     const p = parseProgress(JSON.stringify({ ...defaultProgress(), gold: 50, cheat: { version: 99 } }));
     expect(p.cheat).toBeUndefined();
     expect(p.gold).toBe(50);
+  });
+});
+
+describe('save: hardcore, a second campaign (owner, 2026-12-19)', () => {
+  it('a save from before hardcore is the softcore campaign, kept as it was, with no hardcore campaign yet', () => {
+    // As written by the build before: none of the hardcore fields.
+    const raw: Record<string, unknown> = { ...defaultProgress(), gold: 4_321, cleared: [1, 2, 3], basic: { damage: 5, hp: 2, range: 1, speed: 0, bombs: 1 }, owned: ['kick'] };
+    for (const k of ['campaign', 'earned', 'shelf', 'vault', 'hcBest', 'hcFalls']) delete raw[k];
+    const p = parseProgress(JSON.stringify(raw));
+    expect(p.campaign).toBe('soft');
+    expect(p.gold).toBe(4_321);
+    expect(p.cleared).toEqual([1, 2, 3]);
+    expect(p.basic.damage).toBe(5);
+    expect(p.owned).toEqual(['kick']);
+    expect(p.shelf).toBeNull();
+    expect(p.vault).toBe(0);
+    expect(p.hcFalls).toBe(0);
+  });
+
+  it('both campaigns, the vault and the records come back from a save, each campaign its own', () => {
+    const p = { ...defaultProgress(), gold: 900, cleared: [1, 2] };
+    p.unlocked = 3;
+    p.basic.damage = 4;
+    switchCampaign(p, 'hard');
+    p.gold = 75;
+    p.earned = 300;
+    p.cleared = [1];
+    p.unlocked = 2;
+    p.found = [1];
+    p.vault = 12_345;
+    p.hcBest = 9;
+    p.hcFalls = 3;
+    const back = parseProgress(JSON.stringify(p));
+    expect(back).toEqual(p);
+    expect(back.shelf).toMatchObject({ gold: 900, cleared: [1, 2], unlocked: 3 });
+    expect(back.shelf!.basic.damage).toBe(4);
+  });
+
+  it('a damaged or hand-edited shelf never crashes the game and gives no free progress', () => {
+    const raw = { ...defaultProgress(), campaign: 'hard', vault: -5, shelf: { gold: 'lots', cleared: [1, 999, 2], basic: { damage: 1e9 } } };
+    const p = parseProgress(JSON.stringify(raw));
+    expect(p.campaign).toBe('hard');
+    expect(p.vault).toBe(0);
+    expect(p.shelf!.gold).toBe(0);
+    expect(p.shelf!.cleared).toEqual([1, 2]);
+    expect(p.shelf!.unlocked).toBe(3);
+    expect(p.shelf!.basic.damage).toBe(0);
+    expect(parseProgress(JSON.stringify({ ...defaultProgress(), campaign: 'nightmare' })).campaign).toBe('soft');
   });
 });

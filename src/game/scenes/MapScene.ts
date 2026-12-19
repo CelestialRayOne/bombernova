@@ -5,6 +5,7 @@
 // you can't play yet are greyed out and faded, and show nothing on hover (owner). Keys and controllers move between
 // the open stops; LB/RB (or Q/E) change sector.
 import Phaser from 'phaser';
+import { isHardcore } from '../../core/hardcore';
 import { BOSSES, levelInfo } from '../../core/levels';
 import { lastOpenLevel } from '../../core/progress';
 import { LEVEL_COUNT, type LevelType } from '../../core/types';
@@ -15,6 +16,7 @@ import { type Focusable, NavLayer } from '../nav';
 import { ctx } from '../services';
 import { ROBOT_NAMES, TYPE_NAMES } from '../strings';
 import { bar, button, chamferFill, chamferStroke, drawPanel, formatGold, menuBackdrop, navItem, text } from '../ui';
+import { bossPortrait } from '../view/bossPortrait';
 
 const PER_PAGE = 25;
 const SECTORS = Math.ceil(LEVEL_COUNT / PER_PAGE);
@@ -69,7 +71,9 @@ export class MapScene extends Phaser.Scene {
 
     // ---- Header: back, title, overall progress, scraps, Gear Shop ----
     const titleY = compact ? 26 : 36;
-    text(this, width / 2, titleY, 'LEVEL MAP', compact ? 28 : 38, CSS.ink, { title: true }).setOrigin(0.5);
+    const mapTitle = text(this, width / 2, titleY, 'LEVEL MAP', compact ? 28 : 38, CSS.ink, { title: true }).setOrigin(0.5);
+    // The hardcore campaign's map says so (owner, 2026-12-19: two campaigns).
+    if (isHardcore(p)) text(this, width / 2 - mapTitle.width / 2 - 14, titleY, 'HARDCORE', compact ? 14 : 17, CSS.red, { title: true }).setOrigin(1, 0.5);
     button(this, 66, titleY, 110, compact ? 38 : 46, 'BACK', back, { icon: 'icon_back', iconScale: 0.5, navId: 'back' });
     button(this, width - 86, titleY, 150, compact ? 38 : 46, 'GEAR SHOP', () => this.scene.start('Workshop', { next: p.unlocked, from: MapScene.KEY }), { navId: 'shop' });
     const statY = compact ? 58 : 78;
@@ -224,9 +228,12 @@ export class MapScene extends Phaser.Scene {
       const art = this.add.image(0, 0, `lt_${li.type}`).setScale((r * 2) / 96);
       node.add(art);
       if (boss && li.boss) {
-        const bimg = this.add.image(0, r * 0.62, `b_${li.boss}`);
-        const k = (r * 1.7) / Math.max(bimg.width, bimg.height);
-        bimg.setScale(k);
+        // The boss as it looks in the fight (its front view), filling the stop; the level's own picture only a dim
+        // backdrop behind it.
+        art.setAlpha(0.3);
+        const bpx = r * 1.62;
+        const bimg = this.add.image(0, r * 0.04, bossPortrait(this, li.boss, bpx));
+        bimg.setScale(bpx / Math.max(bimg.width, bimg.height));
         node.add(bimg);
         // A red skull-ish crown of spikes instead of a text label.
         const crown = this.add.graphics();

@@ -266,6 +266,8 @@ export interface Projectile {
    * the bolt's distance out (from the start, then from the boss on the way back).
    */
   ring?: { cx: number; cy: number; a: number; r: number; max: number; v: number; back: boolean };
+  /** Harmless and through everything until it is `r` from (x, y) (the Flicker's nova: owner, 2026-12-19). */
+  quiet?: { x: number; y: number; r: number };
 }
 
 /** A warned area that strikes after `t` (boss attacks, asteroids). */
@@ -278,7 +280,7 @@ export interface Telegraph {
   total: number;
   damage: number;
   style: 'strike' | 'stomp' | 'beam' | 'meteor' | 'crate' | 'bubble' | 'asteroid' | 'dash' | 'warp' | 'wave' | 'blade' | 'zap'
-    | 'solar' | 'sun' | 'scythe' | 'nuke' | 'foot' | 'hook';
+    | 'solar' | 'sun' | 'scythe' | 'nuke' | 'foot' | 'hook' | 'lob';
   /**
    * One hit a wave (owner, 2026-12-18: a stomp's rings, one after another): the telegraphs of one wave share this
    * number, and a cadet one ring has hurt isn't hurt by the next.
@@ -292,6 +294,11 @@ export interface Telegraph {
   from?: { x: number; y: number };
   /** Kills outright (the Meteor Caller's meteors, owner 2026-12-18). */
   lethal?: boolean;
+  /**
+   * A bomb in flight (the Inferno Core's, owner 2026-12-19: thrown, its landing marked): it lands on the cell when the
+   * warning is over, with this fuse; a remote one arms `arm` seconds after.
+   */
+  lob?: { fuse: number; arm?: number };
   /** Fraction of max HP instead of flat damage (asteroids). */
   hpFraction: number;
   knockback: boolean;
@@ -411,6 +418,8 @@ export interface Realm {
   /** Where it was standing (it comes back there). */
   x: number;
   y: number;
+  /** Where each cadet was standing as they went (owner, 2026-12-19: they come back there), by player id. */
+  from?: { x: number; y: number }[];
 }
 
 export interface Player {
@@ -460,6 +469,8 @@ export interface Player {
   /** Slowed (the Sludge Titan's goo): seconds left and by how much of the cadet's speed. */
   slowT?: number;
   slowK?: number;
+  /** Fallen into a Nano Hive's trench: seconds down there (owner, 2026-12-19: in the middle of its cell, stuck). */
+  fallen?: number;
   lastBombTime: number;
   /** Black ice: the way you're sliding with no control (null when not on black ice or stopped). */
   blackDir?: Dir | null;
@@ -657,7 +668,7 @@ export interface Hazards {
 
 export type BossFx =
   | 'hookAim' | 'hookThrow' | 'hooked' | 'stompWarn' | 'stomp' | 'walls' | 'chargeAim' | 'charge' | 'smash' | 'stun'
-  | 'warpWarn' | 'warp' | 'nova' | 'novaBack' | 'flicker' | 'bolt' | 'boltStick' | 'recall' | 'heal' | 'cageWarn' | 'cage' | 'cageEnd'
+  | 'warpWarn' | 'warp' | 'nova' | 'novaBack' | 'flicker' | 'bolt' | 'boltStick' | 'recall' | 'heal' | 'cageWarn' | 'cage' | 'cageEnd' | 'channel' | 'flickerNova' | 'engage' | 'clearStomp' | 'wallGone' | 'hiveBots' | 'trench' | 'fall' | 'climb'
   | 'laser' | 'meteors' | 'big2' | 'big3' | 'tracks' | 'goo' | 'gooHit' | 'bombs' | 'kickBomb' | 'remote' | 'step'
   | 'split' | 'lasers' | 'wave' | 'lift' | 'absorb' | 'pillar' | 'zap' | 'arms' | 'immune' | 'partBreak' | 'blue' | 'yellow'
   | 'nova8' | 'flare' | 'sunburn' | 'tpOut' | 'tpIn' | 'reapWarn' | 'reap' | 'chaos' | 'behind' | 'realm' | 'realmEnd'
@@ -818,6 +829,11 @@ export interface World {
   field: Int16Array;
   fieldGhost: Int16Array;
   fieldT: number;
+  /**
+   * Everything holds still for this long (owner, 2026-12-19: half a second after coming back from the Void Reaper's
+   * spirit realm, to see where you are).
+   */
+  pauseT?: number;
   /** Visible columns (camera), set by the scene each frame. */
   viewX0: number;
   viewX1: number;

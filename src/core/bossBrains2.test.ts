@@ -29,6 +29,9 @@ function arena(level: number, x?: number, y = 8): { w: World; b: BossState } {
   w.player.y = y;
   w.viewX0 = 0;
   w.viewX1 = w.W;
+  // Engaged already, its opening done (the Hydra's: owner, 2026-12-19); those have their own tests.
+  (b.mem ??= {}).engaged = 1;
+  b.mem.opened = 0;
   return { w, b };
 }
 
@@ -80,6 +83,45 @@ describe('bosses 11 to 15 (owner, 2026-12-18)', () => {
   });
 
   describe('the Hydra Array', () => {
+    it('as the fight starts it rears up and stomps, and a shock breaks every brick and steel wall in the level; no bot hurt, nor you (owner, 2026-12-19)', () => {
+      const w = createLevel(110, loadoutOf(defaultProgress()));
+      const b = w.boss!;
+      w.player.hp = w.player.maxHp = 1e9;
+      const hp = w.player.hp;
+      const bots = w.robots.length;
+      expect(bots).toBeGreaterThan(0);
+      const walls = () => {
+        let n = 0;
+        for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) if (w.tiles[y * w.W + x] === Tile.Hard || w.tiles[y * w.W + x] === Tile.Soft) n++;
+        return n;
+      };
+      expect(walls()).toBeGreaterThan(50);
+      // You walk up to it (here: put right there, out of its way, its other moves held back).
+      w.player.x = Math.round(b.x) - 5;
+      w.player.y = Math.round(b.y);
+      w.viewX0 = 0;
+      w.viewX1 = w.W;
+      (b.mem ??= {}).lasers = 1e9;
+      b.mem.hook = 1e9;
+      b.mem.charge = 1e9;
+      const robotsHp = w.robots.map((r) => r.hp);
+      let stomped = 0;
+      for (let i = 0; i < 4 * 60; i++) {
+        step(w, NO_INPUT);
+        if (w.events.some((e) => e.e === 'bossFx' && e.what === 'clearStomp')) stomped++;
+        w.events.length = 0;
+        w.player.x = Math.round(b.x) - 5;
+        w.player.safeT = 1e9;
+      }
+      expect(stomped).toBe(1);
+      expect(walls()).toBe(0);
+      // The level's edge stays.
+      for (let x = 0; x < w.W; x++) expect(w.tiles[x]).not.toBe(Tile.Floor);
+      expect(w.player.hp).toBe(hp);
+      expect(w.robots.filter((r) => r.state !== 'dying').length).toBe(bots);
+      expect(w.robots.map((r) => r.hp)).toEqual(robotsHp);
+    });
+
     it('fires three lines of laser, the middle one through the cadet, the others two lines away, half a second apart', () => {
       const { w, b } = arena(110);
       only(w, b, 'lasers');
@@ -202,17 +244,46 @@ describe('bosses 11 to 15 (owner, 2026-12-18)', () => {
       for (const pt of b.parts!) expect(Math.abs(pt.x - b.x)).toBeCloseTo(1.5, 1);
     });
 
-    it('drinks flames on its middle while a pillar stands: no damage, a little healed, three bots let out', () => {
+    it('a flame on its middle while a pillar stands: no damage, no healing, two chargers let out, at most once a second (owner, 2026-12-19)', () => {
       const { w, b } = arena(120);
       only(w, b);
       run(w, STEP);
       b.hp = b.maxHp - 500;
       const before = b.hp;
       flameBoss(w, [{ x: Math.round(b.x), y: Math.round(b.y) }], 300, 'blast');
-      expect(b.hp).toBe(before + Math.round(b.maxHp * HIVE.absorb.heal));
-      expect(w.robots).toHaveLength(HIVE.absorb.n);
+      expect(b.hp).toBe(before);
+      expect(w.robots).toHaveLength(2);
+      for (const r of w.robots) expect(r.kind).toBe('charger');
       // ...and none of them under its body.
       for (const r of w.robots) expect(bossOnCell(w, Math.round(r.x), Math.round(r.y))).toBe(false);
+      // Again within the second: nothing more; after it, two more.
+      w.time += 0.5;
+      flameBoss(w, [{ x: Math.round(b.x), y: Math.round(b.y) }], 300, 'blast');
+      expect(w.robots).toHaveLength(2);
+      w.time += 0.6;
+      flameBoss(w, [{ x: Math.round(b.x), y: Math.round(b.y) }], 300, 'blast');
+      expect(w.robots).toHaveLength(4);
+      expect(b.hp).toBe(before);
+    });
+
+    it('a standing pillar stops the flame that reaches it: the hive behind it takes nothing, and nothing is let out', () => {
+      const { w, b } = arena(120);
+      only(w, b);
+      run(w, STEP);
+      const pt = b.parts![0]!;
+      const px = Math.round(pt.x);
+      const py = Math.round(pt.y);
+      // A flame arm running right along the pillar's row, from two cells left of it, on through the whole hive.
+      const arm = Array.from({ length: 7 }, (_, k) => ({ x: px - 2 + k, y: py, part: 'h' as const, end: k === 6, dir: 1 as const, dist: k + 1 }));
+      const hp = pt.hp;
+      flameBoss(w, arm, 50, 'blast');
+      expect(pt.hp).toBe(hp - 50);
+      // The other pillar on that row, behind it, wasn't reached either.
+      expect(b.parts![1]!.hp).toBe(b.parts![1]!.maxHp);
+      expect(w.robots).toHaveLength(0);
+      // The same arm one row down (past the pillars, onto its middle): two chargers.
+      flameBoss(w, arm.map((c) => ({ ...c, y: py + 1 })), 50, 'blast');
+      expect(w.robots).toHaveLength(2);
     });
 
     it('each pillar takes its own breaking; all four down, its body can be hurt', () => {
@@ -246,23 +317,30 @@ describe('bosses 11 to 15 (owner, 2026-12-18)', () => {
       expect(count(3).length).toBeGreaterThanOrEqual(one.length * 2.5);
     });
 
-    it('its arms run five razor blades along five lines at you, tearing the floor up; a cadet in the trench is stuck', () => {
+    it('its arms run five razor blades along five lines at you; only once they are back in does the floor open, all at once; a cadet in the trench is stuck', () => {
       const { w, b } = arena(120);
       only(w, b, 'arms');
       w.player.x = Math.round(b.x) - 9;
       w.player.y = Math.round(b.y);
       let hurt = 0;
       let rows = new Set<number>();
+      let trenchWhileOut = false;
       const ev = run(w, 6, (e) => {
         hurt += e.filter((x) => x.e === 'playerHurt').length;
         const blade = w.telegraphs.find((t) => t.style === 'blade');
         if (blade) rows = new Set(blade.cells.map((c) => c.y));
+        if (b.action === 'arms' && w.hazards.trench?.some((v) => v > 0)) trenchWhileOut = true;
         return inTrench(w, w.player.x, w.player.y);
       });
       expect(fxs(ev, 'arms').length).toBe(1);
       expect([...rows].sort((a, c) => a - c)).toEqual([0, 1, 2, 3, 4].map((k) => w.player.y - 2 + k));
       expect(hurt).toBe(1);
+      expect(trenchWhileOut).toBe(false);
       expect(inTrench(w, w.player.x, w.player.y)).toBe(true);
+      // All its trenches open together, so they close together.
+      const open = [...w.hazards.trench!].filter((v) => v > 0);
+      expect(open.length).toBeGreaterThan(20);
+      expect(Math.min(...open)).toBeCloseTo(Math.max(...open), 5);
       // Stuck: the cadet can't walk out of it while it lasts...
       const x0 = w.player.x;
       for (let k = 0; k < 20; k++) step(w, { ...NO_INPUT, dir: 1 });
@@ -270,6 +348,55 @@ describe('bosses 11 to 15 (owner, 2026-12-18)', () => {
       // ...and it closes up in about 2 s.
       run(w, HIVE.arms.trench + 0.2, undefined, false);
       expect(inTrench(w, w.player.x, w.player.y)).toBe(false);
+      expect(w.player.fallen).toBeUndefined();
+    });
+
+    it('its arms are 50% faster than at first, come back much faster, and hurt on the way back a cadet they missed going out', () => {
+      expect(HIVE.arms.v).toBeCloseTo(10.5, 6);
+      expect(HIVE.arms.back).toBeGreaterThanOrEqual(HIVE.arms.v * 3);
+      const { w, b } = arena(120);
+      only(w, b, 'arms');
+      w.player.x = Math.round(b.x) - 9;
+      w.player.y = 1;
+      // Aimed along its rows at a cadet well off them, then stepping into a blade's line while it is out.
+      let hurtOut = 0;
+      let hurtBack = 0;
+      run(w, 6, (e) => {
+        const n = e.filter((x) => x.e === 'playerHurt').length;
+        if (b.action === 'arms' && b.mem!.armBack) hurtBack += n;
+        else hurtOut += n;
+        if (b.action === 'arms' && b.mem!.armBack && w.player.y === 1) {
+          w.player.y = b.mem!.armL2!;
+          w.player.x = b.mem!.armEdge! + 2 * Math.sign(b.mem!.armEdge! - b.x);
+        }
+        return b.action === 'cast';
+      }, false);
+      expect(hurtOut).toBe(0);
+      expect(hurtBack).toBe(1);
+    });
+
+    it('a cadet walking into a trench falls in: right to the middle of its cell, stuck until it closes', () => {
+      const { w } = arena(120);
+      w.boss = null;
+      w.player.x = 10;
+      w.player.y = 8;
+      w.hazards.trench = new Float32Array(w.W * w.H);
+      w.hazards.trench[8 * w.W + 9] = 1;
+      const ev: GameEvent[] = [];
+      for (let i = 0; i < 40 && w.player.fallen === undefined; i++) {
+        step(w, { ...NO_INPUT, dir: 3 });
+        ev.push(...w.events);
+        w.events.length = 0;
+      }
+      expect(w.player.fallen).toBeDefined();
+      expect(w.player.x).toBe(9);
+      expect(w.player.y).toBe(8);
+      expect(ev.some((e) => e.e === 'bossFx' && e.what === 'fall')).toBe(true);
+      // Down there till it closes, then climbing out.
+      for (let i = 0; i < 30; i++) step(w, { ...NO_INPUT, dir: 3 });
+      expect(w.player.x).toBe(9);
+      for (let i = 0; i < 60 && w.player.fallen !== undefined; i++) step(w, { ...NO_INPUT, dir: 3 });
+      expect(w.player.fallen).toBeUndefined();
     });
   });
 
@@ -305,16 +432,21 @@ describe('bosses 11 to 15 (owner, 2026-12-18)', () => {
         if (hide) w.tiles[w.player.y * w.W + w.player.x + 1] = Tile.Hard;
         w.player.hp = w.player.maxHp = 100;
         let marked = 0;
+        let flames = 0;
         const ev = run(w, SOLAR.flare.warn + 0.6, () => {
           const sun = w.telegraphs.find((t) => t.style === 'sun');
           if (sun) marked = sun.cells.length;
+          for (const ex of w.explosions) if (ex.tone === 'sun') flames = Math.max(flames, ex.cells.length);
         });
-        return { ev, marked, lingers: w.lingers.length, w };
+        return { ev, marked, flames, lingers: w.lingers.length, w };
       };
       const open = go(false);
       expect(fxs(open.ev, 'flare')).toHaveLength(1);
       expect(open.marked).toBeGreaterThan(150);
-      expect(deaths(open.ev)).toBe(1);
+      // (the cadet is brought back each step here, and its flames burn on a moment)
+      expect(deaths(open.ev)).toBeGreaterThanOrEqual(1);
+      // Flames over everything it marked (owner, 2026-12-19).
+      expect(open.flames).toBe(open.marked);
       expect(open.lingers).toBe(0);
       const hid = go(true);
       expect(deaths(hid.ev)).toBe(0);
@@ -360,7 +492,67 @@ describe('bosses 11 to 15 (owner, 2026-12-18)', () => {
       expect(b.mem!.scytheAt).toBeCloseTo(raised - REAPER.tp.out - REAPER.tp.in + REAPER.scythe.cd, 0);
     });
 
-    it('every 30 s, five hops about the cadet, a black bomb at each: endless reach, and its flames kill outright', () => {
+    it('appears by you wherever you are in the level, out of its arena too (owner, 2026-12-19: its jumps failed)', () => {
+      for (const px of [3, 12, 25]) {
+        const { w, b } = arena(140, px, 4);
+        only(w, b, 'scythe');
+        b.mem!.scytheAt = 0;
+        let near = Infinity;
+        run(w, 1.2, () => {
+          if (b.action === 'raise') near = Math.min(near, Math.hypot(b.x - w.player.x, b.y - w.player.y));
+          return b.action === 'raise';
+        });
+        expect(near, `cadet at x=${px}`).toBeLessThan(2.6);
+      }
+    });
+
+    it('its touch is harmless for a second after it appears by you, and all through its hops', () => {
+      const { w, b } = arena(140);
+      only(w, b, 'scythe');
+      b.mem!.scytheAt = 0;
+      w.player.hp = w.player.maxHp = 1e6;
+      let hurtSoon = 0;
+      let inAt = -1;
+      run(w, 1.2, (e) => {
+        if (inAt < 0 && b.action === 'tpIn') inAt = w.time;
+        // Standing right in it the moment it appears.
+        if (inAt >= 0 && w.time - inAt < REAPER.safe - 0.05) {
+          w.player.x = b.x;
+          w.player.y = b.y;
+          hurtSoon += e.filter((x) => x.e === 'playerHurt').length;
+        }
+        return inAt >= 0 && w.time - inAt >= REAPER.safe - 0.05;
+      }, false);
+      expect(inAt).toBeGreaterThan(0);
+      expect(hurtSoon).toBe(0);
+      expect(brainOf('reaper')!.touch!({ ...b, mem: { ...b.mem, hops: 3, safeUntil: 0 } }, w)).toBe(false);
+      expect(brainOf('reaper')!.touch!({ ...b, action: 'idle', mem: { ...b.mem, hops: 0, safeUntil: 0 } }, w)).toBe(true);
+    });
+
+    it('every 20 s seven hops in the time five took; its black bombs wait for the last one, then all go off together', () => {
+      expect(REAPER.chaos.cd).toBe(20);
+      expect(REAPER.chaos.n).toBe(7);
+      expect(REAPER.chaos.n * REAPER.chaos.gap).toBeCloseTo(5 * 0.55, 6);
+      const { w, b } = arena(140);
+      only(w, b, 'chaos');
+      b.mem!.chaosAt = 0;
+      w.player.x = 3;
+      w.player.y = 3;
+      w.player.hp = w.player.maxHp = 1e6;
+      const went = new Map<number, number>();
+      let waiting = true;
+      run(w, 8, () => {
+        const mine = w.bombs.filter((x) => x.bossVoid);
+        if (mine.length < REAPER.chaos.n && mine.some((x) => x.fuse !== Infinity)) waiting = false;
+        for (const x of mine) went.set(x.id, w.time + x.fuse);
+      });
+      expect(waiting).toBe(true);
+      expect(went.size).toBe(REAPER.chaos.n);
+      const ends = [...went.values()];
+      expect(Math.max(...ends) - Math.min(...ends)).toBeLessThan(0.05);
+    });
+
+    it('its chaos of hops about the cadet, a black bomb at each: endless reach, and its flames kill outright', () => {
       const { w, b } = arena(140);
       only(w, b, 'chaos');
       b.mem!.chaosAt = 0;
@@ -412,6 +604,47 @@ describe('bosses 11 to 15 (owner, 2026-12-18)', () => {
       expect(b.hp).toBe(Math.round(b.maxHp / 2));
       expect(b.action).toBe('stun');
       expect(b.timer).toBeCloseTo(REAPER.realm.stun, 1);
+    });
+
+    it('into the realm: your bombs are gone, its pads still work; back out: where you were, the Reaper 2 cells off if it would stand on you, and everything still for half a second', () => {
+      const { w, b } = arena(140);
+      only(w, b);
+      w.hazards.pads = [{ id: 1, x: 10, y: 3, pair: 0, partner: 2 }, { id: 2, x: 30, y: 13, pair: 0, partner: 1 }];
+      w.bombs.push({ id: 801, x: 4, y: 4, fuse: 3, maxFuse: 3, kind: 'normal', golden: false, range: 2, damage: 1, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+      damageBoss(w, Math.ceil(b.maxHp / 2) + 10);
+      let from = { x: 0, y: 0 };
+      run(w, 3, () => {
+        from = { x: w.player.x, y: w.player.y };
+        return !!b.realm;
+      }, false);
+      expect(b.realm).toBeDefined();
+      expect(w.hazards.pads).toHaveLength(2);
+      expect(b.realm!.bombs.some((x) => x.id === 801)).toBe(false);
+      expect(b.realm!.from![0]).toEqual(from);
+      // Wander off in the realm, and say the Reaper stood right where you went from.
+      w.player.x = 20;
+      w.player.y = 12;
+      b.realm!.x = from.x + 0.5;
+      b.realm!.y = from.y;
+      run(w, 15, () => {
+        for (const r of w.robots) if (r.state !== 'dying' && r.kind === 'void') damageRobot(w, r, 1e9);
+        return !b.realm;
+      }, false);
+      expect(b.realm).toBeUndefined();
+      expect(w.player.x).toBeCloseTo(from.x, 6);
+      expect(w.player.y).toBeCloseTo(from.y, 6);
+      expect(Math.abs(b.x - (from.x + 0.5)) + Math.abs(b.y - from.y)).toBeCloseTo(2, 6);
+      expect(Math.abs(b.x - w.player.x) >= 1.45 || Math.abs(b.y - w.player.y) >= 1.45).toBe(true);
+      expect(w.pauseT).toBeCloseTo(REAPER.realm.pause, 6);
+      // Held still: nothing moves for that half second, the boss's stun neither.
+      const t0 = w.time;
+      const st = b.timer;
+      for (let i = 0; i < 25; i++) step(w, { ...NO_INPUT, dir: 1 });
+      expect(w.time).toBe(t0);
+      expect(b.timer).toBe(st);
+      expect(w.player.x).toBeCloseTo(from.x, 6);
+      for (let i = 0; i < 10; i++) step(w, { ...NO_INPUT, dir: 1 });
+      expect(w.time).toBeGreaterThan(t0);
     });
 
     it('when it would die it does the realm again, and dies once the cadet is back', () => {
@@ -563,6 +796,69 @@ describe('bosses 11 to 15 (owner, 2026-12-18)', () => {
       expect(far).toBeLessThan(5.4);
       const ev2 = run(w, OMEGA.nuke.fall);
       expect(deaths([...ev, ...ev2])).toBeGreaterThanOrEqual(1);
+      // Its bricks blown away, and its cloud.
+      expect(fxs(ev2, 'nukeHit')).toHaveLength(1);
+    });
+
+    it('enraged, two missiles at a time (owner, 2026-12-19): one on the cadet, one about itself; both leave its neck', () => {
+      const { w, b } = arena(150, undefined, 3);
+      only(w, b);
+      run(w, STEP);
+      const head = b.parts!.find((p) => p.kind === 'head')!;
+      flameBoss(w, [{ x: Math.round(head.x), y: Math.round(head.y) }], head.maxHp + 1, 'blast');
+      b.enraged = true;
+      w.player.x = Math.round(b.x) - 14;
+      w.player.hp = w.player.maxHp = 1e6;
+      b.mem!.nukeAt = 0;
+      run(w, 0.1);
+      const nukes = w.telegraphs.filter((t) => t.style === 'nuke');
+      expect(nukes).toHaveLength(2);
+      const mid = (t: Telegraph) => ({ x: t.cells.reduce((a, c) => a + c.x, 0) / t.cells.length, y: t.cells.reduce((a, c) => a + c.y, 0) / t.cells.length });
+      const onYou = nukes.filter((t) => Math.hypot(mid(t).x - w.player.x, mid(t).y - w.player.y) < 1.5);
+      const nearIt = nukes.filter((t) => Math.hypot(mid(t).x - b.x, mid(t).y - b.y) <= OMEGA.nuke.near[1] + 1.5);
+      expect(onYou).toHaveLength(1);
+      expect(nearIt).toHaveLength(1);
+      expect(b.mem!.nukeN).toBe(2);
+      // Calm, one.
+      const { w: w2, b: b2 } = arena(150, undefined, 3);
+      only(w2, b2);
+      run(w2, STEP);
+      const h2 = b2.parts!.find((p) => p.kind === 'head')!;
+      flameBoss(w2, [{ x: Math.round(h2.x), y: Math.round(h2.y) }], h2.maxHp + 1, 'blast');
+      b2.mem!.nukeAt = 0;
+      run(w2, 0.1);
+      expect(w2.telegraphs.filter((t) => t.style === 'nuke')).toHaveLength(1);
+    });
+
+    it('always stomping after you, slowly (owner, 2026-12-19: it used to pace about out of reach)', () => {
+      const { w, b } = arena(150);
+      only(w, b, 'step');
+      b.mem!.step = 0;
+      w.player.x = Math.round(b.x) - 12;
+      w.player.y = Math.round(b.y);
+      const d0 = Math.abs(b.x - w.player.x);
+      let away = 0;
+      let last = d0 + Math.abs(b.y - w.player.y);
+      run(w, 12, () => {
+        const d = Math.abs(b.x - w.player.x) + Math.abs(b.y - w.player.y);
+        if (d > last + 0.01) away++;
+        last = d;
+      });
+      expect(away).toBe(0);
+      expect(d0 - Math.abs(b.x - w.player.x)).toBeGreaterThan(4);
+    });
+
+    it('both hands fire, turn about: twice the shots', () => {
+      const { w, b } = arena(150, undefined, 3);
+      only(w, b, 'laser');
+      w.player.x = Math.round(b.x) - 9;
+      const from: string[] = [];
+      run(w, 6, (e) => {
+        for (const x of e) if (x.e === 'bossFx' && x.what === 'laser') from.push(`${x.fx}`);
+      });
+      expect(from.length).toBeGreaterThanOrEqual(Math.floor(6 / 2.4) * 2 - 1);
+      expect(new Set(from).size).toBe(2);
+      expect(OMEGA.laser.cd).toBeCloseTo(1.2, 6);
     });
   });
 });

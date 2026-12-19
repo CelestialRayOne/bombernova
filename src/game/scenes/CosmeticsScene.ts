@@ -7,6 +7,7 @@ import Phaser from 'phaser';
 import {
   buySkin, ownsSkin, type SkinCategory, type SkinItem, skinsOf, wearSkin, wornSkin, type BombSkin, type FlameSkin,
 } from '../../core/skins';
+import { cosmeticScraps, cosmeticSplit, walletOf } from '../../core/hardcore';
 import { CADET_COLORS, cadetPrefix, PLAYER_TINTS } from '../art/cadet';
 import { FLAME_GLOW } from '../art/fx';
 import { CSS, UI } from '../config';
@@ -86,10 +87,16 @@ export class CosmeticsScene extends Phaser.Scene {
     const titleY = compact ? 28 : 40;
     text(this, width / 2, titleY, 'COSMETICS', compact ? 32 : 42, CSS.gold, { title: true }).setOrigin(0.5);
     if (!compact) text(this, width / 2, 80, 'Looks for your cadet, paid in scraps. They change nothing in play.', 15, CSS.dim).setOrigin(0.5);
-    // Your scraps, top right.
+    // Your scraps, top right: every scrap the save has (owner, 2026-12-19: both campaigns' and the hardcore deposits,
+    // summed), and under it where they are.
     const gx = width - (compact ? 24 : 36);
-    const gt = text(this, gx, titleY, formatGold(p.gold), compact ? 22 : 26, CSS.gold).setOrigin(1, 0.5);
+    const gt = text(this, gx, titleY, formatGold(cosmeticScraps(p)), compact ? 22 : 26, CSS.gold).setOrigin(1, 0.5);
     this.add.image(gx - gt.width - 20, titleY, 'icon_gold').setScale(compact ? 0.5 : 0.6);
+    const w = walletOf(p);
+    // Short screens: shorter names, clear of the tabs.
+    const parts = [`${compact ? 'SOFT' : 'SOFTCORE'} ${formatGold(w.soft)}`, `${compact ? 'HARD' : 'HARDCORE'} ${formatGold(w.hard)}`];
+    if (w.vault > 0) parts.unshift(`${compact ? 'FALLEN' : 'FALLEN RUNS'} ${formatGold(w.vault)}`);
+    text(this, gx, titleY + (compact ? 20 : 30), parts.join(compact ? ' · ' : '  ·  '), compact ? 11 : 13, CSS.dim).setOrigin(1, 0.5);
 
     // Tabs.
     const tabY = compact ? 70 : 122;
@@ -141,7 +148,7 @@ export class CosmeticsScene extends Phaser.Scene {
     const p = c.progress;
     const owned = ownsSkin(p, it.id);
     const worn = wornSkin(p, it.cat).id === it.id;
-    const can = owned || p.gold >= it.price;
+    const can = owned || cosmeticScraps(p) >= it.price;
     const small = h < 200;
     const g = this.add.graphics();
     drawPanel(g, x, y, w, h, worn ? UI.lime : UI.edge, 16, UI.panel, 0.94);
@@ -189,9 +196,9 @@ export class CosmeticsScene extends Phaser.Scene {
       this.redraw(it.id);
       return;
     }
-    if (p.gold < it.price) {
+    if (cosmeticScraps(p) < it.price) {
       c.sfx('uiError');
-      this.flash(`NOT ENOUGH SCRAPS: ${formatGold(it.price)} NEEDED, YOU HAVE ${formatGold(p.gold)}`);
+      this.flash(`NOT ENOUGH SCRAPS: ${formatGold(it.price)} NEEDED, YOU HAVE ${formatGold(cosmeticScraps(p))}`);
       return;
     }
     this.confirm(it);
@@ -214,7 +221,7 @@ export class CosmeticsScene extends Phaser.Scene {
     const cont = this.add.container(0, 0).setDepth(1000);
     cont.add(dimmer(this, 0.78).setInteractive());
     const pw = Math.min(560, width - 24);
-    const ph = Math.min(360, height - 24);
+    const ph = Math.min(390, height - 24);
     const px = (width - pw) / 2;
     const py = (height - ph) / 2;
     const g = this.add.graphics();
@@ -231,11 +238,19 @@ export class CosmeticsScene extends Phaser.Scene {
     if (it.cat === 'cadet') V.cadet(this, art, width / 2, ay + ph * 0.2, ph * 0.52, { dir: 2, prefix: cadetPrefix(it.value as number) });
     else if (it.cat === 'flame') V.blast(this, art, width / 2, ay, ph * 0.46, it.value as FlameSkin);
     else V.bomb(this, art, width / 2, ay, ph * 0.3, bombKey(it.value as BombSkin));
-    const priceY = py + ph - 118;
+    const priceY = py + ph - 140;
     const price = text(this, width / 2 + 14, priceY, `${it.price.toLocaleString('en-US')} SCRAPS`, 22, CSS.gold, { title: true }).setOrigin(0.5);
     cont.add(price);
     cont.add(this.add.image(price.x - price.width / 2 - 18, priceY, 'icon_gold').setScale(0.5));
-    cont.add(text(this, width / 2, priceY + 30, `You have ${p.gold.toLocaleString('en-US')}; ${(p.gold - it.price).toLocaleString('en-US')} left after.`, 15, CSS.dim).setOrigin(0.5));
+    const have = cosmeticScraps(p);
+    cont.add(text(this, width / 2, priceY + 30, `You have ${have.toLocaleString('en-US')}; ${(have - it.price).toLocaleString('en-US')} left after.`, 15, CSS.dim).setOrigin(0.5));
+    // Where it comes from (choice): fallen hardcore runs' scraps first, then softcore's, hardcore's last.
+    const take = cosmeticSplit(p, it.price);
+    if (take) {
+      const from = [[take.vault, 'fallen runs'], [take.soft, 'softcore'], [take.hard, 'hardcore']] as const;
+      const said = from.filter(([n]) => n > 0).map(([n, what]) => `${n.toLocaleString('en-US')} ${what}`);
+      cont.add(text(this, width / 2, priceY + 52, `Paid from: ${said.join(' + ')}`, 14, CSS.mute).setOrigin(0.5));
+    }
     const by = py + ph - 40;
     const layer = NavLayer.modal(this, cont, { back: () => cont.destroy() });
     const cancel = button(this, width / 2 - 110, by, 190, 50, 'CANCEL', () => cont.destroy(), { navId: 'cancel' });

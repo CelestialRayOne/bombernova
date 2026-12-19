@@ -1,6 +1,7 @@
 // Player progress behind the async SaveStore interface: a file in the desktop app (written by electron/saves.cts),
 // localStorage in a browser. Every load goes through sanitizeProgress, so a corrupt or hand-edited save can never
 // crash the game.
+import { takeSlot } from '../core/hardcore';
 import { sanitizeModes } from '../core/modes';
 import { sanitizeSkins } from '../core/skins';
 import { defaultKeys, defaultKeys2, defaultProgress, frontier, SAVE_VERSION } from '../core/progress';
@@ -55,6 +56,14 @@ export function sanitizeProgress(raw: unknown): Progress {
   out.unlocked = frontier(out.cleared);
   out.modes = sanitizeModes(raw.modes);
   out.skins = sanitizeSkins(raw.skins);
+  // Hardcore (owner, 2026-12-19). A save from before it is a softcore campaign, kept as it was.
+  if (isInt(raw.earned, 0, 1e12)) out.earned = raw.earned;
+  if (raw.campaign === 'hard') out.campaign = 'hard';
+  if (isInt(raw.vault, 0, 1e12)) out.vault = raw.vault;
+  if (isInt(raw.hcBest, 0, LEVEL_COUNT)) out.hcBest = raw.hcBest;
+  if (isInt(raw.hcFalls, 0, 1e9)) out.hcFalls = raw.hcFalls;
+  // The other campaign is read like the fields above (its own levels, upgrades and scraps).
+  if (isRecord(raw.shelf)) out.shelf = takeSlot(sanitizeProgress({ ...raw.shelf, version: SAVE_VERSION, found: Array.isArray(raw.shelf.found) ? raw.shelf.found : [] }));
   // The testing cheat (owner): the save from before it, kept whole to put back (one level deep, never nested).
   if (isRecord(raw.cheat) && raw.cheat.version === SAVE_VERSION) out.cheat = sanitizeProgress({ ...raw.cheat, cheat: undefined });
   // A testing bracket (owner, MAX10 ...): the save from before it, the same way.

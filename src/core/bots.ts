@@ -325,7 +325,7 @@ function slideTrack(w: World, x: number, y: number, s: Slide, tMax: number, self
 
 /**
  * When a hazard sets off a bomb lying on cell (x, y), seconds from now (Infinity: none will): a meteor landing on it,
- * a train running over it, a quantum wall coming back on it, a laser beam it lies in (hazards.ts, boss.ts).
+ * a train running over it, a quantum wall coming back on it (hazards.ts, boss.ts); a laser beam no longer does.
  */
 function hazardFuse(w: World, x: number, y: number): number {
   const i = y * w.W + x;
@@ -339,7 +339,6 @@ function hazardFuse(w: World, x: number, y: number): number {
     t = Math.min(t, Math.max(0, tr.warn) + Math.max(0, tr.x - x - 1) / tr.speed);
   }
   if (w.tiles[i] === Tile.Quantum) t = Math.min(t, quantumOnIn(w, i));
-  if (w.hazards.beamCells?.[i]) t = 0;
   // A beam on its way (Escalating hazards, grow.ts) sets it off when it lands.
   t = Math.min(t, deadlyIn(w, i, true));
   return t;

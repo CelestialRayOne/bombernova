@@ -181,6 +181,7 @@ building, tunable at any time; change this file when a choice changes.
   choice: under 1.6 bricks' worth small, under 3.5 medium, else large. Each level also
   pays a completion bonus. Replaying a level you already cleared pays half, drops and bonus alike **(owner)**.
 - Death costs the scraps collected this round plus 5% of your saved scraps. Upgrades are never lost **(owner)**.
+- In a hardcore campaign a death ends the whole run instead (see Hardcore).
 - The level counts as won (and is saved) the instant the cadet enters the portal **(owner)**, even if the player
   quits during the victory animation. Scraps left on the floor are not collected (owner: no auto-pickup).
 - No stars **(owner)**.
@@ -205,6 +206,48 @@ building, tunable at any time; change this file when a choice changes.
   never leaves a single one-tile gap as the only way across. Choice: steel ~11-14% of cells, bricks 56-68% of the
   rest; the generator opens steel around any such gap, and a test checks every level.
 
+## Hardcore (owner, 2026-12-19)
+
+- A second campaign beside the usual one, called hardcore; the usual one is softcore **(owner)**. A player who dies in
+  a hardcore campaign has the whole of its progress reset **(owner)**: back to level 1, no levels cleared, no upgrades,
+  no specials, no hidden upgrades found, no scraps (choice: everything the Gear Shop and the level map show).
+- When a hardcore run falls, every scrap it collected up to then is deposited as extra scraps for Cosmetics only
+  **(owner)**. Choice: every scrap collected over the run, the ones spent in the Gear Shop included, and the scraps
+  picked up in the fatal level too (they were collected); scraps the run spent on looks are not counted again.
+- The two campaigns' scraps are kept apart for the campaign upgrades, so hardcore scraps never help a softcore run nor
+  the other way round, but Cosmetics sums them **(owner)**: what Cosmetics can spend is softcore's scraps plus hardcore's
+  plus the deposits of fallen runs. Choice: each campaign is wholly its own (levels, Gear Shop upgrades, specials,
+  hidden upgrades found); the settings, looks, mode setups, cards already seen and the deaths count are the player's.
+- Hardcore earns 25% more scraps from every source **(owner)**: bricks, robots, bosses (the extra shower for a
+  special already owned too), the void bots, the hidden upgrade's pile once everything is maxed and the clear bonus.
+  Choice: one rate on every drop of a hardcore level (World.goldScale, so the scraps on the floor, the +N floating
+  and the HUD's count all show the higher amounts), and the bonus and the pile at the same rate. Replays still pay
+  half of that.
+- What counts as a death (choice): the level is lost, the moment it is (every cadet dead, so in co-op every cadet
+  down and bled out; same-screen co-op plays the save's campaign, hardcore included). It is saved at once, like a win,
+  so quitting during the death doesn't save the run. Leaving a level by the pause menu (RESTART, GEAR SHOP, QUIT) is
+  not a death, as in softcore: only the level's own scraps are lost (owner to decide whether hardcore should count it).
+- Picking (choice): the Campaign screen has two tabs under its title, SOFTCORE and HARDCORE (LB / RB or Q / E), the
+  same blue as every menu button, grey for the one not picked. Picking one plays it from where it was left; the
+  other waits. Under the tabs a line says what the picked one means (hardcore's in red). With HARDCORE picked the
+  single-player panel is SINGLE PLAYER · HARDCORE with a red frame, shows its best run and the runs lost once there
+  are any, and its co-op and Gear Shop panels say they are hardcore's. A hardcore campaign not started yet has START
+  HARDCORE, which first asks START A HARDCORE CAMPAIGN? (one death and it starts over; its scraps go to Cosmetics;
+  +25% scraps; softcore stays as it is): CANCEL or START. The HUD shows HARDCORE in red under the level number, the
+  level map and the Gear Shop a red HARDCORE beside their titles, the main menu's progress strip and the CAMPAIGN
+  card HARDCORE first.
+- The death card (choice): HARDCORE RUN OVER, what destroyed the cadet, "The hardcore campaign starts over from level
+  1.", how many levels the run cleared, and a gold panel "+N SCRAPS FOR COSMETICS" ("Every scrap this run collected,
+  spent or not."), then the scraps Cosmetics can now spend; NEW RUN (level 1), COSMETICS and CAMPAIGN.
+- Saves: a save from before hardcore is the softcore campaign, untouched. The campaign being played sits in the
+  save's usual fields and the other one on a shelf beside them (core/hardcore.ts), so the rest of the game sees one
+  campaign.
+- The testing cheat and brackets (choice) act on the campaign being played; while one is on, the other campaign
+  can't be picked (the tab says to type MAXOUT again, or MAX0, first), so putting the save back finds everything where
+  it was. In hardcore a bracket gives the scraps at the hardcore rate, all counted as collected. A hardcore death
+  while one is on resets and deposits as usual, and putting the save back undoes that too (deposit included), so
+  the cheats never hand scraps to Cosmetics for good.
+
 ## Units
 
 Player: 100 HP, flame damage 20 at the start (upgrades raise both).
@@ -217,7 +260,7 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
 | Laser | red **(owner)** | 3 | 0.85, same as the walker **(owner)** | 20 | Lined up with the player and ready: charges up (visible), then fires a laser. The beam is blocked by walls and bricks, passes bombs, damages nothing but the player **(owner)**. Short reach early on, in every mode **(owner, 2026-12-18: no shooting from off screen on level 10)**: choice: 4 tiles up to level 14, one more every 15 levels, 10 from level 90 (it was 10 to aim, 12 for the beam); the beam reaches exactly as far as it aims, and its aim line shows exactly the cells it will cover (owner: they didn't match) Creeps towards the player during cooldown **(owner)** |
 | Hunter | green **(owner)** | 6 | wander 0.75, chase 1.5 (1/2) **(owner)** | 32 | Wanders until it sees the player (shorter sight than other bots) or takes damage **(owner)**, then rushes in |
 | Charger | orange | 16 | 1.0, dash 10 (faster with the level) **(owner)** | 28 | Lined up with the player with nothing in between, from up to 12 tiles away (owner: from a distance, not just up close): revs up, then dashes in a straight line to where you stood plus 3 tiles, or until it hits something **(owner: no more charging across the whole level)**. Dash hit = 2.5x melee (25 base) **(owner)**. No stun after the dash; 2 s before it can charge again **(owner)** |
-| Phantom | purple | 31 | 1.0 | 24 | Floats through bricks and bombs **(owner)**. Evasive: keeps out of blast lines, hiding in bricks **(owner)**. Hurt, it rushes straight at you through everything for 1 s at double speed, then drops back onto the grid **(owner)**. A blast hit also gives it double speed for 0.5 s **(owner)** |
+| Phantom | purple | 31 | 1.0 | 24 | Floats through bricks and bombs **(owner)**. Evasive: keeps out of blast lines, hiding in bricks **(owner)**. Hurt, it rushes straight at you through everything for 1 s at double speed, then drops back onto the grid **(owner)**. A blast hit also gives it double speed for 0.5 s **(owner)**. None spawn in the first quarter of a level's width (`PHANTOM_FREE`, owner, 2026-12-19); one placed there becomes another kind the level has |
 | Kicker (id `splitter`) | silver **(owner)** | 51 | 1.2 | 30 | A new bot replacing the splitter, no splitting **(owner)**: a resting bomb within reach along its lane gets kicked the cadet's general way, not only when lined up **(owner)**, at 5 tiles/s (faster with the level; owner, 2026-12-18: 2 slower); 3 s cooldown (choice). Reach is half a tile more than the next cell **(owner)**, since a kicked bomb stops about 1.5 tiles short of a robot (choice: 2 tiles, checked mid-step too). "General way" (choice): the cadet is 1-12 tiles ahead of the bomb in the kick direction and no further off that line than they are along it (at least 1.5 tiles). It goes out of its way to kick **(owner)**: it walks to the cell behind any bomb within reach that would go the cadet's way, if it can get there before the bomb goes off. When you kick a bomb, it steps into the bomb's lane ahead of it (or stays there) so the bomb stops right by it, and kicks it straight back **(owner)**; choice: only if it gets there in time, the bomb won't go off first and its kick will be ready, and never for bombs it kicked itself |
 
 - Robot AI is idle while the robot is off screen (plus a 1-tile margin) **(owner)**.
@@ -269,7 +312,7 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
 
 ## Bosses
 
-15 bosses, each 2x2 tiles, each with its own look and moveset. The first ten (levels 10-100) are each their own fight
+15 bosses, each 2x2 tiles (the Leviathan 3x3, the Nano Hive and Omega Prime 4x4), each with its own look and moveset. The first ten (levels 10-100) are each their own fight
 **(owner, 2026-12-18: redesigned, below)**; the last five are built from a shared set of attacks: stomp shockwave,
 summon, aimed or spread shots, row/column beams, tile strikes, dash, teleport, phasing, boss bombs and heal. Each boss
 enrages at 50% HP. Bosses fly over walls and bricks within the arena on the right, and may
@@ -294,6 +337,14 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
 | 15 | 150 | Omega Prime | quantum | scraps |
 
 ### The first ten (owner, 2026-12-18)
+
+Done, the owner's word, 2026-12-19: Gearhead ("perfect, put it in done"), Hauler, Warp Weaver and Meteor Caller.
+
+**Waiting bosses (owner, 2026-12-19)**: the Leviathan, Locomotor, Sludge Titan and Hydra Array wait where they are
+until you come 30% closer than before or you hurt them, then fight to the end (`ENGAGE`: 70% of half the screen,
+measured from their edge). **A tip card (owner)**: when a boss fight starts, a small "KNOW YOUR ENEMY" card under the
+top bar gives two or three AVOID/DO lines for that boss, for about 6 s (`BOSS_TIPS`). **No blinding flashes (owner)**:
+boss moves and deaths no longer flash the camera.
 
 Much faster than before (they moved at 0.8-1.4 tiles/s), the earlier ones less **(owner)**; choice, tiles/s:
 Gearhead 1.7, Hauler 2.1, Warp Weaver 2.0, Flicker 2.2, Prism 1.8, Leviathan 1.8, Meteor Caller 2.0, Locomotor 2.3,
@@ -327,10 +378,13 @@ Each is drawn as its own animated machine of many parts **(owner: "bosses are th
   no cheesing it)**. Every 15 s it calls its stuck bolts home (through walls) and heals 0.5% of its HP for every bolt
   that comes back **(owner, 2026-12-19)**. Choice: bolts on their way home hurt you too, and a flame on a stuck bolt
   burns it away, so you can deny the heal.
+  Every 10 s it stops for 2 s and channels (rings drawing in), then bursts into 16 bolts that stick and heal like the
+  others; they hurt nothing in their first 2 cells from its edge **(owner, 2026-12-19)**. A nova and a recall never
+  come together: the nova first, then 1 s before the recall **(owner)**.
 - **Prism (50)**: no shards **(owner)**. A laser line through you every 3 s **(owner)** (both lines enraged; it keeps
   its cross beam). Come within 3 cells of it and it builds its cage **(owner)**: four pillars at the corners of a square
-  as tall as the floor (the level's height less a row at the top and the bottom), one cell narrower than that **(owner,
-  2026-12-19)**, round you and it, lasers between them after a 1.6 s warning, so you can't leave without being burnt.
+  (owner, 2026-12-19: square, a cell smaller), a row of floor between its lasers and the top and bottom walls
+  **(owner)**, round you and it, lasers between them after a 1.6 s warning, so you can't leave without being burnt.
   Every wall inside, bricks and steel, goes as it rises (and so do the laser level's beams through it) **(owner,
   2026-12-19: fair to dodge)**. Lit, it lasts 15 s, then goes, pillars and all, and it can't build another for 5 s
   **(owner, 2026-12-19)**. When it dies the lasers go out; the pillars stay.
@@ -340,21 +394,29 @@ Each is drawn as its own animated machine of many parts **(owner: "bosses are th
   with you on its horns does it stop at a wall, the first one in front of you **(owner, 2026-12-19)**, and then it is
   stunned for 2 s and takes three times the damage **(owner)**; choice: a charge that catches nobody ends at the end of
   its lane with no stun. A brick you are smashed into breaks (choice).
+  **Owner, 2026-12-19**: it is 3x3 and drawn bigger; it waits (above). It still charges through walls, but they count
+  only where the charge ends: a wall there (steel or brick, in front of it or under it) always stuns it. Smashing a
+  carried cadet into a wall stays.
 - **Meteor Caller (70)**: no stomp **(owner)**. Two meteors every 2 s, one on you and one within 2 of you, three
   enraged **(owner)**; every meteor kills outright **(owner)** and throws you back as far as an asteroid its size does
   on that level, a wall shielding you **(owner, 2026-12-19)**. Every 10 s it stops the small ones for a volley of five
   2x2 meteors near you; every 30 s for five 3x3 ones; both at once when they meet; the small ones come back 2 s
   after the last has landed **(owner)**.
 - **Locomotor (80)**: on waking it lays three more tracks, two near the top and one near the bottom with a row
-  between each **(owner)** (choice: the free rows nearest the top and bottom, two rows clear of other tracks). Its
+  between each **(owner)** (choice: the free rows nearest the top and bottom, two rows clear of other tracks). It
+  waits (above) **(owner, 2026-12-19)**. Its
   charge, a little slower than before (12 tiles/s, 13.5 enraged; every 4 s, 2.8 enraged), kills like a train
   **(owner)**. No bolts **(owner)**.
 - **Sludge Titan (90)**: no bolts or stomp **(owner)**. Slowly and always it comes for you, and the cells it leaves
   turn into toxic pools for good, the same as the toxic levels' **(owner: a DPS check)**. Every 5 s (3 enraged) a
-  slow homing goo that a wall stops **(owner)**; it slows you 80% for 3 s and it hurts **(owner)**, half again a plain bolt's hit (choice).
-- **Inferno Core (100)**: only bombs **(owner)**. Every 5 s it scatters ten round you, never on your cell; two are
-  remote: once armed (0.8 s) they go off the moment you step into their blast lines (shown in red), otherwise after
-  5 s **(owner)**. Every 3 s (2 enraged) it makes a bomb and kicks it at you **(owner)**. Enraged, its bombs leave fire
+  slow homing goo that a wall stops **(owner)**; it slows you 60% for 3 s (owner, 2026-12-19: was 80%) and it hurts
+  **(owner)**, half again a plain bolt's hit (choice). It moves 50% faster (1.5 tiles/s) and waits (above) **(owner,
+  2026-12-19)**.
+- **Inferno Core (100)**: only bombs **(owner)**. Every 5 s it throws eight round you (owner, 2026-12-19: two fewer,
+  thrown), never on your cell: each flies 0.75 s in an arc from its chimney onto a marked landing cell. Two are remote:
+  once armed (1.8 s) they go off the moment you step into their blast lines (shown in red), otherwise after 6 s; the
+  rest have 3 s fuses (owner, 2026-12-19: a second more on every fuse and on the arming). Its bombs show their fuse
+  count like the cadet's remote bombs **(owner)**. Every 3 s (2 enraged) it makes a bomb and kicks it at you **(owner)**. Enraged, its bombs leave fire
   that burns you (2.5 s, a third of a blast's damage a tick) **(owner)**.
 
 ### Every boss's death (owner, 2026-12-19)
@@ -382,6 +444,9 @@ like the first ten.
     second, and stomps **(owner)**: a wave rolls out one ring of cells at a time, each ring warned from the start and
     going off 0.2 s after the one before, out over the whole screen, so you have to get right away **(owner)**. Choice:
     the first three rings hit 2.5x its damage, the rest 1.5x, and a wave hurts you once.
+  - **Owner, 2026-12-19**: it waits (above). When it wakes it rears up (1.3 s) and stomps: a shock rolls out from it
+    over the whole level at 30 tiles/s, breaking every brick and flattening every steel wall inside the border; bots
+    are unhurt.
   - Enraged, it splits into its three bots, giant yellow (the hook and stomp), red (the lasers) and orange (the charge)
     ones, sharing the HP it has left, each far more aggressive **(owner)** (choice: their moves come 2 to 3 times as
     often). The fight ends when the last is down.
@@ -389,35 +454,46 @@ like the first ten.
   - Four pillars on its corners must each be destroyed before it can be hurt **(owner)**; each has 14% of its HP (choice).
   - A pillar down shows a tesla coil that strikes you from afar **(owner)**: a plus of cells round you, 0.9 s warned, a coil
     every 3.4 s each (choice), so more coils mean more strikes.
-  - Flames on its middle before then are absorbed: it heals 2% and lets out three random bots **(owner)** (choice: at
-    most once every 2.5 s).
-  - Its attack: five arms along five lines at you, razor blades on their tips running like a charge, slower
-    **(owner)** (choice: 7 tiles/s, 16 tiles, every 5.5 s), hurting you once. They tear the floor into trenches for 2 s;
-    a cadet in a trench is stuck until it closes **(owner)**. Choice: the blades shred bricks and set off bombs.
+  - Its body is xoox / oooo / oooo / xoox: the pillars (x) block a flame, so the cells behind them take none **(owner,
+    2026-12-19)**. Flames on the rest (o) while it is guarded don't heal it (owner, 2026-12-19: no absorb): they let out
+    two chargers, at most once a second **(owner)**.
+  - Its attack: five arms along five lines at you, razor blades on their tips running like a charge **(owner)**
+    (choice: 10.5 tiles/s, owner 2026-12-19: 50% faster; 16 tiles, every 5.5 s). They pull back much faster (40
+    tiles/s) and hurt on the way back too **(owner)**, a cadet once each way. Only once they are in does the floor they
+    crossed tear into trenches, all of them at once, all closing together 2 s later **(owner)**. A cadet in a trench
+    falls in (it sinks, shrinks and shakes) and is stuck until it closes **(owner)**. Choice: the blades shred bricks
+    and set off bombs.
   - Enraged, everything comes more often **(owner)** (choice: 65% of the cooldowns).
 - **Solar Tyrant (130)**:
   - Its nova is eight beams in eight directions, as bomb flames, warned for 1 s, leaving burning fire behind **(owner)**
     (choice: every 4.5 s, 3.2 enraged; 14 tiles; steel stops a beam, a brick stops it burnt).
   - Every 5 to 10 s (4 to 7 enraged) it lights up and marks everything it can see; 3 s later every cadet still in its
-    sight dies, and only steel hides you; no fire is left **(owner)**. Choice: it holds still while it burns.
-  - Its two stars **(owner)**: blue (bombs hurt it) for 8 s, yellow (bombs heal it as much as they would hurt) for 6 s
-    (choice).
+    sight dies, and only steel hides you; no fire is left **(owner)**. Choice: it holds still while it burns. The flare
+    also blasts flames over every marked cell **(owner, 2026-12-19)**, breaking the bricks there.
+  - Its two stars **(owner)**: blue (bombs hurt it) for 6 s, yellow (bombs heal it as much as they would hurt) for 3 s
+    (owner, 2026-12-19: switch faster; choice: these times).
 - **Void Reaper (140)**:
   - Every 8 s it teleports by you, raises its scythe for a second and swings it round: every cadet within 2 cells dies
+    **(owner)**. It can land anywhere in the level, on open floor clear of you (owner, 2026-12-19: no failed
+    teleports), and its touch does nothing for 1 s after **(owner)**.
+  - Every 20 s (owner, 2026-12-19: was 30) it hops about near you seven times in the time five took, a black bomb
+    wherever it lands: a blast that reaches without end, and its flames kill outright **(owner)**. The bombs don't tick
+    until the last is down, then share one fuse **(owner)**. Its touch and knockback do nothing during the hops
     **(owner)**.
-  - Every 30 s it hops about near you five times, a black bomb wherever it lands: a normal fuse, a blast that reaches
-    without end, and its flames kill outright **(owner)**.
   - At half HP it appears behind you and "kills" you: the spirit realm **(owner)**:
     - every wall is gone, steel too, and every robot;
     - a broken cursed portal's horde of void bots comes after you (40, one every 0.25 s);
     - kill them all and you are back where you were. It is stunned for 3 s, at exactly half its HP **(owner)**.
+    - Owner, 2026-12-19: going in destroys your bombs; your pads still work there. You come back exactly where you
+      left from; if that would overlap it, it moves 2 cells away. The game holds still for 0.5 s after you return.
 
     The second time it enrages **(owner)**, read as when it would die, it does it again; win that and it dies (choice).
 - **Omega Prime (150)**: 4x4, far bigger than the rest **(owner)**.
   - It can't be hurt until its wrists, knees and head are destroyed **(owner)**; each has 12% of its HP (choice). They move
     with the way it faces.
-  - Lasers from its hands, straight at you at any angle, on a short cooldown **(owner)** (choice: 2.4 s, alternating
-    hands).
+  - Lasers from its hands, straight at you at any angle, on a short cooldown **(owner)**: both hands, taking turns,
+    twice as often as before (owner, 2026-12-19; 1.2 s).
+  - It always stomps slowly towards you **(owner, 2026-12-19)**.
   - Now and then (choice: every 14 s) a stomp whose shockwave rolls over the whole screen; only steel hides you
     **(owner)**.
   - It walks in heavy steps, and under a foot when it lands you die **(owner)** (choice: the feet's row, warned 0.35 s
@@ -427,7 +503,9 @@ like the first ten.
   - Both knees gone: a second pair of lower legs, much faster (a step every 0.55 s, from 1.6 s), stomping after you
     **(owner)**.
   - Its head gone: nuclear missiles that fall slowly, like asteroids (3 s), killing every cadet within 5 cells **(owner)**
-    (choice: every 8 s).
+    (choice: every 8 s). They launch from its neck **(owner, 2026-12-19)**; enraged it fires two, one at you and one 3
+    to 6 cells from itself **(owner)**. A blast raises a mushroom cloud, with no flash, and its warning ring goes with
+    it **(owner)**.
   - Enraged, everything comes faster **(owner)** (choice: 70% of the cooldowns).
 - Summons bring one more robot than before (cap 14 alive) **(owner: slightly more)**, and summoned robots outlive their
   boss **(owner)**: they have to be cleared before the portal opens. If robots remain when the boss dies the game says
@@ -596,7 +674,7 @@ levels, pricier than basic upgrades **(owner)**.
     **(owner)**: it follows the belt's direction, and the belt's speed adds to the kick's (with the belt) or eats it
     (against it; if the belt wins, the bomb just rides along). Across a belt, it turns with it keeping all of the
     kick's speed **(owner)**. A bomb sliding into live flames goes off like any bomb caught in a blast **(owner)**. Every
-    kick slides the bomb at 6 tiles/s **(owner, 2026-12-18: 2 slower)**; only the damage scales: a bomb you kicked deals less damage, and the upgrades
+    kick slides the bomb at 6 tiles/s **(owner, 2026-12-18: 2 slower)**; only the damage scales: a bomb you kicked deals less damage while it is still sliding (owner, 2026-12-19: full damage once it has stopped), and the upgrades
     bring it up to 100% **(owner, 2026-12-16)**; choice: 50% with no upgrade, +10% per category level. Kicking has its
     own animation **(owner)**, livelier and never cut short **(owner, 2026-12-18: bent slightly forward, the leg out
     further; not cancellable by other animations)**: a quick pull back with the knee up, the leg snapped out straight
@@ -642,6 +720,12 @@ levels, pricier than basic upgrades **(owner)**.
   Two players who bought and wear the same colour both keep it (online, later); on this PC the save is player 1's, so
   only player 1's looks show (choice). Flames and bombs: yours only on your cadet.
 
+- Paid from every scrap the save has (owner, 2026-12-19, with Hardcore): the top right shows the sum and, under it,
+  where it is (FALLEN RUNS, SOFTCORE, HARDCORE). Choice: a look is paid from fallen hardcore runs' deposits first
+  (they buy nothing else), then softcore's scraps, hardcore's last (a hardcore run is the one a weaker cadet can lose
+  whole, and its scraps come to Cosmetics anyway when it falls); no balance ever goes below zero, and the BUY card
+  says what it takes from each.
+
 ## Special level types (owner, with tuning choices)
 
 - **Ice**: only the player slides **(owner)**: momentum, slow braking, overshooting corners. Magnet skates make you
@@ -651,7 +735,7 @@ levels, pricier than basic upgrades **(owner)**.
   at all, until you're off it or something stops you. With Magnet Skates it acts like plain ice instead **(owner)**.
   Patches vary in size, bigger on higher levels, and there are full-height strips you have to cross **(owner)**.
   Choice: from level 50, 2 + 1 per 20 columns + 1 per 30 levels patches of 3 to 4 + (level - 50) / 15 tiles (at most
-  14); strips one tile wide, one from level 70, two from 110; you slide at your speed, at least 4 tiles/s.
+  14); strips one tile wide, one from level 70, two from 111 **(owner, 2026-12-19)**; you slide at your speed, at least 4 tiles/s.
 - **Conveyor**: a rectangular belt loop around the level, 2-3 tiles in from the edges **(owner)**. From level 50 the
   layout changes from level to level with more turns **(owner)**; choice, one of: two or three loops of different
   sizes and directions; a snake winding up and down across the level; the loop crossed by full-height belts. It carries the
@@ -660,16 +744,17 @@ levels, pricier than basic upgrades **(owner)**.
 - **Teleport**: colour-coded pad pairs, player only, step off before a pad works again **(owner)**. Every pad has
   at least one free tile next to it, so you can always step off **(owner)**. Some pockets of
   the map can only be reached through a pad. From level 50 the level is cut by full-height steel and a pad pair is the
-  only way on **(owner)**; choice: one cut from level 50, two from 90. The far pad lands in a cleared 3x3 so it's
+  only way on **(owner)**; choice: one cut from level 50, two from 111 **(owner, 2026-12-19: never two lines you must cross before then)**. The far pad lands in a cleared 3x3 so it's
   never cramped **(owner)**, and anything the cuts wall off becomes steel.
 - **Quantum**: some hard walls flicker slowly in and out of existence, with a warning before they reappear
   **(owner)**, and a 1 s fade-out before they vanish (still solid while fading) so cover never disappears without
   notice **(owner)**. A wall reappearing on the player kills them **(owner)**. Robots are pushed out instead **(owner)**.
   A bomb on a reappearing wall goes off. A vanished wall is fully gone (flames and units pass) **(owner)**. From level
   50 a full-height quantum gate crosses the level, so you get through only while it's off **(owner: you have to use
-  the feature)**; choice: one gate from level 50, two from 100.
+  the feature)**; choice: one gate from level 50, two from 111 (owner, 2026-12-19: never two before Regeneration).
 - **Laser**: always-on beams between emitter walls, blocking nothing **(owner)**. Player damage once every 0.5 s
-  while in a beam **(owner)**. A bomb in a beam goes off at once **(owner)**. Robots are immune **(owner)**. From level
+  while in a beam **(owner)**. A bomb in a beam keeps its own fuse, laid or kicked into it **(owner, 2026-12-19: it used
+  to go off at once)**. Robots are immune **(owner)**. From level
   50 a beam runs the full height of the level, so you have to cross it **(owner)**; choice: one from level 50, two
   from 100.
 - **Water**: an oxygen bar that runs out; when it's empty the player dies **(owner)**. It lasts longer on wider
@@ -702,14 +787,15 @@ levels, pricier than basic upgrades **(owner)**.
   laser **(owner)**; they don't set off bombs **(owner)**, but kicked bombs slide through them at half speed **(owner)**. Robots are unaffected **(owner)**.
   Each pool is drawn as one single blob **(owner)**. Many big pools spread over the whole level, never in the way: every dry tile can be reached without wading, and
   there are still two ways across **(owner)**. From level 50 a one-tile band of sludge runs the full height of the level,
-  so you have to wade through **(owner)**; choice: one from level 50, two from 100.
+  so you have to wade through **(owner)**; choice: one from level 50, two from 111 (owner, 2026-12-19).
 
 ## Menus and onboarding
 
 - Main menu **(owner, 2026-12-15)**: PLAY, SETTINGS, COSMETICS **(owner, 2026-12-17: above CREDITS)**, CREDITS, QUIT
   (QUIT only in the desktop app). PLAY leads to
   CAMPAIGN, BATTLE and SURVIVAL **(owner)**: big cards with living pictures (choice). CAMPAIGN has SINGLE PLAYER
-  (CONTINUE · LEVEL N, LEVEL MAP), CO-OP and the GEAR SHOP, which only the campaign uses **(owner)**. BATTLE and
+  (CONTINUE · LEVEL N, LEVEL MAP), CO-OP and the GEAR SHOP, which only the campaign uses **(owner)**, under the
+  SOFTCORE / HARDCORE tabs (see Hardcore). BATTLE and
   SURVIVAL each offer LOCAL PLAY and ONLINE PLAY **(owner: "single player and online, or something like that")**;
   choice: "local" because it covers you against bots as well as friends on the same PC. CO-OP offers WITH FRIENDS,
   QUICK MATCH and SAME SCREEN. What isn't built yet shows a COMING SOON badge (online play, co-op), and the Battle and
@@ -794,6 +880,9 @@ levels, pricier than basic upgrades **(owner)**.
 - Sound effects and music are CC0 recordings from public libraries, picked by the owner from 20 candidates each
   at `/dev/preview.html` **(owner)**. The picker lists only the sounds that still need a pick **(owner)**;
   `/dev/preview.html?all` shows every sound.
+- Every boss move has its own sound id, one per boss and move, with 20 candidates each **(owner, 2026-12-19: "20 sound
+  examples for every single sound you recycled for bosses")**, grouped by boss in the picker (`src/game/bossSfx.ts`).
+  Until a pick is installed for one, the move keeps the ordinary game sound it was voiced with, pitched to the boss.
 - All audio is silent while the game's tab or window does not have focus **(owner)**.
 - A sound or track that fails to load is tried again (after 1.5 s and 5 s), then logged, and tried once more when it's
   wanted (choice, 2026-12-18: the owner's desktop app had lost many sounds: it reads the game's files from the build
@@ -938,7 +1027,7 @@ Battle (built 2026-12-16; choices on the owner's rules):
   steel off their row; black ice and sludge may lie under bricks; the full-height gates, rifts and moats and the later
   belt layouts stay out; nothing new once the walls close in. Bots keep off sludge and beams on their way. The
   asteroid whistle is lower the bigger the rock **(owner, 2026-12-18)**: choice: about 3 and 6 semitones down for 2x2
-  and 3x3.
+  and 3x3. It is played fast enough to end as the rock lands **(owner, 2026-12-19)**, and the landing has its own thud.
 - No bot, Easy included, ever dies to a bomb of its own by itself **(owner, 2026-12-17: "Ever. If they get surprised
   by the player, that's okay")**: a way out it took can still be cut off by someone else's bomb, a kick or a curse
   passed on by touch, and that's all.

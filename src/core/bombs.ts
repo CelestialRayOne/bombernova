@@ -398,8 +398,9 @@ export function explode(w: World, b: Bomb): void {
   const range = b.golden || b.bossVoid ? w.W : b.range;
   const side = blastSide(b.owner, b.by);
   const { cells, broken } = blastCells(w, cx, cy, range, pierceMax, b, false, side);
-  // Kick (owner): a bomb you kicked deals a share of its damage, which upgrades bring back up to 100%.
-  const damage = b.kickedByPlayer ? b.damage * SPECIAL_NUMBERS.kickDamage(b.kickLv ?? specialLv(lo, 'kick')) : b.damage;
+  // Kick (owner): a bomb you kicked deals a share of its damage while still sliding, which upgrades bring back up to
+  // 100%; once it has come to rest it deals all of it (owner, 2026-12-19).
+  const damage = b.kickedByPlayer && b.slideDir !== null ? b.damage * SPECIAL_NUMBERS.kickDamage(b.kickLv ?? specialLv(lo, 'kick')) : b.damage;
   // Flames reaching a bomb in the centre cell too (stacked bombs cannot happen, but kicked ones can pass).
   const ex: Explosion = {
     id: w.nextId++, x: cx, y: cy, damage, owner: b.owner, golden: b.golden, t: FLAME_LIFE, life: FLAME_LIFE,

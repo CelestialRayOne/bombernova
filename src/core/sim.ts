@@ -87,6 +87,10 @@ export function enemiesCleared(w: World): boolean {
  */
 export function step(w: World, input: Input | readonly Input[] = NO_INPUT, dt = STEP): void {
   if (w.status !== 'play') return;
+  if (w.pauseT) {
+    w.pauseT = Math.max(0, w.pauseT - dt);
+    return;
+  }
   const inputs: readonly Input[] = Array.isArray(input) ? input : [input as Input];
   w.time += dt;
   w.fieldT -= dt;

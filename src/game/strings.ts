@@ -58,6 +58,28 @@ export const BOSS_TAUNTS: Readonly<Record<BossKind, string>> = {
   omega: 'I AM THE END OF ALL CADETS.',
 };
 
+/**
+ * The few things to know going into each boss fight (owner, 2026-12-19: "a very small tutorial at the start of each
+ * boss fight": what to avoid, what to do), shown under its banner for a few seconds.
+ */
+export const BOSS_TIPS: Readonly<Record<BossKind, readonly string[]>> = {
+  gearhead: ['AVOID: the boxed lane: its claw flies down it, through walls, and drags you in', 'AVOID: standing close when it raises its foot to stomp'],
+  hauler: ['AVOID: its outlined lane: it charges down it', 'DO: bomb it as it gets its breath back after a charge'],
+  weaver: ['AVOID: standing still: it warps right beside you', 'DO: weave through its ring of orbs and clear its hunters'],
+  flicker: ['DO: burn its bolts stuck in walls: called home, each one heals it', 'AVOID: its burst of 16 bolts when it stops and glows'],
+  prism: ['AVOID: its laser cage: get near and it shuts you in for 15 s', 'AVOID: the marked lines of its cross beams'],
+  leviathan: ['AVOID: its charge lane: it scoops you up and smashes you into a wall', 'DO: a charge that ends at a wall stuns it: bomb it then, triple damage'],
+  meteor: ['AVOID: every marked cell: a meteor kills outright', 'DO: duck behind a wall from the blast that throws you back'],
+  locomotor: ['AVOID: its lanes and the tracks: its charge kills like a train', 'DO: bomb it when it stops at the end of a run'],
+  sludge: ['AVOID: its homing goo: it slows you down; walls stop it', 'AVOID: its trail: the sludge it leaves stays for good'],
+  inferno: ['AVOID: the marked cells: its thrown bombs land there', 'AVOID: the line of a blinking remote bomb: it goes off as you cross it'],
+  hydra: ['AVOID: its hook: a catch means a stomp that rolls over the screen', 'AVOID: its triple lasers and its head\'s charge; at half HP it splits in three'],
+  hive: ['DO: break its four corner pillars first: they stop your flames', 'AVOID: its arms\' lines: they tear trenches that trap you'],
+  solar: ['AVOID: its sight when it lights up: hide behind steel or burn', 'DO: bomb its blue star; its yellow star drinks your bombs as healing'],
+  reaper: ['AVOID: its raised scythe: get well clear', 'AVOID: the lines of its black bombs: endless, and deadly', 'DO: in the spirit realm, destroy every void bot'],
+  omega: ['DO: break its wrists, knees and head: nothing else hurts it', 'AVOID: where its foot comes down; hide behind steel from its stomp'],
+};
+
 export const TIPS: readonly string[] = [
   'Hold two directions at once to move diagonally.',
   'Steel blocks never break. Brick blocks crumble in one blast.',
