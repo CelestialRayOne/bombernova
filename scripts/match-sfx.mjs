@@ -79,10 +79,12 @@ async function isCC0(r) {
   return ok;
 }
 
-// The reference recordings: each installed variant of the recycled sound, from CREDITS.md.
+// The reference recordings: each installed variant of the recycled sound, from CREDITS.md ("robotSwing-3": that
+// variant only).
 const credits = fs.readFileSync('CREDITS.md', 'utf8');
-function refsOf(sfx) {
-  return [...credits.matchAll(new RegExp(`\\| \`${sfx}\` \\| \`sfx/${sfx}-\\d+\\.wav\` \\| \\[[^\\]]*\\]\\(https://freesound\\.org/people/([^/]+)/sounds/(\\d+)/\\)`, 'g'))]
+function refsOf(ref) {
+  const [, sfx, v] = /^(\w+?)(?:-(\d+))?$/.exec(ref) ?? [];
+  return [...credits.matchAll(new RegExp(`\\| \`${sfx}\` \\| \`sfx/${sfx}-${v ?? '\\d+'}\\.wav\` \\| \\[[^\\]]*\\]\\(https://freesound\\.org/people/([^/]+)/sounds/(\\d+)/\\)`, 'g'))]
     .map((m) => ({ user: m[1], id: m[2] }));
 }
 
@@ -131,11 +133,18 @@ for (const [id, cfg] of Object.entries(config)) {
   const poolFile = path.join(dir, 'pool.json');
   const pool = new Map((fs.existsSync(poolFile) ? JSON.parse(fs.readFileSync(poolFile, 'utf8')) : []).map((r) => [r.id, r]));
   const refIds = new Set(cfg.refs.flatMap((s) => refsOf(s)).map((r) => r.id));
-  const exclude = (cfg.exclude ?? config._exclude ?? []).map((w) => w.toLowerCase());
+  const exclude = [...(cfg.exclude ?? config._exclude ?? []), ...(cfg.excludeMore ?? [])].map((w) => w.toLowerCase());
   // A word or phrase of the title ("8-bit" in "8-bit laser charging", not "bit" in "orbit"), or a tag.
   const esc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const rx = exclude.map((w) => new RegExp(`(^|[^a-z0-9])${esc(w)}([^a-z0-9]|$)`));
-  const bad = (r) => exclude.some((w, i) => rx[i].test(r.title.toLowerCase()) || r.tags.includes(w));
+  const wordRx = (w) => new RegExp(`(^|[^a-z0-9])${esc(w)}([^a-z0-9]|$)`);
+  const rx = exclude.map(wordRx);
+  // A sound the owner named the kind of (2026-12-20: "I need throw sounds", "a metal clamp/clack/touch sound", "tank
+  // rolling"): its title or tags must say so ("fallAndSplash" reads as "fall and splash").
+  const require = (cfg.require ?? []).map((w) => w.toLowerCase());
+  const rqx = require.map(wordRx);
+  const titleOf = (r) => r.title.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+  const bad = (r) => exclude.some((w, i) => rx[i].test(titleOf(r)) || r.tags.includes(w))
+    || (require.length > 0 && !require.some((w, i) => rqx[i].test(titleOf(r)) || r.tags.includes(w)));
   const maxDur = cfg.maxDur ?? 12;
   const add = async (r, how, cc0Known) => {
     if (refIds.has(r.id) || r.duration > maxDur || bad(r)) return;

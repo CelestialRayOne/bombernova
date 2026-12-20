@@ -18,6 +18,9 @@ same loudness and played together; `bombPlace-3.wav` is turned down to sit a lit
 to the length of `explode-1.wav`. `playerDeathCrash-2.wav` mixes two recordings (both credited); `playerDeathShutdown-2.wav`
 and `-3.wav` are time-compressed (pitch kept) to the length of `-1.wav`; these five and `playerDeathBurn-1.wav` are levelled to the `playerDeath` clips
 (`scripts/audio/death_sounds.py`).
+The boss move clips (`boss*-1.wav`) are cut, pitched and levelled from their recording (`scripts/audio/match_sfx.py`);
+one recorded in `src/assets/chosen.json` as e.g. "1 pitch -30%" also has that pitch or speed change (`dev/soundShape.ts`):
+`bossHaulerChargeAim-1.wav` is 30% lower, its length kept.
 
 This file is rewritten by `node scripts/use-sound.mjs <id> <n>` (pick candidates at /dev/preview.html in the dev server).
 Only the table below is kept between runs.
@@ -99,6 +102,8 @@ Only the table below is kept between runs.
 | `footstep` | `sfx/footstep-1.wav` | [Metal Hit](https://freesound.org/people/alegemaate/sounds/364706/) | alegemaate | CC0 |
 | `footstep` | `sfx/footstep-2.wav` | [Metal Tap](https://freesound.org/people/Alteration/sounds/191489/) | Alteration | CC0 |
 | `footstep` | `sfx/footstep-3.wav` | [FootstepsOnMetal-07.wav](https://freesound.org/people/elgronbo/sounds/144103/) | elgronbo | CC0 |
+| `bossHaulerWalls` | `sfx/bossHaulerWalls-1.wav` | [traditional stamp.wav](https://freesound.org/people/I.fekry/sounds/470710/) | I.fekry | CC0 |
+| `bossHaulerChargeAim` | `sfx/bossHaulerChargeAim-1.wav` | [sound (18).wav](https://freesound.org/people/bgomez010/sounds/616555/) | bgomez010 | CC0 |
 | `musicMenu` | `music/musicMenu.mp3` | [Synthwave.wav](https://freesound.org/people/Wax_vibe/sounds/550337/) | Wax_vibe | CC0 |
 | `musicLevel` | `music/musicLevel.mp3` | [Circuit Synthwave Alt](https://freesound.org/people/Doctor_Dreamchip/sounds/460358/) | Doctor_Dreamchip | CC0 |
 | `musicIce` | `music/musicIce.mp3` | [Synth ambient theme](https://freesound.org/people/Projecteur/sounds/745933/) | Projecteur | CC0 |

@@ -10,6 +10,7 @@ import { BOSS_DEATH_SFX, BOSS_MOVE_SFX, recycledFor } from '../src/game/bossSfx'
 import { sfxLevel } from '../src/platform/audio';
 import type { SfxId } from '../src/platform/soundIds';
 import { CANDIDATE_MUSIC, CANDIDATE_SFX, CANDIDATE_TARGET } from './candidateSfx';
+import { NO_SHAPE, PITCH_RANGE, SPEED_RANGE, clampShape, isShaped, readWav, shapeLabel, shapeSound, writeWav, type Shape } from './soundShape';
 
 // Owner: the picker only lists what still needs a pick (the sets in pending.json); /dev/preview.html?all shows every
 // sound, installed ones included.
@@ -39,7 +40,8 @@ interface Candidate {
 interface Entry { desc: string; loop: boolean; candidates: Candidate[] }
 interface Index { sfx: Record<string, Entry>; music: Record<string, Entry> }
 // A number is a candidate of the id's own set; a string marks a hand-made install: "17+6" (one file mixed from
-// candidates 17 and 6), "musicLevel2#1" (taken from another set), "old#5" (picked from a set since replaced).
+// candidates 17 and 6), "musicLevel2#1" (taken from another set), "old#5" (picked from a set since replaced),
+// "1 pitch -30%" (candidate 1 with the sliders' pitch and speed), "current" (a boss move keeps its borrowed sound).
 type Chosen = Record<string, (number | string)[]>;
 
 const GROUPS: [string, string[]][] = [
@@ -81,8 +83,15 @@ let pending: Record<string, string> = {};
 let pendingStamp = '';
 /** Candidate numbers of this id's current set that are installed (numbers, and the parts of "17+6"). */
 function installedNs(id: string): number[] {
-  return (chosen[id] ?? []).flatMap((x) => (typeof x === 'number' ? [x] : /^\d+(\+\d+)*$/.test(x) ? x.split('+').map(Number) : []));
+  return (chosen[id] ?? []).flatMap((x) => {
+    if (typeof x === 'number') return [x];
+    const m = /^(\d+(?:\+\d+)*)(?: .+)?$/.exec(x);
+    return m ? m[1]!.split('+').map(Number) : [];
+  });
 }
+/** The candidate number a chosen.json entry starts with ("1 pitch -30%": 1). */
+const entryN = (x: number | string): number => (typeof x === 'number' ? x : Number(/^(\d+)/.exec(x)?.[1] ?? NaN));
+const keepsCurrent = (id: string): boolean => (chosen[id] ?? []).includes('current');
 /**
  * Row 00 of a boss move (owner, 2026-12-19: "include the current sound as the first sound so I can tell the
  * difference"): the game sound it plays now, at its pitch, and at the loudness the game gives it next to a pick (a
@@ -143,12 +152,14 @@ function stop(): void {
   setPlaying(null, '');
 }
 
-function play(url: string, key: string, row: HTMLElement | null, loop: boolean, rate = 1, vol = 1): void {
+function play(url: string, key: string, row: HTMLElement | null, loop: boolean, rate = 1, vol = 1, from = 0): void {
   if (playingKey === key && !audio.paused) { stop(); return; }
   setPlaying(row, key);
   audio.loop = loop || loopAll;
   audio.src = url;
   audio.currentTime = 0;
+  // Carry on from the same point (a slider moved while it played): once the new file's length is known.
+  if (from > 0) audio.addEventListener('loadedmetadata', () => { audio.currentTime = from * audio.duration; }, { once: true });
   // A pitch as the game plays it: faster is higher, as WebAudio's playback rate.
   audio.preservesPitch = false;
   audio.defaultPlaybackRate = rate;
@@ -186,14 +197,83 @@ function playCurrent(id: string): void {
   play(`../src/assets/sfx/${c.id}-${k + 1}.wav?v=${chosenStamp.length}`, `${id}#cur${k}`, row, false, c.rate, c.vol);
 }
 
-function playCandidate(id: string, n: number): void {
+// ---- Pitch and speed (owner, 2026-12-20: "a live pitch modifier and a live compresser"): per set, applied to every
+// candidate played in it, rendered by dev/soundShape.ts (the install runs the same code) into a WAV played as any other.
+const shapes = new Map<string, Shape>();
+const shapeOf = (id: string): Shape => shapes.get(id) ?? NO_SHAPE;
+/** Sets the sliders work in: sound effects installed by use-sound.mjs (not music, not a candidate-only set). */
+const shapeable = (id: string): boolean => !isMusic(id) && !target(id) && !!entry(id)?.candidates.length;
+const pcmCache = new Map<string, Promise<{ sr: number; data: Float32Array }>>();
+const shapedCache = new Map<string, string>(); // "<id>#<n>#<pitch>#<speed>" -> object URL
+function shapedUrl(id: string, c: Candidate, s: Shape): Promise<string> {
+  const key = `${id}#${c.n}#${s.pitch}#${s.speed}`;
+  const have = shapedCache.get(key);
+  if (have) return Promise.resolve(have);
+  let pcm = pcmCache.get(candUrl(id, c));
+  if (!pcm) {
+    pcm = fetch(candUrl(id, c)).then(async (r) => readWav(new Uint8Array(await r.arrayBuffer())));
+    pcmCache.set(candUrl(id, c), pcm);
+  }
+  return pcm.then(({ sr, data }) => {
+    const bytes = writeWav({ sr, data: shapeSound(data, sr, s) });
+    const url = URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: 'audio/wav' }));
+    // A slider dragged makes many: only the last few are kept.
+    shapedCache.set(key, url);
+    if (shapedCache.size > 24) {
+      const [old] = shapedCache;
+      if (old) { URL.revokeObjectURL(old[1]); shapedCache.delete(old[0]); }
+    }
+    return url;
+  });
+}
+
+function playCandidate(id: string, n: number, from = 0): void {
   if (n === 0) { playCurrent(id); return; }
   const e = entry(id);
   const c = e?.candidates.find((x) => x.n === n);
   if (!e || !c) return;
   setFocus(id, n);
   const row = document.querySelector<HTMLElement>(`tr[data-id="${id}"][data-n="${n}"]`);
-  play(candUrl(id, c), `${id}#${n}`, row, e.loop || isMusic(id));
+  const s = shapeable(id) ? shapeOf(id) : NO_SHAPE;
+  if (!isShaped(s)) { play(candUrl(id, c), `${id}#${n}`, row, e.loop || isMusic(id), 1, 1, from); return; }
+  const key = `${id}#${n}#${shapeLabel(s)}`;
+  shapedUrl(id, c, s).then((url) => {
+    // Still what was asked for (another sound or slider value may have come since).
+    if (focusN.get(id) !== n || shapeLabel(shapeOf(id)) !== shapeLabel(s)) return;
+    play(url, key, row, e.loop, 1, 1, from);
+  }).catch((err: unknown) => { console.warn('shaping failed', err); toast(`${id} #${n}: could not change it (${String(err)})`); });
+}
+
+function setShape(id: string, s: Shape): void {
+  const next = clampShape(s);
+  if (shapeLabel(next) === shapeLabel(shapeOf(id))) return;
+  shapes.set(id, next);
+  refreshShape(id);
+  refreshSound(id);
+  // Live: what plays in this set now plays changed, from where it was.
+  const m = new RegExp(`^${id}#(\\d+)`).exec(playingKey);
+  if (m && !audio.paused) {
+    const from = audio.duration > 0 ? audio.currentTime / audio.duration : 0;
+    window.clearTimeout(liveT);
+    liveT = window.setTimeout(() => playCandidate(id, Number(m[1]), from), 60);
+  }
+}
+let liveT = 0;
+
+function refreshShape(id: string): void {
+  const box = document.querySelector<HTMLElement>(`#s-${id} .shape`);
+  if (!box) return;
+  const s = shapeOf(id);
+  for (const k of ['pitch', 'speed'] as const) {
+    const inp = box.querySelector<HTMLInputElement>(`input[data-shape="${k}"]`);
+    const out = box.querySelector<HTMLElement>(`output[data-shape="${k}"]`);
+    if (inp && Number(inp.value) !== s[k]) inp.value = String(s[k]);
+    if (out) out.textContent = `${s[k] > 0 ? '+' : ''}${s[k]}%`;
+  }
+  box.classList.toggle('on', isShaped(s));
+  const c = entry(id)?.candidates.find((x) => x.n === (focusN.get(id) ?? 1)) ?? entry(id)?.candidates[0];
+  const len = box.querySelector<HTMLElement>('.len');
+  if (len) len.textContent = c ? `${fmtDur(c.duration)} → ${fmtDur(c.duration / (1 + s.speed / 100))}` : '';
 }
 
 /** Installed files: src/assets/sfx/<id>-<k>.wav (k = 1..variants) or src/assets/music/<id>.mp3. Repeated presses cycle variants. */
@@ -215,14 +295,23 @@ function playInstalled(id: string): void {
 // ---- Rendering.
 function command(id: string): string {
   const own = (chosen[id] ?? []).filter((x): x is number => typeof x === 'number');
-  const ns = (picked.get(id) ?? (own.length ? own : [focusN.get(id) ?? 1])).filter((n) => n > 0);
-  if (!ns.length) return `(00 is the current sound: nothing to install)`;
+  const asked = picked.get(id) ?? (own.length ? own : [focusN.get(id) ?? 1]);
+  const ns = asked.filter((n) => n > 0);
+  // Row 00 played on purpose: a boss move keeps the sound it borrowed (nothing installed; the set no longer waits
+  // for a pick). Not merely because the focus starts on it.
+  if (!ns.length) {
+    return picked.get(id)?.includes(0) && !target(id)
+      ? `node scripts/use-sound.mjs ${id} current`
+      : '(pick a candidate, or play 00 to keep the current sound)';
+  }
   // A candidate-only set installs into its game id (levelled to peak 0.9). A candidate music set has no game id yet:
   // the copied text names the pick ("musicPool#12", as chosen.json records a track taken from another set).
   const to = target(id);
   if (to) return `node scripts/use-sfx.mjs ${to} 0.9 ${ns.map((n) => `${id}:${n}`).join(' ')}`;
   if (id in CANDIDATE_MUSIC) return `${id}#${ns[0]}`;
-  return `node scripts/use-sound.mjs ${id} ${ns.join(' ')}`;
+  const s = shapeable(id) ? shapeOf(id) : NO_SHAPE;
+  const flags = [s.pitch ? ` --pitch ${s.pitch}` : '', s.speed ? ` --speed ${s.speed}` : ''].join('');
+  return `node scripts/use-sound.mjs ${id} ${ns.join(' ')}${flags}`;
 }
 
 function renderSound(id: string): HTMLElement {
@@ -241,6 +330,11 @@ function renderSound(id: string): HTMLElement {
         <div class="cmd"><code></code><button data-act="copy">Copy</button></div>
       </div>
       <div class="desc">${esc(desc)}</div>
+      ${shapeable(id) ? `<div class="shape" title="Changes every candidate played in this set; the command installs it so ([ ] pitch, { } speed, R reset)">
+        <label>Pitch <input type="range" data-shape="pitch" min="${PITCH_RANGE[0]}" max="${PITCH_RANGE[1]}" step="1" value="0"><output data-shape="pitch">0%</output></label>
+        <label>Speed <input type="range" data-shape="speed" min="${SPEED_RANGE[0]}" max="${SPEED_RANGE[1]}" step="1" value="0"><output data-shape="speed">0%</output></label>
+        <span class="len"></span><button class="btn reset" data-act="reset">Reset</button>
+      </div>` : ''}
     </div>`;
   const cands = e?.candidates ?? [];
   if (!cands.length) {
@@ -252,7 +346,7 @@ function renderSound(id: string): HTMLElement {
       <tr class="cand now" data-id="${id}" data-n="0">
         <td class="play"><button class="pb" data-act="play" aria-label="Play the current sound">${ICON_PLAY}</button></td>
         <td class="num">00</td>
-        <td class="title"><span class="t"><span class="pill now">CURRENT</span>What the game plays now: ${esc(now.id)}${now.rate !== 1 ? `, pitch x${now.rate}` : ''}</span>
+        <td class="title"><span class="t"><span class="pill now">CURRENT</span>What the game plays now: ${esc(now.id)}${now.rate !== 1 ? `, pitch x${now.rate}` : ''}<span class="pill keep" hidden>KEPT</span></span>
           <span class="tags">the sound this move borrowed, to compare the candidates with</span><div class="prog"></div></td>
         <td class="author">in the game</td><td class="dur"></td><td class="link"></td>
       </tr>` : '';
@@ -288,16 +382,20 @@ function refreshSound(id: string): void {
     if (pill) {
       pill.hidden = !inst.has(n);
       const list = chosen[id] ?? [];
-      const k = list.indexOf(n);
-      pill.textContent = list.length > 1 && k >= 0 ? `INSTALLED #${k + 1}` : 'INSTALLED';
+      const k = list.findIndex((x) => entryN(x) === n);
+      const how = k >= 0 && typeof list[k] === 'string' ? (/^\d+ (.+)$/.exec(list[k] as string)?.[1] ?? '') : '';
+      pill.textContent = `${list.length > 1 && k >= 0 ? `INSTALLED #${k + 1}` : 'INSTALLED'}${how ? ` · ${how.toUpperCase()}` : ''}`;
     }
+    const kp = tr.querySelector<HTMLElement>('.pill.keep');
+    if (kp) kp.hidden = !keepsCurrent(id);
   }
   const b = sec.querySelector<HTMLButtonElement>('[data-act="inst"]');
   if (b) {
-    b.disabled = !(chosen[id]?.length);
     const list = chosen[id] ?? [];
-    b.innerHTML = list.length ? `&#9654; Installed: ${list.map(pad).join(', ')}` : 'Nothing installed';
+    b.disabled = !list.length || keepsCurrent(id);
+    b.innerHTML = keepsCurrent(id) ? 'Keeps the current sound' : list.length ? `&#9654; Installed: ${list.map(pad).join(', ')}` : 'Nothing installed';
   }
+  refreshShape(id);
   const code = sec.querySelector('code');
   if (code) code.textContent = command(id);
   const empty = sec.querySelector('.empty');
@@ -362,8 +460,9 @@ function togglePick(id: string, n: number): void {
 
 /** Auditioning a candidate puts it in the command, unless several variants are being collected (Enter / Shift-click). */
 function selectOne(id: string, n: number): void {
-  if (n === 0) return;
   if ((picked.get(id)?.length ?? 0) > 1) return;
+  // Row 00 offers to keep the current sound (only when not collecting variants).
+  if (n === 0 && !currentOf(id)) return;
   picked.set(id, [n]);
   refreshSound(id);
 }
@@ -447,6 +546,8 @@ main.addEventListener('click', (ev) => {
   const act = t.closest<HTMLElement>('[data-act]')?.dataset.act;
   if (act === 'inst') { setCurrent(id, false); playInstalled(id); return; }
   if (act === 'copy') { void copyCommand(id, t.closest('button')); return; }
+  if (act === 'reset') { setCurrent(id, false); setShape(id, NO_SHAPE); return; }
+  if (t.closest('.shape')) { setCurrent(id, false); return; }
   const tr = t.closest<HTMLElement>('tr.cand');
   if (tr) {
     const n = Number(tr.dataset.n);
@@ -460,12 +561,25 @@ main.addEventListener('click', (ev) => {
 
 filter.addEventListener('input', applyFilter);
 
+main.addEventListener('input', (ev) => {
+  const inp = ev.target as HTMLInputElement;
+  const k = inp.dataset.shape as keyof Shape | undefined;
+  const id = inp.closest<HTMLElement>('section.sound')?.dataset.id;
+  if (!k || !id) return;
+  const v = Number(inp.value); // before setCurrent: its refresh writes the stored value back into the slider
+  setCurrent(id, false);
+  setShape(id, { ...shapeOf(id), [k]: v });
+});
+// Let go of a slider: the keys go back to the picker (arrows pick candidates again).
+main.addEventListener('change', (ev) => { if ((ev.target as HTMLElement).dataset.shape) (ev.target as HTMLElement).blur(); });
+
 document.addEventListener('keydown', (ev) => {
   if (ev.target === filter) {
     if (ev.key === 'Escape' || ev.key === 'Enter') filter.blur();
     return;
   }
   if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+  if ((ev.target as HTMLElement).dataset?.shape) return; // a slider with the focus takes its own keys
   const vis = visibleOrder();
   const e = entry(cur);
   const ns = e ? rowNs(cur) : [];
@@ -493,6 +607,12 @@ document.addEventListener('keydown', (ev) => {
   else if (k === 'i' || k === 'I') playInstalled(cur);
   else if (k === 'Enter') togglePick(cur, fn);
   else if (k === 'c' || k === 'C') void copyCommand(cur, document.querySelector(`#s-${cur} [data-act="copy"]`));
+  else if ((k === '[' || k === ']' || k === '{' || k === '}') && shapeable(cur)) {
+    const d = k === '[' || k === '{' ? -5 : 5;
+    const s = shapeOf(cur);
+    setShape(cur, k === '[' || k === ']' ? { ...s, pitch: s.pitch + d } : { ...s, speed: s.speed + d });
+    toast(`${cur}: ${shapeLabel(shapeOf(cur)) || 'pitch and speed as recorded'}`);
+  } else if ((k === 'r' || k === 'R') && shapeable(cur)) setShape(cur, NO_SHAPE);
   else if (k === 'l' || k === 'L') { loopAll = !loopAll; audio.loop = loopAll; toast(`Loop all: ${loopAll ? 'on' : 'off'}`); }
   else if (k === '/') filter.focus();
   else if (k === 'Escape') stop();

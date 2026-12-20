@@ -64,6 +64,28 @@ describe('boss move sounds (src/game/bossSfx.ts)', () => {
     expect(Object.keys(cfg).filter((k) => !k.startsWith('_')).sort()).toEqual([...ownIds].sort());
   });
 
+  it('a move the owner named the kind of sound for is searched for that kind, from game sounds of it (2026-12-20)', () => {
+    type Cfg = { refs?: string[]; match?: [string, number][]; require?: string[] };
+    const cfg = JSON.parse(readFileSync(new URL('../../scripts/sfx-match.json', import.meta.url), 'utf8')) as Record<string, Cfg>;
+    const credits = readFileSync(new URL('../../CREDITS.md', import.meta.url), 'utf8');
+    const named = ['bossGearheadHookThrow', 'bossGearheadHooked', 'bossHaulerCharge'];
+    for (const id of named) {
+      const c = cfg[id]!;
+      // The kind is required in every candidate's title or tags, and scored against sounds of it in the game.
+      expect(c.require?.length ?? 0, id).toBeGreaterThan(5);
+      expect(c.match?.length ?? 0, id).toBeGreaterThan(0);
+      for (const [ref, rate] of c.match!) {
+        const file = /-\d+$/.test(ref) ? ref : `${ref}-1`;
+        expect(existsSync(new URL(`../assets/sfx/${file}.wav`, import.meta.url)), `${id}: ${ref} is installed`).toBe(true);
+        expect(rate, ref).toBeGreaterThan(0);
+      }
+      // Its Freesound similar sounds start from those same recordings.
+      for (const ref of c.refs ?? []) expect(credits, `${id}: ${ref} credited`).toContain(`| \`sfx/${/-\d+$/.test(ref) ? ref : `${ref}-1`}.wav\` |`);
+    }
+    // Every other move is matched to its current sound.
+    for (const [id, c] of Object.entries(cfg)) if (!id.startsWith('_') && !named.includes(id)) expect(c.match, id).toBeUndefined();
+  });
+
   it('the audio knows which sounds are installed: exactly those with a file in src/assets/sfx', () => {
     const audio = nullAudio();
     for (const id of Object.keys(SFX) as SfxId[]) {

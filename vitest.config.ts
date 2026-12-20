@@ -4,7 +4,7 @@ export default defineConfig({
   // The desktop app's main-process code is CommonJS TypeScript (.cts): transform it like the rest.
   oxc: { include: /\.([cm]?ts|[jt]sx)$/ },
   test: {
-    include: ['src/**/*.test.ts', 'electron/**/*.test.mts'],
+    include: ['src/**/*.test.ts', 'dev/**/*.test.ts', 'electron/**/*.test.mts'],
     environment: 'node',
   },
 });

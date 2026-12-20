@@ -430,15 +430,44 @@ def score_all(paths):
     return best
 
 
+def variants_of(ref):
+    """The installed files of a game sound ("robotSwing"), or one of them ("robotSwing-3")."""
+    m = re.match(r'^(\w+?)(?:-(\d+))?$', ref)
+    name, v = m.group(1), m.group(2)
+    return sorted(f for f in os.listdir(SFX) if re.fullmatch(re.escape(name) + '-' + (v or r'\d+') + r'\.wav', f))
+
+
+def refs_for(sid, refs, cfg):
+    """The sounds a set is scored against, and the current one (row 00, the loudness every candidate is set to).
+
+    By default the current sound; `match` in the id's config ([[sound, pitch], ...], `len` seconds at most) when the
+    owner named the kind of sound wanted (2026-12-20: the claw's catch "a metal clamp/clack/touch"), scored against
+    sounds of that kind already in the game."""
+    src, vol, rate = refs[sid]['recycled']
+    cur = [Ref(trim(resample(read(os.path.join(SFX, f)), rate))) for f in variants_of(src)]
+    c = cfg.get(sid, {})
+    if not c.get('match'):
+        return cur, cur, [src, rate, variants_of(src)]
+    R = []
+    for name, r in c['match']:
+        for f in variants_of(name):
+            x = trim(resample(read(os.path.join(SFX, f)), r))
+            if c.get('len'):
+                x = x[:int(c['len'] * SR)]
+            R.append(Ref(x))
+    return R, cur, [c['match'], c.get('len'), [variants_of(n) for n, _ in c['match']]]
+
+
 def analyse(sid, refs):
-    ref_info = refs[sid]
-    src, vol, rate = ref_info['recycled']
-    variants = sorted(f for f in os.listdir(SFX) if f.startswith(src + '-') and f.endswith('.wav'))
-    R = [Ref(trim(resample(read(os.path.join(SFX, f)), rate))) for f in variants]
-    pool = json.load(open(os.path.join(POOL, sid, 'pool.json'), encoding='utf8'))
+    src, vol, rate = refs[sid]['recycled']
     cfg = json.load(open(os.path.join(ROOT, 'scripts', 'sfx-match.json'), encoding='utf8'))
-    words = [w.lower() for w in cfg.get(sid, {}).get('exclude', cfg.get('_exclude', []))]
+    R, cur, ref_key = refs_for(sid, refs, cfg)
+    pool = json.load(open(os.path.join(POOL, sid, 'pool.json'), encoding='utf8'))
+    words = [w.lower() for w in cfg.get(sid, {}).get('exclude', cfg.get('_exclude', [])) + cfg.get(sid, {}).get('excludeMore', [])]
     rx = [re.compile(r'(^|[^a-z0-9])' + re.escape(w) + r'([^a-z0-9]|$)') for w in words]
+    # The kind of sound the owner named: the title or tags must say so (as scripts/match-sfx.mjs gathers them).
+    need = [w.lower() for w in cfg.get(sid, {}).get('require', [])]
+    nrx = [re.compile(r'(^|[^a-z0-9])' + re.escape(w) + r'([^a-z0-9]|$)') for w in need]
     skip = set(str(x) for x in cfg.get(sid, {}).get('skipIds', []))
     # Words for the title only: people ("girl", someone "whistling"), a splash at the end; as tags they are common on
     # sounds that fit (a bomb's whistle is often tagged "whistling").
@@ -452,14 +481,16 @@ def analyse(sid, refs):
         title = re.sub(r'([a-z])([A-Z])', r'\1 \2', r['title']).lower()
         if str(r['id']) in skip or any(x.search(title) for x in rx) or any(w in r.get('tags', []) for w in words):
             continue
+        if need and not (any(x.search(title) for x in nrx) or any(w in r.get('tags', []) for w in need)):
+            continue
         p = os.path.join(POOL, sid, f"{r['id']}.wav")
         if os.path.exists(p):
             jobs.append((r, p))
     # A recording's score never changes (same reference, same scoring): kept in scores.json, only new ones are scored.
     cache_p = os.path.join(POOL, sid, 'scores.json')
     cache = json.load(open(cache_p, encoding='utf8')) if os.path.exists(cache_p) else {}
-    if cache.get('_v') != SCORE_V or cache.get('_ref') != [src, rate, variants]:
-        cache = {'_v': SCORE_V, '_ref': [src, rate, variants]}
+    if cache.get('_v') != SCORE_V or cache.get('_ref') != ref_key:
+        cache = {'_v': SCORE_V, '_ref': ref_key}
     todo = [p for r, p in jobs if str(r['id']) not in cache]
     if todo:
         _init(R, rate)
@@ -478,7 +509,7 @@ def analyse(sid, refs):
         best['score'] = round(best['score'] + (0.08 if like else 0) + 0.02 * math.log10(1 + r.get('downloads', 0)), 3)
         out.append((r, best))
     out.sort(key=lambda t: -t[1]['score'])
-    return R, out
+    return (R, cur), out
 
 
 def cut(raw, best, ref):
@@ -626,8 +657,10 @@ def main(ids):
                 picks[sid].append((r, best))
                 t.add(str(r['id']))
                 break
+    cfg = json.load(open(os.path.join(ROOT, 'scripts', 'sfx-match.json'), encoding='utf8'))
     for sid in ids:
-        R, ranked, picked = R_of[sid], ranked_of[sid], picks[sid]
+        (R, cur), ranked, picked = R_of[sid], ranked_of[sid], picks[sid]
+        own_ref = R is not cur  # scored against sounds of the kind the owner named, not the current one
         src, vol, rate = refs[sid]['recycled']
         ratio = refs[sid]['levelRatio']
         dst = os.path.join(CAND, sid)
@@ -641,11 +674,14 @@ def main(ids):
             shutil.rmtree(dst)
         os.makedirs(dst)
         meta = []
-        rows = [(f'00 CURRENT {src} x{rate}', R[0].x * min(1, ratio))]
+        rows = [(f'00 CURRENT {src} x{rate}', cur[0].x * min(1, ratio))]
+        if own_ref:
+            rows += [(f'   LIKE {n} x{r}', R[k].x) for k, (n, r) in enumerate((n, r) for n, r in cfg[sid]['match'] for _ in variants_of(n))]
         for n, (r, best) in enumerate(picked, 1):
             raw = read(os.path.join(POOL, sid, f"{r['id']}.wav"))
             ref = R[best['ref']]
-            seg = level(cut(raw, best, ref), ref.act_rms * ratio)
+            # As loud as row 00 (the current sound as the game plays it), so the two compare at one level.
+            seg = level(cut(raw, best, ref), (cur[0] if own_ref else ref).act_rms * ratio)
             f = f'{n:02d}.wav'
             write(os.path.join(dst, f), seg)
             like = any(h.startswith('like') for h in r['how'])
@@ -655,11 +691,11 @@ def main(ids):
                              match=dict(score=best['score'], **best['parts'], why=best['why']), found=r['how'][:3]))
             rows.append((f"{n:02d} {best['score']:+.2f} x{best['pitch']} {r['title']}", seg))
         json.dump(meta, open(os.path.join(dst, 'meta.json'), 'w', encoding='utf8'), indent=1, ensure_ascii=False)
-        json.dump(dict(pool=len(ranked), ref=src, rate=rate), open(os.path.join(dst, 'match.json'), 'w'))
+        json.dump(dict(pool=len(ranked), ref=src, rate=rate, like=cfg.get(sid, {}).get('match')), open(os.path.join(dst, 'match.json'), 'w'))
         # The ranking, best first: scripts/match-sfx.mjs looks for more sounds like the best ones.
         json.dump([dict(id=r['id'], user=r['user'], score=b['score']) for r, b in ranked],
                   open(os.path.join(POOL, sid, 'rank.json'), 'w', encoding='utf8'), indent=0)
-        secs = max(len(R[0].x) / SR * 1.15, 0.3)
+        secs = max(max(len(cur[0].x), len(R[0].x)) / SR * 1.15, 0.3)
         sheet(sid, rows, secs, os.path.join(POOL, sid, 'sheet.png'))
         print(f'{sid}: {len(ranked)} ranked, kept {len(picked)}; best {picked[0][1]["score"] if picked else "-"}, '
               f'20th {picked[-1][1]["score"] if picked else "-"}')

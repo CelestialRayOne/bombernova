@@ -902,6 +902,21 @@ levels, pricier than basic upgrades **(owner)**.
   2026-12-19: "be more efficient with the resources (both CPU and RAM)")**: a recording is analysed at a pitch straight
   from its samples, never resampled, the pitches searched coarse to fine, on 2 workers of one thread each at low
   priority; the dev server does not watch the sound folders.
+- When the owner names the kind of sound a move needs, its set is searched for that kind instead **(owner, 2026-12-20:
+  the Gearhead's throw "I need throw sounds. Futuristic or metal throw sounds", its claw's catch "a metal
+  clamp/clack/touch sound", the Hauler's charge "search tank rolling sounds")**. Every candidate's title or tags must
+  name the kind, and the candidates are scored against game sounds of that kind the owner already picked (the robotic
+  swish of the robot's swing, the metal-hit footsteps and the robot's clank, the conveyor belt). They are still levelled
+  to row 00.
+- A boss move can keep the sound it borrowed **(owner, 2026-12-20: "keep current")**: row 00's command
+  (`use-sound.mjs <id> current`) installs nothing and records "current" in chosen.json, so the set no longer waits for a
+  pick.
+- Each set in the picker has a pitch and a speed slider **(owner, 2026-12-20: "a live pitch modifier and a live
+  compresser")**. Pitch is a change in % with the length kept (-30%: x0.7). Speed plays it faster or slower without
+  cutting anything, with the pitch kept. They work live: a candidate playing changes as a slider moves, from where it
+  was. The copied command installs the candidate that way (`--pitch`, `--speed`), through the same code
+  (`dev/soundShape.ts`: a windowed-sinc resample, then WSOLA for the length), and chosen.json records it ("1 pitch
+  -30%"). Row 00 stays as the game plays it, to compare with.
 - All audio is silent while the game's tab or window does not have focus **(owner)**.
 - A sound or track that fails to load is tried again (after 1.5 s and 5 s), then logged, and tried once more when it's
   wanted (choice, 2026-12-18: the owner's desktop app had lost many sounds: it reads the game's files from the build

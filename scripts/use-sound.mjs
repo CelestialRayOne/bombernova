@@ -1,18 +1,34 @@
 // Dev helper: install chosen candidate(s) from dev/sfx-candidates (scripts/prep-sfx.mjs) into the game.
-// Usage: node scripts/use-sound.mjs <id> <n> [<n2> ...]
+// Usage: node scripts/use-sound.mjs <id> <n> [<n2> ...] [--pitch <%>] [--speed <%>]
+//        node scripts/use-sound.mjs <id> current   (keep the sound the game plays for it now: nothing installed)
 //   SFX:   dev/sfx-candidates/<id>/NN.wav -> src/assets/sfx/<id>-<k>.wav (k = 1.. per variant; old files removed)
 //   Music: dev/sfx-candidates/<id>/NN.mp3 -> src/assets/music/<id>.mp3 (one candidate)
 // Also updates src/assets/chosen.json ({ "<id>": [n, ...] }, read by the preview page) and the credits table in
 // CREDITS.md. Only CC0 candidates can be installed.
+// --pitch and --speed (changes in %, the picker's sliders) install the candidates changed so, through dev/soundShape.ts
+// as the picker plays them; chosen.json then records "<n> pitch -30%". `current` (a boss move that keeps the sound
+// it borrowed, owner 2026-12-20) removes any installed file and records "current", so the set no longer needs a pick.
 import fs from 'node:fs';
 import path from 'node:path';
+import { clampShape, isShaped, readWav, shapeLabel, shapeSound, writeWav } from '../dev/soundShape.ts';
 
-const [id, ...nums] = process.argv.slice(2);
-if (!id || !nums.length || nums.some((x) => !/^\d+$/.test(x))) {
-  console.error('usage: node scripts/use-sound.mjs <id> <n> [<n2> ...]');
+const args = process.argv.slice(2);
+const flag = (name) => {
+  const i = args.indexOf(`--${name}`);
+  if (i < 0) return 0;
+  const v = Number(args[i + 1]);
+  if (!Number.isFinite(v)) { console.error(`--${name} needs a number (a change in %)`); process.exit(1); }
+  args.splice(i, 2);
+  return v;
+};
+const shape = clampShape({ pitch: flag('pitch'), speed: flag('speed') });
+const [id, ...nums] = args;
+const keepCurrent = nums.length === 1 && nums[0] === 'current';
+if (!id || !nums.length || (!keepCurrent && nums.some((x) => !/^\d+$/.test(x)))) {
+  console.error('usage: node scripts/use-sound.mjs <id> <n> [<n2> ...] [--pitch <%>] [--speed <%>] | <id> current');
   process.exit(1);
 }
-const picks = nums.map(Number);
+const picks = keepCurrent ? [] : nums.map(Number);
 const idsSrc = fs.readFileSync('src/platform/soundIds.ts', 'utf8');
 const keysOf = (name) => [...(new RegExp(`export const ${name} = \\{([\\s\\S]*?)\\} as const`).exec(idsSrc)?.[1] ?? '').matchAll(/^\s*(\w+):/gm)].map((m) => m[1]);
 const SFX = keysOf('SFX');
@@ -26,9 +42,17 @@ if (isMusic && picks.length > 1) {
   console.error('music takes one candidate');
   process.exit(1);
 }
+if (keepCurrent && isMusic) {
+  console.error('music has no current sound to keep: pick a candidate');
+  process.exit(1);
+}
+if (isShaped(shape) && (isMusic || keepCurrent)) {
+  console.error('--pitch and --speed are for sound effect candidates');
+  process.exit(1);
+}
 
 const candDir = path.join('dev/sfx-candidates', id);
-const meta = JSON.parse(fs.readFileSync(path.join(candDir, 'meta.json'), 'utf8'));
+const meta = keepCurrent ? [] : JSON.parse(fs.readFileSync(path.join(candDir, 'meta.json'), 'utf8'));
 const chosen = picks.map((n) => {
   const m = meta.find((x) => x.n === n);
   if (!m) { console.error(`${id}: no candidate ${n} (have 1..${meta.length})`); process.exit(1); }
@@ -49,9 +73,14 @@ if (isMusic) {
   for (const f of fs.readdirSync(OUT)) if (new RegExp(`^${id}-\\d+\\.wav$`).test(f)) fs.rmSync(path.join(OUT, f));
   chosen.forEach((m, i) => {
     const dest = path.join(OUT, `${id}-${i + 1}.wav`);
-    fs.copyFileSync(path.join(candDir, m.file), dest);
+    if (isShaped(shape)) {
+      const pcm = readWav(fs.readFileSync(path.join(candDir, m.file)));
+      fs.writeFileSync(dest, writeWav({ sr: pcm.sr, data: shapeSound(pcm.data, pcm.sr, shape) }));
+    } else {
+      fs.copyFileSync(path.join(candDir, m.file), dest);
+    }
     installed.push({ file: `sfx/${id}-${i + 1}.wav`, m });
-    console.log(`${candDir}/${m.file} -> ${dest}`);
+    console.log(`${candDir}/${m.file} -> ${dest}${isShaped(shape) ? ` (${shapeLabel(shape)})` : ''}`);
   });
 }
 
@@ -59,7 +88,7 @@ if (isMusic) {
 // instead ("17+6": one file mixed from 17 and 6; "musicLevel2#1": taken from another id's set).
 const CH = 'src/assets/chosen.json';
 const prev = fs.existsSync(CH) ? JSON.parse(fs.readFileSync(CH, 'utf8')) : {};
-prev[id] = picks;
+prev[id] = keepCurrent ? ['current'] : isShaped(shape) ? picks.map((n) => `${n} ${shapeLabel(shape)}`) : picks;
 const order = [...SFX, ...MUSIC];
 const next = {};
 for (const k of order) if (prev[k]) next[k] = prev[k];
@@ -125,4 +154,4 @@ if (head >= 0) {
   if (!md.endsWith('\n')) md += '\n';
 }
 fs.writeFileSync(CR, md);
-console.log(`${id}: chosen ${picks.join(', ')}; CREDITS.md and ${CH} updated`);
+console.log(`${id}: ${keepCurrent ? 'keeps the current sound (nothing installed)' : `chosen ${prev[id].join(', ')}`}; CREDITS.md and ${CH} updated`);
