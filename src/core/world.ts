@@ -185,6 +185,11 @@ export interface Robot {
   hurtAt?: number;
   /** Hit and backing off before it strikes again (seconds left); then `strikeT` seconds of a faster rush. */
   retreatT?: number;
+  /**
+   * Standing its ground between melee swings with you still in reach (owner, 2026-12-20: "they need to stand still and
+   * keep attacking"): it neither steps nor walks until the next swing, or until you get away.
+   */
+  hold?: boolean;
   /** Charger: tiles of its dash still to run (it stops 3 tiles past where you stood). */
   dashLeft?: number;
   /** Walker hook (after level 20): how far the claw is out (tiles), its reach, caught you, on its way back. */

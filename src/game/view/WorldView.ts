@@ -1514,19 +1514,16 @@ export class WorldView {
       const behind = carried && bs.dashDir === 0;
       rig.root.setPosition(x, y).setDepth(carried ? row(bs.y + half(bs) - 0.5) + (behind ? -12 : 2) : row(p.y) - 11);
       const downed = p.downed === true;
+      // Fallen into a Nano Hive's trench (owner, 2026-12-20): it sits down in it like in a bath tub, side on, arms up a
+      // little, and climbs back out once it closes; both ways eased (rig.sitInTub).
+      const fk = this.fallK.get(p.id) ?? 0;
+      const tub = p.fallen !== undefined && !p.dead ? Math.min(1, fk + this.lastDt / 0.4) : Math.max(0, fk - this.lastDt / 0.45);
+      this.fallK.set(p.id, tub);
       rig.update({
         dir: p.facing, moving: p.moving, anim: p.anim, kick: p.kickT, flash: p.flash, ghost: !!p.phasing, dead: p.dead && !downed, deadT: p.deadT,
-        deathKind: p.deathKind, won: p.won, wonT: p.wonT, time, downed,
+        deathKind: p.deathKind, won: p.won, wonT: p.wonT, time, downed, ...(tub > 0 ? { tub: tub * tub * (3 - 2 * tub) } : {}),
       });
-      // Fallen into a Nano Hive's trench (owner, 2026-12-19): sinking into it, struggling, and back out once it closes.
-      const fk = this.fallK.get(p.id) ?? 0;
-      const fall = p.fallen !== undefined ? Math.min(1, fk + this.lastDt / 0.28) : Math.max(0, fk - this.lastDt / 0.22);
-      this.fallK.set(p.id, fall);
-      if (fall > 0) {
-        const k = fall * fall * (3 - 2 * fall);
-        const shake = p.fallen !== undefined && fall >= 1 ? Math.sin(time * 26) * 3 : 0;
-        rig.root.setPosition(x + shake, y + 40 * k).setScale(rig.root.scaleX * (1 - 0.3 * k), rig.root.scaleY * (1 - 0.3 * k)).setAlpha(1 - 0.35 * k);
-      } else rig.root.setAlpha(1);
+      if (tub > 0) rig.root.setPosition(x, y + 14 * tub * tub * (3 - 2 * tub));
       if (p.won && p.wonT < 0.05) this.ring(x, y - 40, 0x7ff6ff, 120);
       const h = (this.heads[p.id] ??= { bar: null, hp: -1, hitT: 0, tag: null, down: null, sparkT: 0, skull: null, ring: null });
       this.syncHeadBar(x, y, time, p, h);
@@ -2278,11 +2275,14 @@ export class WorldView {
       trail(0xc74bff, 0.25);
     } else if (pr.style === 'hex') {
       if (pr.stuck) {
-        // Stuck in a wall: dimmed, twitching, waiting to be called home.
+        // Stuck in a wall, twitching, waiting to be called home. Owner, 2026-12-20: easier to see in the wall: drawn over
+        // it, nearly full bright and pulsing, sparking now and then.
         const g = Math.sin(time * 9 + pr.id * 1.7);
-        img.setScale(0.9).setAlpha(0.55 + g * 0.25).setRotation((pr.id % 7) * 0.9).setX(img.x + (g > 0.92 ? 3 : 0));
+        img.setDepth(row(pr.y) + 30).setScale(1.4 + g * 0.08).setAlpha(0.88 + g * 0.12).setRotation((pr.id % 7) * 0.9).setX(img.x + (g > 0.92 ? 3 : 0));
+        img.setTint(g > 0.6 ? 0xffffff : 0xff6ac8);
+        trail(0xff3fa4, 0.08);
       } else {
-        img.setAlpha(1).setScale(1.15).setRotation(Math.atan2(pr.vy, pr.vx));
+        img.setAlpha(1).setScale(1.15).setRotation(Math.atan2(pr.vy, pr.vx)).clearTint();
         trail(pr.back ? 0x7ff6ff : 0xff3fa4, pr.back ? 0.6 : 0.35);
       }
     } else if (pr.style === 'goo' && pr.home) {

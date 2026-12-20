@@ -5,7 +5,7 @@ import { CATEGORY_NAMES, SPECIALS } from '../../core/progress';
 import { cosmeticScraps, isHardcore } from '../../core/hardcore';
 import { inAirAt, OXYGEN_WARN, oxygenOf } from '../../core/hazards';
 import { robotsAlive } from '../../core/robots';
-import { hasSpecial, LEVEL_COUNT, SPECIAL_CATEGORY, type BossKind, type Dir, type LevelType, type RobotKind, type SpecialId } from '../../core/types';
+import { hasSpecial, LEVEL_COUNT, SPECIAL_CATEGORY, type Dir, type LevelType, type RobotKind, type SpecialId } from '../../core/types';
 import type { GameEvent } from '../../core/world';
 import { CSS, UI } from '../config';
 import { actionPrompt, keyLabel } from '../input';
@@ -257,7 +257,14 @@ export class HudScene extends Phaser.Scene {
     const info = this.play.world.info;
     this.play.hold(true);
     const title = info.boss ? `BOSS LEVEL ${info.level}` : `LEVEL ${info.level}`;
-    const body = `${TYPE_NAMES[info.type]}
+    // A boss level: the few things to know about its boss instead of a tip (owner, 2026-12-20: shown when the fight
+    // started, nobody could read them while fighting it).
+    const boss = this.play.world.boss;
+    const tips = boss ? BOSS_TIPS[boss.kind] : undefined;
+    const body = tips?.length
+      ? `${TYPE_NAMES[info.type]}. KNOW YOUR ENEMY: ${boss!.name.toUpperCase()}
+${tips.join('\n')}`
+      : `${TYPE_NAMES[info.type]}
 TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     this.pendingNext = () => this.go();
     this.card(title, body, info.boss ? UI.red : UI.cyan, (cont, x, y) => {
@@ -356,40 +363,6 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     this.tweens.add({ targets: nameT, scale: 1.06, duration: 420, yoyo: true, repeat: 1, ease: 'Sine.easeInOut' });
     this.tweens.add({ targets: cont, alpha: 1, duration: 200, yoyo: true, hold: 1300, onComplete: () => cont.destroy() });
     this.bossShownAt = this.time.now;
-    if (kind) this.time.delayedCall(1800, () => this.bossTips(kind));
-  }
-
-  /**
-   * The few things to know about this boss (owner, 2026-12-19: a very small tutorial at the start of each boss fight),
-   * in a slim card under where its banner was, for a few seconds.
-   */
-  private bossTips(kind: BossKind): void {
-    const tips = BOSS_TIPS[kind];
-    if (!tips?.length || !this.play.world.boss || this.play.world.boss.dead) return;
-    const { width } = this.scale;
-    const cont = this.add.container(0, 0);
-    const top = this.play.hudHeight + 8;
-    const lh = 26;
-    const h = 38 + tips.length * lh;
-    const pw = Math.min(width - 24, 820);
-    const x0 = (width - pw) / 2;
-    const g = this.add.graphics();
-    g.fillStyle(0x060a1c, 0.82).fillRoundedRect(x0, top, pw, h, 10);
-    g.lineStyle(2, UI.red, 0.9).strokeRoundedRect(x0, top, pw, h, 10);
-    cont.add(g);
-    cont.add(text(this, width / 2, top + 16, 'KNOW YOUR ENEMY', 15, CSS.red, { title: true }).setOrigin(0.5));
-    tips.forEach((t, k) => {
-      const avoid = t.startsWith('AVOID');
-      const [head, ...rest] = t.split(': ');
-      const line = text(this, x0 + 16, top + 32 + k * lh, `${head}:`, 17, avoid ? CSS.red : CSS.gold, { title: true }).setOrigin(0, 0);
-      const body = text(this, x0 + 16 + line.width + 8, top + 33 + k * lh, rest.join(': ').toUpperCase(), 16, CSS.ink).setOrigin(0, 0);
-      // Kept inside the card on a narrow screen.
-      const room = pw - 38 - line.width;
-      if (body.width > room) body.setScale(room / body.width);
-      cont.add([line, body]);
-    });
-    cont.setAlpha(0);
-    this.tweens.add({ targets: cont, alpha: 1, duration: 220, yoyo: true, hold: 5600, onComplete: () => cont.destroy() });
   }
 
   // ---- Pause ----

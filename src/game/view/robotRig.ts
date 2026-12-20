@@ -247,7 +247,7 @@ export class RobotRig {
     this.root.scaleX = (side && r.dir === 3 ? -1 : 1) * this.base;
     this.root.scaleY = this.base;
     const id = r.id * 1.731;
-    const walking = r.state === 'walk' && r.awake && Math.abs(r.x - r.tx) + Math.abs(r.y - r.ty) > 1e-3;
+    const walking = r.state === 'walk' && r.awake && !r.hold && Math.abs(r.x - r.tx) + Math.abs(r.y - r.ty) > 1e-3;
     const mv = walking ? 1 : 0;
     const rate = this.kind === 'mini' ? 3 : this.kind === 'hunter' && r.alert > 0 ? 3.2 : this.kind === 'hunter' ? 2.2 : 1.8;
     const ph = r.anim * Math.PI * 2 * rate + id;
@@ -481,7 +481,7 @@ export class RobotRig {
   /** The evil twin: walks like the cadet, and its melee is the cadet's kick. */
   private syncTwin(r: Robot, time: number): void {
     const t = this.twin!;
-    const walking = r.state === 'walk' && Math.abs(r.x - r.tx) + Math.abs(r.y - r.ty) > 1e-3;
+    const walking = r.state === 'walk' && !r.hold && Math.abs(r.x - r.tx) + Math.abs(r.y - r.ty) > 1e-3;
     const a = r.state === 'attack' ? Phaser.Math.Clamp(1 - r.timer / (r.stateTotal || MELEE_WINDUP), 0, 1) : 0;
     t.base = this.base;
     t.root.setPosition(this.root.x + (Math.random() - 0.5) * 1.2, this.root.y).setDepth(this.root.depth + 0.01);

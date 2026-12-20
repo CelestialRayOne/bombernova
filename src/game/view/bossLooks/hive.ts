@@ -10,7 +10,7 @@ import Phaser from 'phaser';
 import { HIVE } from '../../../core/bossBrains2';
 import type { Dir } from '../../../core/types';
 import type { BossState, World } from '../../../core/world';
-import { HV_EYE, HV_EYE_S, HV_HATCH, HV_MAW, HV_PILLAR_H, HV_SPIRE, HV_TOP, HV_TORUS } from '../../art/bossArt/hive';
+import { HV_DOOR, HV_EYE, HV_EYE_S, HV_HATCH, HV_MAW, HV_PILLAR_H, HV_SPIRE, HV_TOP, HV_TORUS } from '../../art/bossArt/hive';
 import { backOut, BossLook, type Box, clamp01, FOOT_Y, hump, type Img, lerp, smooth, T, type View } from './look';
 
 const PINK = 0xff5fc0;
@@ -93,6 +93,8 @@ export class HiveLook extends BossLook {
   private cablesBack!: Phaser.GameObjects.Graphics;
   private cablesFront!: Phaser.GameObjects.Graphics;
   private legs: Img[] = [];
+  /** Its door (owner, 2026-12-20): the doorway's light, the two panels, the light it spills on the floor. */
+  private door!: { lit: Img; left: Img; right: Img; spill: Img };
   private views!: Record<View, TView>;
   private pillars: Pillar[] = [];
   private arms: Arm[] = [];
@@ -127,6 +129,16 @@ export class HiveLook extends BossLook {
     }
     this.part('bhv_plinth', this.body).setPosition(0, FOOT_Y);
     this.views = { front: this.buildView('front'), back: this.buildView('back'), side: this.buildView('side') };
+    // The door, in the plinth's front (in front of the tower, which stands back on the deck).
+    const dy = FOOT_Y + HV_DOOR.foot;
+    this.part('bhv_pdoor', this.body).setPosition(0, dy);
+    const sill = dy - 6;
+    this.door = {
+      lit: this.part('bhv_pdoorLit', this.body, false).setPosition(0, sill).setAlpha(0),
+      left: this.part('bhv_pdoorP', this.body).setPosition(-HV_DOOR.w / 2, sill),
+      right: this.part('bhv_pdoorP', this.body).setPosition(HV_DOOR.w / 2, sill).setScale(-1, 1),
+      spill: this.glow(this.body, GREEN, 1, 'bhv_glow').setPosition(0, dy + 14).setScale(1.2, 0.5).setAlpha(0),
+    };
     this.cablesFront = this.scene.add.graphics();
     this.body.add(this.cablesFront);
     this.housFront = this.box(this.body);
@@ -359,6 +371,13 @@ export class HiveLook extends BossLook {
       const h = toRoot(HV_HATCH[Math.floor(Math.random() * 3)]!.x, CROWN_Y - 40);
       this.puff('dot', h.x, h.y, { vx: (Math.random() - 0.5) * 120, vy: -120 - Math.random() * 80, life: 0.6, s0: 0.5, s1: 0.1, alpha: 1, add: true, tint: GREEN });
     }
+
+    // --- Its door: sliding open when it's hit with its pillars up, three chargers out one by one, then shut.
+    const dk2 = hiveDoorOpen(m.doorAt === undefined ? -1 : w.time - m.doorAt);
+    this.door.left.setScale(1 - 0.92 * dk2, 1);
+    this.door.right.setScale(-(1 - 0.92 * dk2), 1);
+    this.door.lit.setAlpha(dk2 * (0.8 + 0.2 * Math.sin(time * 9)));
+    this.door.spill.setAlpha(dk2 * 0.55);
 
     // --- Stacks: lazy pink-grey smoke (thick and red enraged, black as it dies).
     for (const st of v.stacks) {
@@ -641,4 +660,14 @@ export class HiveLook extends BossLook {
       if (mode === 'aim' && Math.random() < 0.15) this.burst(tip.x, by, 1, 160, SPARK);
     }
   }
+}
+
+/** How open its door is (0 shut, 1 open), `t` seconds after it started opening (negative: not opening). */
+export function hiveDoorOpen(t: number): number {
+  const g = HIVE.guarded;
+  if (t < 0) return 0;
+  const shut = g.open + g.n * g.every;
+  if (t < g.open) return smooth(t / g.open);
+  if (t < shut) return 1;
+  return smooth(1 - (t - shut) / g.close);
 }

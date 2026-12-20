@@ -31,6 +31,11 @@ export interface CadetPose {
    * kick starts when `kick` (the cadet's kick timer) jumps up, and plays on the rig's own clock.
    */
   kickK?: number;
+  /**
+   * Fallen into a Nano Hive's trench (owner, 2026-12-20: "fall on one side with arms slightly in the air, like someone
+   * who sits in a bath tub"), 0-1 of the way down (eased by the caller both ways, so getting up is the fall backwards).
+   */
+  tub?: number;
 }
 
 /** Two-segment limb: `root` sits at the hip/shoulder, `joint` at the knee/elbow. */
@@ -170,6 +175,8 @@ export class CadetRig {
   private kickK = -1;
   private kickDir: Dir = 2;
   private lastKick = 0;
+  /** The way it faced as it fell into a trench (it sits side on, facing that way: right unless it was facing left). */
+  private tubDir: Dir = 1;
 
   constructor(scene: Phaser.Scene, prefix = 'cadet') {
     this.scene = scene;
@@ -280,13 +287,16 @@ export class CadetRig {
     const dir = K ? this.kickDir : pose.dir;
     this.idleT = pose.moving || pose.won || K || pose.downed ? 0 : this.idleT + dt;
     this.downK = pose.downed ? Math.min(1, this.downK + dt / WRECK_DOWN) : Math.max(0, this.downK - dt / WRECK_UP);
+    const tub = pose.tub ?? 0;
+    if (tub <= 0) this.tubDir = dir === 3 ? 3 : 1;
     let f = facingOf(dir);
     // Standing around for a while: turn to the camera and start fidgeting.
     if (this.idleT > 1.6) f = 'front';
     if (pose.won && pose.wonT >= 0.3) f = 'front';
+    if (tub > 0) f = 'side';
     this.arrange(f);
     const r = this.root;
-    r.scaleX = (f === 'side' && dir === 3 ? -1 : 1) * this.base;
+    r.scaleX = (f === 'side' && (tub > 0 ? this.tubDir : dir) === 3 ? -1 : 1) * this.base;
     r.scaleY = this.base;
     r.rotation = 0;
     const mv = pose.moving ? 1 : 0;
@@ -456,6 +466,47 @@ export class CadetRig {
       }
     } else fill(this.imgs, null);
     if (this.downK > 0) this.wreck(Phaser.Math.Easing.Cubic.InOut(this.downK), t, !!pose.downed, pose.flash > 0);
+    if (tub > 0) this.sitInTub(tub, t);
+  }
+
+  /**
+   * Sitting in a trench like a bath tub, `k` of the way down (side on): the hips drop into it, the body leans back
+   * on its far side, the legs come up and forward out of it, knees bent, the arms up a little over its edges (a slow
+   * flap, stuck). Applied over the standing pose, so climbing out is the same played backwards.
+   */
+  private sitInTub(k: number, t: number): void {
+    const px = this.pelvis.x;
+    const py = HIP_Y;
+    const sink = 16 * k;
+    const th = -0.95 * k;
+    const c = Math.cos(th);
+    const sn = Math.sin(th);
+    const upper: (Img | Ctr)[] = [this.torso, this.head, this.pack, this.padN, this.padF, this.armN.root, this.armF.root];
+    for (const o of upper) {
+      const dx = o.x - px;
+      const dy = o.y - py;
+      o.setPosition(px + dx * c - dy * sn - 4 * k, py + dx * sn + dy * c + sink);
+      o.rotation += th;
+    }
+    this.head.rotation += 0.25 * k;
+    const flap = Math.sin(t * 3.1) * 0.12 * k;
+    ([[this.armN, -1.95, -0.55, flap], [this.armF, -1.7, -0.7, -flap * 0.7]] as const).forEach(([a, up, el, f]) => {
+      a.root.rotation = Phaser.Math.Linear(a.root.rotation, up + f, k);
+      a.joint.rotation = Phaser.Math.Linear(a.joint.rotation, el, k);
+    });
+    this.padN.rotation = this.armN.root.rotation * 0.3 + th;
+    this.padF.rotation = this.armF.root.rotation * 0.3 + th;
+    ([[this.legN, -1.95, 1.55], [this.legF, -1.75, 1.35]] as const).forEach(([l, thigh, shin]) => {
+      l.root.rotation = Phaser.Math.Linear(l.root.rotation, thigh, k);
+      l.joint.rotation = Phaser.Math.Linear(l.joint.rotation, shin, k);
+      l.root.y += sink;
+      l.root.x += 3 * k;
+    });
+    this.pelvis.y += sink;
+    this.pelvis.rotation = th * 0.5;
+    for (const j of this.jets) j.setVisible(false);
+    this.shadow.setScale(1 + 0.35 * k, 1);
+    this.crack.setPosition(this.head.x, this.head.y).setRotation(this.head.rotation);
   }
 
   /**

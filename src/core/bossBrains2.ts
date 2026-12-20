@@ -45,23 +45,6 @@ function wave(w: World, b: BossState, cx: number, cy: number, lead: number, o: {
   });
 }
 
-/** Robots out of nowhere round a spot, `r0` to `r1` tiles from it (never under the boss), at most 14 about. */
-function release(w: World, b: BossState, kinds: readonly RobotKind[], n: number, r0: number, r1: number): void {
-  const alive = w.robots.filter((r) => r.state !== 'dying').length;
-  const k = Math.min(n, Math.max(0, 14 - alive));
-  for (let i = 0; i < k; i++) {
-    const a = w.rng.range(0, Math.PI * 2);
-    const d = w.rng.range(r0, r1);
-    const spot = nearestCell(w, Math.round(b.x + Math.cos(a) * d), Math.round(b.y + Math.sin(a) * d), (x, y) =>
-      !isWall(w, x, y) && !isSoft(w, x, y) && !bombAt(w, x, y) && (Math.abs(x - b.x) >= half(b) + 0.5 || Math.abs(y - b.y) >= half(b) + 0.5));
-    if (!spot) continue;
-    const r = makeRobot(w, w.rng.pick([...kinds]), spot[0], spot[1], true);
-    r.meleeCd = 1;
-    w.robots.push(r);
-    w.events.push({ e: 'summon', x: spot[0], y: spot[1] });
-  }
-}
-
 /** The cells of a straight line from (x0, y0) along `a` for `reach` tiles, up to the first steel (or brick, with `soft`). */
 function rayCells(w: World, x0: number, y0: number, a: number, reach: number, soft: boolean): Cell[] {
   const out: Cell[] = [];
@@ -146,7 +129,8 @@ export const HYDRA = {
   lasers: { cd: 4.5, warn: 0.95, gap: 0.5, dmg: 1.3, hold: 0.35, apart: 2 },
   hook: { cd: 7, reach: 9, v: 15, aim: 0.75 },
   stomp: { lift: 1, gap: 0.2, reach: SCREEN_TILES * 0.6, dmg: 1.5, near: 2.5 },
-  split: { t: 1.1 },
+  /** Its coming apart (s), then the bots hopping out to their places (the view's hop), unhurt all the while. */
+  split: { t: 1.1, hop: 0.6 },
   /**
    * Its opening stomp (owner, 2026-12-19): as the fight starts it rears up for `lift` s and stomps, and a shock rolls
    * out over the whole level at `v` tiles/s, breaking every brick and steel wall (the level's edge stays; no bot is
@@ -385,7 +369,9 @@ const hydra: Brain = {
     steer(w, b, g.x, g.y, pace(b, hydra), dt);
   },
   hurt(w, b, dmg) {
-    return b.action === 'split' ? 0 : dmg;
+    // Owner, 2026-12-20: invincible while it splits on enrage, from the hit that enrages it (the move it was in plays
+    // out first) until its bots have landed.
+    return b.enraged || b.action === 'split' ? 0 : dmg;
   },
   touch(b) {
     return b.action !== 'split';
@@ -418,7 +404,7 @@ function split(w: World, b: BossState): void {
     x: Math.max(bd.x0, Math.min(bd.x1, Math.round(b.x + spots[k]!.x - 0.5) + 0.5)),
     y: Math.max(bd.y0, Math.min(bd.y1, Math.round(b.y + spots[k]!.y - 0.5) + 0.5)),
     hp: k === 2 ? b.hp - each * 2 : each, maxHp: Math.round(b.maxHp / 6), action: 'idle', timer: 0, vx: 0, vy: 0,
-    visible: true, invulnerable: false, enraged: true, phase: 2, dashDir: null, dashHit: false, contactCd: 0.6, flash: 0,
+    visible: true, invulnerable: true, enraged: true, phase: 2, dashDir: null, dashHit: false, contactCd: 0.6, flash: 0,
   }));
   for (const q of b.bodies) {
     q.gx = q.x;
@@ -436,8 +422,12 @@ function split(w: World, b: BossState): void {
 /** The three bots, each about its own business; the boss itself follows them about (the camera, the sounds). */
 function hydraApart(w: World, b: BossState, dt: number): void {
   const live = b.bodies!.filter((q) => !q.dead);
+  // Hopping out to their places: not to be hurt yet.
+  const m = mem(b);
+  m.apartT = (m.apartT ?? 0) + dt;
   for (const q of b.bodies!) {
     q.anim += dt;
+    if (q.invulnerable && m.apartT >= HYDRA.split.hop) q.invulnerable = false;
     if (q.dead) {
       q.timer += dt;
       continue;
@@ -557,12 +547,16 @@ function chargerBot(w: World, q: BossState, p: Player, dt: number): void {
  * much faster, hurting on the way back a cadet they missed going out; only once they're in does the floor they tore
  * open into trenches, all at once, closing together 2 s later. A cadet in a trench falls in and is stuck until it
  * closes (player.ts).
+ *
+ * Owner, 2026-12-20: the chargers come out of a door in its front, one at a time. Hit while its pillars stand, the
+ * door opens (0.5 s), a charger leaves when it's open and another every 0.5 s after, three in all, then it closes
+ * (0.5 s): 2.5 s in which another hit lets out nothing more.
  */
 export const HIVE = {
   speed: 0.35,
   pillarHp: 0.14,
   coil: { cd: 3.4, warn: 0.9, dmg: 1.3 },
-  guarded: { kind: 'charger' as RobotKind, n: 2, cd: 1 },
+  guarded: { kind: 'charger' as RobotKind, n: 3, open: 0.5, every: 0.5, close: 0.5 },
   arms: { cd: 5.5, warn: 1, v: 7 * 1.5, reach: 16, dmg: 1.5, trench: 2, back: 40 },
   rage: 0.65,
 } as const;
@@ -616,6 +610,7 @@ const hive: Brain = {
       return;
     }
     casting(w, b, dt);
+    hiveDoor(w, b);
     m.wake ??= w.time;
     if (b.action === 'idle' && !p.dead && w.time - m.wake > 2 && ready(w, b, 'arms') && dist(b, p) <= HIVE.arms.reach) {
       arm(w, b, 'arms', HIVE.arms.cd * k);
@@ -626,11 +621,13 @@ const hive: Brain = {
   },
   hurt(w, b, dmg) {
     if (!b.parts?.some((pt) => pt.guard && !pt.dead)) return dmg;
-    // Its pillars still stand: no harm done, but it lets out two chargers (owner, 2026-12-19), once a second at most.
-    if (ready(w, b, 'guarded')) {
-      arm(w, b, 'guarded', HIVE.guarded.cd);
-      release(w, b, [HIVE.guarded.kind], HIVE.guarded.n, 3, 4.5);
-      fx(w, 'hiveBots', b.x, b.y);
+    // Its pillars still stand: no harm done, but its door opens to let out chargers (owner, 2026-12-20), unless it is
+    // doing so already.
+    const m = mem(b);
+    if (m.doorAt === undefined) {
+      m.doorAt = w.time;
+      m.doorOut = 0;
+      fx(w, 'hiveBots', b.x, b.y + half(b));
     }
     return 0;
   },
@@ -641,6 +638,40 @@ const hive: Brain = {
     mem(b)[`coil${i}`] = w.time + 1.2;
   },
 };
+
+/** Seconds the door takes from opening to shut. */
+export const HIVE_DOOR_TIME = HIVE.guarded.open + HIVE.guarded.n * HIVE.guarded.every + HIVE.guarded.close;
+
+/**
+ * Its door at work: open, a charger out each half second once it is, three in all, shut. Each one steps out of the
+ * doorway onto the cell in front of it (the nearest open one, if that's blocked).
+ */
+function hiveDoor(w: World, b: BossState): void {
+  const m = mem(b);
+  if (m.doorAt === undefined) return;
+  const g = HIVE.guarded;
+  const t = w.time - m.doorAt;
+  const due = t < g.open ? 0 : Math.min(g.n, Math.floor((t - g.open) / g.every + 1e-6) + 1);
+  while ((m.doorOut ?? 0) < due) {
+    m.doorOut = (m.doorOut ?? 0) + 1;
+    if (w.robots.filter((r) => r.state !== 'dying').length >= 14) continue;
+    const ex = Math.round(b.x);
+    const ey = Math.round(b.y + half(b) + 0.5);
+    const spot = nearestCell(w, ex, ey, (x, y) => !isWall(w, x, y) && !isSoft(w, x, y) && !bombAt(w, x, y) &&
+      (Math.abs(x - b.x) >= half(b) + 0.5 || Math.abs(y - b.y) >= half(b) + 0.5));
+    if (!spot) continue;
+    const r = makeRobot(w, g.kind, spot[0], spot[1], true);
+    r.meleeCd = 1;
+    r.dir = 2;
+    // Straight out of the doorway: it starts in it and walks the rest of the way.
+    if (spot[0] === ex && spot[1] === ey) r.y = ey - 0.7;
+    w.robots.push(r);
+  }
+  if (t >= HIVE_DOOR_TIME) {
+    delete m.doorAt;
+    delete m.doorOut;
+  }
+}
 
 /**
  * Five arms at you along five lines, two lines either side of yours, from its near side: each blade's path runs to

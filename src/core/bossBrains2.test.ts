@@ -2,7 +2,7 @@
 // floor so each rule can be watched on its own.
 import { describe, expect, it } from 'vitest';
 import { bossOnCell, brainOf, damageBoss, flameBoss } from './boss';
-import { BRAINS2, HIVE, HYDRA, OMEGA, omegaLayout, REAPER, SOLAR } from './bossBrains2';
+import { BRAINS2, HIVE, HIVE_DOOR_TIME, HYDRA, OMEGA, omegaLayout, REAPER, SOLAR } from './bossBrains2';
 import { bodyCells } from './bossKit';
 import { CURSE_BOTS } from './bombs';
 import { damageRobot } from './combat';
@@ -212,7 +212,7 @@ describe('bosses 11 to 15 (owner, 2026-12-18)', () => {
       damageBoss(w, Math.ceil(b.maxHp / 2) + 1);
       expect(b.enraged).toBe(true);
       const left = b.hp;
-      const ev = run(w, HYDRA.split.t + 0.5);
+      const ev = run(w, HYDRA.split.t + HYDRA.split.hop + 0.1);
       expect(fxs(ev, 'split').length).toBeGreaterThanOrEqual(1);
       expect(b.bodies).toHaveLength(3);
       expect(b.bodies!.map((q) => q.bot).sort()).toEqual(['charger', 'laser', 'walker']);
@@ -231,6 +231,34 @@ describe('bosses 11 to 15 (owner, 2026-12-18)', () => {
       for (const o of b.bodies!) if (!o.dead) flameBoss(w, bodyCells(o), 1e9, 'blast');
       expect(b.dead).toBe(true);
     });
+
+    it('cannot be hurt while it splits (owner, 2026-12-20): from the hit that enrages it, through its move and the split, until its bots land', () => {
+      const { w, b } = arena(110);
+      only(w, b);
+      b.awake = true;
+      // Enraged in the middle of a move: the move plays out, and nothing hurts it.
+      b.action = 'stomp';
+      b.timer = 0.7;
+      damageBoss(w, Math.ceil(b.maxHp / 2) + 1);
+      expect(b.enraged).toBe(true);
+      const left = b.hp;
+      w.events.length = 0;
+      let hurts = 0;
+      const ev = run(w, 0.7 + HYDRA.split.t + HYDRA.split.hop - 0.1, (e) => {
+        hurts += e.filter((x) => x.e === 'bossHurt').length;
+        if (b.bodies) for (const q of b.bodies) flameBoss(w, bodyCells(q), 50, 'blast');
+        else flameBoss(w, bodyCells(b), 50, 'blast');
+        damageBoss(w, 50);
+      });
+      expect(fxs(ev, 'split').length).toBeGreaterThanOrEqual(1);
+      expect(b.bodies).toHaveLength(3);
+      expect(hurts).toBe(0);
+      expect(b.hp).toBe(left);
+      // Landed: now they can.
+      run(w, 0.2);
+      flameBoss(w, bodyCells(b.bodies![0]!), 50, 'blast');
+      expect(b.hp).toBe(left - 50);
+    });
   });
 
   describe('the Nano Hive', () => {
@@ -244,26 +272,44 @@ describe('bosses 11 to 15 (owner, 2026-12-18)', () => {
       for (const pt of b.parts!) expect(Math.abs(pt.x - b.x)).toBeCloseTo(1.5, 1);
     });
 
-    it('a flame on its middle while a pillar stands: no damage, no healing, two chargers let out, at most once a second (owner, 2026-12-19)', () => {
+    it('a flame on its middle while a pillar stands: no damage, and its door lets out three chargers one by one (owner, 2026-12-20)', () => {
       const { w, b } = arena(120);
       only(w, b);
       run(w, STEP);
       b.hp = b.maxHp - 500;
       const before = b.hp;
-      flameBoss(w, [{ x: Math.round(b.x), y: Math.round(b.y) }], 300, 'blast');
+      const flame = () => flameBoss(w, [{ x: Math.round(b.x), y: Math.round(b.y) }], 300, 'blast');
+      w.events.length = 0;
+      flame();
       expect(b.hp).toBe(before);
-      expect(w.robots).toHaveLength(2);
+      expect(w.events.filter((e) => e.e === 'bossFx' && e.what === 'hiveBots')).toHaveLength(1);
+      // The door opens first: nobody out for half a second, then one each half second, three in all.
+      const t0 = w.time;
+      const out: number[] = [];
+      run(w, HIVE_DOOR_TIME + 0.2, () => {
+        while (out.length < w.robots.length) {
+          // Each one in its doorway, stepping out of its front onto a cell clear of its body.
+          const r = w.robots[out.length]!;
+          expect(r.y).toBeGreaterThan(b.y + 1.5);
+          expect(r.ty).toBeGreaterThan(r.y);
+          expect(bossOnCell(w, r.tx, r.ty)).toBe(false);
+          out.push(w.time - t0);
+        }
+        // Hit again and again meanwhile: nothing more comes out, nothing is hurt.
+        flame();
+      });
+      expect(out).toHaveLength(3);
+      expect(out[0]).toBeCloseTo(HIVE.guarded.open, 1);
+      expect(out[1]! - out[0]!).toBeCloseTo(HIVE.guarded.every, 1);
+      expect(out[2]! - out[1]!).toBeCloseTo(HIVE.guarded.every, 1);
+      expect(HIVE_DOOR_TIME).toBeCloseTo(2.5, 6);
       for (const r of w.robots) expect(r.kind).toBe('charger');
-      // ...and none of them under its body.
-      for (const r of w.robots) expect(bossOnCell(w, Math.round(r.x), Math.round(r.y))).toBe(false);
-      // Again within the second: nothing more; after it, two more.
-      w.time += 0.5;
-      flameBoss(w, [{ x: Math.round(b.x), y: Math.round(b.y) }], 300, 'blast');
-      expect(w.robots).toHaveLength(2);
-      w.time += 0.6;
-      flameBoss(w, [{ x: Math.round(b.x), y: Math.round(b.y) }], 300, 'blast');
-      expect(w.robots).toHaveLength(4);
       expect(b.hp).toBe(before);
+      // Shut: the next hit opens it again.
+      w.events.length = 0;
+      flame();
+      run(w, HIVE.guarded.open + 0.05);
+      expect(w.robots).toHaveLength(4);
     });
 
     it('a standing pillar stops the flame that reaches it: the hive behind it takes nothing, and nothing is let out', () => {
@@ -281,9 +327,9 @@ describe('bosses 11 to 15 (owner, 2026-12-18)', () => {
       // The other pillar on that row, behind it, wasn't reached either.
       expect(b.parts![1]!.hp).toBe(b.parts![1]!.maxHp);
       expect(w.robots).toHaveLength(0);
-      // The same arm one row down (past the pillars, onto its middle): two chargers.
+      // The same arm one row down (past the pillars, onto its middle): its door opens.
       flameBoss(w, arm.map((c) => ({ ...c, y: py + 1 })), 50, 'blast');
-      expect(w.robots).toHaveLength(2);
+      expect(b.mem?.doorAt).toBe(w.time);
     });
 
     it('each pillar takes its own breaking; all four down, its body can be hurt', () => {

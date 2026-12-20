@@ -1,7 +1,7 @@
 /* global window */
 // Dev helper: animation contact sheet of the cadet or a robot (dev server on 5190).
 // Usage: node scripts/sheet.mjs <cadet|walker|laser|hunter|charger|phantom|splitter|mini> <out.png> [mode]
-//   mode (cadet): walk (default) | idle | fidget | death | kick | won. Robots: walk | attack | idle.
+//   mode (cadet): walk (default) | idle | fidget | death | kick | won | tub (sitting down in a trench, 0 to 1). Robots: walk | attack | idle.
 // Rows: facing down, up, right. Columns: 8 phases of the cycle (or 8 moments of a one-off animation).
 import { chromium } from '@playwright/test';
 
@@ -30,6 +30,7 @@ await page.evaluate(({ what, mode }) => {
         const pose = { dir: dirs[row], moving: mode === 'walk', anim: k / 1.7, kick: 0, flash: 0, ghost: false, dead: false, deadT: 0, won: false, wonT: 0, time: k * 3 };
         if (mode === 'kick') pose.kick = 0.3 * (1 - k);
         if (mode === 'won') { pose.won = true; pose.wonT = k * 0.8; }
+        if (mode === 'tub') { pose.moving = false; pose.tub = Math.min(1, col / (N - 2)); }
         if (mode === 'death') {
           pose.dead = true;
           for (let t = 0; t <= k * 2.4; t += 1 / 60) { pose.deadT = t; rig.root.setPosition(x, y); rig.update(pose); }

@@ -36,6 +36,8 @@ export const HV_HATCH: readonly { x: number; y: number }[] = [{ x: -62, y: -38 }
 export const HV_SPIRE = -94;
 /** A pillar's height (feet to the top of its shell) and the coil's toroid (from the feet; the world's bolt starts there). */
 export const HV_PILLAR_H = 170;
+/** Its door's doorway (px): in the plinth's front, its foot on the plinth's bottom edge. */
+export const HV_DOOR = { w: 78, h: 72, foot: 96 } as const;
 export const HV_TORUS = -190;
 
 // ---- Brushes ---------------------------------------------------------------------------------------------------
@@ -629,6 +631,47 @@ export function hiveParts() {
     ctx.fillStyle = 'rgba(255,255,255,0.22)';
     poly(ctx, [[cx - 104, 10], [cx + 104, 10], [cx + 98, 14], [cx - 98, 14]]);
     ctx.fill();
+  });
+
+  // Its door (owner, 2026-12-20: chargers leave through it, one at a time): an armoured frame in the plinth's front,
+  // rising a little over its deck, round a doorway (dark; lit green inside while it's open) and two sliding panels.
+  add('pdoor', HV_DOOR.w + 28, HV_DOOR.h + 26, 0.5, 1, (ctx, w, h) => {
+    const x0 = 14;
+    const y0 = 20;
+    // The housing over the deck, then the jambs and lintel.
+    poly(ctx, [[6, h - 4], [6, 16], [18, 4], [w - 18, 4], [w - 6, 16], [w - 6, h - 4]]);
+    fillLine(ctx, metal(ctx, HV_AMBER, 6, 4, w - 6, h), INK, LW);
+    rivets(ctx, 12, 22, 12, h - 12, 4, 2.4, STEEL);
+    rivets(ctx, w - 12, 22, w - 12, h - 12, 4, 2.4, STEEL);
+    hazard(ctx, 24, 7, w - 48, 9);
+    // The doorway.
+    rr(ctx, x0, y0, HV_DOOR.w, HV_DOOR.h, 4);
+    fillLine(ctx, lgrad(ctx, 0, y0, 0, y0 + HV_DOOR.h, [[0, [8, 6, 12]], [1, [34, 22, 30]]]), INK, 3);
+    // Its threshold.
+    ctx.fillStyle = 'rgba(255,207,58,0.85)';
+    ctx.fillRect(x0 + 2, y0 + HV_DOOR.h - 5, HV_DOOR.w - 4, 4);
+  });
+  add('pdoorLit', HV_DOOR.w, HV_DOOR.h, 0.5, 1, (ctx, w, h) => {
+    rr(ctx, 0, 0, w, h, 4);
+    ctx.fillStyle = lgrad(ctx, 0, 0, 0, h, [[0, [40, 120, 70]], [0.6, [125, 255, 154]], [1, [210, 255, 220]]]);
+    ctx.fill();
+  });
+  // One sliding panel (the left one; mirrored for the right), anchored on its jamb: it slides into the frame.
+  add('pdoorP', HV_DOOR.w / 2, HV_DOOR.h, 0, 1, (ctx, w, h) => {
+    ctx.beginPath();
+    ctx.rect(1, 1, w - 1, h - 2);
+    fillLine(ctx, metal(ctx, GUN, 0, 0, w, h), INK, 2.5);
+    stripes(ctx, 4, h - 16, w - 7, 10, hex('#ffcf3a'), hex('#1b1420'), 6);
+    for (const y of [14, 30, 46]) {
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      ctx.fillRect(4, y, w - 8, 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fillRect(4, y + 2, w - 8, 2);
+    }
+    // The seam where the two meet, a light on its edge.
+    ctx.fillStyle = 'rgba(10,8,14,0.8)';
+    ctx.fillRect(w - 3, 2, 2, h - 4);
+    lamp(ctx, w - 8, 8, 3, HV_PINK);
   });
 
   // A crawler leg under the plinth (facing right; mirrored for the left): hip, armoured thigh, claw.

@@ -723,13 +723,25 @@ export function updateRobots(w: World, dt: number): void {
     }
 
     // Melee: start a wind-up when touching the player (owner: animated melee).
-    if (!p.dead && !p.won && r.meleeCd <= 0 && (r.retreatT ?? 0) <= 0 && inReach(w, r, MELEE_START)) {
+    const close = !p.dead && !p.won && (r.retreatT ?? 0) <= 0 && inReach(w, r, MELEE_START);
+    if (close && r.meleeCd <= 0) {
+      delete r.hold;
       r.state = 'attack';
       // Void bots swing faster (owner: buffed melee speed).
       r.timer = r.stateTotal = MELEE_WINDUP / pace / (r.kind === 'void' ? 1.6 : 1);
       w.events.push({ e: 'robotAttack', id: r.id });
       continue;
     }
+    // Between swings, still in reach: it stays where it is, facing you, for the next one (owner, 2026-12-20: they moved
+    // between attacks).
+    if (close && r.meleeCd > 0 && r.state === 'walk') {
+      r.hold = true;
+      const dx = p.x - r.x;
+      const dy = p.y - r.y;
+      if (Math.abs(dx) + Math.abs(dy) > 0.05) r.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 1 : 3) : dy > 0 ? 2 : 0;
+      continue;
+    }
+    delete r.hold;
 
     // Kicker: a bomb within reach goes back at you, mid-step too (owner).
     if (r.kind === 'splitter' && r.kickCd <= 0 && robotKick(w, r)) {
