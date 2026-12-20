@@ -104,6 +104,8 @@ export class PlayScene extends Phaser.Scene {
   static readonly KEY = 'Play';
   world!: World;
   view!: WorldView;
+  /** The Hydra's ram head's run sound, cut short when it smashes. */
+  private bossRun: { stop(): void } | null = null;
   /** Player 1's input (the touch controls drive it too). */
   input2!: PlayerInput;
   /** Every local player's input, by player id. */
@@ -888,9 +890,24 @@ export class PlayScene extends Phaser.Scene {
       case 'bossFx': {
         // The redesigned bosses' moves (owner, 2026-12-18), voiced from the game's own sounds, pitched to their size,
         // until the owner picks each move its own (bossSfx.ts, owner 2026-12-19).
-        const s = bossMoveSound(this.world.boss?.kind, ev.what, BOSS_FX_SFX[ev.what], (id) => ctx().hasSfx(id));
-        if (s) this.sfxAt(s.id, s.vol, ev.x, ev.y, 16, s.rate);
-        if (ev.what === 'big3' && s?.rate !== undefined) this.sfx('bossRoar', 0.7);
+        const kind = this.world.boss?.kind;
+        const s = bossMoveSound(kind, ev.what, BOSS_FX_SFX[ev.what], (id) => ctx().hasSfx(id));
+        // Heard as loud wherever the cadet is (owner, 2026-12-20: boss sounds don't fade with distance), still panned.
+        // The Locomotor's tracks: its sound once for each track laid, half a second apart (owner).
+        const times = ev.what === 'tracks' ? Math.max(1, (this.world.hazards.growth ?? []).filter((g) => g.kind === 'track' && !g.done).length) : 1;
+        for (let k = 0; k < times && s; k++) {
+          if (k === 0) {
+            const h = this.sfx(s.id, s.vol, ev.x, s.rate);
+            // The Hydra's ram head: its run's sound ends as it smashes (owner, 2026-12-20).
+            if (kind === 'hydra' && ev.what === 'charge') this.bossRun = h;
+          } else this.time.delayedCall(k * 500, () => this.sfx(s.id, s.vol, ev.x, s.rate));
+        }
+        if (kind === 'hydra' && ev.what === 'smash') {
+          this.bossRun?.stop();
+          this.bossRun = null;
+        }
+        // The biggest meteor's call roars too, while it borrows the asteroid whistle (its own sound stands alone).
+        if (ev.what === 'big3' && s && s.id === BOSS_FX_SFX.big3?.[0]) this.sfx('bossRoar', 0.7);
         break;
       }
       case 'bossDie': {

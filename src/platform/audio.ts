@@ -1,6 +1,9 @@
 // Audio: CC0 recordings (src/assets/sfx/<id>-<n>.wav variants, src/assets/music/<id>.mp3) played through WebAudio.
 // Buffers are fetched and decoded after the first user gesture; music is decoded on first use and crossfaded.
+import { IN_TURN, LEVEL } from './sfxMix';
 import { MUSIC_IDS, type MusicId, SFX_IDS, type SfxId } from './soundIds';
+
+export { sfxLevel } from './sfxMix';
 
 export interface PlayOptions {
   vol?: number;
@@ -79,17 +82,6 @@ const MUSIC_LOOP_START: Partial<Record<MusicId, number>> = Object.values(LOOP_FI
 /** A sound or track that fails to load is tried again after these waits (ms), then given up on (logged). */
 const LOAD_RETRY_MS = [1500, 5000];
 
-/** Base mix levels per sound (recordings are normalised; this balances them). */
-const LEVEL: Partial<Record<SfxId, number>> = {
-  explode: 0.85, explodeBig: 0.95, footstep: 0.22, fuse: 0.35, gold: 0.55, bombPlace: 0.6, beamHum: 0.3, conveyor: 0.12,
-  bubbles: 0.35, robotHurt: 0.5, uiClick: 0.5, slime: 0.4, toxic: 0.45, quantum: 0.55, step: 0.2,
-} as Partial<Record<SfxId, number>>;
-
-/** A sound's base mix level (the dev sound picker plays a boss move's current sound at the loudness the game gives it). */
-export function sfxLevel(id: SfxId): number {
-  return LEVEL[id] ?? 0.7;
-}
-
 export function webAudio(): AudioService {
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
@@ -102,6 +94,8 @@ export function webAudio(): AudioService {
   const buffers = new Map<SfxId, AudioBuffer[]>();
   const musicBuffers = new Map<MusicId, AudioBuffer>();
   const lastPlay = new Map<SfxId, number>();
+  /** The next variant of each sound played in turn. */
+  const turn = new Map<SfxId, number>();
   const active = new Map<SfxId, number>();
   const played: Record<string, number> = {};
   const refused: Record<string, number> = {};
@@ -282,8 +276,13 @@ export function webAudio(): AudioService {
       if ((active.get(id) ?? 0) >= 5) return refuse(id, 'busy');
       lastPlay.set(id, now);
       played[id] = (played[id] ?? 0) + 1;
-      // Variants are picked at random with equal weight, in no order (owner).
-      const buf = list[opts.variant !== undefined ? opts.variant % list.length : Math.floor(Math.random() * list.length)] as AudioBuffer;
+      // Variants are picked at random with equal weight, in no order (owner); a few play in turn (sfxMix.ts IN_TURN).
+      let v = opts.variant;
+      if (v === undefined && IN_TURN.has(id)) {
+        v = turn.get(id) ?? 0;
+        turn.set(id, v + 1);
+      }
+      const buf = list[v !== undefined ? v % list.length : Math.floor(Math.random() * list.length)] as AudioBuffer;
       const src = ctx.createBufferSource();
       src.buffer = buf;
       src.playbackRate.value = opts.rate ?? 0.95 + Math.random() * 0.1;

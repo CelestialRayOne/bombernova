@@ -846,22 +846,6 @@
    "deep charge up"
   ]
  },
- "bossPrismCage": {
-  "queries": [
-   "laser shot",
-   "laser",
-   "laser gun",
-   "pew",
-   "small blaster",
-   "laser zap",
-   "sci-fi shot",
-   "laser blast",
-   "zap",
-   "ray gun",
-   "force field on",
-   "energy barrier"
-  ]
- },
  "bossPrismCageEnd": {
   "queries": [
    "laser charge up",
@@ -876,22 +860,6 @@
    "charge up",
    "power down",
    "energy down"
-  ]
- },
- "bossLeviathanChargeAim": {
-  "queries": [
-   "machine charge",
-   "charge up machine",
-   "mechanical charge up",
-   "power up sci-fi",
-   "robot power up",
-   "generator spin up",
-   "weapon charge",
-   "turbine spin up",
-   "engine whine rising",
-   "servo whine",
-   "machine growl",
-   "electric charge"
   ]
  },
  "bossLeviathanCharge": {
@@ -1020,22 +988,6 @@
    "train whistle",
    "rails clank",
    "steel horn"
-  ]
- },
- "bossLocomotorChargeAim": {
-  "queries": [
-   "machine charge",
-   "charge up machine",
-   "mechanical charge up",
-   "power up sci-fi",
-   "robot power up",
-   "generator spin up",
-   "weapon charge",
-   "turbine spin up",
-   "engine whine rising",
-   "servo whine",
-   "steam pressure",
-   "boiler whine"
   ]
  },
  "bossLocomotorCharge": {
@@ -1208,22 +1160,6 @@
    "cough"
   ]
  },
- "bossHydraChargeAim": {
-  "queries": [
-   "machine charge",
-   "charge up machine",
-   "mechanical charge up",
-   "power up sci-fi",
-   "robot power up",
-   "generator spin up",
-   "weapon charge",
-   "turbine spin up",
-   "engine whine rising",
-   "servo whine",
-   "servo wind up",
-   "cable tension"
-  ]
- },
  "bossHydraCharge": {
   "queries": [
    "missile blast",
@@ -1270,22 +1206,6 @@
    "charge up",
    "laser burst",
    "triple laser"
-  ]
- },
- "bossHydraHookAim": {
-  "queries": [
-   "machine charge",
-   "charge up machine",
-   "mechanical charge up",
-   "power up sci-fi",
-   "robot power up",
-   "generator spin up",
-   "weapon charge",
-   "turbine spin up",
-   "engine whine rising",
-   "servo whine",
-   "targeting lock",
-   "lock on"
   ]
  },
  "bossHydraHookThrow": {
@@ -1384,22 +1304,6 @@
    "collapse boom"
   ]
  },
- "bossHiveArmsAim": {
-  "queries": [
-   "machine charge",
-   "charge up machine",
-   "mechanical charge up",
-   "power up sci-fi",
-   "robot power up",
-   "generator spin up",
-   "weapon charge",
-   "turbine spin up",
-   "engine whine rising",
-   "servo whine",
-   "blades spin up",
-   "saw spin up"
-  ]
- },
  "bossHiveArms": {
   "queries": [
    "missile blast",
@@ -1430,22 +1334,6 @@
    "destruction debris",
    "armour shatter",
    "metal collapse"
-  ]
- },
- "bossHiveCoil": {
-  "queries": [
-   "rock destroy",
-   "rock break",
-   "stone break",
-   "rubble",
-   "crumble",
-   "debris",
-   "concrete break",
-   "rocks smash",
-   "stone smash",
-   "destruction debris",
-   "electric power up",
-   "coil charge"
   ]
  },
  "bossHiveZap": {

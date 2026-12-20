@@ -49,7 +49,7 @@ const GROUPS: [string, string[]][] = [
   ['Robots', ['robotHurt', 'robotDeath', 'robotAttack', 'laserCharge', 'laserFire', 'chargerRev', 'phantomPhase', 'splitterSplit']],
   ['Bosses', ['bossRoar', 'bossShot', 'bossStomp', 'bossDeath']],
   // Each boss move's own sound (owner, 2026-12-19), a group per boss in fight order, then every boss's death.
-  ...Object.entries(BOSS_MOVE_SFX).map(([kind, moves]): [string, string[]] => [`Boss: ${bossName(kind as BossKind)}`, [...new Set(Object.values(moves))]]),
+  ...Object.entries(BOSS_MOVE_SFX).map(([kind, moves]): [string, string[]] => [`Boss: ${bossName(kind as BossKind)}`, [...new Set(Object.values(moves).filter((id): id is SfxId => !!id))]]),
   ['Boss deaths', Object.values(BOSS_DEATH_SFX)],
   ['Level hazards', ['portalReveal', 'portalOpen', 'teleport', 'slime', 'quantum', 'beamHum', 'conveyor', 'oxygenAlarm', 'bubbles', 'asteroidWarn', 'trainWarn', 'trainPass', 'toxic']],
   ['Player', ['footstep', 'playerHurt', 'playerDeath', 'gold', 'powerup', 'wallPass']],

@@ -6,8 +6,12 @@ import type { BossKind } from '../core/types';
 import type { BossFx } from '../core/world';
 import type { SfxId } from '../platform';
 
-/** Each boss's moves (the bossFx it sends) and the sound id of each. */
-export const BOSS_MOVE_SFX: { readonly [K in BossKind]?: Readonly<Partial<Record<BossFx, SfxId>>> } = {
+/**
+ * Each boss's moves (the bossFx it sends) and the sound id of each; null: the move makes no sound (owner, 2026-12-20:
+ * the charge-ups that last a fraction of a second, the Prism's cage lighting (its warning's sound now runs up to it),
+ * the Nano Hive's coil showing (its pillar breaking already sounds)).
+ */
+export const BOSS_MOVE_SFX: { readonly [K in BossKind]?: Readonly<Partial<Record<BossFx, SfxId | null>>> } = {
   gearhead: { hookAim: 'bossGearheadHookAim', hookThrow: 'bossGearheadHookThrow', hooked: 'bossGearheadHooked', stompWarn: 'bossGearheadStompWarn' },
   hauler: { walls: 'bossHaulerWalls', chargeAim: 'bossHaulerChargeAim', charge: 'bossHaulerCharge', smash: 'bossHaulerSmash' },
   weaver: { warpWarn: 'bossWeaverWarpWarn', warp: 'bossWeaverWarp', nova: 'bossWeaverNova', novaBack: 'bossWeaverNovaBack' },
@@ -15,19 +19,19 @@ export const BOSS_MOVE_SFX: { readonly [K in BossKind]?: Readonly<Partial<Record
     flicker: 'bossFlickerPhase', bolt: 'bossFlickerBolt', boltStick: 'bossFlickerBoltStick', recall: 'bossFlickerRecall', heal: 'bossFlickerHeal',
     channel: 'bossFlickerChannel', flickerNova: 'bossFlickerNova',
   },
-  prism: { laser: 'bossPrismLaser', cageWarn: 'bossPrismCageWarn', cage: 'bossPrismCage', cageEnd: 'bossPrismCageEnd' },
-  leviathan: { chargeAim: 'bossLeviathanChargeAim', charge: 'bossLeviathanCharge', hooked: 'bossLeviathanHorns', smash: 'bossLeviathanSmash', stun: 'bossLeviathanStun' },
+  prism: { laser: 'bossPrismLaser', cageWarn: 'bossPrismCageWarn', cage: null, cageEnd: 'bossPrismCageEnd' },
+  leviathan: { chargeAim: null, charge: 'bossLeviathanCharge', hooked: 'bossLeviathanHorns', smash: 'bossLeviathanSmash', stun: 'bossLeviathanStun' },
   meteor: { meteors: 'bossMeteorCall', big2: 'bossMeteorBig2', big3: 'bossMeteorBig3' },
-  locomotor: { tracks: 'bossLocomotorTracks', chargeAim: 'bossLocomotorChargeAim', charge: 'bossLocomotorCharge', smash: 'bossLocomotorSmash' },
+  locomotor: { tracks: 'bossLocomotorTracks', chargeAim: null, charge: 'bossLocomotorCharge', smash: 'bossLocomotorSmash' },
   sludge: { goo: 'bossSludgeGoo', gooHit: 'bossSludgeGooHit' },
   inferno: { bombs: 'bossInfernoBombs', kickBomb: 'bossInfernoKick', remote: 'bossInfernoRemote' },
   hydra: {
-    chargeAim: 'bossHydraChargeAim', charge: 'bossHydraCharge', smash: 'bossHydraSmash', lasers: 'bossHydraLasers', hookAim: 'bossHydraHookAim',
+    chargeAim: null, charge: 'bossHydraCharge', smash: 'bossHydraSmash', lasers: 'bossHydraLasers', hookAim: null,
     hookThrow: 'bossHydraHookThrow', hooked: 'bossHydraHooked', lift: 'bossHydraLift', wave: 'bossHydraWave', split: 'bossHydraSplit',
     clearStomp: 'bossHydraOpening',
   },
   hive: {
-    chargeAim: 'bossHiveArmsAim', arms: 'bossHiveArms', partBreak: 'bossHivePillarBreak', pillar: 'bossHiveCoil', zap: 'bossHiveZap',
+    chargeAim: null, arms: 'bossHiveArms', partBreak: 'bossHivePillarBreak', pillar: null, zap: 'bossHiveZap',
     hiveBots: 'bossHiveRelease', trench: 'bossHiveTrench',
   },
   solar: {
@@ -90,7 +94,8 @@ export const BOSS_FX_SFX: Readonly<Partial<Record<BossFx, Recycled>>> = {
   tracks: ['trainWarn', 1, 0.8],
   goo: ['slime', 0.9, 0.6],
   gooHit: ['slime', 1, 0.8],
-  bombs: ['bombPlace', 0.9, 0.7],
+  // Owner, 2026-12-20: the Inferno Core lays its bombs with the cadet's own sound.
+  bombs: ['bombPlace', 0.9, 1],
   kickBomb: ['kick', 1, 0.8],
   remote: ['remoteClick', 1, 0.8],
   // Bosses 11 to 15 (owner, 2026-12-18).
@@ -149,7 +154,7 @@ export function recycledFor(own: SfxId): Recycled | undefined {
 export interface BossSound {
   id: SfxId;
   vol: number;
-  /** The recycled sound's pitch; none for a move's own sound (it plays as picked). */
+  /** The playback rate: the recycled sound's pitch, 1 for a move's own sound (it plays as picked). */
   rate?: number;
 }
 
@@ -159,7 +164,10 @@ export interface BossSound {
  */
 export function bossMoveSound(kind: BossKind | undefined, what: BossFx, recycled: Recycled | undefined, has: (id: SfxId) => boolean): BossSound | null {
   const own = kind ? BOSS_MOVE_SFX[kind]?.[what] : undefined;
-  if (own && has(own)) return { id: own, vol: recycled?.[1] ?? 1 };
+  if (own === null) return null;
+  // At exactly the pitch it was picked at (owner, 2026-12-20: pitches and speeds set to the percent; the Prism's cage
+  // warning timed to its light-up), as the recycled sounds always played: no random variation.
+  if (own && has(own)) return { id: own, vol: recycled?.[1] ?? 1, rate: 1 };
   return recycled ? { id: recycled[0], vol: recycled[1], rate: recycled[2] } : null;
 }
 

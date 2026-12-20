@@ -58,6 +58,8 @@ describe('a sound\'s pitch and speed, apart (dev/soundShape.ts)', () => {
     expect(parseShape('speed +20%')).toEqual({ pitch: 0, speed: 20 });
     expect(parseShape('old#6')).toBeNull();
     expect(clampShape({ pitch: -500, speed: 999.4 })).toEqual({ pitch: -60, speed: 150 });
+    expect(clampShape({ pitch: 12.34, speed: -65.37 })).toEqual({ pitch: 12.3, speed: -65.4 });
+    expect(clampShape({ pitch: 0, speed: -99 }).speed).toBe(-70);
   });
 
   it('16-bit WAV in and out, to the sample', () => {

@@ -3,6 +3,7 @@
 // for the move now (owner, 2026-12-19: the current sounds fit, so candidates are found the way those were: sounds like
 // them). Ranking, cutting and pitching are scripts/audio/match_sfx.py's.
 // Usage: node scripts/match-sfx.mjs [config=scripts/sfx-match.json]   Env: ONLY=a,b (just those ids)
+//        node scripts/match-sfx.mjs scripts/sfx-raw.json   (searches by the kind of sound only: scripts/audio/raw_sfx.py)
 //
 // For each id: the reference is the recycled sound of src/game/bossSfx.ts (its installed variants' Freesound pages in
 // CREDITS.md). The pool is
@@ -57,8 +58,8 @@ function players(html) {
   }).filter((r) => r.id && r.mp3 && r.duration > 0);
 }
 
-async function search(q, sort, page, maxDur) {
-  const f = `license:"Creative Commons 0" duration:[0.15 TO ${maxDur}]`;
+async function search(q, sort, page, maxDur, minDur = 0.15) {
+  const f = `license:"Creative Commons 0" duration:[${minDur} TO ${maxDur}]`;
   const res = await get(`https://freesound.org/search/?${new URLSearchParams({ q, f, s: sort, page: String(page) })}`);
   return res ? players(await res.text()) : [];
 }
@@ -89,14 +90,12 @@ function refsOf(ref) {
 }
 
 // What the game plays for each move now (src/game/bossSfx.ts, read straight from the source) and how loud: the picker's
-// row 00 plays it at the recycled sound's mix level over the move's own (sfxLevel of src/platform/audio.ts).
+// row 00 plays it at the recycled sound's mix level over the move's own (src/platform/sfxMix.ts).
 const boss = await import('../src/game/bossSfx.ts');
-const LEVEL = Object.fromEntries([...(/const LEVEL[^=]*=\s*\{([\s\S]*?)\}/.exec(fs.readFileSync('src/platform/audio.ts', 'utf8'))?.[1] ?? '')
-  .matchAll(/(\w+):\s*([\d.]+)/g)].map((m) => [m[1], Number(m[2])]));
-const lvl = (id) => LEVEL[id] ?? 0.7;
+const { sfxLevel: lvl } = await import('../src/platform/sfxMix.ts');
 const descs = Object.fromEntries([...fs.readFileSync('src/platform/soundIds.ts', 'utf8').matchAll(/^\s*(boss\w+):\s*'((?:[^'\\]|\\.)*)'/gm)].map((m) => [m[1], m[2]]));
 const refs = {};
-for (const id of [...Object.values(boss.BOSS_MOVE_SFX).flatMap((o) => Object.values(o)), ...Object.values(boss.BOSS_DEATH_SFX)]) {
+for (const id of [...Object.values(boss.BOSS_MOVE_SFX).flatMap((o) => Object.values(o)).filter(Boolean), ...Object.values(boss.BOSS_DEATH_SFX)]) {
   const rec = boss.recycledFor(id);
   if (rec) refs[id] = { recycled: rec, levelRatio: +(lvl(rec[0]) / lvl(id)).toFixed(4), desc: descs[id] ?? '' };
 }
@@ -143,11 +142,16 @@ for (const [id, cfg] of Object.entries(config)) {
   const require = (cfg.require ?? []).map((w) => w.toLowerCase());
   const rqx = require.map(wordRx);
   const titleOf = (r) => r.title.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+  // ...and, with requireAlso, one of those words too (a train horn: "horn" and "train").
+  const also = (cfg.requireAlso ?? []).map((w) => w.toLowerCase());
+  const aqx = also.map(wordRx);
+  const says = (r, ws, xs) => ws.some((w, i) => xs[i].test(titleOf(r)) || r.tags.includes(w));
   const bad = (r) => exclude.some((w, i) => rx[i].test(titleOf(r)) || r.tags.includes(w))
-    || (require.length > 0 && !require.some((w, i) => rqx[i].test(titleOf(r)) || r.tags.includes(w)));
+    || (require.length > 0 && !says(r, require, rqx)) || (also.length > 0 && !says(r, also, aqx));
   const maxDur = cfg.maxDur ?? 12;
+  const minDur = cfg.minDur ?? 0.15;
   const add = async (r, how, cc0Known) => {
-    if (refIds.has(r.id) || r.duration > maxDur || bad(r)) return;
+    if (refIds.has(r.id) || r.duration > maxDur || r.duration < minDur || bad(r)) return;
     if (pool.has(r.id)) { if (!pool.get(r.id).how.includes(how)) pool.get(r.id).how.push(how); return; }
     if (!cc0Known && !(await isCC0(r))) return;
     pool.set(r.id, { ...r, how: [how], license: 'CC0', page: `https://freesound.org/people/${r.user}/sounds/${r.id}/` });
@@ -177,7 +181,7 @@ for (const [id, cfg] of Object.entries(config)) {
   if (first) for (const q of cfg.queries) {
     for (const sort of sorts) {
       for (let p = 1; p <= (cfg.pages ?? 1); p++) {
-        const rs = await search(q, sort, p, maxDur);
+        const rs = await search(q, sort, p, maxDur, minDur);
         for (const r of rs.slice(0, cfg.perQuery ?? 15)) await add(r, `"${q}"`, true);
       }
     }

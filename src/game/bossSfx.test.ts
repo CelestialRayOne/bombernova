@@ -10,7 +10,7 @@ type Fs = { existsSync(p: URL): boolean; readFileSync(p: URL, enc: 'utf8'): stri
 const fsModule = 'node:fs';
 const { existsSync, readFileSync } = (await import(/* @vite-ignore */ fsModule)) as Fs;
 
-const ownIds = [...Object.values(BOSS_MOVE_SFX).flatMap((m) => Object.values(m ?? {})), ...Object.values(BOSS_DEATH_SFX)];
+const ownIds = [...Object.values(BOSS_MOVE_SFX).flatMap((m) => Object.values(m ?? {})).filter((id): id is SfxId => !!id), ...Object.values(BOSS_DEATH_SFX)];
 
 describe('boss move sounds (src/game/bossSfx.ts)', () => {
   it('each move of each boss has an id of its own, listed with the game sounds', () => {
@@ -26,9 +26,9 @@ describe('boss move sounds (src/game/bossSfx.ts)', () => {
     const recycled = ['chargerRev', 0.8, 0.7] as const;
     expect(bossMoveSound('gearhead', 'hookAim', recycled, () => false)).toEqual({ id: 'chargerRev', vol: 0.8, rate: 0.7 });
     const has = (id: SfxId) => id === 'bossGearheadHookAim';
-    expect(bossMoveSound('gearhead', 'hookAim', recycled, has)).toEqual({ id: 'bossGearheadHookAim', vol: 0.8 });
+    expect(bossMoveSound('gearhead', 'hookAim', recycled, has)).toEqual({ id: 'bossGearheadHookAim', vol: 0.8, rate: 1 });
     // Another boss's same move keeps its own fallback until its own pick.
-    expect(bossMoveSound('hydra', 'hookAim', recycled, has)).toEqual({ id: 'chargerRev', vol: 0.8, rate: 0.7 });
+    expect(bossMoveSound('hydra', 'hookThrow', recycled, has)).toEqual({ id: 'chargerRev', vol: 0.8, rate: 0.7 });
     // No boss known (or a move without one): the recycled sound; neither: nothing.
     expect(bossMoveSound(undefined, 'hookAim', recycled, has)?.id).toBe('chargerRev');
     expect(bossMoveSound('gearhead', 'step', undefined, has)).toBeNull();
@@ -36,9 +36,24 @@ describe('boss move sounds (src/game/bossSfx.ts)', () => {
     expect(ownOr('bossDeathBlast', 'explodeBig', 0.85, () => true)).toEqual({ id: 'bossDeathBlast' });
   });
 
+  it('the moves the owner took the sound off make none (2026-12-20), whatever the others with that move play', () => {
+    const silent: [string, string][] = [['leviathan', 'chargeAim'], ['locomotor', 'chargeAim'], ['hydra', 'chargeAim'], ['hydra', 'hookAim'],
+      ['hive', 'chargeAim'], ['prism', 'cage'], ['hive', 'pillar']];
+    for (const [kind, what] of silent) {
+      const k = kind as keyof typeof BOSS_MOVE_SFX;
+      const w = what as keyof typeof BOSS_FX_SFX;
+      expect(BOSS_MOVE_SFX[k]?.[w], `${kind} ${what}`).toBeNull();
+      expect(bossMoveSound(k, w, BOSS_FX_SFX[w], () => true), `${kind} ${what}`).toBeNull();
+    }
+    // The Hauler's charge-up keeps its sound, and the Inferno Core lays its bombs with the cadet's own.
+    expect(bossMoveSound('hauler', 'chargeAim', BOSS_FX_SFX.chargeAim, () => true)?.id).toBe('bossHaulerChargeAim');
+    expect(BOSS_FX_SFX.bombs).toEqual(['bombPlace', 0.9, 1]);
+  });
+
   it('every own id knows the sound the game plays for it now: the picker\'s row 00 (owner, 2026-12-19)', () => {
     for (const [kind, moves] of Object.entries(BOSS_MOVE_SFX)) {
       for (const [what, id] of Object.entries(moves ?? {})) {
+        if (!id) continue;
         const r = BOSS_FX_SFX[what as keyof typeof BOSS_FX_SFX];
         expect(r, `${kind} ${what}`).toBeDefined();
         expect(recycledFor(id)).toBe(r);

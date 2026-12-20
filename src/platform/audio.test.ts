@@ -23,8 +23,12 @@ class Source extends Node {
   loopEnd = 0;
   playbackRate = new Param();
   onended: (() => void) | null = null;
-  start(): void {}
+  start(): void {
+    Source.started.push(this);
+  }
   stop(): void {}
+  /** Every source started, in order. */
+  static started: Source[] = [];
 }
 class Ctx {
   /** The one the audio made (it makes one). */
@@ -43,7 +47,7 @@ class Ctx {
     return new Node();
   }
   decodeAudioData(b: ArrayBuffer): Promise<unknown> {
-    return Promise.resolve({ duration: 0.3, length: b.byteLength });
+    return Promise.resolve({ duration: 0.3, length: b.byteLength, name: new TextDecoder().decode(b) });
   }
   resume(): Promise<void> {
     return Promise.resolve();
@@ -122,5 +126,23 @@ describe('sounds load even when their files blink (src/platform/audio.ts)', () =
     await vi.advanceTimersByTimeAsync(2000);
     Ctx.last!.currentTime = 3;
     expect(a.play('uiClick')).not.toBeNull();
+  });
+});
+
+describe('variants (src/platform/audio.ts)', () => {
+  it('the Sludge Titan\'s goo hits play their two picks in turn (owner, 2026-12-20: "#5 and #6 (alternate)")', async () => {
+    // Each file's bytes are its address, so a buffer says which file it is.
+    g.fetch = (async (u: string | URL) => new Response(new TextEncoder().encode(String(u)))) as typeof fetch;
+    const a = webAudio();
+    a.unlock();
+    await vi.advanceTimersByTimeAsync(10_000);
+    Source.started = [];
+    for (let k = 0; k < 8; k++) {
+      Ctx.last!.currentTime = 10 + k;
+      expect(a.play('bossSludgeGooHit')).not.toBeNull();
+      Source.started.at(-1)!.onended?.(); // it has played out
+    }
+    const files = Source.started.map((s) => /bossSludgeGooHit-(\d)/.exec((s.buffer as { name: string }).name)?.[1]);
+    expect(files).toEqual(['1', '2', '1', '2', '1', '2', '1', '2']);
   });
 });

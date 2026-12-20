@@ -3,7 +3,7 @@
 // credit and the level music's notes); it installs a pick with the picker's pitch and speed, and it records a boss
 // move that keeps its current sound (2026-12-20).
 import { describe, expect, it } from 'vitest';
-import { readWav, shapeSound } from '../../dev/soundShape';
+import { readWav, resample, shapeSound } from '../../dev/soundShape';
 
 // Node's file system and processes (the game's own code is browser code, so no Node types here).
 type Fs = {
@@ -29,6 +29,7 @@ const { execPath } = (await import(/* @vite-ignore */ procName)) as { execPath: 
 
 const root = new URL('../../', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const ID = 'bossGearheadHookAim';
+const OTHER = 'bossGearheadHooked';
 const ROW = '| `bossGearheadHookAim` | `sfx/bossGearheadHookAim-1.wav` | [Charge \\[up\\] \\| 2](https://freesound.org/people/someone/sounds/1/) | someone | CC0 |';
 
 /** A copy of what the script reads and writes, in a folder of its own, with one candidate (a real game sound). */
@@ -41,6 +42,13 @@ function sandbox(): { dir: string; credits: string; run: (...a: string[]) => voi
   fs.copyFileSync(`${root}src/platform/soundIds.ts`, `${dir}/src/platform/soundIds.ts`);
   fs.writeFileSync(`${dir}/CREDITS.md`, credits);
   fs.copyFileSync(`${root}src/assets/sfx/chargerRev-1.wav`, `${dir}/dev/sfx-candidates/${ID}/01.wav`);
+  // The sound the move plays now (chargerRev at 0.7), and another set with a candidate of its own.
+  fs.copyFileSync(`${root}src/assets/sfx/chargerRev-1.wav`, `${dir}/src/assets/sfx/chargerRev-1.wav`);
+  fs.mkdirSync(`${dir}/dev/sfx-candidates/${OTHER}`, { recursive: true });
+  fs.copyFileSync(`${root}src/assets/sfx/robotSwing-1.wav`, `${dir}/dev/sfx-candidates/${OTHER}/01.wav`);
+  fs.writeFileSync(`${dir}/dev/sfx-candidates/${OTHER}/meta.json`, JSON.stringify([
+    { n: 1, title: 'Swish', author: 'another', page: 'https://freesound.org/people/another/sounds/2/', license: 'CC0', file: '01.wav' },
+  ]));
   fs.writeFileSync(`${dir}/dev/sfx-candidates/${ID}/meta.json`, JSON.stringify([
     { n: 1, title: 'Charge [up] | 2', author: 'someone', page: 'https://freesound.org/people/someone/sounds/1/', license: 'CC0', file: '01.wav' },
   ]));
@@ -96,6 +104,92 @@ describe('installing a sound pick (scripts/use-sound.mjs)', () => {
       expect(fs.readFileSync(`${dir}/CREDITS.md`, 'utf8').split('\n')).toEqual(credits.split('\n'));
       expect(JSON.parse(fs.readFileSync(`${dir}/src/assets/chosen.json`, 'utf8'))).toEqual({ [ID]: ['current'] });
       expect(JSON.parse(fs.readFileSync(`${dir}/dev/sfx-candidates/pending.json`, 'utf8'))).toEqual({ other: 'y' });
+    } finally {
+      done();
+    }
+  });
+
+  const wav = (dir: string, f: string) => readWav(fs.readFileSync(`${dir}/${f}`)).data;
+  const close = (got: Float32Array, want: Float32Array) => {
+    expect(got.length).toBe(want.length);
+    let worst = 0;
+    for (let i = 0; i < want.length; i++) worst = Math.max(worst, Math.abs(got[i]! - want[i]!));
+    expect(worst).toBeLessThan(1 / 16000);
+  };
+
+  it('`current` with a change (owner, 2026-12-20: "keep current, speed +50%"): the sound the move plays now, at its pitch, changed', () => {
+    const { dir, credits, run, done } = sandbox();
+    try {
+      run('current', '--speed', '50');
+      const want = shapeSound(resample(wav(root, 'src/assets/sfx/chargerRev-1.wav'), 0.7), 22050, { pitch: 0, speed: 50 });
+      close(wav(dir, `src/assets/sfx/${ID}-1.wav`), want);
+      expect(JSON.parse(fs.readFileSync(`${dir}/src/assets/chosen.json`, 'utf8'))).toEqual({ [ID]: ['current-1 speed +50%'] });
+      // Credited to the recording it comes from.
+      const src = credits.split('\n').find((l) => l.includes('`sfx/chargerRev-1.wav`'))!;
+      const from = src.split(' | ').slice(2, 4).join(' | ');
+      expect(fs.readFileSync(`${dir}/CREDITS.md`, 'utf8')).toContain(`| \`${ID}\` | \`sfx/${ID}-1.wav\` | ${from} | CC0 |`);
+    } finally {
+      done();
+    }
+  });
+
+  it('another set\'s candidate, backwards (the Hydra\'s smash: "#8 from bossHaulerCharge ... BUT IN REVERSE")', () => {
+    const { dir, run, done } = sandbox();
+    try {
+      run(`${OTHER}#1`, '--pitch', '50', '--speed', '150', '--reverse');
+      const want = shapeSound(wav(dir, `dev/sfx-candidates/${OTHER}/01.wav`), 22050, { pitch: 50, speed: 150 }).reverse();
+      close(wav(dir, `src/assets/sfx/${ID}-1.wav`), want);
+      expect(JSON.parse(fs.readFileSync(`${dir}/src/assets/chosen.json`, 'utf8'))).toEqual({ [ID]: [`${OTHER}#1 pitch +50% speed +150% reversed`] });
+      expect(fs.readFileSync(`${dir}/CREDITS.md`, 'utf8')).toContain(`| \`${ID}\` | \`sfx/${ID}-1.wav\` | [Swish](https://freesound.org/people/another/sounds/2/) | another | CC0 |`);
+    } finally {
+      done();
+    }
+  });
+
+  it('picks mixed in turn into one file (the Flicker\'s nova: "#1 and #2 ... intertwined, 6 entries in 1 second")', () => {
+    const { dir, run, done } = sandbox();
+    try {
+      run('1', `${OTHER}#1`, '--every', '0.25', '--times', '3');
+      const a = wav(dir, `dev/sfx-candidates/${ID}/01.wav`);
+      const b = wav(dir, `dev/sfx-candidates/${OTHER}/01.wav`);
+      const step = Math.round(0.25 * 22050);
+      const want = new Float32Array(Math.max(a.length + 2 * step, b.length + step));
+      [a, b, a].forEach((x, t) => x.forEach((v, i) => { want[t * step + i]! += v; }));
+      let pk = 0;
+      for (const v of want) pk = Math.max(pk, Math.abs(v));
+      if (pk > 0.999) for (let i = 0; i < want.length; i++) want[i]! *= 0.999 / pk;
+      close(wav(dir, `src/assets/sfx/${ID}-1.wav`), want);
+      expect(fs.existsSync(`${dir}/src/assets/sfx/${ID}-2.wav`)).toBe(false);
+      expect(JSON.parse(fs.readFileSync(`${dir}/src/assets/chosen.json`, 'utf8'))).toEqual({ [ID]: [`1+${OTHER}#1 every 0.25 s x3`] });
+      const md = fs.readFileSync(`${dir}/CREDITS.md`, 'utf8');
+      expect(md).toContain(ROW);
+      expect(md).toContain(`| \`${ID}\` | \`sfx/${ID}-1.wav\` | [Swish](https://freesound.org/people/another/sounds/2/) | another | CC0 |`);
+    } finally {
+      done();
+    }
+  });
+
+  it('a credit whose uploader has a space in their name is kept once, however many picks follow', () => {
+    const { dir, credits, run, done } = sandbox();
+    try {
+      // A row in the middle of the table with a raw space in its link (as an old install wrote one), and the next
+      // pick's candidate from an uploader with a space in their name.
+      const lines = credits.split('\n');
+      const at = lines.findIndex((l) => l.includes('`sfx/explode-1.wav`'));
+      const spaced = '| `bossHaulerWalls` | `sfx/bossHaulerWalls-9.wav` | [x](https://freesound.org/people/a b/sounds/3/) | a b | CC0 |';
+      lines.splice(at, 0, spaced);
+      fs.writeFileSync(`${dir}/CREDITS.md`, lines.join('\n'));
+      fs.writeFileSync(`${dir}/dev/sfx-candidates/${ID}/meta.json`, JSON.stringify([
+        { n: 1, title: 'Rev', author: 'cognito perceptu', page: 'https://freesound.org/people/cognito perceptu/sounds/1/', license: 'CC0', file: '01.wav' },
+      ]));
+      run('1');
+      run('1', '--pitch', '10');
+      const md = fs.readFileSync(`${dir}/CREDITS.md`, 'utf8');
+      const rows = md.split('\n').filter((l) => l.startsWith('| `'));
+      expect(rows.length).toBe(new Set(rows).size);
+      expect(rows.length).toBe(lines.filter((l) => l.startsWith('| `')).length + 1);
+      expect(md).toContain(spaced);
+      expect(md).toContain('| `bossGearheadHookAim` | `sfx/bossGearheadHookAim-1.wav` | [Rev](https://freesound.org/people/cognito%20perceptu/sounds/1/) | cognito perceptu | CC0 |');
     } finally {
       done();
     }

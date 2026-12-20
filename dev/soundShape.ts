@@ -12,7 +12,8 @@ export interface Shape { pitch: number; speed: number }
 
 export const NO_SHAPE: Shape = { pitch: 0, speed: 0 };
 export const PITCH_RANGE = [-60, 100] as const;
-export const SPEED_RANGE = [-60, 150] as const;
+// Down to -70%: the Prism's cage warning slowed so its blast lands on the light-up (owner, 2026-12-20) needs -65.4%.
+export const SPEED_RANGE = [-70, 150] as const;
 
 export const isShaped = (s: Shape): boolean => s.pitch !== 0 || s.speed !== 0;
 
@@ -30,9 +31,9 @@ export function parseShape(text: string): Shape | null {
   return { pitch: Number(m[1] ?? 0), speed: Number(m[2] ?? 0) };
 }
 
-/** A shape inside its ranges, both changes whole numbers. */
+/** A shape inside its ranges, both changes to a tenth of a percent (the sliders move in whole ones). */
 export function clampShape(s: Shape): Shape {
-  const c = (v: number, [lo, hi]: readonly [number, number]): number => Math.round(Math.min(hi, Math.max(lo, v)));
+  const c = (v: number, [lo, hi]: readonly [number, number]): number => Math.round(Math.min(hi, Math.max(lo, v)) * 10) / 10;
   return { pitch: c(s.pitch, PITCH_RANGE), speed: c(s.speed, SPEED_RANGE) };
 }
 

@@ -158,7 +158,7 @@ building, tunable at any time; change this file when a choice changes.
   player is to the bomb, the further the push, up to 2.4 tiles. Asteroid impacts knock back too, across a radius that
   grows with the level, harder the closer you are to the impact **(owner: a reason to wear Magnet Skates off ice)**;
   choice: 2.5 tiles at level 24 growing to 4.5 by level 144, a push of 2.4-3.4 tiles at the centre. The warning shows
-  rings out to that radius, fainter further from the centre **(owner)**. Robot melee does not knock back **(owner)**. Upgrading Magnet Skates
+  rings out to that radius, fainter further from the centre **(owner)**. Robot melee does not knock back **(owner)**. A bot in reach stands still between its swings, facing you, and swings again; it walks on once you are out of reach **(owner, 2026-12-20)**. Upgrading Magnet Skates
   shortens the push **(owner)**.
 
 ## Win, loss, gold
@@ -344,8 +344,9 @@ Done, the owner's word, 2026-12-19: Gearhead ("perfect, put it in done"), Hauler
 
 **Waiting bosses (owner, 2026-12-19)**: the Leviathan, Locomotor, Sludge Titan and Hydra Array wait where they are
 until you come 30% closer than before or you hurt them, then fight to the end (`ENGAGE`: 70% of half the screen,
-measured from their edge). **A tip card (owner)**: when a boss fight starts, a small "KNOW YOUR ENEMY" card under the
-top bar gives two or three AVOID/DO lines for that boss, for about 6 s (`BOSS_TIPS`). **No blinding flashes (owner)**:
+measured from their edge). **A tip card (owner)**: two or three AVOID/DO lines for each boss (`BOSS_TIPS`), on the boss level's
+start card in place of its tip, "KNOW YOUR ENEMY" and the boss's name **(owner, 2026-12-20: shown during the fight
+nobody could read them)**. **No blinding flashes (owner)**:
 boss moves and deaths no longer flash the camera.
 
 Much faster than before (they moved at 0.8-1.4 tiles/s), the earlier ones less **(owner)**; choice, tiles/s:
@@ -378,7 +379,8 @@ Each is drawn as its own animated machine of many parts **(owner: "bosses are th
   further off stop them and they stick in them **(owner)**. Hit by a blast it flickers out of existence for 2 s
   (invulnerable; lingering fire doesn't set it off) **(owner)**, and goes on attacking meanwhile **(owner, 2026-12-19:
   no cheesing it)**. Every 15 s it calls its stuck bolts home (through walls) and heals 0.5% of its HP for every bolt
-  that comes back **(owner, 2026-12-19)**. Choice: bolts on their way home hurt you too, and a flame on a stuck bolt
+  that comes back **(owner, 2026-12-19)**. A stuck bolt is drawn over its wall, bright and pulsing **(owner,
+  2026-12-20: more visible)**. Choice: bolts on their way home hurt you too, and a flame on a stuck bolt
   burns it away, so you can deny the heal.
   Every 10 s it stops for 2 s and channels (rings drawing in), then bursts into 16 bolts that stick and heal like the
   others; they hurt nothing in their first 2 cells from its edge **(owner, 2026-12-19)**. A nova and a recall never
@@ -451,19 +453,23 @@ like the first ten.
     are unhurt.
   - Enraged, it splits into its three bots, giant yellow (the hook and stomp), red (the lasers) and orange (the charge)
     ones, sharing the HP it has left, each far more aggressive **(owner)** (choice: their moves come 2 to 3 times as
-    often). The fight ends when the last is down.
+    often). The fight ends when the last is down. It cannot be hurt while it splits **(owner, 2026-12-20)**: from the
+    hit that enrages it (the move it is in plays out first) until its bots have landed (0.6 s after they hop out).
 - **Nano Hive (120)**: 4x4, gigantic and extremely slow (0.35 tiles/s) **(owner)**.
   - Four pillars on its corners must each be destroyed before it can be hurt **(owner)**; each has 14% of its HP (choice).
   - A pillar down shows a tesla coil that strikes you from afar **(owner)**: a plus of cells round you, 0.9 s warned, a coil
     every 3.4 s each (choice), so more coils mean more strikes.
   - Its body is xoox / oooo / oooo / xoox: the pillars (x) block a flame, so the cells behind them take none **(owner,
-    2026-12-19)**. Flames on the rest (o) while it is guarded don't heal it (owner, 2026-12-19: no absorb): they let out
-    two chargers, at most once a second **(owner)**.
+    2026-12-19)**. Flames on the rest (o) while it is guarded don't heal it (owner, 2026-12-19: no absorb): its door
+    opens **(owner, 2026-12-20)**: a sliding door in the front of its plinth opens (0.5 s), a charger walks out of it
+    once it is open and another every 0.5 s, three in all, then it shuts (0.5 s). Hits during those 2.5 s let out
+    nothing more.
   - Its attack: five arms along five lines at you, razor blades on their tips running like a charge **(owner)**
     (choice: 10.5 tiles/s, owner 2026-12-19: 50% faster; 16 tiles, every 5.5 s). They pull back much faster (40
     tiles/s) and hurt on the way back too **(owner)**, a cadet once each way. Only once they are in does the floor they
     crossed tear into trenches, all of them at once, all closing together 2 s later **(owner)**. A cadet in a trench
-    falls in (it sinks, shrinks and shakes) and is stuck until it closes **(owner)**. Choice: the blades shred bricks
+    falls in and is stuck until it closes **(owner)**: it sits down in it side on, like in a bath tub, leaning back
+    with its knees up and its arms up a little, flapping, and climbs back out the same way **(owner, 2026-12-20)**. Choice: the blades shred bricks
     and set off bombs.
   - Enraged, everything comes more often **(owner)** (choice: 65% of the cooldowns).
 - **Solar Tyrant (130)**:
@@ -811,7 +817,8 @@ levels, pricier than basic upgrades **(owner)**.
 - Credits: "A game by Celestial Games Studio" **(owner)**. Choice: what the game is made with (Phaser, Electron,
   Steamworks through steamworks-ffi-node), the fonts
   (Russo One by Jovanny Lemonad, Chakra Petch by Cadson Demak, SIL OFL) and every recording author, read from
-  CREDITS.md when the game is built so the list always matches the sounds.
+  CREDITS.md when the game is built so the list always matches the sounds. They roll up by themselves, over and over,
+  nothing to scroll by hand **(owner, 2026-12-20)** (choice: 90 px/s, the authors three to a row).
 - Every level opens with a dialog the player must confirm (OK, Space or Enter) **(owner: tips must not be missable)**.
   Choice: level number, level type, one tip, and a SOLID / BREAKABLE legend with the two block pictures. Level 1
   shows the mission briefing first; new level types and new robots get their own intro cards.
@@ -917,6 +924,20 @@ levels, pricier than basic upgrades **(owner)**.
   was. The copied command installs the candidate that way (`--pitch`, `--speed`), through the same code
   (`dev/soundShape.ts`: a windowed-sinc resample, then WSOLA for the length), and chosen.json records it ("1 pitch
   -30%"). Row 00 stays as the game plays it, to compare with.
+- **Owner, 2026-12-20**: a pick can be built from another set's candidate (`<set>#<n>`), or from the sound a move
+  plays now (`current`, `<id>#current`: as row 00 plays it), changed by the sliders, played backwards (`--reverse`),
+  or several mixed in turn into one file (`--every <s> --times <n>`: the Flicker's nova, its two picks three times
+  each in one second). Two of them play their variants in turn, not at random (the Sludge Titan's goo hitting, the
+  Hydra's lift). An installed boss sound plays at exactly the pitch it was picked at. Moves the owner took the sound
+  off make none: the charge-ups of the Leviathan, Locomotor, Hydra and Nano Hive (they last a fraction of a second),
+  the Hydra's hook aim, the Prism's cage lighting (its warning, slowed 65.4% so its blast falls on the light-up 1.6 s
+  later, runs into it) and the Nano Hive's coil showing (its pillar breaking already sounds). Boss sounds are heard as
+  loud wherever the cadet is (no fading with distance). The Locomotor's tracks sound once per track laid, 0.5 s apart;
+  the Hydra's ram run stops as it smashes; the Inferno Core lays bombs with the cadet's own sound.
+- New sets for the moves the owner asked fresh ones for are searched by the kind he named only and kept as recorded
+  **(owner, 2026-12-20: "just paste non-modified sounds")**: `node scripts/match-sfx.mjs scripts/sfx-raw.json`, then
+  `python scripts/audio/raw_sfx.py` (ranked by how many searches found them and their downloads, 2 per uploader,
+  silence trimmed, nothing else changed). The Locomotor's charge is one set of 40: trains on tracks (1-3 s), then horns.
 - All audio is silent while the game's tab or window does not have focus **(owner)**.
 - A sound or track that fails to load is tried again (after 1.5 s and 5 s), then logged, and tried once more when it's
   wanted (choice, 2026-12-18: the owner's desktop app had lost many sounds: it reads the game's files from the build
