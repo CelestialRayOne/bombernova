@@ -676,7 +676,7 @@ export type BossFx =
   | 'warpWarn' | 'warp' | 'nova' | 'novaBack' | 'flicker' | 'bolt' | 'boltStick' | 'recall' | 'heal' | 'cageWarn' | 'cage' | 'cageEnd' | 'channel' | 'flickerNova' | 'engage' | 'clearStomp' | 'wallGone' | 'hiveBots' | 'trench' | 'fall' | 'climb'
   | 'laser' | 'meteors' | 'big2' | 'big3' | 'tracks' | 'goo' | 'gooHit' | 'bombs' | 'kickBomb' | 'remote' | 'step'
   | 'split' | 'lasers' | 'wave' | 'lift' | 'absorb' | 'pillar' | 'zap' | 'arms' | 'immune' | 'partBreak' | 'blue' | 'yellow'
-  | 'nova8' | 'flare' | 'sunburn' | 'tpOut' | 'tpIn' | 'reapWarn' | 'reap' | 'chaos' | 'behind' | 'realm' | 'realmEnd'
+  | 'nova8' | 'flare' | 'sunburn' | 'tpOut' | 'tpIn' | 'reapWarn' | 'reap' | 'chaos' | 'chaosBomb' | 'behind' | 'realm' | 'realmEnd'
   | 'nuke' | 'nukeHit' | 'footfall' | 'shock' | 'grab' | 'botDie';
 
 export type GrowKind = 'blackIce' | 'quantum' | 'beam' | 'pads' | 'toxic' | 'track';

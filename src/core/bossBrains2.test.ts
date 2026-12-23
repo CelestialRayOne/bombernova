@@ -606,10 +606,14 @@ describe('bosses 11 to 15 (owner, 2026-12-18)', () => {
       w.player.y = 3;
       w.player.hp = w.player.maxHp = 1e6;
       const bombs = new Set<number>();
+      let whooshes = 0;
       run(w, 4, () => {
         for (const x of w.bombs) if (x.bossVoid) bombs.add(x.id);
+        whooshes += w.events.filter((e) => e.e === 'bossFx' && e.what === 'chaosBomb').length;
       });
       expect(bombs.size).toBe(REAPER.chaos.n);
+      // Its sound, once for every bomb (owner, 2026-12-23).
+      expect(whooshes).toBe(REAPER.chaos.n);
       // One of them, in the cadet's row far away: its flames run the whole row and kill a cadet with a million HP.
       const { w: w2 } = arena(140);
       w2.player.hp = w2.player.maxHp = 1e6;

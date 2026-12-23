@@ -8,6 +8,12 @@
 # A set of several parts (keys <id>@<part> in scripts/sfx-raw.json, in that order) numbers them on: the Locomotor's
 # charge is 01-20 trains on their tracks, then 21-40 train horns.
 #
+# Options of a part (scripts/sfx-raw.json): cut <s> (a longer one is cut to its loudest <s> seconds), maxLen / minLen <s>
+# (as trimmed), sudden <s> (its peak comes within <s>), split {<freesound id>: [[from, to], ...]} (one recording holding
+# several takes, each a candidate), muffle <Hz> (put under water: a low-pass, levelled back), perUser <n>,
+# level <dB> (a quiet one turned up until its loudest 50 ms reach that, never past full scale; none turned down),
+# pick [ids] (chosen and ordered by hand on review: exactly these).
+#
 # Usage: python scripts/audio/raw_sfx.py [<id> ...]   (default: every set in scripts/sfx-raw.json)
 #   writes dev/sfx-candidates/<id>/NN.wav + meta.json (the old set is moved to dev/sfx-candidates/_old6/<id>/), the
 #   set's entry in dev/sfx-candidates/index.json, and marks it new in dev/sfx-candidates/pending.json.
@@ -35,6 +41,9 @@ def ranked(key, part):
     drop = set(str(i) for i in part.get('drop', []))
     out = [r for r in pool if not r.get('failed') and lo <= r['duration'] <= hi and str(r['id']) not in drop
            and not says(r, part.get('excludeMore', [])) and os.path.exists(os.path.join(M.POOL, key, f"{r['id']}.wav"))]
+    if part.get('pick'):
+        at = {str(i): k for k, i in enumerate(part['pick'])}
+        return sorted((r for r in out if str(r['id']) in at), key=lambda r: at[str(r['id'])])
     pre = part.get('prefer', [])
     out.sort(key=lambda r: (not says(r, pre) if pre else 0, -len(set(r['how'])), -math.log10(r.get('downloads', 0) + 1), r['id']))
     return out
@@ -56,6 +65,40 @@ def loudest(x, sec):
     return y
 
 
+def muffle(x, hz):
+    """x as heard under water: falling 12 dB an octave above hz, its edges faded, brought back to the peak it had."""
+    s = np.fft.rfft(np.concatenate([x, np.zeros(M.SR // 4)]))
+    f = np.fft.rfftfreq(len(x) + M.SR // 4, 1 / M.SR)
+    y = np.fft.irfft(s / np.sqrt(1 + (f / hz) ** 4), len(x) + M.SR // 4)[:len(x)]
+    k = min(len(y) // 2, int(0.01 * M.SR))
+    y[:k] *= np.linspace(0, 1, k)
+    y[-k:] *= np.linspace(1, 0, k)
+    return y * min(8.0, max(np.abs(x).max(), 0.7) / max(1e-6, np.abs(y).max()))
+
+
+def level(x, db):
+    """x turned up (never down): its loudest 50 ms at db, its peak at 0.97 at most."""
+    n = min(len(x), int(0.05 * M.SR))
+    c = np.concatenate([[0], np.cumsum(x * x)])
+    loud = math.sqrt(float((c[n:] - c[:-n]).max()) / n)
+    return x * max(1.0, min(10 ** (db / 20) / max(1e-6, loud), 0.97 / max(1e-6, np.abs(x).max())))
+
+
+def takes(x, part, r):
+    """The recording's candidates: itself, or its takes (split)."""
+    spans = part.get('split', {}).get(str(r['id']))
+    if not spans:
+        return [(x, '')]
+    f = int(0.03 * M.SR)
+    out = []
+    for k, (a, b) in enumerate(spans):
+        y = x[int(a * M.SR):int(b * M.SR)].copy()
+        y[:f] *= np.linspace(0, 1, f)
+        y[-f:] *= np.linspace(1, 0, f)
+        out.append((y, f' · pass {k + 1} of {len(spans)}'))
+    return out
+
+
 def build(sid, cfg, seen):
     """seen: recordings a set of the same boss already offers (none is offered twice)."""
     parts = [(k, v) for k, v in cfg.items() if k.split('@')[0] == sid and '@' in k]
@@ -66,24 +109,38 @@ def build(sid, cfg, seen):
         for r in ranked(key, part):
             if kept >= part.get('n', 20):
                 break
-            if str(r['id']) in seen or users.get(r['user'], 0) >= 2:
+            if str(r['id']) in seen or users.get(r['user'], 0) >= part.get('perUser', 2):
                 continue
             x = M.read(os.path.join(M.POOL, key, f"{r['id']}.wav"))
             if len(x) == 0 or np.abs(x).max() < 0.01:
                 continue
-            x = M.trim(x)
-            cut = part.get('cut') and len(x) > part['cut'] * M.SR
-            if cut:
-                x = M.trim(loudest(x, part['cut']))
-            if len(x) < 0.15 * M.SR:
-                continue
-            users[r['user']] = users.get(r['user'], 0) + 1
-            seen.add(str(r['id']))
-            kept += 1
-            n = len(meta) + 1
-            meta.append(dict(n=n, title=r['title'], author=r['user'], page=r['page'], freesoundId=int(r['id']), license='CC0',
-                             tags=r.get('tags', [])[:6], origDuration=r['duration'], file=f'{n:02d}.wav', duration=round(len(x) / M.SR, 3),
-                             bytes=44 + 2 * len(x), note=f"{label} · {'its loudest %g s' % part['cut'] if cut else 'as recorded'}", found=r['how'][:3], _x=x))
+            used = False
+            for x, take in takes(x, part, r):
+                if kept >= part.get('n', 20):
+                    break
+                x = M.trim(x)
+                cut = part.get('cut') and len(x) > part['cut'] * M.SR
+                if cut:
+                    x = M.trim(loudest(x, part['cut']))
+                if part.get('muffle'):
+                    x = M.trim(muffle(x, part['muffle']))
+                if not max(0.1, part.get('minLen', 0.15)) <= len(x) / M.SR <= part.get('maxLen', 1e9):
+                    continue
+                if part.get('sudden') and np.argmax(np.abs(x)) / M.SR > part['sudden']:
+                    continue
+                if 'level' in part:
+                    x = level(x, part['level'])
+                used = True
+                kept += 1
+                n = len(meta) + 1
+                as_is = f"its loudest {part['cut']:g} s" if cut else 'as recorded'
+                as_is += take + (' · put under water' if part.get('muffle') else '')
+                meta.append(dict(n=n, title=r['title'], author=r['user'], page=r['page'], freesoundId=int(r['id']), license='CC0',
+                                 tags=r.get('tags', [])[:6], origDuration=r['duration'], file=f'{n:02d}.wav', duration=round(len(x) / M.SR, 3),
+                                 bytes=44 + 2 * len(x), note=f'{label} · {as_is}', found=r['how'][:3], _x=x))
+            if used:
+                users[r['user']] = users.get(r['user'], 0) + 1
+                seen.add(str(r['id']))
         print(f'{key}: {len(ranked(key, part))} in the pool, kept {kept}')
     dst = os.path.join(M.CAND, sid)
     if os.path.isdir(dst):

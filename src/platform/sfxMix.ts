@@ -15,6 +15,6 @@ export function sfxLevel(id: SfxId): number {
 
 /**
  * Sounds whose variants play in turn, not at random (owner, 2026-12-20: "#5 and #6 (alternate)", the Hydra's lift
- * "alternate the first two").
+ * "alternate the first two"; 2026-12-23: a dying boss's three big blasts, "alternate them").
  */
-export const IN_TURN: ReadonlySet<SfxId> = new Set<SfxId>(['bossSludgeGooHit', 'bossHydraLift']);
+export const IN_TURN: ReadonlySet<SfxId> = new Set<SfxId>(['bossSludgeGooHit', 'bossHydraLift', 'bossDeathBlast']);

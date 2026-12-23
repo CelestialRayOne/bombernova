@@ -1180,6 +1180,8 @@ function blackBomb(w: World, b: BossState): void {
     owner: 'boss', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0, bossVoid: true,
   });
   w.events.push({ e: 'bomb', x: c.x, y: c.y, kind: 'boss' });
+  // Its whoosh, once for every bomb (owner, 2026-12-23).
+  fx(w, 'chaosBomb', c.x, c.y);
 }
 
 /** The cadets cut and gone to the spirit realm: the level is put away and an empty one takes its place. */

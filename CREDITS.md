@@ -152,6 +152,25 @@ Only the table below is kept between runs.
 | `bossSolarHeal` | `sfx/bossSolarHeal-1.wav` | [Raygun Zap 2.mp3](https://freesound.org/people/belanhud/sounds/537918/) | belanhud | CC0 |
 | `bossReaperTpOut` | `sfx/bossReaperTpOut-1.wav` | [Powerup 07.wav](https://freesound.org/people/LilMati/sounds/523649/) | LilMati | CC0 |
 | `bossReaperTpIn` | `sfx/bossReaperTpIn-1.wav` | [BLASTER 2.wav](https://freesound.org/people/tutarap/sounds/366007/) | tutarap | CC0 |
+| `bossReaperStun` | `sfx/bossReaperStun-1.wav` | [ESE - WHOOSH - EPIC - Sonic Punch.wav](https://freesound.org/people/EpicSoundEffects/sounds/475887/) | EpicSoundEffects | CC0 |
+| `bossOmegaLift` | `sfx/bossOmegaLift-1.wav` | [Servo 8](https://freesound.org/people/JoontheFloof/sounds/740246/) | JoontheFloof | CC0 |
+| `bossOmegaLift` | `sfx/bossOmegaLift-2.wav` | [MOTRSrvo_Robotic Servo Short Arm Movement](https://freesound.org/people/harrisonlace/sounds/875419/) | harrisonlace | CC0 |
+| `bossOmegaFootfall` | `sfx/bossOmegaFootfall-1.wav` | [Kik Serum kroNeuro.wav](https://freesound.org/people/mmGhost/sounds/506804/) | mmGhost | CC0 |
+| `bossOmegaLaser` | `sfx/bossOmegaLaser-1.wav` | [Sci-fi Engine Startup](https://freesound.org/people/JapanYoshiTheGamer/sounds/361250/) | JapanYoshiTheGamer | CC0 |
+| `bossOmegaLaser` | `sfx/bossOmegaLaser-2.wav` | [Science fiction effect 15.wav](https://freesound.org/people/AudioPapkin/sounds/441014/) | AudioPapkin | CC0 |
+| `bossOmegaLaser` | `sfx/bossOmegaLaser-3.wav` | [Starship rail gun charge.mp3](https://freesound.org/people/LPHypeR/sounds/577604/) | LPHypeR | CC0 |
+| `bossOmegaReach` | `sfx/bossOmegaReach-1.wav` | [whoosh_short_01.wav](https://freesound.org/people/balolo/sounds/647525/) | balolo | CC0 |
+| `bossOmegaGrab` | `sfx/bossOmegaGrab-1.wav` | [LATCH (Metallic)](https://freesound.org/people/C3Sabertooth/sounds/480869/) | C3Sabertooth | CC0 |
+| `bossOmegaImmune` | `sfx/bossOmegaImmune-1.wav` | [Thump.mp3](https://freesound.org/people/mpuffenbarger/sounds/683031/) | mpuffenbarger | CC0 |
+| `bossOmegaImmune` | `sfx/bossOmegaImmune-2.wav` | [Metal hit](https://freesound.org/people/Zoidoi1709/sounds/785692/) | Zoidoi1709 | CC0 |
+| `bossOmegaImmune` | `sfx/bossOmegaImmune-3.wav` | [GolpeCaida.wav](https://freesound.org/people/AsalmarGamer/sounds/514768/) | AsalmarGamer | CC0 |
+| `bossOmegaNuke` | `sfx/bossOmegaNuke-1.wav` | [falling whistle swish 1.wav](https://freesound.org/people/blukotek/sounds/268914/) | blukotek | CC0 |
+| `bossOmegaNukeHit` | `sfx/bossOmegaNukeHit-1.wav` | [Explosion](https://freesound.org/people/tgerginov/sounds/665092/) | tgerginov | CC0 |
+| `bossOmegaNukeHit` | `sfx/bossOmegaNukeHit-2.wav` | [ESE - WHOOSH - EPIC - Sonic Kick.wav](https://freesound.org/people/EpicSoundEffects/sounds/475888/) | EpicSoundEffects | CC0 |
+| `bossDeathBlow` | `sfx/bossDeathBlow-1.wav` | [ESE - WHOOSH - EPIC - Sonic Kick.wav](https://freesound.org/people/EpicSoundEffects/sounds/475888/) | EpicSoundEffects | CC0 |
+| `bossDeathBlast` | `sfx/bossDeathBlast-1.wav` | [Explosion](https://freesound.org/people/tgerginov/sounds/665092/) | tgerginov | CC0 |
+| `bossDeathBlast` | `sfx/bossDeathBlast-2.wav` | [ESE - WHOOSH - EPIC - Sonic Kick.wav](https://freesound.org/people/EpicSoundEffects/sounds/475888/) | EpicSoundEffects | CC0 |
+| `bossDeathBlast` | `sfx/bossDeathBlast-3.wav` | [ESE - WHOOSH - EPIC - Sonic Kick.wav](https://freesound.org/people/EpicSoundEffects/sounds/475888/) | EpicSoundEffects | CC0 |
 | `musicMenu` | `music/musicMenu.mp3` | [Synthwave.wav](https://freesound.org/people/Wax_vibe/sounds/550337/) | Wax_vibe | CC0 |
 | `musicLevel` | `music/musicLevel.mp3` | [Circuit Synthwave Alt](https://freesound.org/people/Doctor_Dreamchip/sounds/460358/) | Doctor_Dreamchip | CC0 |
 | `musicIce` | `music/musicIce.mp3` | [Synth ambient theme](https://freesound.org/people/Projecteur/sounds/745933/) | Projecteur | CC0 |

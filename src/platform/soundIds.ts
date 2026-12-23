@@ -115,7 +115,7 @@ export const SFX = {
   bossReaperTpIn: 'Void Reaper appears out of the void next to you: a dark arrival, a cold gust',
   bossReaperRaise: 'Void Reaper raises its scythe (one second to get out of reach): a blade drawn, a ringing metallic scrape',
   bossReaperReap: 'Void Reaper swings its scythe round: every cadet within 2 cells dies: a huge blade swishing round',
-  bossReaperChaos: 'Void Reaper hops about near you five times, a black bomb wherever it lands: a dark pulse at each hop',
+  bossReaperChaos: 'Void Reaper drops a black bomb where it lands, seven in a row 0.4 s apart: a short futuristic whoosh (0.5 s at most) for each',
   bossReaperBehind: 'Void Reaper appears behind you and "kills" you (the spirit realm follows): a horror sting, a sudden cold whoosh',
   bossReaperRealm: 'Void Reaper drags you into the spirit realm (every wall gone, a horde of void bots): a deep otherworldly boom and drone',
   bossReaperRealmEnd: 'The spirit realm ends: you are back where you were: a portal snapping shut, the world rushing back',

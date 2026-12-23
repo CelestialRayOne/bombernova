@@ -1,9 +1,9 @@
 // Testing brackets (owner, 2026-12-18): type MAX10, MAX20 ... on the main menu to be a cadet who has just cleared every
-// level up to that one: no upgrades, the scraps such a cadet would have earned, the levels up to it cleared and the
-// next one open, and every special its bosses gave. MAX0 puts your own save back.
+// level up to that one: the upgrades hidden in those levels' walls (owner, 2026-12-23), the scraps such a cadet would
+// have earned, the levels up to it cleared and the next one open, and every special its bosses gave. MAX0 puts your own save back.
 import { scrapMult } from './hardcore';
 import { levelInfo } from './levels';
-import { defaultProgress, grantSpecial } from './progress';
+import { defaultProgress, grantSpecial, pickHiddenUpgrade } from './progress';
 import { CATEGORIES, LEVEL_COUNT, type Progress } from './types';
 
 /**
@@ -37,7 +37,7 @@ export function goldBy(level: number): number {
 }
 
 /**
- * Makes the save a cadet's who has just cleared every level up to `level`: scraps as goldBy, no upgrades, levels 1 to
+ * Makes the save a cadet's who has just cleared every level up to `level`: scraps as goldBy, the upgrades found in their walls, levels 1 to
  * `level` cleared and the next one open, every special from the bosses up to it (each equipped if its slot is free).
  * Settings, looks, mode setups and the deaths count stay. The save as it was before the first bracket is kept, and
  * level 0 puts it back. Returns false if there was nothing to put back.
@@ -69,8 +69,13 @@ export function applyBracket(p: Progress, level: number): boolean {
   for (const c of CATEGORIES) p.equipped[c] = null;
   p.cleared = Array.from({ length: n }, (_, k) => k + 1);
   p.unlocked = Math.min(LEVEL_COUNT, n + 1);
-  // Each level's hidden upgrade is still there to find (an upgrade, and the bracket has none).
-  p.found = [];
+  // Each level's hidden upgrade found too (owner, 2026-12-23), one a level. Choice: the kinds come in the game's own odds
+  // spread evenly (golden-ratio steps, not dice), so the same bracket is always the same cadet to test with.
+  p.found = [...p.cleared];
+  for (const l of p.found) {
+    const id = pickHiddenUpgrade(p, (l * 0.618033988749895) % 1);
+    if (id) p.basic[id]++;
+  }
   for (let l = 10; l <= n; l += 10) {
     const s = levelInfo(l).reward;
     if (s) grantSpecial(p, s);

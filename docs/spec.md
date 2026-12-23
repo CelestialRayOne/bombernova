@@ -877,10 +877,12 @@ levels, pricier than basic upgrades **(owner)**.
   strip says CHEAT ON while it's on. It works in every build for now; before the release, decide whether it stays
   (and that it switches off achievements).
 - Testing brackets **(owner, 2026-12-18)**: typing MAX and a level number on the main menu (MAX10, MAX20 ... MAX150,
-  any number works) makes you a cadet who has just cleared every level up to it: every upgrade gone, the scraps a
+  any number works) makes you a cadet who has just cleared every level up to it: every bought upgrade gone, the upgrade
+  hidden in each of those levels' walls found **(owner, 2026-12-23)**, the scraps a
   full clear of each of those levels pays (every robot, every brick hiding scraps, the boss, the first-clear bonus,
   as the balance test counts it), those levels cleared and the next one open, and every special their bosses give.
-  Choice: each level's hidden upgrade is left to find again (it's an upgrade), and MAX0 puts your own save back (the
+  Choice: the hidden upgrades come in the game's own odds, spread evenly, so the same number always gives the same
+  cadet; MAX0 puts your own save back (the
   one from before the first bracket, the cheat's own save if that was on). The number counts once no digit follows
   for a moment, or at once on Enter. The table of each level's scraps (core/brackets.ts) is checked against the
   levels by a test.

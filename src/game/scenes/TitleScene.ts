@@ -57,7 +57,7 @@ export class TitleScene extends Phaser.Scene {
       c.sfx(n > 0 ? 'powerup' : 'uiClick');
       const lv = Math.min(150, n);
       TitleScene.notice = {
-        text: n > 0 ? `BRACKET ${lv}  ·  LEVELS 1-${lv} CLEARED  ·  ${formatGold(goldBy(lv))} SCRAPS  ·  NO UPGRADES` : 'BRACKET OFF  ·  YOUR OWN SAVE IS BACK',
+        text: n > 0 ? `BRACKET ${lv}  ·  LEVELS 1-${lv} CLEARED  ·  ${formatGold(goldBy(lv))} SCRAPS  ·  ${lv} WALL UPGRADES` : 'BRACKET OFF  ·  YOUR OWN SAVE IS BACK',
         until: this.game.loop.time + 4500,
       };
       this.scene.restart();

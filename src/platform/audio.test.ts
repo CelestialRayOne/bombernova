@@ -145,4 +145,19 @@ describe('variants (src/platform/audio.ts)', () => {
     const files = Source.started.map((s) => /bossSludgeGooHit-(\d)/.exec((s.buffer as { name: string }).name)?.[1]);
     expect(files).toEqual(['1', '2', '1', '2', '1', '2', '1', '2']);
   });
+
+  it('a dying boss\'s three big blasts are its three picks, one each (owner, 2026-12-23: "alternate them")', async () => {
+    g.fetch = (async (u: string | URL) => new Response(new TextEncoder().encode(String(u)))) as typeof fetch;
+    const a = webAudio();
+    a.unlock();
+    await vi.advanceTimersByTimeAsync(10_000);
+    Source.started = [];
+    for (let k = 0; k < 6; k++) {
+      Ctx.last!.currentTime = 10 + k;
+      expect(a.play('bossDeathBlast')).not.toBeNull();
+      Source.started.at(-1)!.onended?.();
+    }
+    const files = Source.started.map((s) => /bossDeathBlast-(\d)/.exec((s.buffer as { name: string }).name)?.[1]);
+    expect(files).toEqual(['1', '2', '3', '1', '2', '3']);
+  });
 });
