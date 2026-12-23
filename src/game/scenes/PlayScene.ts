@@ -30,7 +30,7 @@ import { ctx } from '../services';
 import { BASIC_NAMES } from '../strings';
 import { SplitCam } from '../view/splitCam';
 import { DEATH_SHOW } from '../view/bossDeath';
-import { WorldView, wx } from '../view/WorldView';
+import { WorldView, wx, wy } from '../view/WorldView';
 import { HudScene } from './HudScene';
 
 export interface PlayData {
@@ -336,6 +336,26 @@ export class PlayScene extends Phaser.Scene {
     // Battle: the whole arena on one screen (owner: no scrolling), so it may be shown a little smaller.
     const fit = (height - this.hudHeight) / this.view.heightPx;
     cam.setZoom(this.match ? Math.min(fit, width / this.view.widthPx) : fit);
+  }
+
+  /**
+   * Where each cadet still playing is on the screen, in pixels (every camera it shows in: split screen too), and how
+   * big a tile is there. The HUD fades a popup a cadet comes near (owner, 2026-12-23: the hidden upgrade's popup covered
+   * the cadet at the top of the arena).
+   */
+  cadetsOnScreen(): { x: number; y: number; tile: number }[] {
+    const out: { x: number; y: number; tile: number }[] = [];
+    for (const p of this.world.players) {
+      if (p.dead || p.won) continue;
+      const x = wx(p.x);
+      const y = wy(p.y);
+      for (const cam of this.cameras.cameras) {
+        const v = cam.worldView;
+        if (x < v.x || x > v.right || y < v.y || y > v.bottom) continue;
+        out.push({ x: cam.x + (x - v.x) * cam.zoom, y: cam.y + (y - v.y) * cam.zoom, tile: T * cam.zoom });
+      }
+    }
+    return out;
   }
 
   private viewWidth(): number {

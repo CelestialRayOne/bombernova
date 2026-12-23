@@ -25,6 +25,9 @@ import { RobotRig } from '../view/rigs';
 import type { LevelResult, PlayScene, SurvivalResult } from './PlayScene';
 import type { OnlineMatch } from '../../net/online';
 
+/** Something drawn whose on-screen box can be read (a text, a container). */
+type Bounded = { getBounds(): Phaser.Geom.Rectangle };
+
 export class HudScene extends Phaser.Scene {
   static readonly KEY = 'Hud';
   private play!: PlayScene;
@@ -315,6 +318,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     t.setStroke('#0b0f2a', 9);
     cont.add(t);
     if (id) cont.add(text(this, 0, 40, 'PERMANENT UPGRADE', 18, CSS.ink).setOrigin(0.5));
+    this.popupHolder(cont);
     this.tweens.add({ targets: cont, alpha: 1, scale: 1, duration: 300, ease: 'Back.easeOut' });
     const pulse = this.tweens.add({ targets: cont, scale: 1.06, duration: 480, delay: 300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.tweens.add({ targets: cont, alpha: 0, y: cont.y - 30, delay: 2800, duration: 400, onComplete: () => { pulse.remove(); cont.destroy(); } });
@@ -324,6 +328,39 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     this.toast(s, color);
   }
 
+  /**
+   * Popups over the arena, each in a holder that fades out while a cadet is near it and back once it moves off (owner,
+   * 2026-12-23: "I need the popup to fade away if the cadet is anywhere near it"). Their own tweens run inside.
+   */
+  private popups: { holder: Phaser.GameObjects.Container; body: Bounded; hide: number }[] = [];
+  private popupHolder(body: Phaser.GameObjects.GameObject & Bounded): Phaser.GameObjects.Container {
+    const holder = this.add.container(0, 0, [body]);
+    const entry = { holder, body, hide: 0 };
+    this.popups.push(entry);
+    body.once(Phaser.GameObjects.Events.DESTROY, () => {
+      this.popups = this.popups.filter((e) => e !== entry);
+      holder.destroy();
+    });
+    return holder;
+  }
+
+  /** How far a cadet must be from a popup (in tiles, past its edges) before it shows again. */
+  static readonly POPUP_CLEAR = 1.2;
+  private fadePopups(dt: number): void {
+    if (!this.popups.length) return;
+    const cadets = this.play.cadetsOnScreen();
+    for (const e of this.popups) {
+      const b = e.body.getBounds();
+      const near = cadets.some((c) => {
+        const m = c.tile * HudScene.POPUP_CLEAR;
+        return c.x > b.left - m && c.x < b.right + m && c.y > b.top - m && c.y < b.bottom + m;
+      });
+      // About 0.2 s to fade out, 0.35 s to come back.
+      e.hide = near ? Math.min(1, e.hide + dt / 0.2) : Math.max(0, e.hide - dt / 0.35);
+      e.holder.setAlpha(1 - e.hide);
+    }
+  }
+
   private toastY = 0;
   private toast(s: string, color: string): void {
     const { width } = this.scale;
@@ -331,6 +368,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     const y = this.play.hudHeight + 78 + (this.toastY++ % 2) * 46;
     const t = text(this, width / 2, y, s, Math.min(36, width * 0.04), color, { title: true }).setOrigin(0.5).setAlpha(0).setScale(0.6);
     t.setStroke('#0b0f2a', 8);
+    this.popupHolder(t);
     this.tweens.add({ targets: t, alpha: 1, scale: 1, duration: 260, ease: 'Back.easeOut' });
     const pulse = this.tweens.add({ targets: t, scale: 1.07, duration: 520, delay: 260, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.tweens.add({
@@ -670,7 +708,8 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
 
   // ---- Per-frame drawing ----
 
-  override update(): void {
+  override update(_t: number, dms: number): void {
+    this.fadePopups(Math.min(0.1, dms / 1000));
     const w = this.play.world;
     const { width } = this.scale;
     const h = this.play.hudHeight;

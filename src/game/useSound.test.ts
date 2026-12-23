@@ -194,4 +194,37 @@ describe('installing a sound pick (scripts/use-sound.mjs)', () => {
       done();
     }
   });
+
+  it('picks played together, each sped to the same length (the Locomotor\'s charge: "#1 and #22 ... the same length ... together")', () => {
+    const { dir, run, done } = sandbox();
+    try {
+      run('1', `${OTHER}#1`, '--together', '--length', '0.3');
+      const a = wav(dir, `dev/sfx-candidates/${ID}/01.wav`);
+      const b = wav(dir, `dev/sfx-candidates/${OTHER}/01.wav`);
+      const n = Math.round(0.3 * 22050);
+      const got = wav(dir, `src/assets/sfx/${ID}-1.wav`);
+      expect(got.length).toBe(n);
+      // Each one stretched to 0.3 s, pitch kept, added up.
+      const fit = (x: Float32Array) => shapeSound(x, 22050, { pitch: 0, speed: (x.length / n - 1) * 100 });
+      const [fa, fb] = [fit(a), fit(b)];
+      expect(Math.abs(fa.length - n)).toBeLessThan(0.01 * 22050);
+      expect(Math.abs(fb.length - n)).toBeLessThan(0.01 * 22050);
+      const want = new Float32Array(n);
+      for (let i = 0; i < n - 441; i++) want[i] = (fa[i] ?? 0) + (fb[i] ?? 0);
+      let pk = 0;
+      for (const v of want) pk = Math.max(pk, Math.abs(v));
+      const k = pk > 0.999 ? 0.999 / pk : 1;
+      let worst = 0;
+      for (let i = 0; i < n - 441; i++) worst = Math.max(worst, Math.abs(got[i]! - want[i]! * k));
+      expect(worst).toBeLessThan(0.01);
+      const label = JSON.parse(fs.readFileSync(`${dir}/src/assets/chosen.json`, 'utf8'))[ID][0] as string;
+      expect(label).toMatch(new RegExp(`^1 speed [+-]\\d+\\.\\d% \\+ ${OTHER}#1 speed [+-]\\d+\\.\\d% together 0\\.3 s$`));
+      expect(fs.existsSync(`${dir}/src/assets/sfx/${ID}-2.wav`)).toBe(false);
+      const md = fs.readFileSync(`${dir}/CREDITS.md`, 'utf8');
+      expect(md).toContain(ROW);
+      expect(md).toContain(`| \`${ID}\` | \`sfx/${ID}-1.wav\` | [Swish](https://freesound.org/people/another/sounds/2/) | another | CC0 |`);
+    } finally {
+      done();
+    }
+  });
 });

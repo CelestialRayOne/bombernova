@@ -819,6 +819,9 @@ levels, pricier than basic upgrades **(owner)**.
   (Russo One by Jovanny Lemonad, Chakra Petch by Cadson Demak, SIL OFL) and every recording author, read from
   CREDITS.md when the game is built so the list always matches the sounds. They roll up by themselves, over and over,
   nothing to scroll by hand **(owner, 2026-12-20)** (choice: 90 px/s, the authors three to a row).
+- Popups over the arena (a hidden upgrade found, the portal found, a special dropped, the upgrade banner) fade out
+  while a cadet is near them, within about a tile of their edges, and come back once it moves off **(owner, 2026-12-23:
+  the popup covered the cadet at the top of the arena)** (choice: 0.2 s out, 0.35 s back).
 - Every level opens with a dialog the player must confirm (OK, Space or Enter) **(owner: tips must not be missable)**.
   Choice: level number, level type, one tip, and a SOLID / BREAKABLE legend with the two block pictures. Level 1
   shows the mission briefing first; new level types and new robots get their own intro cards.
@@ -938,6 +941,8 @@ levels, pricier than basic upgrades **(owner)**.
   **(owner, 2026-12-20: "just paste non-modified sounds")**: `node scripts/match-sfx.mjs scripts/sfx-raw.json`, then
   `python scripts/audio/raw_sfx.py` (ranked by how many searches found them and their downloads, 2 per uploader,
   silence trimmed, nothing else changed). The Locomotor's charge is one set of 40: trains on tracks (1-3 s), then horns.
+- Picks can also be played together, each sped to the same length, pitch kept (`--together --length <s>`; owner,
+  2026-12-23: the Locomotor's charge is its train (+20%) and its horn (+29%) at once, 2.5 s).
 - All audio is silent while the game's tab or window does not have focus **(owner)**.
 - A sound or track that fails to load is tried again (after 1.5 s and 5 s), then logged, and tried once more when it's
   wanted (choice, 2026-12-18: the owner's desktop app had lost many sounds: it reads the game's files from the build

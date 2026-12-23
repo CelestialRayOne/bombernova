@@ -112,6 +112,7 @@ Only the table below is kept between runs.
 | `bossHaulerCharge` | `sfx/bossHaulerCharge-1.wav` | [road construction heavy equipment.wav](https://freesound.org/people/cognito%20perceptu/sounds/560942/) | cognito perceptu | CC0 |
 | `bossHaulerSmash` | `sfx/bossHaulerSmash-1.wav` | [PLASMA IMPACT TWO](https://freesound.org/people/johnjohnfm/sounds/804682/) | johnjohnfm | CC0 |
 | `bossWeaverWarpWarn` | `sfx/bossWeaverWarpWarn-1.wav` | [Powerup 07.wav](https://freesound.org/people/LilMati/sounds/523649/) | LilMati | CC0 |
+| `bossWeaverWarp` | `sfx/bossWeaverWarp-1.wav` | [BLASTER 2.wav](https://freesound.org/people/tutarap/sounds/366007/) | tutarap | CC0 |
 | `bossWeaverNova` | `sfx/bossWeaverNova-1.wav` | [VàoHốĐen](https://freesound.org/people/SieuAmThanh/sounds/552003/) | SieuAmThanh | CC0 |
 | `bossWeaverNovaBack` | `sfx/bossWeaverNovaBack-1.wav` | [Whoosh Sci-Fi Resonant](https://freesound.org/people/Qvantor/sounds/877982/) | Qvantor | CC0 |
 | `bossFlickerPhase` | `sfx/bossFlickerPhase-1.wav` | [Whoosh Sci-Fi Resonant](https://freesound.org/people/Qvantor/sounds/877982/) | Qvantor | CC0 |
@@ -121,9 +122,14 @@ Only the table below is kept between runs.
 | `bossFlickerNova` | `sfx/bossFlickerNova-1.wav` | [Laser two.wav](https://freesound.org/people/Defunct3/sounds/77085/) | Defunct3 | CC0 |
 | `bossFlickerNova` | `sfx/bossFlickerNova-1.wav` | [Laser short.wav](https://freesound.org/people/Defunct3/sounds/77087/) | Defunct3 | CC0 |
 | `bossPrismCageWarn` | `sfx/bossPrismCageWarn-1.wav` | [Railgun Shot](https://freesound.org/people/Qvantor/sounds/881261/) | Qvantor | CC0 |
+| `bossPrismCageEnd` | `sfx/bossPrismCageEnd-1.wav` | [Cutting Power](https://freesound.org/people/swag1773/sounds/636578/) | swag1773 | CC0 |
+| `bossLeviathanHorns` | `sfx/bossLeviathanHorns-1.wav` | [LightRingingClang.mp3](https://freesound.org/people/wilhellboy/sounds/351372/) | wilhellboy | CC0 |
 | `bossLeviathanSmash` | `sfx/bossLeviathanSmash-1.wav` | [Kik Serum kroNeuro.wav](https://freesound.org/people/mmGhost/sounds/506804/) | mmGhost | CC0 |
+| `bossLeviathanStun` | `sfx/bossLeviathanStun-1.wav` | [Stone.ogg](https://freesound.org/people/egomassive/sounds/536803/) | egomassive | CC0 |
 | `bossMeteorBig3` | `sfx/bossMeteorBig3-1.wav` | [Falling Bomb.wav](https://freesound.org/people/Daleonfire/sounds/506313/) | Daleonfire | CC0 |
 | `bossLocomotorTracks` | `sfx/bossLocomotorTracks-1.wav` | [Dubstep Kick 2](https://freesound.org/people/CAT-FOX_ALEX/sounds/881108/) | CAT-FOX_ALEX | CC0 |
+| `bossLocomotorCharge` | `sfx/bossLocomotorCharge-1.wav` | [Long-haul train passing by very fast.wav](https://freesound.org/people/dersinnsspace/sounds/417660/) | dersinnsspace | CC0 |
+| `bossLocomotorCharge` | `sfx/bossLocomotorCharge-1.wav` | [Train Horn 57 (Pitch Change).mp3](https://freesound.org/people/FunWithSound/sounds/591857/) | FunWithSound | CC0 |
 | `bossLocomotorSmash` | `sfx/bossLocomotorSmash-1.wav` | [Kik Serum kroNeuro.wav](https://freesound.org/people/mmGhost/sounds/506804/) | mmGhost | CC0 |
 | `bossSludgeGoo` | `sfx/bossSludgeGoo-1.wav` | [Impact 3.wav](https://freesound.org/people/JarredGibb/sounds/217290/) | JarredGibb | CC0 |
 | `bossSludgeGooHit` | `sfx/bossSludgeGooHit-1.wav` | [Wet Splat 1.mp3](https://freesound.org/people/nebulasnails/sounds/495118/) | nebulasnails | CC0 |
@@ -135,9 +141,17 @@ Only the table below is kept between runs.
 | `bossHydraHooked` | `sfx/bossHydraHooked-1.wav` | [LATCH (Metallic)](https://freesound.org/people/C3Sabertooth/sounds/480869/) | C3Sabertooth | CC0 |
 | `bossHydraLift` | `sfx/bossHydraLift-1.wav` | [Servo 8](https://freesound.org/people/JoontheFloof/sounds/740246/) | JoontheFloof | CC0 |
 | `bossHydraLift` | `sfx/bossHydraLift-2.wav` | [MOTRSrvo_Robotic Servo Short Arm Movement](https://freesound.org/people/harrisonlace/sounds/875419/) | harrisonlace | CC0 |
+| `bossHydraSplit` | `sfx/bossHydraSplit-1.wav` | [Sound Design Elements-Robot mechanism-020](https://freesound.org/people/AudioPapkin/sounds/813079/) | AudioPapkin | CC0 |
 | `bossHiveArms` | `sfx/bossHiveArms-1.wav` | [explosion.2.wav](https://freesound.org/people/alienbomb/sounds/39069/) | alienbomb | CC0 |
+| `bossHiveRelease` | `sfx/bossHiveRelease-1.wav` | [SCI-FI_DOOR_2](https://freesound.org/people/alexo400/sounds/543654/) | alexo400 | CC0 |
 | `bossHiveTrench` | `sfx/bossHiveTrench-1.wav` | [Smashed/demolished brick wall crumbling/caving in](https://freesound.org/people/Squirrel_404/sounds/829103/) | Squirrel_404 | CC0 |
+| `bossSolarNovaWarn` | `sfx/bossSolarNovaWarn-1.wav` | [fire-whoosh.wav](https://freesound.org/people/hnhnh/sounds/244926/) | hnhnh | CC0 |
 | `bossSolarNova` | `sfx/bossSolarNova-1.wav` | [Deep hit explosion](https://freesound.org/people/tgerginov/sounds/665094/) | tgerginov | CC0 |
+| `bossSolarFlare` | `sfx/bossSolarFlare-1.wav` | [Scifi Riser Tension](https://freesound.org/people/DustyWind/sounds/691006/) | DustyWind | CC0 |
+| `bossSolarYellow` | `sfx/bossSolarYellow-1.wav` | [Laser Charge Up (Stronger)](https://freesound.org/people/magnuswaker/sounds/592573/) | magnuswaker | CC0 |
+| `bossSolarHeal` | `sfx/bossSolarHeal-1.wav` | [Raygun Zap 2.mp3](https://freesound.org/people/belanhud/sounds/537918/) | belanhud | CC0 |
+| `bossReaperTpOut` | `sfx/bossReaperTpOut-1.wav` | [Powerup 07.wav](https://freesound.org/people/LilMati/sounds/523649/) | LilMati | CC0 |
+| `bossReaperTpIn` | `sfx/bossReaperTpIn-1.wav` | [BLASTER 2.wav](https://freesound.org/people/tutarap/sounds/366007/) | tutarap | CC0 |
 | `musicMenu` | `music/musicMenu.mp3` | [Synthwave.wav](https://freesound.org/people/Wax_vibe/sounds/550337/) | Wax_vibe | CC0 |
 | `musicLevel` | `music/musicLevel.mp3` | [Circuit Synthwave Alt](https://freesound.org/people/Doctor_Dreamchip/sounds/460358/) | Doctor_Dreamchip | CC0 |
 | `musicIce` | `music/musicIce.mp3` | [Synth ambient theme](https://freesound.org/people/Projecteur/sounds/745933/) | Projecteur | CC0 |

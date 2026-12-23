@@ -1,5 +1,6 @@
 // Dev helper: install chosen candidate(s) from dev/sfx-candidates (scripts/prep-sfx.mjs) into the game.
 // Usage: node scripts/use-sound.mjs <id> <pick> [<pick> ...] [--pitch <%>] [--speed <%>] [--reverse] [--every <s> --times <n>]
+//                                   [--together --length <s>]
 //        node scripts/use-sound.mjs <id> current   (keep the sound the game plays for it now: nothing installed)
 //   A pick is a candidate of this id's set (<n>), of another set (<set>#<n>), or the sound a boss move plays now
 //   (current: all its variants; current-<k>: its k-th; <id2>#current[-<k>]: another move's), as the picker's row 00
@@ -30,13 +31,20 @@ const flag = (name) => {
 const shape = clampShape({ pitch: flag('pitch'), speed: flag('speed') });
 const every = flag('every');
 const times = flag('times');
+// --together --length <s> (owner, 2026-12-23, the Locomotor's charge: a train and a horn "sped up a bit ... the same
+// length after speeding up. Then play them together"): each pick sped up (or slowed) to exactly <s> long, its pitch
+// kept (and --pitch applied), all mixed at once into one file.
+const length = flag('length');
+const together = args.includes('--together');
+if (together) args.splice(args.indexOf('--together'), 1);
 const reverse = args.includes('--reverse');
 if (reverse) args.splice(args.indexOf('--reverse'), 1);
 const [id, ...nums] = args;
 const PICK = /^(?:(\w+)#)?(?:(\d+)|current(?:-(\d+))?)$/;
-const keepCurrent = nums.length === 1 && nums[0] === 'current' && !isShaped(shape) && !reverse && !every;
-if (!id || !nums.length || nums.some((x) => !PICK.test(x)) || (every > 0) !== (times > 0)) {
-  console.error('usage: node scripts/use-sound.mjs <id> <n|set#n|current[-k]|id#current[-k]> ... [--pitch <%>] [--speed <%>] [--reverse] [--every <s> --times <n>] | <id> current');
+const keepCurrent = nums.length === 1 && nums[0] === 'current' && !isShaped(shape) && !reverse && !every && !together;
+if (!id || !nums.length || nums.some((x) => !PICK.test(x)) || (every > 0) !== (times > 0) || together !== (length > 0)
+  || (together && (every > 0 || shape.speed !== 0))) {
+  console.error('usage: node scripts/use-sound.mjs <id> <n|set#n|current[-k]|id#current[-k]> ... [--pitch <%>] [--speed <%>] [--reverse] [--every <s> --times <n>] [--together --length <s>] | <id> current');
   process.exit(1);
 }
 const idsSrc = fs.readFileSync('src/platform/soundIds.ts', 'utf8');
@@ -49,7 +57,7 @@ if (!isMusic && !SFX.includes(id)) {
   process.exit(1);
 }
 const plain = nums.every((x) => /^\d+$/.test(x));
-if (isMusic && (nums.length > 1 || !plain || isShaped(shape) || reverse || every)) {
+if (isMusic && (nums.length > 1 || !plain || isShaped(shape) || reverse || every || together)) {
   console.error('music takes one candidate of its own set, as it is');
   process.exit(1);
 }
@@ -122,9 +130,29 @@ const finish = (data) => {
   return out;
 };
 
-// The files: one per pick, or (--every) the picks mixed in turn into one.
+// The files: one per pick, or (--every) the picks mixed in turn into one, or (--together) all at once.
 const outs = [];
-if (every) {
+if (together) {
+  const ps = picks.map(pcmOf);
+  if (ps.some((p) => p.sr !== 22050)) { console.error('the picks must be 22050 Hz'); process.exit(1); }
+  const n = Math.round(length * 22050);
+  const fade = Math.round(0.02 * 22050);
+  const speeds = ps.map((p) => (p.data.length / n - 1) * 100);
+  const mix = new Float32Array(n);
+  ps.forEach((p, k) => {
+    let y = shapeSound(p.data, 22050, { pitch: shape.pitch, speed: speeds[k] });
+    if (reverse) y = y.slice().reverse();
+    // The stretch lands within a few ms of the length: cut or padded to it exactly, a short fade where it is cut.
+    const m = Math.min(n, y.length);
+    for (let i = 0; i < m; i++) mix[i] += y[i] * (y.length > n && i >= n - fade ? (n - i) / fade : 1);
+  });
+  let pk = 0;
+  for (const v of mix) pk = Math.max(pk, Math.abs(v));
+  if (pk > 0.999) for (let i = 0; i < n; i++) mix[i] *= 0.999 / pk;
+  const credits = [...new Set(picks.flatMap((p) => p.credits))];
+  const each = picks.map((p, k) => `${p.label} speed ${speeds[k] >= 0 ? '+' : ''}${speeds[k].toFixed(1)}%`).join(' + ');
+  outs.push({ data: mix, sr: 22050, credits, label: `${each} together ${length} s${change ? ` ${change}` : ''}` });
+} else if (every) {
   const ps = picks.map(pcmOf);
   if (ps.some((p) => p.sr !== ps[0].sr)) { console.error('the picks differ in sample rate'); process.exit(1); }
   const sr = ps[0].sr;
