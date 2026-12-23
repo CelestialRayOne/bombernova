@@ -149,6 +149,8 @@ export class PlayScene extends Phaser.Scene {
   /** Rev sounds still playing, by robot id (cut when the dash starts). */
   private revs = new Map<number, { stop(): void }>();
   private fuseLoopT = 0;
+  /** The Void Reaper's black bombs laid so far: which of the bomb sounds is next. */
+  private blackBombs = 0;
   hudHeight = 0;
 
   constructor() {
@@ -641,10 +643,10 @@ export class PlayScene extends Phaser.Scene {
     return r ? { x: r.x, y: r.y } : null;
   }
 
-  private sfx(id: SfxId, vol = 1, x?: number, rate?: number): { stop(): void } | null {
+  private sfx(id: SfxId, vol = 1, x?: number, rate?: number, variant?: number): { stop(): void } | null {
     const half = this.split ? this.split.span()[1] / 2 - this.split.span()[0] / 2 : this.viewWidth() / 2;
     const pan = x === undefined ? undefined : Phaser.Math.Clamp((wx(x) - this.camX) / Math.max(1, half), -1, 1) * 0.6;
-    return ctx().sfx(id, { vol, ...(pan === undefined ? {} : { pan }), ...(rate === undefined ? {} : { rate }) });
+    return ctx().sfx(id, { vol, ...(pan === undefined ? {} : { pan }), ...(rate === undefined ? {} : { rate }), ...(variant === undefined ? {} : { variant }) });
   }
 
   private onEvent(ev: GameEvent): void {
@@ -659,7 +661,9 @@ export class PlayScene extends Phaser.Scene {
     hud?.onEvent(ev);
     switch (ev.e) {
       case 'bomb':
-        this.sfx('bombPlace', 1, ev.x);
+        // The Void Reaper's black bombs lay with the cadet's own bomb sounds in turn (owner, 2026-12-23), under their own.
+        if (ev.kind === 'boss' && this.world.boss?.kind === 'reaper') this.sfx('bombPlace', 1, ev.x, undefined, this.blackBombs++);
+        else this.sfx('bombPlace', 1, ev.x);
         if (this.fuseLoopT <= 0) {
           this.sfx('fuse', 0.6, ev.x);
           this.fuseLoopT = 0.6;

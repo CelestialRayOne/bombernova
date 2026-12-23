@@ -123,6 +123,7 @@ Only the table below is kept between runs.
 | `bossFlickerNova` | `sfx/bossFlickerNova-1.wav` | [Laser short.wav](https://freesound.org/people/Defunct3/sounds/77087/) | Defunct3 | CC0 |
 | `bossPrismCageWarn` | `sfx/bossPrismCageWarn-1.wav` | [Railgun Shot](https://freesound.org/people/Qvantor/sounds/881261/) | Qvantor | CC0 |
 | `bossPrismCageEnd` | `sfx/bossPrismCageEnd-1.wav` | [Cutting Power](https://freesound.org/people/swag1773/sounds/636578/) | swag1773 | CC0 |
+| `bossLeviathanCharge` | `sfx/bossLeviathanCharge-1.wav` | [G45-13-Submarine Torpedo Fire.wav](https://freesound.org/people/craigsmith/sounds/438715/) | craigsmith | CC0 |
 | `bossLeviathanHorns` | `sfx/bossLeviathanHorns-1.wav` | [LightRingingClang.mp3](https://freesound.org/people/wilhellboy/sounds/351372/) | wilhellboy | CC0 |
 | `bossLeviathanSmash` | `sfx/bossLeviathanSmash-1.wav` | [Kik Serum kroNeuro.wav](https://freesound.org/people/mmGhost/sounds/506804/) | mmGhost | CC0 |
 | `bossLeviathanStun` | `sfx/bossLeviathanStun-1.wav` | [Stone.ogg](https://freesound.org/people/egomassive/sounds/536803/) | egomassive | CC0 |
@@ -152,6 +153,8 @@ Only the table below is kept between runs.
 | `bossSolarHeal` | `sfx/bossSolarHeal-1.wav` | [Raygun Zap 2.mp3](https://freesound.org/people/belanhud/sounds/537918/) | belanhud | CC0 |
 | `bossReaperTpOut` | `sfx/bossReaperTpOut-1.wav` | [Powerup 07.wav](https://freesound.org/people/LilMati/sounds/523649/) | LilMati | CC0 |
 | `bossReaperTpIn` | `sfx/bossReaperTpIn-1.wav` | [BLASTER 2.wav](https://freesound.org/people/tutarap/sounds/366007/) | tutarap | CC0 |
+| `bossReaperReap` | `sfx/bossReaperReap-1.wav` | [lightsaber3.mp3](https://freesound.org/people/gyzhor/sounds/47125/) | gyzhor | CC0 |
+| `bossReaperChaos` | `sfx/bossReaperChaos-1.wav` | [Alien Blaster](https://freesound.org/people/Qvantor/sounds/881262/) | Qvantor | CC0 |
 | `bossReaperRealm` | `sfx/bossReaperRealm-1.wav` | [Cinematic Synth Explosion (Magic).wav](https://freesound.org/people/Skrecky/sounds/678901/) | Skrecky | CC0 |
 | `bossReaperRealmEnd` | `sfx/bossReaperRealmEnd-1.wav` | [Teleport Beam](https://freesound.org/people/magnuswaker/sounds/588605/) | magnuswaker | CC0 |
 | `bossReaperStun` | `sfx/bossReaperStun-1.wav` | [ESE - WHOOSH - EPIC - Sonic Punch.wav](https://freesound.org/people/EpicSoundEffects/sounds/475887/) | EpicSoundEffects | CC0 |
@@ -166,6 +169,8 @@ Only the table below is kept between runs.
 | `bossOmegaImmune` | `sfx/bossOmegaImmune-1.wav` | [Thump.mp3](https://freesound.org/people/mpuffenbarger/sounds/683031/) | mpuffenbarger | CC0 |
 | `bossOmegaImmune` | `sfx/bossOmegaImmune-2.wav` | [Metal hit](https://freesound.org/people/Zoidoi1709/sounds/785692/) | Zoidoi1709 | CC0 |
 | `bossOmegaImmune` | `sfx/bossOmegaImmune-3.wav` | [GolpeCaida.wav](https://freesound.org/people/AsalmarGamer/sounds/514768/) | AsalmarGamer | CC0 |
+| `bossOmegaPartBreak` | `sfx/bossOmegaPartBreak-1.wav` | [Collision](https://freesound.org/people/qubodup/sounds/812593/) | qubodup | CC0 |
+| `bossOmegaPartBreak` | `sfx/bossOmegaPartBreak-2.wav` | [car crash short 1](https://freesound.org/people/Logicogonist/sounds/807438/) | Logicogonist | CC0 |
 | `bossOmegaNuke` | `sfx/bossOmegaNuke-1.wav` | [falling whistle swish 1.wav](https://freesound.org/people/blukotek/sounds/268914/) | blukotek | CC0 |
 | `bossOmegaNukeHit` | `sfx/bossOmegaNukeHit-1.wav` | [Explosion](https://freesound.org/people/tgerginov/sounds/665092/) | tgerginov | CC0 |
 | `bossOmegaNukeHit` | `sfx/bossOmegaNukeHit-2.wav` | [ESE - WHOOSH - EPIC - Sonic Kick.wav](https://freesound.org/people/EpicSoundEffects/sounds/475888/) | EpicSoundEffects | CC0 |

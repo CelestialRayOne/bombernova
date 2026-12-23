@@ -488,6 +488,7 @@ like the first ten.
     wherever it lands: a blast that reaches without end, and its flames kill outright **(owner)**. The bombs don't tick
     until the last is down, then share one fuse **(owner)**. Its touch and knockback do nothing during the hops
     **(owner)**.
+  - Each black bomb sounds twice at once (owner, 2026-12-23): its own sound, and the cadet's bomb-laying sounds in turn.
   - At half HP it appears behind you and "kills" you: the spirit realm **(owner)**:
     - owner, 2026-12-23: it cuts 0.3 s after it appears; then for 2 s the cadets power down (that death's animation)
       while its sound plays, and only then the realm begins. Choice: everything else holds still for those 2 s;

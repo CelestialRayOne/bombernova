@@ -13,6 +13,7 @@
 # several takes, each a candidate), auto {min, max[, gap, rise]} (each event of a long
 # recording a candidate of its own: every swell rising `rise` dB over the lulls around it), pool <key> (another set's
 # recordings), muffle <Hz> (put under water: a low-pass, levelled back), perUser <n>,
+# clear true (a muffled, overloaded recording made clear),
 # level <dB> (a quiet one turned up until its loudest 50 ms reach that, never past full scale; none turned down),
 # pick [ids] (chosen and ordered by hand on review: exactly these).
 #
@@ -77,6 +78,45 @@ def muffle(x, hz):
     y[:k] *= np.linspace(0, 1, k)
     y[-k:] *= np.linspace(1, 0, k)
     return y * min(8.0, max(np.abs(x).max(), 0.7) / max(1e-6, np.abs(y).max()))
+
+
+def clear(x):
+    """A muffled, boomy, overloaded recording made clear (owner, 2026-12-23, the Reaper's lightsaber: "clear it up a
+    bit"): its flattened peaks drawn round again, the boom under 250 Hz down, what is over 1 kHz up, and the missing
+    top (over 4 kHz) filled with overtones of its own 1-4 kHz, which rise and fall with it."""
+    x = np.array(x, dtype=float)
+    top = np.abs(x).max()
+    bad = np.abs(x) > 0.94 * top
+    i = np.arange(len(x))
+    if top > 0.9 and 0 < bad.sum() < len(x) // 10:
+        # Each flat run becomes the cubic through the good samples and slopes beside it.
+        edges = np.flatnonzero(np.diff(np.concatenate([[0], bad.astype(int), [0]])))
+        for a, b in zip(edges[::2], edges[1::2]):
+            if a < 2 or b > len(x) - 2:
+                continue
+            h = b - a + 1
+            y0, y1, d0, d1 = x[a - 1], x[b], (x[a - 1] - x[a - 2]) * h, (x[b + 1] - x[b]) * h
+            t = (i[a:b] - a + 1) / h
+            y = (2 * t**3 - 3 * t**2 + 1) * y0 + (t**3 - 2 * t**2 + t) * d0 + (3 * t**2 - 2 * t**3) * y1 + (t**3 - t**2) * d1
+            x[a:b] = np.sign(y0) * np.clip(np.abs(y), np.abs(x[a:b]), 1.6 * top)
+    n = len(x) + M.SR // 4
+    f = np.fft.rfftfreq(n, 1 / M.SR)
+    band = lambda y, g: np.fft.irfft(np.fft.rfft(y, n) * g, n)[:len(x)]
+    up = lambda hz, k: 1 / (1 + (np.maximum(f, 1) / hz) ** -k)  # 0 under hz, 1 over it
+    lift = 10 ** ((-10 * (1 - up(250, 4)) + 13 * up(1100, 3)) / 20) * up(45, 6)
+    y = band(x, lift)
+    mid = band(y, up(1200, 6) * (1 - up(4200, 8)))
+    env = np.sqrt(np.convolve(mid * mid, np.ones(220) / 220, 'same')) + 1e-5
+    drive = mid / env
+    over = band((np.abs(drive) - 0.8 + np.tanh(2 * drive)) * env, up(4200, 10) * (1 - up(9500, 8)))
+    y = y + over * math.sqrt(float((mid * mid).mean()) / max(1e-12, float((over * over).mean()))) * 0.25
+    # As loud as it was: up to a loudest 50 ms of 0.4, the peaks that then stick out rounded off.
+    loud = math.sqrt(float(np.convolve(y * y, np.ones(M.SR // 20) / (M.SR // 20), 'valid').max()))
+    y = np.tanh(y * 0.4 / max(1e-6, loud))
+    k = min(len(y) // 2, int(0.004 * M.SR))
+    y[:k] *= np.linspace(0, 1, k)
+    y[-k:] *= np.linspace(1, 0, k)
+    return y / max(1e-6, np.abs(y).max()) * 0.95
 
 
 def level(x, db):
@@ -153,6 +193,8 @@ def build(sid, cfg, seen):
                     x = M.trim(loudest(x, part['cut']))
                 if part.get('muffle'):
                     x = M.trim(muffle(x, part['muffle']))
+                if part.get('clear'):
+                    x = M.trim(clear(x))
                 if not max(0.1, part.get('minLen', 0.15)) <= len(x) / M.SR <= part.get('maxLen', 1e9):
                     continue
                 if part.get('sudden') and np.argmax(np.abs(x)) / M.SR > part['sudden']:
@@ -163,7 +205,7 @@ def build(sid, cfg, seen):
                 kept += 1
                 n = len(meta) + 1
                 as_is = f"its loudest {part['cut']:g} s" if cut else 'as recorded'
-                as_is += take + (' · put under water' if part.get('muffle') else '')
+                as_is += take + (' · put under water' if part.get('muffle') else '') + (' · cleared up' if part.get('clear') else '')
                 meta.append(dict(n=n, title=r['title'], author=r['user'], page=r['page'], freesoundId=int(r['id']) if str(r['id']).isdigit() else r['id'], license='CC0',
                                  **({'source': 'archive'} if str(r['id']).startswith('ia') else {}),
                                  tags=r.get('tags', [])[:6], origDuration=r['duration'], file=f'{n:02d}.wav', duration=round(len(x) / M.SR, 3),

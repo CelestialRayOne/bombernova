@@ -5,6 +5,8 @@
 //   A pick is a candidate of this id's set (<n>), of another set (<set>#<n>), or the sound a boss move plays now
 //   (current: all its variants; current-<k>: its k-th; <id2>#current[-<k>]: another move's), as the picker's row 00
 //   plays it (at its pitch, at the loudness the game gives it next to an own sound).
+//   A pick followed by @<pitch>/<speed> has its own change instead of --pitch and --speed (owner, 2026-12-23: "#48,
+//   #59 (#59 gets -25% pitch, +20% speed)": 48 59@-25/20).
 //   SFX:   each pick -> src/assets/sfx/<id>-<k>.wav (k = 1.. per variant; old files removed)
 //   Music: dev/sfx-candidates/<id>/NN.mp3 -> src/assets/music/<id>.mp3 (one candidate)
 // Also updates src/assets/chosen.json ({ "<id>": [n, ...] }, read by the preview page) and the credits table in
@@ -39,11 +41,14 @@ const together = args.includes('--together');
 if (together) args.splice(args.indexOf('--together'), 1);
 const reverse = args.includes('--reverse');
 if (reverse) args.splice(args.indexOf('--reverse'), 1);
-const [id, ...nums] = args;
+const [id, ...toks] = args;
+const OWN = /@(-?\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)$/;
+const nums = toks.map((t) => t.replace(OWN, ''));
+const ownShape = toks.map((t) => { const m = OWN.exec(t); return m ? clampShape({ pitch: Number(m[1]), speed: Number(m[2]) }) : null; });
 const PICK = /^(?:(\w+)#)?(?:(\d+)|current(?:-(\d+))?)$/;
-const keepCurrent = nums.length === 1 && nums[0] === 'current' && !isShaped(shape) && !reverse && !every && !together;
+const keepCurrent = nums.length === 1 && !ownShape[0] && nums[0] === 'current' && !isShaped(shape) && !reverse && !every && !together;
 if (!id || !nums.length || nums.some((x) => !PICK.test(x)) || (every > 0) !== (times > 0) || together !== (length > 0)
-  || (together && (every > 0 || shape.speed !== 0))) {
+  || (together && (every > 0 || shape.speed !== 0)) || ((together || every > 0) && ownShape.some(Boolean))) {
   console.error('usage: node scripts/use-sound.mjs <id> <n|set#n|current[-k]|id#current[-k]> ... [--pitch <%>] [--speed <%>] [--reverse] [--every <s> --times <n>] [--together --length <s>] | <id> current');
   process.exit(1);
 }
@@ -57,7 +62,7 @@ if (!isMusic && !SFX.includes(id)) {
   process.exit(1);
 }
 const plain = nums.every((x) => /^\d+$/.test(x));
-if (isMusic && (nums.length > 1 || !plain || isShaped(shape) || reverse || every || together)) {
+if (isMusic && (nums.length > 1 || !plain || ownShape[0] || isShaped(shape) || reverse || every || together)) {
   console.error('music takes one candidate of its own set, as it is');
   process.exit(1);
 }
@@ -113,16 +118,17 @@ function sources(tok) {
   });
 }
 
-const picks = keepCurrent ? [] : nums.flatMap(sources);
+const picks = keepCurrent ? [] : nums.flatMap((t, i) => sources(t).map((s) => ({ ...s, shape: ownShape[i] ?? shape })));
 const pcmOf = (src) => {
   const p = readWav(fs.readFileSync(src.file));
   let d = src.rate === 1 ? p.data : resample(p.data, src.rate);
   if (src.gain !== 1) d = d.map((v) => v * src.gain);
   return { sr: p.sr, data: d };
 };
-const change = [isShaped(shape) ? shapeLabel(shape) : '', reverse ? 'reversed' : ''].filter(Boolean).join(' ');
-const finish = (data) => {
-  let out = shapeSound(data, 22050, shape);
+const changeOf = (s) => [isShaped(s) ? shapeLabel(s) : '', reverse ? 'reversed' : ''].filter(Boolean).join(' ');
+const change = changeOf(shape);
+const finish = (data, s = shape) => {
+  let out = shapeSound(data, 22050, s);
   if (reverse) out = out.slice().reverse();
   let pk = 0;
   for (const v of out) pk = Math.max(pk, Math.abs(v));
@@ -168,8 +174,9 @@ if (together) {
   outs.push({ data: mix, sr, credits, label: `${picks.map((p) => p.label).join('+')} every ${every} s x${times}${change ? ` ${change}` : ''}` });
 } else {
   for (const p of picks) {
+    const change = changeOf(p.shape);
     const plainCopy = !change && p.rate === 1 && p.gain === 1;
-    outs.push({ copy: plainCopy ? p.file : null, ...(plainCopy ? {} : (() => { const c = pcmOf(p); return { data: finish(c.data), sr: c.sr }; })()), credits: p.credits, label: `${p.label}${change ? ` ${change}` : ''}`, plain: plainCopy && /^\d+$/.test(p.label) });
+    outs.push({ copy: plainCopy ? p.file : null, ...(plainCopy ? {} : (() => { const c = pcmOf(p); return { data: finish(c.data, p.shape), sr: c.sr }; })()), credits: p.credits, label: `${p.label}${change ? ` ${change}` : ''}`, plain: plainCopy && /^\d+$/.test(p.label) });
   }
 }
 // 22050 Hz is every candidate's and game sound's rate: the shaping assumes it.

@@ -146,6 +146,18 @@ describe('installing a sound pick (scripts/use-sound.mjs)', () => {
     }
   });
 
+  it('a pick with its own change beside one without (owner, 2026-12-23: "#48, #59 (#59 gets -25% pitch, +20% speed)")', () => {
+    const { dir, run, done } = sandbox();
+    try {
+      run('1', `${OTHER}#1@-25/20`);
+      close(wav(dir, `src/assets/sfx/${ID}-1.wav`), wav(dir, `dev/sfx-candidates/${ID}/01.wav`));
+      close(wav(dir, `src/assets/sfx/${ID}-2.wav`), shapeSound(wav(dir, `dev/sfx-candidates/${OTHER}/01.wav`), 22050, { pitch: -25, speed: 20 }));
+      expect(JSON.parse(fs.readFileSync(`${dir}/src/assets/chosen.json`, 'utf8'))).toEqual({ [ID]: [1, `${OTHER}#1 pitch -25% speed +20%`] });
+    } finally {
+      done();
+    }
+  });
+
   it('picks mixed in turn into one file (the Flicker\'s nova: "#1 and #2 ... intertwined, 6 entries in 1 second")', () => {
     const { dir, run, done } = sandbox();
     try {
