@@ -1239,6 +1239,13 @@
    "fast"
   ],
   "cut": 3,
-  "_cutWhy": "few CC0 underwater recordings are short: longer ones are cut to their loudest 3 s (the rush itself)"
+  "_cutWhy": "few CC0 underwater recordings are short: longer ones are cut to their loudest 3 s (the rush itself)",
+  "drop": [
+   173438,
+   162253,
+   151854,
+   49990
+  ],
+  "_dropWhy": "reviewed titles, 2026-12-23: a drowning, a diver at work, thunder, an alarm"
  }
 }
