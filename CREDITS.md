@@ -155,6 +155,7 @@ Only the table below is kept between runs.
 | `bossReaperTpIn` | `sfx/bossReaperTpIn-1.wav` | [BLASTER 2.wav](https://freesound.org/people/tutarap/sounds/366007/) | tutarap | CC0 |
 | `bossReaperReap` | `sfx/bossReaperReap-1.wav` | [lightsaber3.mp3](https://freesound.org/people/gyzhor/sounds/47125/) | gyzhor | CC0 |
 | `bossReaperChaos` | `sfx/bossReaperChaos-1.wav` | [Alien Blaster](https://freesound.org/people/Qvantor/sounds/881262/) | Qvantor | CC0 |
+| `bossReaperBehind` | `sfx/bossReaperBehind-1.wav` | [Whoosh Deep Heavy](https://freesound.org/people/Qvantor/sounds/877977/) | Qvantor | CC0 |
 | `bossReaperRealm` | `sfx/bossReaperRealm-1.wav` | [Cinematic Synth Explosion (Magic).wav](https://freesound.org/people/Skrecky/sounds/678901/) | Skrecky | CC0 |
 | `bossReaperRealmEnd` | `sfx/bossReaperRealmEnd-1.wav` | [Teleport Beam](https://freesound.org/people/magnuswaker/sounds/588605/) | magnuswaker | CC0 |
 | `bossReaperStun` | `sfx/bossReaperStun-1.wav` | [ESE - WHOOSH - EPIC - Sonic Punch.wav](https://freesound.org/people/EpicSoundEffects/sounds/475887/) | EpicSoundEffects | CC0 |

@@ -111,6 +111,7 @@
   "bossReaperRaise": ["current"],
   "bossReaperReap": ["24 pitch +35%"],
   "bossReaperChaos": [3],
+  "bossReaperBehind": ["12 pitch -15% speed -25%"],
   "bossReaperRealm": ["6 speed +142.5% together 2 s"],
   "bossReaperRealmEnd": ["18 pitch -15%"],
   "bossReaperStun": [20],
