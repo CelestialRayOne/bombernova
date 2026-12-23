@@ -108,6 +108,8 @@
   "bossReaperTpOut": ["bossReaperTpIn#2 pitch -20%"],
   "bossReaperTpIn": ["bossWeaverWarp#13"],
   "bossReaperRaise": ["current"],
+  "bossReaperRealm": ["6 speed +142.5% together 2 s"],
+  "bossReaperRealmEnd": ["18 pitch -15%"],
   "bossReaperStun": [20],
   "bossOmegaLift": ["current-1", "current-2"],
   "bossOmegaShock": ["current"],

@@ -489,6 +489,8 @@ like the first ten.
     until the last is down, then share one fuse **(owner)**. Its touch and knockback do nothing during the hops
     **(owner)**.
   - At half HP it appears behind you and "kills" you: the spirit realm **(owner)**:
+    - owner, 2026-12-23: it cuts 0.3 s after it appears; then for 2 s the cadets power down (that death's animation)
+      while its sound plays, and only then the realm begins. Choice: everything else holds still for those 2 s;
     - every wall is gone, steel too, and every robot;
     - a broken cursed portal's horde of void bots comes after you (40, one every 0.25 s);
     - kill them all and you are back where you were. It is stunned for 3 s, at exactly half its HP **(owner)**.

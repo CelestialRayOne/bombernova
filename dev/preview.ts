@@ -21,7 +21,7 @@ const SFX: Record<string, string> = { ...GAME_SFX, ...CANDIDATE_SFX };
 const MUSIC: Record<string, string> = { ...GAME_MUSIC, ...CANDIDATE_MUSIC };
 const target = (id: string): string | undefined => (CANDIDATE_TARGET as Record<string, string>)[id];
 /** Where a candidate comes from (meta.json `source`; older sets are all Freesound), for its link. */
-const SOURCES: Record<string, string> = { freesound: 'Freesound', opengameart: 'OpenGameArt', fma: 'FMA', itch: 'itch.io' };
+const SOURCES: Record<string, string> = { freesound: 'Freesound', opengameart: 'OpenGameArt', fma: 'FMA', itch: 'itch.io', archive: 'archive.org' };
 
 interface Candidate {
   n: number;

@@ -152,6 +152,8 @@ Only the table below is kept between runs.
 | `bossSolarHeal` | `sfx/bossSolarHeal-1.wav` | [Raygun Zap 2.mp3](https://freesound.org/people/belanhud/sounds/537918/) | belanhud | CC0 |
 | `bossReaperTpOut` | `sfx/bossReaperTpOut-1.wav` | [Powerup 07.wav](https://freesound.org/people/LilMati/sounds/523649/) | LilMati | CC0 |
 | `bossReaperTpIn` | `sfx/bossReaperTpIn-1.wav` | [BLASTER 2.wav](https://freesound.org/people/tutarap/sounds/366007/) | tutarap | CC0 |
+| `bossReaperRealm` | `sfx/bossReaperRealm-1.wav` | [Cinematic Synth Explosion (Magic).wav](https://freesound.org/people/Skrecky/sounds/678901/) | Skrecky | CC0 |
+| `bossReaperRealmEnd` | `sfx/bossReaperRealmEnd-1.wav` | [Teleport Beam](https://freesound.org/people/magnuswaker/sounds/588605/) | magnuswaker | CC0 |
 | `bossReaperStun` | `sfx/bossReaperStun-1.wav` | [ESE - WHOOSH - EPIC - Sonic Punch.wav](https://freesound.org/people/EpicSoundEffects/sounds/475887/) | EpicSoundEffects | CC0 |
 | `bossOmegaLift` | `sfx/bossOmegaLift-1.wav` | [Servo 8](https://freesound.org/people/JoontheFloof/sounds/740246/) | JoontheFloof | CC0 |
 | `bossOmegaLift` | `sfx/bossOmegaLift-2.wav` | [MOTRSrvo_Robotic Servo Short Arm Movement](https://freesound.org/people/harrisonlace/sounds/875419/) | harrisonlace | CC0 |

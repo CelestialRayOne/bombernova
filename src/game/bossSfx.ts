@@ -10,7 +10,7 @@ import type { SfxId } from '../platform';
  * Each boss's moves (the bossFx it sends) and the sound id of each; null: the move makes no sound (owner, 2026-12-20:
  * the charge-ups that last a fraction of a second, the Prism's cage lighting (its warning's sound now runs up to it),
  * the Nano Hive's coil showing (its pillar breaking already sounds); the Void Reaper's hops beginning, 2026-12-23: each
- * black bomb sounds instead).
+ * black bomb sounds instead; the realm itself, whose sound runs up to it from the cut).
  */
 export const BOSS_MOVE_SFX: { readonly [K in BossKind]?: Readonly<Partial<Record<BossFx, SfxId | null>>> } = {
   gearhead: { hookAim: 'bossGearheadHookAim', hookThrow: 'bossGearheadHookThrow', hooked: 'bossGearheadHooked', stompWarn: 'bossGearheadStompWarn' },
@@ -41,7 +41,7 @@ export const BOSS_MOVE_SFX: { readonly [K in BossKind]?: Readonly<Partial<Record
   },
   reaper: {
     tpOut: 'bossReaperTpOut', tpIn: 'bossReaperTpIn', reapWarn: 'bossReaperRaise', reap: 'bossReaperReap', chaos: null, chaosBomb: 'bossReaperChaos',
-    behind: 'bossReaperBehind', realm: 'bossReaperRealm', realmEnd: 'bossReaperRealmEnd', stun: 'bossReaperStun',
+    behind: 'bossReaperBehind', cut: 'bossReaperRealm', realm: null, realmEnd: 'bossReaperRealmEnd', stun: 'bossReaperStun',
   },
   omega: {
     lift: 'bossOmegaLift', shock: 'bossOmegaShock', footfall: 'bossOmegaFootfall', laser: 'bossOmegaLaser', hookThrow: 'bossOmegaReach',
@@ -123,7 +123,8 @@ export const BOSS_FX_SFX: Readonly<Partial<Record<BossFx, Recycled>>> = {
   // Owner, 2026-12-23: once for each black bomb, not once as the hops begin.
   chaosBomb: ['phantomPhase', 1, 0.5],
   behind: ['phantomPhase', 1, 0.4],
-  realm: ['bossRoar', 1, 0.6],
+  // Owner, 2026-12-23: from its cut to the realm, while the cadets power down.
+  cut: ['bossRoar', 1, 0.6],
   realmEnd: ['portalOpen', 1, 0.8],
   nuke: ['asteroidWarn', 1, 0.5],
   nukeHit: ['explodeBig', 1, 0.45],

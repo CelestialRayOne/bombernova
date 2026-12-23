@@ -264,6 +264,13 @@ export class CadetRig {
       this.die(pose);
       return;
     }
+    // Up again after a power-down (the Void Reaper's cut, then its spirit realm): the pose it had, its parts back in order.
+    if (this.deathBase && !this.broken) {
+      this.resetToBase();
+      this.deathBase = null;
+      this.fromWreck = false;
+      this.facing = null;
+    }
     const t = pose.time;
     const dt = this.lastT < 0 ? 0 : Phaser.Math.Clamp(t - this.lastT, 0, 0.1);
     this.lastT = t;

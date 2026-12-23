@@ -1129,842 +1129,6 @@
   "n": 18,
   "_nWhy": "the pool holds no more of the kind asked for (reviewed 2026-12-20)"
  },
- "bossReaperReap@whoosh": {
-  "_why": "owner, 2026-12-23: \"20 fresh examples. I need futuristic/digital/electric/laser whooshes\"",
-  "requireAlso": [
-   "sci-fi",
-   "scifi",
-   "sci fi",
-   "futuristic",
-   "future",
-   "digital",
-   "electric",
-   "electricity",
-   "electronic",
-   "laser",
-   "lasers",
-   "energy",
-   "plasma",
-   "synth",
-   "synthetic",
-   "cyber",
-   "cyberpunk",
-   "glitch",
-   "tech",
-   "technology",
-   "robot",
-   "robotic",
-   "lightsaber",
-   "light-saber",
-   "lightsabre",
-   "saber",
-   "sabre",
-   "space",
-   "spaceship",
-   "hologram",
-   "neon",
-   "zap",
-   "force-field",
-   "power",
-   "trailer",
-   "cinematic",
-   "transition",
-   "electro",
-   "beam",
-   "photon",
-   "ion",
-   "magic",
-   "sword",
-   "dark",
-   "resonant",
-   "distorted",
-   "effect-whoosh"
-  ],
-  "require": [
-   "whoosh",
-   "whooshes",
-   "woosh",
-   "wooosh",
-   "swoosh",
-   "swish",
-   "swoosh",
-   "swipe",
-   "sweep",
-   "swing",
-   "slash",
-   "flyby",
-   "fly-by",
-   "pass-by",
-   "whoosh-sound"
-  ],
-  "excludeMore": [
-   "bird",
-   "toilet",
-   "water",
-   "car",
-   "traffic",
-   "train",
-   "bike",
-   "bicycle",
-   "golf",
-   "broom",
-   "footstep",
-   "footsteps",
-   "kiss",
-   "fart",
-   "guitar",
-   "door",
-   "bamboo",
-   "kung-fu",
-   "rope",
-   "towel",
-   "tape",
-   "cassette",
-   "vinyl",
-   "zipper",
-   "splash",
-   "mic"
-  ],
-  "refs": [],
-  "maxDur": 4,
-  "maxLen": 2.5,
-  "minLen": 0.3,
-  "pages": 3,
-  "perQuery": 45,
-  "queries": [
-   "sci-fi whoosh",
-   "futuristic whoosh",
-   "digital whoosh",
-   "electric whoosh",
-   "laser whoosh",
-   "energy whoosh",
-   "plasma whoosh",
-   "synth whoosh",
-   "cyber whoosh",
-   "glitch whoosh",
-   "electronic whoosh",
-   "robotic whoosh",
-   "tech whoosh",
-   "sci-fi swoosh",
-   "laser swoosh",
-   "electric swoosh",
-   "lightsaber swing",
-   "lightsaber whoosh",
-   "laser sword swing",
-   "energy sword",
-   "plasma sword",
-   "electric whoosh fast",
-   "digital swoosh",
-   "futuristic transition whoosh",
-   "whoosh electricity",
-   "sci-fi fly by",
-   "energy swing",
-   "laser sweep",
-   "futuristic swipe",
-   "whoosh futuristic",
-   "cinematic whoosh sci-fi",
-   "whoosh synth",
-   "whoosh laser",
-   "whoosh energy",
-   "electricity swoosh",
-   "saber",
-   "magic energy whoosh",
-   "trailer whoosh",
-   "whoosh transition digital"
-  ],
-  "exclude": [
-   "voice",
-   "vocal",
-   "speech",
-   "talking",
-   "singing",
-   "sing",
-   "spoken",
-   "words",
-   "narrator",
-   "announcer",
-   "countdown",
-   "music",
-   "melody",
-   "song",
-   "jingle",
-   "piano",
-   "guitar",
-   "violin",
-   "ukulele",
-   "loop",
-   "ambience",
-   "ambient",
-   "atmosphere",
-   "field-recording",
-   "soundscape",
-   "birds",
-   "dog",
-   "cat",
-   "baby",
-   "laugh",
-   "scream",
-   "8bit",
-   "8-bit",
-   "chiptune",
-   "nes",
-   "gameboy",
-   "coin",
-   "voices",
-   "snare",
-   "hihat",
-   "hi-hat",
-   "cymbal",
-   "bpm",
-   "tunes",
-   "beat",
-   "drumloop",
-   "breath",
-   "breathing",
-   "exhale",
-   "inhale",
-   "exhalaciones",
-   "sigh",
-   "yawn",
-   "cough",
-   "animal",
-   "animals",
-   "ostrich",
-   "bird",
-   "snort",
-   "horse",
-   "cow",
-   "pig",
-   "chicken",
-   "goat",
-   "sheep",
-   "duck",
-   "frog",
-   "monkey",
-   "clarinet",
-   "flute",
-   "saxophone",
-   "sax",
-   "trumpet",
-   "trombone",
-   "tuba",
-   "cello",
-   "harp",
-   "accordion",
-   "harmonica",
-   "kazoo",
-   "instrument"
-  ],
-  "drop": [
-   40158,
-   40662,
-   60274,
-   115918,
-   184648,
-   212607,
-   372877,
-   389529,
-   404073,
-   440666,
-   475313,
-   693581,
-   693582,
-   710394,
-   748236,
-   786438,
-   815039,
-   827457,
-   854654,
-   859154,
-   875728,
-   877831,
-   877834,
-   881871
-  ],
-  "_dropWhy": "the set he rejected, 2026-12-23, and titles reviewed as not the kind (or taken from another game)",
-  "pick": [
-   886840,
-   657797,
-   864688,
-   877982,
-   881743,
-   856168,
-   234551,
-   71852,
-   512477,
-   47125,
-   275521,
-   875445,
-   527551,
-   886828,
-   657795,
-   728523,
-   444645,
-   736852,
-   648732,
-   449645
-  ],
-  "n": 20,
-  "perUser": 9,
-  "level": -9
- },
- "bossReaperChaos@short": {
-  "_why": "owner, 2026-12-23: once for every black bomb, \"the same whoosh examples as for reap, but keep the search for short sounds (max 0.5 seconds)\"",
-  "requireAlso": [
-   "sci-fi",
-   "scifi",
-   "sci fi",
-   "futuristic",
-   "future",
-   "digital",
-   "electric",
-   "electricity",
-   "electronic",
-   "laser",
-   "lasers",
-   "energy",
-   "plasma",
-   "synth",
-   "synthetic",
-   "cyber",
-   "cyberpunk",
-   "glitch",
-   "tech",
-   "technology",
-   "robot",
-   "robotic",
-   "lightsaber",
-   "light-saber",
-   "lightsabre",
-   "saber",
-   "sabre",
-   "space",
-   "spaceship",
-   "hologram",
-   "neon",
-   "zap",
-   "force-field",
-   "power",
-   "trailer",
-   "cinematic",
-   "transition",
-   "electro",
-   "beam",
-   "photon",
-   "ion",
-   "synthesis",
-   "synthesizer",
-   "sound-design",
-   "artificial",
-   "phaser",
-   "modular",
-   "fx",
-   "magic",
-   "sword",
-   "resonant",
-   "distorted",
-   "effect",
-   "game"
-  ],
-  "require": [
-   "whoosh",
-   "whooshes",
-   "woosh",
-   "wooosh",
-   "swoosh",
-   "swish",
-   "swoosh",
-   "swipe",
-   "sweep",
-   "swing",
-   "slash",
-   "flyby",
-   "fly-by",
-   "pass-by",
-   "whoosh-sound"
-  ],
-  "excludeMore": [
-   "bird",
-   "toilet",
-   "water",
-   "car",
-   "traffic",
-   "train",
-   "bike",
-   "bicycle",
-   "golf",
-   "broom",
-   "footstep",
-   "footsteps",
-   "kiss",
-   "fart",
-   "guitar",
-   "door",
-   "bamboo",
-   "kung-fu",
-   "rope",
-   "towel",
-   "tape",
-   "cassette",
-   "vinyl",
-   "zipper",
-   "splash",
-   "mic"
-  ],
-  "refs": [],
-  "maxDur": 1.0,
-  "maxLen": 0.5,
-  "minLen": 0.12,
-  "pages": 4,
-  "perQuery": 60,
-  "queries": [
-   "whoosh",
-   "swoosh",
-   "woosh",
-   "swish",
-   "swipe",
-   "laser whoosh",
-   "sci-fi whoosh",
-   "digital whoosh",
-   "electric whoosh",
-   "synth whoosh",
-   "zap whoosh",
-   "lightsaber",
-   "energy sword",
-   "fast swoosh",
-   "whoosh synth short",
-   "futuristic swoosh",
-   "glitch swoosh",
-   "tech swipe"
-  ],
-  "exclude": [
-   "voice",
-   "vocal",
-   "speech",
-   "talking",
-   "singing",
-   "sing",
-   "spoken",
-   "words",
-   "narrator",
-   "announcer",
-   "countdown",
-   "music",
-   "melody",
-   "song",
-   "jingle",
-   "piano",
-   "guitar",
-   "violin",
-   "ukulele",
-   "loop",
-   "ambience",
-   "ambient",
-   "atmosphere",
-   "field-recording",
-   "soundscape",
-   "birds",
-   "dog",
-   "cat",
-   "baby",
-   "laugh",
-   "scream",
-   "8bit",
-   "8-bit",
-   "chiptune",
-   "nes",
-   "gameboy",
-   "coin",
-   "voices",
-   "snare",
-   "hihat",
-   "hi-hat",
-   "cymbal",
-   "bpm",
-   "tunes",
-   "beat",
-   "drumloop",
-   "breath",
-   "breathing",
-   "exhale",
-   "inhale",
-   "exhalaciones",
-   "sigh",
-   "yawn",
-   "cough",
-   "animal",
-   "animals",
-   "ostrich",
-   "bird",
-   "snort",
-   "horse",
-   "cow",
-   "pig",
-   "chicken",
-   "goat",
-   "sheep",
-   "duck",
-   "frog",
-   "monkey",
-   "clarinet",
-   "flute",
-   "saxophone",
-   "sax",
-   "trumpet",
-   "trombone",
-   "tuba",
-   "cello",
-   "harp",
-   "accordion",
-   "harmonica",
-   "kazoo",
-   "instrument"
-  ],
-  "drop": [
-   16341,
-   162479,
-   431278,
-   376761,
-   431248,
-   880761,
-   376760,
-   478338,
-   609058,
-   162469,
-   555641,
-   555671,
-   878621,
-   401117,
-   456048,
-   857486,
-   402191,
-   339424,
-   235401,
-   370207
-  ],
-  "_dropWhy": "the set he rejected, 2026-12-23: none offered again",
-  "prefer": [
-   "sci-fi",
-   "scifi",
-   "futuristic",
-   "digital",
-   "electric",
-   "electricity",
-   "electronic",
-   "laser",
-   "energy",
-   "plasma",
-   "synth",
-   "synthesis",
-   "cyber",
-   "glitch",
-   "robotic",
-   "lightsaber",
-   "zap",
-   "tech",
-   "electro",
-   "space"
-  ],
-  "cut": 0.5,
-  "_cutWhy": "few whooshes are this short on their own: longer ones give their loudest half second",
-  "pick": [
-   71851,
-   546278,
-   582892,
-   707206,
-   19307,
-   702773,
-   786514,
-   133817,
-   444640,
-   864032,
-   445963,
-   245776,
-   352975,
-   607251,
-   607250,
-   475896,
-   842511,
-   568303,
-   547172,
-   432292
-  ],
-  "n": 20,
-  "perUser": 9,
-  "level": -9
- },
- "bossReaperBehind@swing": {
-  "_why": "owner, 2026-12-23: \"I need sudden sounds, after all he APPEARS BEHIND MY ... BACK ... Short sounds as well. Try futuristic/digital SWINGS, as in big swings (a scythe swing/whoosh)\"",
-  "refs": [],
-  "require": [
-   "swing",
-   "swings",
-   "slash",
-   "slashes",
-   "slice",
-   "scythe",
-   "swoosh",
-   "whoosh",
-   "woosh",
-   "swish",
-   "swipe"
-  ],
-  "requireAlso": [
-   "scythe",
-   "sword",
-   "blade",
-   "katana",
-   "axe",
-   "heavy",
-   "big",
-   "huge",
-   "giant",
-   "weapon",
-   "lightsaber",
-   "light-saber",
-   "saber",
-   "sabre",
-   "laser",
-   "plasma",
-   "energy",
-   "sci-fi",
-   "scifi",
-   "futuristic",
-   "digital",
-   "electric",
-   "greatsword",
-   "great-sword",
-   "slash",
-   "slice",
-   "melee"
-  ],
-  "excludeMore": [
-   "bird",
-   "toilet",
-   "water",
-   "car",
-   "traffic",
-   "train",
-   "bike",
-   "bicycle",
-   "golf",
-   "broom",
-   "footstep",
-   "footsteps",
-   "kiss",
-   "fart",
-   "guitar",
-   "door",
-   "bamboo",
-   "kung-fu",
-   "rope",
-   "towel",
-   "tape",
-   "cassette",
-   "vinyl",
-   "zipper",
-   "splash",
-   "mic"
-  ],
-  "prefer": [
-   "scythe",
-   "lightsaber",
-   "light-saber",
-   "saber",
-   "laser",
-   "plasma",
-   "energy",
-   "sci-fi",
-   "scifi",
-   "futuristic",
-   "digital",
-   "electric",
-   "heavy",
-   "big",
-   "huge",
-   "giant",
-   "greatsword"
-  ],
-  "maxDur": 2.5,
-  "maxLen": 1.8,
-  "minLen": 0.15,
-  "sudden": 0.7,
-  "pages": 3,
-  "perQuery": 45,
-  "queries": [
-   "scythe swing",
-   "scythe",
-   "scythe slash",
-   "big sword swing",
-   "heavy swing",
-   "heavy sword whoosh",
-   "giant blade swing",
-   "great sword swing",
-   "axe swing heavy",
-   "lightsaber swing",
-   "laser sword swing",
-   "energy blade swing",
-   "sci-fi sword slash",
-   "futuristic sword",
-   "plasma blade",
-   "digital slash",
-   "electric sword swing",
-   "heavy weapon swing",
-   "big swing whoosh",
-   "sword slash whoosh",
-   "huge whoosh short",
-   "blade whoosh fast",
-   "sci-fi melee swing",
-   "deep swing",
-   "katana slash",
-   "energy slash",
-   "sword swing",
-   "sword whoosh",
-   "swing whoosh",
-   "weapon swing",
-   "slash whoosh",
-   "axe swing",
-   "sword slash",
-   "melee swing",
-   "heavy whoosh",
-   "big whoosh",
-   "lightsaber",
-   "bat swing",
-   "staff swing heavy",
-   "slash"
-  ],
-  "exclude": [
-   "voice",
-   "vocal",
-   "speech",
-   "talking",
-   "singing",
-   "sing",
-   "spoken",
-   "words",
-   "narrator",
-   "announcer",
-   "countdown",
-   "music",
-   "melody",
-   "song",
-   "jingle",
-   "piano",
-   "guitar",
-   "violin",
-   "ukulele",
-   "loop",
-   "ambience",
-   "ambient",
-   "atmosphere",
-   "field-recording",
-   "soundscape",
-   "birds",
-   "dog",
-   "cat",
-   "baby",
-   "laugh",
-   "scream",
-   "8bit",
-   "8-bit",
-   "chiptune",
-   "nes",
-   "gameboy",
-   "coin",
-   "voices",
-   "snare",
-   "hihat",
-   "hi-hat",
-   "cymbal",
-   "bpm",
-   "tunes",
-   "beat",
-   "drumloop",
-   "breath",
-   "breathing",
-   "exhale",
-   "inhale",
-   "exhalaciones",
-   "sigh",
-   "yawn",
-   "cough",
-   "animal",
-   "animals",
-   "ostrich",
-   "bird",
-   "snort",
-   "horse",
-   "cow",
-   "pig",
-   "chicken",
-   "goat",
-   "sheep",
-   "duck",
-   "frog",
-   "monkey",
-   "clarinet",
-   "flute",
-   "saxophone",
-   "sax",
-   "trumpet",
-   "trombone",
-   "tuba",
-   "cello",
-   "harp",
-   "accordion",
-   "harmonica",
-   "kazoo",
-   "instrument"
-  ],
-  "drop": [
-   878599,
-   246052,
-   609103,
-   162475,
-   846789,
-   880764,
-   456043,
-   510244,
-   609098,
-   494858,
-   494857,
-   130782,
-   130778,
-   403003,
-   349311,
-   566359,
-   517633,
-   635827,
-   341281,
-   517636
-  ],
-  "_dropWhy": "the set he rejected, 2026-12-23: none offered again",
-  "pick": [
-   886841,
-   724716,
-   542017,
-   648729,
-   523230,
-   147290,
-   367182,
-   420670,
-   462104,
-   877976,
-   876166,
-   370204,
-   574820,
-   547038,
-   735907,
-   733890,
-   507466,
-   840717,
-   277322,
-   868049
-  ],
-  "n": 20,
-  "perUser": 9,
-  "level": -9
- },
  "bossReaperRealm@magic": {
   "_why": "owner, 2026-12-23: \"Search for dramatic magical sounds.\"",
   "refs": [],
@@ -2143,7 +1307,8 @@
   ],
   "n": 24,
   "perUser": 9,
-  "level": -9
+  "level": -9,
+  "_done": "picked 2026-12-23"
  },
  "bossReaperRealmEnd@teleport": {
   "_why": "owner, 2026-12-23: \"I need teleport sound effects. At most 2 seconds. Not only, search for other stuff that might fit here. 50 examples\"",
@@ -2244,7 +1409,8 @@
    875886
   ],
   "_dropWhy": "the set he rejected, 2026-12-23, and titles reviewed as not the kind (or taken from another game)",
-  "level": -9
+  "level": -9,
+  "_done": "picked 2026-12-23"
  },
  "bossReaperRealmEnd@other": {
   "_why": "the \"other stuff that might fit\": portals, time jumps, reversed whooshes ending in a hit, things snapping back",
@@ -2372,81 +1538,1040 @@
   ],
   "_dropWhy": "the set he rejected, 2026-12-23, and titles reviewed as not the kind (or taken from another game)",
   "perUser": 5,
-  "level": -9
+  "level": -9,
+  "_done": "picked 2026-12-23"
  },
- "bossOmegaPartBreak@metalbreak": {
-  "_why": "owner, 2026-12-23: \"try to find metal breaking sounds\"",
+ "bossLeviathanCharge@torpedo": {
+  "_why": "owner, 2026-12-23: \"more torpedo sounds, no more sounds from csaszi please\"; Freesound has no other free ones: the USC / Sunset Editorial submarine tapes (CC0, archive.org)",
+  "refs": [],
+  "queries": [],
+  "level": -9,
+  "archive": [
+   [
+    "GOLD_TAPE_45_Submarine_Effects",
+    "G45-34"
+   ],
+   [
+    "GOLD_TAPE_45_Submarine_Effects",
+    "G45-13"
+   ],
+   [
+    "GOLD_TAPE_45_Submarine_Effects",
+    "G45-20"
+   ],
+   [
+    "GOLD_TAPE_45_Submarine_Effects",
+    "G45-31"
+   ],
+   [
+    "GOLD_TAPE_45_Submarine_Effects",
+    "G45-12"
+   ],
+   [
+    "GOLD_TAPE_45_Submarine_Effects",
+    "G45-23"
+   ],
+   [
+    "SSE_Library_BOATS",
+    "Submarine prop churning"
+   ],
+   [
+    "SSE_Library_BOATS",
+    "ballast tubes blowing out quickly"
+   ],
+   [
+    "SSE_Library_BOATS",
+    "ballast tubes blowing out explosively"
+   ],
+   [
+    "SSE_Library_BOATS",
+    "Submarine ballast release"
+   ],
+   [
+    "SSE_Library_BOATS",
+    "Submarine propeller under water"
+   ],
+   [
+    "SSE_Library_SCIFI",
+    "Fireball pass by"
+   ],
+   [
+    "SSE_Library_SCIFI",
+    "Scifi jet car by fast"
+   ],
+   [
+    "SSE_Library_SCIFI",
+    "Scifi jet car by medium"
+   ],
+   [
+    "SSE_Library_SCIFI",
+    "Scifi jet car by three"
+   ],
+   [
+    "SSE_Library_SCIFI",
+    "Scifi pod by"
+   ],
+   [
+    "SSE_Library_SCIFI",
+    "spaceship fast takeoff"
+   ],
+   [
+    "SSE_Library_SCIFI",
+    "rocket crashes"
+   ],
+   [
+    "GOLD_TAPE_34_Electronic_Fantasies",
+    "G34-21"
+   ],
+   [
+    "GOLD_TAPE_34_Electronic_Fantasies",
+    "G34-16"
+   ]
+  ],
+  "split": {
+   "ia485464fe": [
+    [
+     13.6,
+     17
+    ],
+    [
+     31.6,
+     35
+    ],
+    [
+     41.7,
+     45
+    ],
+    [
+     55.2,
+     58.5
+    ],
+    [
+     83.9,
+     87.3
+    ],
+    [
+     101,
+     104.4
+    ]
+   ],
+   "438715": [
+    [
+     1.4,
+     4
+    ],
+    [
+     6,
+     7.9
+    ]
+   ],
+   "ia396e251f": [
+    [
+     1,
+     3.6
+    ],
+    [
+     13.9,
+     17
+    ],
+    [
+     26.8,
+     30
+    ]
+   ],
+   "iaf4f3301a": [
+    [
+     0.3,
+     3.3
+    ]
+   ],
+   "ia43d9d18a": [
+    [
+     0,
+     3
+    ]
+   ],
+   "ia07675f88": [
+    [
+     4.3,
+     7.5
+    ],
+    [
+     9.8,
+     13
+    ]
+   ]
+  },
+  "pick": [
+   "ia485464fe",
+   "438715",
+   "ia396e251f",
+   "iaf4f3301a",
+   "ia43d9d18a",
+   "ia07675f88"
+  ],
+  "n": 40,
+  "perUser": 99,
+  "maxDur": 200
+ },
+ "bossReaperReap@saber": {
+  "_why": "owner, 2026-12-23: \"I KNOW, give me 20 light sabre sounds\"",
+  "refs": [],
+  "exclude": [
+   "voice",
+   "vocal",
+   "speech",
+   "talking",
+   "singing",
+   "sing",
+   "spoken",
+   "words",
+   "narrator",
+   "announcer",
+   "countdown",
+   "music",
+   "melody",
+   "song",
+   "jingle",
+   "piano",
+   "guitar",
+   "violin",
+   "ukulele",
+   "atmosphere",
+   "field-recording",
+   "soundscape",
+   "birds",
+   "dog",
+   "cat",
+   "baby",
+   "laugh",
+   "scream",
+   "8bit",
+   "8-bit",
+   "chiptune",
+   "nes",
+   "gameboy",
+   "coin",
+   "voices",
+   "snare",
+   "hihat",
+   "hi-hat",
+   "cymbal",
+   "bpm",
+   "tunes",
+   "beat",
+   "drumloop",
+   "breath",
+   "breathing",
+   "exhale",
+   "inhale",
+   "exhalaciones",
+   "sigh",
+   "yawn",
+   "cough",
+   "animal",
+   "animals",
+   "ostrich",
+   "bird",
+   "snort",
+   "horse",
+   "cow",
+   "pig",
+   "chicken",
+   "goat",
+   "sheep",
+   "duck",
+   "frog",
+   "monkey",
+   "clarinet",
+   "flute",
+   "saxophone",
+   "sax",
+   "trumpet",
+   "trombone",
+   "tuba",
+   "cello",
+   "harp",
+   "accordion",
+   "harmonica",
+   "kazoo",
+   "instrument"
+  ],
+  "require": [
+   "lightsaber",
+   "lightsabers",
+   "light-saber",
+   "light saber",
+   "saber",
+   "sabre",
+   "lightsabre",
+   "light-sabre",
+   "laser-sword",
+   "laser sword",
+   "lasersword",
+   "light sword",
+   "light-sword",
+   "lightsword",
+   "energy sword",
+   "energy-sword",
+   "plasma sword",
+   "energy blade",
+   "energy-blade",
+   "plasma-sword",
+   "jedi",
+   "sith"
+  ],
+  "excludeMore": [
+   "fencing",
+   "cavalry",
+   "impression",
+   "mouth",
+   "toy",
+   "disney"
+  ],
+  "maxDur": 120,
+  "pages": 3,
+  "perQuery": 45,
+  "level": -9,
+  "queries": [
+   "lightsaber",
+   "light saber",
+   "saber",
+   "sabre",
+   "laser sword",
+   "light sword",
+   "energy sword",
+   "plasma sword",
+   "jedi",
+   "lightsaber swing",
+   "lightsaber clash",
+   "lightsaber hum",
+   "lightsaber ignition",
+   "saber swing",
+   "laser blade",
+   "energy blade",
+   "swing hum",
+   "light saber fight",
+   "sith",
+   "lightsaber sound effect"
+  ],
+  "split": {
+   "886842": [
+    [
+     0,
+     4.2
+    ],
+    [
+     0,
+     1.4
+    ],
+    [
+     2.05,
+     4.2
+    ]
+   ],
+   "145233": [
+    [
+     1.4,
+     2.7
+    ],
+    [
+     7,
+     8.2
+    ],
+    [
+     8.2,
+     9.5
+    ],
+    [
+     11.6,
+     12.6
+    ],
+    [
+     12.5,
+     13.6
+    ],
+    [
+     13.5,
+     14.7
+    ]
+   ],
+   "703384": [
+    [
+     3.91,
+     5.06
+    ],
+    [
+     5.73,
+     6.88
+    ],
+    [
+     9.09,
+     10.24
+    ],
+    [
+     24.57,
+     25.72
+    ],
+    [
+     26.15,
+     27.3
+    ]
+   ],
+   "816979": [
+    [
+     5.96,
+     6.96
+    ],
+    [
+     15.4,
+     16.4
+    ],
+    [
+     59.38,
+     60.38
+    ],
+    [
+     60.74,
+     61.74
+    ]
+   ],
+   "47124": [
+    [
+     1.9,
+     3.1
+    ]
+   ],
+   "47123": [
+    [
+     0,
+     1.6
+    ]
+   ],
+   "886848": [
+    [
+     0,
+     2.5
+    ]
+   ]
+  },
+  "pick": [
+   886842,
+   145233,
+   703384,
+   816979,
+   47125,
+   47124,
+   47123,
+   886840,
+   540214,
+   886848
+  ],
+  "n": 40,
+  "perUser": 99
+ },
+ "bossReaperBehind@saber": {
+  "_why": "owner, 2026-12-23: \"also lightsaber sounds\" (the short, sudden ones of the same pool)",
+  "pool": "bossReaperReap@saber",
+  "refs": [],
+  "queries": [],
+  "level": -9,
+  "split": {
+   "650564": [
+    [
+     0,
+     0.62
+    ],
+    [
+     0.62,
+     1.22
+    ],
+    [
+     1.22,
+     1.85
+    ],
+    [
+     1.85,
+     2.5
+    ]
+   ],
+   "517746": [
+    [
+     0.15,
+     1.1
+    ],
+    [
+     1.5,
+     2.4
+    ]
+   ],
+   "540214": [
+    [
+     0.45,
+     0.95
+    ],
+    [
+     1.02,
+     1.6
+    ]
+   ],
+   "886842": [
+    [
+     1.4,
+     2.1
+    ]
+   ],
+   "351812": [
+    [
+     14.94,
+     15.51
+    ],
+    [
+     16.7,
+     17.27
+    ],
+    [
+     17.38,
+     17.95
+    ],
+    [
+     20.18,
+     20.75
+    ],
+    [
+     22.0,
+     22.57
+    ]
+   ],
+   "703384": [
+    [
+     30.29,
+     31.44
+    ],
+    [
+     34.91,
+     36.06
+    ],
+    [
+     42.65,
+     43.8
+    ],
+    [
+     52.15,
+     53.3
+    ]
+   ],
+   "816979": [
+    [
+     68.64,
+     69.64
+    ],
+    [
+     69.94,
+     70.94
+    ],
+    [
+     70.98,
+     71.98
+    ],
+    [
+     74.68,
+     75.68
+    ]
+   ]
+  },
+  "pick": [
+   650564,
+   517746,
+   394877,
+   78685,
+   47126,
+   886842,
+   540214,
+   351812,
+   703384,
+   816979,
+   638292,
+   644818
+  ],
+  "n": 40,
+  "perUser": 99,
+  "maxDur": 120
+ },
+ "bossReaperChaos@special": {
+  "_why": "owner, 2026-12-23: \"more sounds, I want something more special\"; still once a bomb, 0.5 s at most",
+  "refs": [],
+  "exclude": [
+   "voice",
+   "vocal",
+   "speech",
+   "talking",
+   "singing",
+   "sing",
+   "spoken",
+   "words",
+   "narrator",
+   "announcer",
+   "countdown",
+   "music",
+   "melody",
+   "song",
+   "jingle",
+   "piano",
+   "guitar",
+   "violin",
+   "ukulele",
+   "loop",
+   "ambience",
+   "ambient",
+   "atmosphere",
+   "field-recording",
+   "soundscape",
+   "birds",
+   "dog",
+   "cat",
+   "baby",
+   "laugh",
+   "scream",
+   "8bit",
+   "8-bit",
+   "chiptune",
+   "nes",
+   "gameboy",
+   "coin",
+   "voices",
+   "snare",
+   "hihat",
+   "hi-hat",
+   "cymbal",
+   "bpm",
+   "tunes",
+   "beat",
+   "drumloop",
+   "breath",
+   "breathing",
+   "exhale",
+   "inhale",
+   "exhalaciones",
+   "sigh",
+   "yawn",
+   "cough",
+   "animal",
+   "animals",
+   "ostrich",
+   "bird",
+   "snort",
+   "horse",
+   "cow",
+   "pig",
+   "chicken",
+   "goat",
+   "sheep",
+   "duck",
+   "frog",
+   "monkey",
+   "clarinet",
+   "flute",
+   "saxophone",
+   "sax",
+   "trumpet",
+   "trombone",
+   "tuba",
+   "cello",
+   "harp",
+   "accordion",
+   "harmonica",
+   "kazoo",
+   "instrument"
+  ],
+  "excludeMore": [
+   "whoosh",
+   "swoosh",
+   "woosh",
+   "swish",
+   "swipe",
+   "click",
+   "ui",
+   "button",
+   "interface",
+   "notification",
+   "menu",
+   "footstep",
+   "drum",
+   "drums",
+   "percussion",
+   "tom",
+   "percussive",
+   "voice",
+   "gun",
+   "reload",
+   "door",
+   "beep",
+   "cartoon",
+   "boing",
+   "chime",
+   "bell",
+   "computer",
+   "typing",
+   "keyboard",
+   "pickup",
+   "cute",
+   "glass",
+   "jump",
+   "hurt"
+  ],
+  "require": [
+   "alien",
+   "magic",
+   "magical",
+   "dark",
+   "void",
+   "ghost",
+   "sci-fi",
+   "scifi",
+   "futuristic",
+   "energy",
+   "warp",
+   "portal",
+   "teleport",
+   "plasma",
+   "laser",
+   "synth",
+   "glitch",
+   "cosmic",
+   "space",
+   "ethereal",
+   "supernatural",
+   "spell",
+   "shadow",
+   "demon",
+   "quantum",
+   "phaser",
+   "electric",
+   "dimension",
+   "spirit",
+   "arcane",
+   "sound-design",
+   "digital"
+  ],
+  "maxDur": 1.6,
+  "minLen": 0.15,
+  "cut": 0.5,
+  "pages": 2,
+  "perQuery": 30,
+  "level": -9,
+  "queries": [
+   "dark magic short",
+   "void",
+   "shadow spell",
+   "alien weapon",
+   "alien shot",
+   "energy pulse",
+   "energy burst",
+   "energy ball",
+   "plasma shot",
+   "plasma burst",
+   "warp shot",
+   "gravity gun",
+   "bass drop short sci-fi",
+   "sub drop impact",
+   "reverse laser",
+   "portal shot",
+   "phaser burst",
+   "magic projectile",
+   "magic cast short",
+   "arcane shot",
+   "ghost hit",
+   "demon spell",
+   "dimension",
+   "quantum",
+   "time glitch",
+   "glitch hit",
+   "sci-fi impact",
+   "electric burst",
+   "orb",
+   "synth stab dark",
+   "laser blast deep",
+   "cosmic",
+   "spell impact",
+   "sci-fi bomb drop",
+   "alien blip",
+   "resonant hit synth",
+   "dark energy"
+  ],
+  "pick": [
+   873746,
+   714571,
+   390378,
+   881262,
+   657803,
+   561544,
+   807444,
+   658923,
+   698518,
+   868635,
+   450768,
+   489428,
+   886847,
+   662958,
+   522094,
+   752035,
+   413224,
+   375956,
+   415581,
+   630032,
+   625813,
+   781095,
+   401237,
+   37424,
+   244690,
+   881258
+  ],
+  "n": 26,
+  "perUser": 9
+ },
+ "bossOmegaPartBreak@crash": {
+  "_why": "owner, 2026-12-23: \"I need more. metal collisions, car accidents, crashes\" (film crash tapes, CC0, archive.org)",
+  "refs": [],
+  "queries": [],
+  "level": -9,
+  "cut": 2.5,
+  "archive": [
+   [
+    "SSE_Library_DESTRUCTION",
+    "Big auto car crash with glass"
+   ],
+   [
+    "SSE_Library_DESTRUCTION",
+    "Big heavy car crash"
+   ],
+   [
+    "SSE_Library_DESTRUCTION",
+    "Cadillac car in"
+   ],
+   [
+    "SSE_Library_DESTRUCTION",
+    "Car crash; in; skids; speeds"
+   ],
+   [
+    "SSE_Library_DESTRUCTION",
+    "Car crashes into big metal gate"
+   ],
+   [
+    "SSE_Library_DESTRUCTION",
+    "hits metal rail"
+   ],
+   [
+    "SSE_Library_DESTRUCTION",
+    "hits three news stands"
+   ],
+   [
+    "SSE_Library_DESTRUCTION",
+    "hits two phone booths"
+   ],
+   [
+    "SSE_Library_DESTRUCTION",
+    "Car rolls down hill"
+   ],
+   [
+    "SSE_Library_DESTRUCTION",
+    "Continental enters with skid"
+   ],
+   [
+    "SSE_Library_DESTRUCTION",
+    "Huge skid and good crash bits"
+   ],
+   [
+    "SSE_Library_DESTRUCTION",
+    "Lincoln Mercury"
+   ],
+   [
+    "SSE_Library_DESTRUCTION",
+    "Two car crash with engine"
+   ],
+   [
+    "SSE_Library_DESTRUCTION",
+    "Various side swipes"
+   ],
+   [
+    "SSE_Library_DESTRUCTION",
+    "Classic car crash with engine"
+   ],
+   [
+    "SSE_Library_DESTRUCTION",
+    "Car in; long skid"
+   ],
+   [
+    "SSE_Library_DESTRUCTION",
+    "Misc crashes for earthquake"
+   ],
+   [
+    "SSE_Library_METAL",
+    "Mustang hits bridge"
+   ],
+   [
+    "SSE_Library_METAL",
+    "no engine noise; could be any"
+   ],
+   [
+    "SSE_Library_METAL",
+    "no engine sound until end"
+   ],
+   [
+    "SSE_Library_METAL",
+    "no motor sound; metallic"
+   ],
+   [
+    "SSE_Library_METAL",
+    "Heavy metal objets crashing"
+   ],
+   [
+    "SSE_Library_METAL",
+    "Large hard metal crash"
+   ],
+   [
+    "SSE_Library_METAL",
+    "Two cars crash foley"
+   ],
+   [
+    "SSE_Library_METAL",
+    "Car Crashes; four versions"
+   ],
+   [
+    "SSE_Library_METAL",
+    "Car crash metal sweetener"
+   ],
+   [
+    "SSE_Library_METAL",
+    "Metal foley for car crash"
+   ],
+   [
+    "SSE_Library_METAL",
+    "Misc metal hitting metal"
+   ],
+   [
+    "SSE_Library_METAL",
+    "Metal objects hitting and fall"
+   ],
+   [
+    "SSE_Library_METAL",
+    "Car body crushed by machine"
+   ],
+   [
+    "SSE_Library_METAL",
+    "Steel girders wrench"
+   ],
+   [
+    "SSE_Library_VEHICLES",
+    "Car crashes into metal sign"
+   ],
+   [
+    "SSE_Library_VEHICLES",
+    "run into metal fence"
+   ],
+   [
+    "SSE_Library_VEHICLES",
+    "Heavy automobile crash"
+   ],
+   [
+    "SSE_Library_VEHICLES",
+    "Heavy short car crash"
+   ],
+   [
+    "SSE_Library_VEHICLES",
+    "Jeep pushed over"
+   ],
+   [
+    "SSE_Library_VEHICLES",
+    "Two cars crash (or gun"
+   ],
+   [
+    "GOLD_TAPE_26_Crashes",
+    "G26-14"
+   ],
+   [
+    "GOLD_TAPE_26_Crashes",
+    "G26-15"
+   ],
+   [
+    "GOLD_TAPE_26_Crashes",
+    "G26-16"
+   ],
+   [
+    "GOLD_TAPE_26_Crashes",
+    "G26-19"
+   ],
+   [
+    "GOLD_TAPE_26_Crashes",
+    "G26-20"
+   ],
+   [
+    "GOLD_TAPE_26_Crashes",
+    "G26-21"
+   ],
+   [
+    "GOLD_TAPE_26_Crashes",
+    "G26-22"
+   ],
+   [
+    "GOLD_TAPE_26_Crashes",
+    "G26-10"
+   ],
+   [
+    "Designers-Choice-Collection-Destruction",
+    "CU_Car Crash, Metal"
+   ],
+   [
+    "Designers-Choice-Collection-Destruction",
+    "DESTRCrsh_Car Crash, Tires"
+   ]
+  ],
+  "n": 60,
+  "perUser": 99,
+  "maxDur": 200,
+  "_cutWhy": "a tape is minutes of driving: its loudest 2.5 s are the crash"
+ },
+ "bossOmegaPartBreak@crash2": {
+  "_why": "the same, from Freesound",
   "refs": [],
   "require": [
-   "metal",
-   "metallic",
-   "steel",
-   "iron",
-   "robot",
-   "armor",
-   "armour",
-   "machine",
-   "scrap"
-  ],
-  "requireAlso": [
-   "break",
-   "breaking",
-   "breaks",
-   "broken",
    "crash",
-   "crashing",
+   "collision",
+   "accident",
+   "wreck",
    "smash",
-   "smashing",
-   "snap",
-   "snapping",
-   "crunch",
-   "crunching",
-   "rip",
-   "ripping",
-   "tear",
-   "tearing",
-   "shatter",
-   "shattering",
-   "destroy",
-   "destroyed",
-   "destruction",
-   "crush",
-   "crushing",
-   "crumple",
-   "collapse",
-   "debris",
-   "wreck"
+   "car-crash",
+   "metal-crash"
   ],
   "excludeMore": [
    "glass",
    "ceramic",
+   "wood",
    "cymbal",
    "drum",
    "drums",
-   "door",
    "can",
    "coin",
-   "coins",
-   "keys",
-   "chain",
-   "cutlery",
+   "plate",
+   "plates",
    "bottle",
    "plastic",
    "ice",
-   "bone",
-   "water",
-   "foil",
+   "wave",
+   "waves",
+   "ocean",
+   "music",
    "heavy-metal",
-   "death-metal",
-   "trash",
+   "skid",
+   "brake",
+   "toy",
+   "bicycle",
+   "gore",
+   "bone",
+   "thunder",
+   "tree",
    "dishes",
-   "pan",
-   "pot",
-   "locker",
-   "egg",
-   "staple",
-   "paper",
-   "bowl"
+   "cartoon"
   ],
   "prefer": [
    "break",
@@ -2464,92 +2589,29 @@
    "destroyed",
    "wreck"
   ],
-  "maxDur": 5,
-  "maxLen": 4,
+  "maxDur": 8,
   "minLen": 0.2,
-  "pages": 3,
-  "perQuery": 45,
+  "pages": 2,
+  "perQuery": 30,
   "queries": [
-   "metal breaking",
-   "metal break",
-   "breaking metal",
-   "metal snap",
-   "metal crunch",
-   "metal tearing",
-   "metal ripping",
-   "metal smash",
-   "metal crash",
-   "metal destruction",
-   "robot destroyed",
-   "robot break",
-   "metal shatter",
-   "steel breaking",
-   "metal debris",
-   "armor break",
-   "metal crush",
-   "metal collapse",
-   "machine breaking",
-   "metal impact debris",
-   "iron break",
-   "mech destroyed",
-   "heavy metal crash",
-   "metal bending snap",
-   "scrap metal crash",
-   "metal explosion debris",
-   "breaking steel",
-   "robot breaking",
-   "robot destruction",
-   "robot explosion",
-   "metal rip",
-   "metal tear",
-   "car crash metal",
-   "metal shred",
-   "metal break impact",
-   "armor destroyed",
-   "machine destroyed",
-   "robot death metal",
-   "metal crumple",
-   "metal wreck"
+   "car crash",
+   "car accident",
+   "metal collision",
+   "vehicle collision",
+   "car crash impact",
+   "metal crash heavy",
+   "train crash",
+   "car wreck",
+   "metal impact heavy",
+   "huge metal impact",
+   "car smash",
+   "truck crash",
+   "robot crash",
+   "metal slam heavy",
+   "collision"
   ],
+  "level": -9,
   "drop": [
-   37596,
-   51044,
-   177128,
-   220165,
-   336023,
-   386798,
-   386799,
-   392998,
-   466202,
-   478196,
-   485582,
-   488613,
-   500901,
-   504921,
-   512243,
-   512246,
-   522097,
-   567250,
-   567251,
-   577840,
-   618282,
-   635485,
-   648134,
-   676613,
-   686186,
-   703247,
-   703248,
-   719927,
-   743737,
-   793631,
-   829103,
-   875432,
-   875433,
-   875434,
-   884958
-  ],
-  "_dropWhy": "the set he rejected, 2026-12-23, and titles reviewed as not the kind (or taken from another game)",
-  "pick": [
    401747,
    562198,
    463857,
@@ -2574,234 +2636,113 @@
    556708,
    620077
   ],
-  "n": 23,
-  "perUser": 9,
-  "level": -9
+  "cut": 2.5,
+  "pick": [
+   812593,
+   862565,
+   237375,
+   785377,
+   100501,
+   653294,
+   723528,
+   587442,
+   332057,
+   332059,
+   151624,
+   807438,
+   876237,
+   812592,
+   703247,
+   443521,
+   879647,
+   406494
+  ],
+  "n": 18,
+  "perUser": 9
  },
- "bossLeviathanCharge@torpedo": {
-  "_why": "owner, 2026-12-23: \"those are all garbage. SEARCH UNDERWATER MISSILE OR TORPEDO\". Freesound has 18 CC0 sounds for \"torpedo\", 2 for \"underwater missile\"; the pass-bys (336469) were missed by the old 25 s limit: each pass is a candidate",
+ "bossLeviathanCharge@pass": {
+  "_why": "the same: things rushing past at speed from the film tapes, muffled as under water (1800 Hz)",
+  "pool": "bossLeviathanCharge@torpedo",
   "refs": [],
-  "queries": [
-   "torpedo",
-   "torpedo launch",
-   "torpedo underwater",
-   "underwater missile",
-   "underwater torpedo pass by",
-   "torpedo pass",
-   "torpedo fire",
-   "photon torpedo",
-   "torpedoes",
-   "submarine torpedo",
-   "torpedo sci-fi",
-   "underwater rocket"
-  ],
-  "require": [
-   "torpedo",
-   "torpedoes",
-   "underwater missile"
-  ],
-  "excludeMore": [
-   "room",
-   "alert",
-   "alarm",
-   "sonar"
-  ],
-  "maxDur": 60,
-  "pages": 2,
-  "perQuery": 30,
-  "perUser": 20,
+  "queries": [],
+  "level": -9,
+  "muffle": 1800,
+  "maxDur": 200,
+  "n": 40,
+  "perUser": 99,
   "split": {
-   "336469": [
+   "ia2ee2c27d": [
     [
-     0.5,
-     2.5
-    ],
+     1.3,
+     5
+    ]
+   ],
+   "ia7c156b21": [
     [
-     2.5,
-     4.5
-    ],
-    [
-     4.5,
-     6.5
-    ],
-    [
-     6.5,
-     8.5
-    ],
-    [
-     8.5,
+     7.2,
      10.5
     ],
     [
-     10.5,
-     12.5
-    ],
-    [
-     12.5,
-     14.5
-    ],
-    [
-     14.5,
-     16.5
-    ],
-    [
-     16.5,
-     18.5
-    ],
-    [
-     18.5,
-     20.5
-    ],
-    [
-     20.5,
-     22.5
-    ],
-    [
-     22.5,
-     24.5
-    ],
-    [
      24.5,
-     26.5
+     28
+    ]
+   ],
+   "iafd5dcadb": [
+    [
+     6.5,
+     10
     ],
     [
-     26.5,
-     28.5
+     29,
+     32.3
     ],
     [
-     28.5,
-     30.5
+     63.8,
+     67.5
+    ]
+   ],
+   "ia1b78a645": [
+    [
+     15,
+     19
+    ]
+   ],
+   "iac57d6043": [
+    [
+     12,
+     15.2
     ],
     [
-     30.5,
-     32.5
+     30.7,
+     32.9
     ],
     [
-     32.5,
-     34.5
+     45.7,
+     49
     ],
     [
-     34.5,
-     36.5
+     57,
+     60
     ],
     [
-     36.5,
-     38.5
+     65,
+     68.8
+    ]
+   ],
+   "ia2529d858": [
+    [
+     1.4,
+     4.5
     ]
    ]
   },
-  "drop": [
-   675798
-  ],
-  "n": 24,
-  "_dropWhy": "in the set he rejected, 2026-12-23",
-  "level": -9,
-  "cut": 3
- },
- "bossLeviathanCharge@missile": {
-  "_why": "too few torpedoes are free to use: missiles and rockets rushing past, put under water by the builder (muffled above 1500 Hz)",
-  "refs": [],
-  "queries": [
-   "missile fly by",
-   "missile whoosh",
-   "rocket fly by",
-   "rocket whoosh",
-   "missile launch",
-   "rocket launch short",
-   "missile pass by",
-   "rocket pass by",
-   "missile flying",
-   "rocket flyby",
-   "missile fire",
-   "rpg launch",
-   "rocket launcher",
-   "missile incoming",
-   "heavy rocket whoosh",
-   "missile",
-   "rocket",
-   "missile launcher",
-   "rocket engine",
-   "rocket thrust",
-   "jet flyby",
-   "rocket pass",
-   "rocket boost"
-  ],
-  "require": [
-   "missile",
-   "missiles",
-   "rocket",
-   "rockets",
-   "rpg"
-  ],
-  "excludeMore": [
-   "lock",
-   "warning",
-   "announcement",
-   "announcer",
-   "alarm",
-   "siren",
-   "tap",
-   "scream",
-   "firework",
-   "fireworks",
-   "explosion",
-   "explode",
-   "toy",
-   "bottle",
-   "retro",
-   "beep",
-   "voice",
-   "reload",
-   "reloading",
-   "speech",
-   "defense",
-   "engine-room",
-   "bottle-rocket",
-   "countdown"
-  ],
-  "prefer": [
-   "whoosh",
-   "flyby",
-   "fly-by",
-   "fly by",
-   "pass",
-   "passing",
-   "flying",
-   "incoming",
-   "launch",
-   "launching"
-  ],
-  "maxDur": 15,
-  "minLen": 0.6,
-  "cut": 3,
-  "muffle": 1500,
-  "n": 14,
-  "pages": 3,
-  "perQuery": 45,
-  "drop": [
-   170824,
-   249817,
-   569666,
-   725401
-  ],
-  "_dropWhy": "the set he rejected, 2026-12-23, and titles reviewed as not the kind (or taken from another game)",
   "pick": [
-   638499,
-   428360,
-   151858,
-   521377,
-   162380,
-   162368,
-   857959,
-   698696,
-   854476,
-   441500,
-   441499,
-   610533,
-   398213,
-   200459
-  ],
-  "perUser": 9,
-  "level": -9
+   "ia2ee2c27d",
+   "ia7c156b21",
+   "iafd5dcadb",
+   "iac57d6043",
+   "ia1b78a645",
+   "ia2529d858"
+  ]
  }
 }

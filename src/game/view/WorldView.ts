@@ -1,6 +1,7 @@
 // Draws a World: static arena sprites built once, dynamic entities synced every frame, plus effects.
 import Phaser from 'phaser';
 import { bombReach } from '../../core/bombs';
+import { reapedFor } from '../../core/bossBrains2';
 import { half } from '../../core/bossKit';
 import { nearestPlayer, SCRAP_BURST } from '../../core/combat';
 import { BLEED_OUT, REVIVE_TIME } from '../../core/coop';
@@ -1519,9 +1520,11 @@ export class WorldView {
       const fk = this.fallK.get(p.id) ?? 0;
       const tub = p.fallen !== undefined && !p.dead ? Math.min(1, fk + this.lastDt / 0.4) : Math.max(0, fk - this.lastDt / 0.45);
       this.fallK.set(p.id, tub);
+      // Cut down by the Void Reaper (owner, 2026-12-23): it powers down as in that death, then is in the spirit realm.
+      const cutT = p.dead ? -1 : reapedFor(this.w);
       rig.update({
-        dir: p.facing, moving: p.moving, anim: p.anim, kick: p.kickT, flash: p.flash, ghost: !!p.phasing, dead: p.dead && !downed, deadT: p.deadT,
-        deathKind: p.deathKind, won: p.won, wonT: p.wonT, time, downed, ...(tub > 0 ? { tub: tub * tub * (3 - 2 * tub) } : {}),
+        dir: p.facing, moving: p.moving, anim: p.anim, kick: p.kickT, flash: p.flash, ghost: !!p.phasing, dead: (p.dead && !downed) || cutT >= 0,
+        deadT: cutT >= 0 ? cutT : p.deadT, deathKind: cutT >= 0 ? 'shutdown' : p.deathKind, won: p.won, wonT: p.wonT, time, downed, ...(tub > 0 ? { tub: tub * tub * (3 - 2 * tub) } : {}),
       });
       if (tub > 0) rig.root.setPosition(x, y + 14 * tub * tub * (3 - 2 * tub));
       if (p.won && p.wonT < 0.05) this.ring(x, y - 40, 0x7ff6ff, 120);

@@ -10,7 +10,9 @@
 #
 # Options of a part (scripts/sfx-raw.json): cut <s> (a longer one is cut to its loudest <s> seconds), maxLen / minLen <s>
 # (as trimmed), sudden <s> (its peak comes within <s>), split {<freesound id>: [[from, to], ...]} (one recording holding
-# several takes, each a candidate), muffle <Hz> (put under water: a low-pass, levelled back), perUser <n>,
+# several takes, each a candidate), auto {min, max[, gap, rise]} (each event of a long
+# recording a candidate of its own: every swell rising `rise` dB over the lulls around it), pool <key> (another set's
+# recordings), muffle <Hz> (put under water: a low-pass, levelled back), perUser <n>,
 # level <dB> (a quiet one turned up until its loudest 50 ms reach that, never past full scale; none turned down),
 # pick [ids] (chosen and ordered by hand on review: exactly these).
 #
@@ -36,6 +38,7 @@ def says(r, words):
 def ranked(key, part):
     """The part's pool, best first: naming a preferred word, found by more of its searches, then more downloaded.
     Words excluded since the pool was gathered and recordings dropped on review are left out."""
+    key = part.get('pool', key)
     pool = json.load(open(os.path.join(M.POOL, key, 'pool.json'), encoding='utf8'))
     lo, hi = part.get('minDur', 0.15), part.get('maxDur', 12)
     drop = set(str(i) for i in part.get('drop', []))
@@ -84,9 +87,35 @@ def level(x, db):
     return x * max(1.0, min(10 ** (db / 20) / max(1e-6, loud), 0.97 / max(1e-6, np.abs(x).max())))
 
 
+def events(x, o):
+    """[from, to] of each swell in a long recording, loudest-first capped at `most`, in time order."""
+    h = M.SR // 50
+    n = len(x) // h
+    e = np.sqrt((x[:n * h].reshape(n, h) ** 2).mean(axis=1)) + 1e-6
+    s = 20 * np.log10(np.convolve(e, np.ones(5) / 5, 'same') + 1e-6)
+    gap = int(o.get('gap', 0.35) * 50)
+    peaks = [i for i in range(n) if s[i] == s[max(0, i - gap):i + gap + 1].max() and s[i] > s.max() - o.get('range', 24)]
+    out = []
+    for i in peaks:
+        a = i
+        while a > 0 and i - a < o['max'] * 50 * 0.5 and s[a] > s[i] - 30 and not (s[a] < s[i] - o.get('rise', 8) and s[a - 1] > s[a] + 0.5):
+            a -= 1
+        b = i
+        while b < n - 1 and b - a < o['max'] * 50 and s[b] > s[i] - 30 and not (s[b] < s[i] - o.get('rise', 8) and s[b + 1] > s[b] + 0.5):
+            b += 1
+        lull = min(s[max(0, a - 2):a + 3].min(), s[max(0, b - 2):b + 3].min())
+        if s[i] - lull < o.get('rise', 8) or (b - a) / 50 < o['min'] or (out and a / 50 < out[-1][1] - 0.05):
+            continue
+        out.append([a / 50, b / 50, s[i]])
+    keep = sorted(out, key=lambda t: -t[2])[:o.get('most', 99)]
+    return sorted([t[0], t[1]] for t in keep)
+
+
 def takes(x, part, r):
     """The recording's candidates: itself, or its takes (split)."""
     spans = part.get('split', {}).get(str(r['id']))
+    if not spans and part.get('auto') and len(x) > part['auto'].get('over', 4) * M.SR:
+        spans = events(x, part['auto'])
     if not spans:
         return [(x, '')]
     f = int(0.03 * M.SR)
@@ -95,7 +124,7 @@ def takes(x, part, r):
         y = x[int(a * M.SR):int(b * M.SR)].copy()
         y[:f] *= np.linspace(0, 1, f)
         y[-f:] *= np.linspace(1, 0, f)
-        out.append((y, f' · pass {k + 1} of {len(spans)}'))
+        out.append((y, f' · take {k + 1} of {len(spans)}, at {int(a) // 60}:{a % 60:04.1f}'))
     return out
 
 
@@ -109,9 +138,9 @@ def build(sid, cfg, seen):
         for r in ranked(key, part):
             if kept >= part.get('n', 20):
                 break
-            if str(r['id']) in seen or users.get(r['user'], 0) >= part.get('perUser', 2):
+            if (str(r['id']) in seen and not part.get('pool')) or users.get(r['user'], 0) >= part.get('perUser', 2):
                 continue
-            x = M.read(os.path.join(M.POOL, key, f"{r['id']}.wav"))
+            x = M.read(os.path.join(M.POOL, part.get('pool', key), f"{r['id']}.wav"))
             if len(x) == 0 or np.abs(x).max() < 0.01:
                 continue
             used = False
@@ -135,7 +164,8 @@ def build(sid, cfg, seen):
                 n = len(meta) + 1
                 as_is = f"its loudest {part['cut']:g} s" if cut else 'as recorded'
                 as_is += take + (' · put under water' if part.get('muffle') else '')
-                meta.append(dict(n=n, title=r['title'], author=r['user'], page=r['page'], freesoundId=int(r['id']), license='CC0',
+                meta.append(dict(n=n, title=r['title'], author=r['user'], page=r['page'], freesoundId=int(r['id']) if str(r['id']).isdigit() else r['id'], license='CC0',
+                                 **({'source': 'archive'} if str(r['id']).startswith('ia') else {}),
                                  tags=r.get('tags', [])[:6], origDuration=r['duration'], file=f'{n:02d}.wav', duration=round(len(x) / M.SR, 3),
                                  bytes=44 + 2 * len(x), note=f'{label} · {as_is}', found=r['how'][:3], _x=x))
             if used:

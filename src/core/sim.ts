@@ -4,6 +4,7 @@ import { updateBombs, updateExplosions } from './bombs';
 import { botInput } from './bots';
 import { checkAllDown } from './coop';
 import { updateAttacks, updateBoss } from './boss';
+import { holdForReap } from './bossBrains2';
 import { generate, newPlayer } from './gen';
 import { initHazards, updateHazards, updatePickups, winLevel } from './hazards';
 import { levelInfo } from './levels';
@@ -91,6 +92,7 @@ export function step(w: World, input: Input | readonly Input[] = NO_INPUT, dt = 
     w.pauseT = Math.max(0, w.pauseT - dt);
     return;
   }
+  if (holdForReap(w, dt)) return;
   const inputs: readonly Input[] = Array.isArray(input) ? input : [input as Input];
   w.time += dt;
   w.fieldT -= dt;

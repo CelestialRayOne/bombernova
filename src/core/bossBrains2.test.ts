@@ -2,7 +2,7 @@
 // floor so each rule can be watched on its own.
 import { describe, expect, it } from 'vitest';
 import { bossOnCell, brainOf, damageBoss, flameBoss } from './boss';
-import { BRAINS2, HIVE, HIVE_DOOR_TIME, HYDRA, OMEGA, omegaLayout, REAPER, SOLAR } from './bossBrains2';
+import { BRAINS2, HIVE, HIVE_DOOR_TIME, HYDRA, OMEGA, omegaLayout, REAPER, reapedFor, SOLAR } from './bossBrains2';
 import { bodyCells } from './bossKit';
 import { CURSE_BOTS } from './bombs';
 import { damageRobot } from './combat';
@@ -654,6 +654,34 @@ describe('bosses 11 to 15 (owner, 2026-12-18)', () => {
       expect(b.hp).toBe(Math.round(b.maxHp / 2));
       expect(b.action).toBe('stun');
       expect(b.timer).toBeCloseTo(REAPER.realm.stun, 1);
+    });
+
+    it('its cut comes first, then 2 s of the cadet powering down with all else still, then the realm (owner, 2026-12-23)', () => {
+      const { w, b } = arena(140);
+      only(w, b);
+      damageBoss(w, Math.ceil(b.maxHp / 2) + 10);
+      const ev = run(w, 3, () => reapedFor(w) >= 0, false);
+      expect(fxs(ev, 'cut')).toHaveLength(1);
+      expect(fxs(ev, 'reap')).toHaveLength(1);
+      expect(b.realm).toBeUndefined();
+      expect(reapedFor(w)).toBeGreaterThanOrEqual(0);
+      w.bombs.push({ id: 802, x: Math.round(w.player.x), y: Math.round(w.player.y), fuse: 0.5, maxFuse: 3, kind: 'boss', golden: false, range: 3, damage: 1e9, owner: 'boss', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
+      const t0 = w.time;
+      const at = { x: w.player.x, y: w.player.y };
+      let held = 0;
+      while (!b.realm && held < 5) {
+        step(w, { ...NO_INPUT, dir: 1 });
+        held += STEP;
+        w.events.length = 0;
+      }
+      expect(held).toBeCloseTo(REAPER.reap.down, 1);
+      expect(w.time).toBe(t0);
+      expect(w.player.dead).toBe(false);
+      expect({ x: w.player.x, y: w.player.y }).toEqual(at);
+      expect(reapedFor(w)).toBe(-1);
+      // In the realm it moves again.
+      for (let i = 0; i < 20; i++) step(w, { ...NO_INPUT, dir: 1 });
+      expect(w.player.x).not.toBe(at.x);
     });
 
     it('into the realm: your bombs are gone, its pads still work; back out: where you were, the Reaper 2 cells off if it would stand on you, and everything still for half a second', () => {

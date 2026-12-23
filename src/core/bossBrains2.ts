@@ -946,6 +946,11 @@ export const REAPER = {
   // Owner, 2026-12-19: every 20 s (was 30), two more bombs in the same time (seven, 0.55 s a hop for five before).
   chaos: { first: 20, cd: 20, n: 7, gap: (5 * 0.55) / 7 },
   tp: { out: 0.35, in: 0.3 },
+  /**
+   * Behind you it cuts `cut` seconds after it appears; then the cadets power down for `down` seconds, everything else
+   * held still, before the spirit realm (owner, 2026-12-23: "there should be a 1-2 seconds downtime").
+   */
+  reap: { cut: 0.3, down: 2 },
   realm: { stun: 3, spawn: 0.25, first: 1.2, pause: 0.5 },
   /** Harmless to touch for this long after it appears by you (owner, 2026-12-19). */
   safe: 1,
@@ -1044,7 +1049,8 @@ const reaper: Brain = {
           hop(w, b, p, 2);
         } else if (m.next === 3) {
           b.action = 'reap';
-          b.timer = 0.75;
+          b.timer = REAPER.reap.cut + REAPER.reap.down;
+          m.cut = 0;
           fx(w, 'behind', b.x, b.y);
         } else b.action = 'idle';
         return;
@@ -1063,10 +1069,8 @@ const reaper: Brain = {
         if (b.timer <= 0) b.action = 'idle';
         return;
       case 'reap':
-        // Behind you: the cut, and the spirit realm.
-        halt(b);
-        b.timer -= dt;
-        if (b.timer <= 0) enterRealm(w, b, m.realmRound === 2 ? 2 : 1);
+        // Behind you: the cut, the cadets powering down, and the spirit realm.
+        reapTurn(w, b, dt);
         return;
       case 'stun':
         halt(b);
@@ -1184,6 +1188,40 @@ function blackBomb(w: World, b: BossState): void {
   fx(w, 'chaosBomb', c.x, c.y);
 }
 
+/** Behind the cadets: the cut lands (its slash on every cadet), they power down, and once that is over, the realm. */
+function reapTurn(w: World, b: BossState, dt: number): void {
+  const m = mem(b);
+  halt(b);
+  b.timer -= dt;
+  if (!m.cut && b.timer <= REAPER.reap.down + 1e-9) {
+    m.cut = 1;
+    for (const q of w.players) {
+      q.kbLeft = 0;
+      q.moving = false;
+      fx(w, 'reap', q.x, q.y);
+    }
+    fx(w, 'cut', b.x, b.y);
+  }
+  if (b.timer <= 1e-9) enterRealm(w, b, m.realmRound === 2 ? 2 : 1);
+}
+
+/** Seconds since the Void Reaper's cut while the cadets power down from it, or -1. */
+export function reapedFor(w: World): number {
+  const b = w.boss;
+  return b && !b.dead && b.kind === 'reaper' && b.action === 'reap' && b.mem?.cut ? REAPER.reap.down - b.timer : -1;
+}
+
+/**
+ * The Void Reaper's cut (sim.ts): while the cadets power down from it nothing else moves or hurts anyone, its own bombs
+ * neither; only its clock runs, into the realm. False when there is none (or nobody is left standing to be cut).
+ */
+export function holdForReap(w: World, dt: number): boolean {
+  if (reapedFor(w) < 0 || w.players.every((q) => q.dead)) return false;
+  w.boss!.anim += dt;
+  reapTurn(w, w.boss!, dt);
+  return true;
+}
+
 /** The cadets cut and gone to the spirit realm: the level is put away and an empty one takes its place. */
 function enterRealm(w: World, b: BossState, round: 1 | 2): void {
   const m = mem(b);
@@ -1209,7 +1247,6 @@ function enterRealm(w: World, b: BossState, round: 1 | 2): void {
   for (const q of w.players) {
     q.kbLeft = 0;
     q.passBombs.clear();
-    fx(w, 'reap', q.x, q.y);
   }
   b.visible = false;
   b.invulnerable = true;

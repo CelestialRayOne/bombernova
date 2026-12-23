@@ -38,7 +38,7 @@ describe('boss move sounds (src/game/bossSfx.ts)', () => {
 
   it('the moves the owner took the sound off make none (2026-12-20), whatever the others with that move play', () => {
     const silent: [string, string][] = [['leviathan', 'chargeAim'], ['locomotor', 'chargeAim'], ['hydra', 'chargeAim'], ['hydra', 'hookAim'],
-      ['hive', 'chargeAim'], ['prism', 'cage'], ['hive', 'pillar'], ['reaper', 'chaos']];
+      ['hive', 'chargeAim'], ['prism', 'cage'], ['hive', 'pillar'], ['reaper', 'chaos'], ['reaper', 'realm']];
     for (const [kind, what] of silent) {
       const k = kind as keyof typeof BOSS_MOVE_SFX;
       const w = what as keyof typeof BOSS_FX_SFX;

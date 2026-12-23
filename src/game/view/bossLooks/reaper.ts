@@ -8,6 +8,7 @@
 // on them). Stunned it slumps, its scythe planted, its light guttering. Enraged its eyes and veins burn crimson, its
 // jaw hangs open and void fire licks off its cowl. Dying it cracks, drops its scythe and dissolves into the dark.
 import Phaser from 'phaser';
+import { REAPER } from '../../../core/bossBrains2';
 import type { Dir } from '../../../core/types';
 import type { BossState, World } from '../../../core/world';
 import { RP } from '../../art/bossArt/reaper';
@@ -24,8 +25,8 @@ const ARC_R = 205;
 const ARC_Y = -150;
 const ARC_SQ = 0.55;
 const SWING = 0.45;
-const REAP = 0.75;
-const CUT_AT = 0.3;
+const CUT_AT = REAPER.reap.cut;
+const REAP = CUT_AT + REAPER.reap.down;
 
 interface Pt {
   x: number;

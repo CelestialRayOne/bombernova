@@ -117,7 +117,7 @@ export const SFX = {
   bossReaperReap: 'Void Reaper swings its scythe round: every cadet within 2 cells dies: a huge blade swishing round',
   bossReaperChaos: 'Void Reaper drops a black bomb where it lands, seven in a row 0.4 s apart: a short futuristic whoosh (0.5 s at most) for each',
   bossReaperBehind: 'Void Reaper appears behind you and "kills" you (the spirit realm follows): a horror sting, a sudden cold whoosh',
-  bossReaperRealm: 'Void Reaper drags you into the spirit realm (every wall gone, a horde of void bots): a deep otherworldly boom and drone',
+  bossReaperRealm: 'Void Reaper has cut you down: 2 s of the cadet powering down, ending as the spirit realm begins: dramatic magic',
   bossReaperRealmEnd: 'The spirit realm ends: you are back where you were: a portal snapping shut, the world rushing back',
   bossReaperStun: 'Void Reaper is stunned for 3 s after the spirit realm: its void core sputtering, power draining out',
   bossOmegaLift: 'Omega Prime lifts a leg high before a stomp (its shockwave, or a grabbed cadet): a colossal servo, hydraulics groaning',
