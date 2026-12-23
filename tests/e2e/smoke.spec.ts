@@ -661,6 +661,23 @@ type Coop = {
 };
 
 test.describe('power-ups (owner, 2026-12-17)', () => {
+  test('leaving a level with popups on screen: the next level starts and runs (2026-12-23: it threw and the change of scene broke)', async ({ page }) => {
+    await boot(page, '?debug=1&nointro=1');
+    await page.evaluate(() => window.__game.play(3));
+    await active(page, 'Play');
+    await untilRunning(page);
+    await page.evaluate(() => {
+      const hud = window.__game.game.scene.getScene('Hud') as unknown as { toastPublic(s: string, c: string): void; upgradeToast(s: string, id: string | null): void };
+      hud.toastPublic('PORTAL FOUND!', '#ffffff');
+      hud.upgradeToast('BOMB +1', null);
+    });
+    await page.waitForTimeout(300);
+    await page.evaluate(() => window.__game.play(4));
+    await page.waitForFunction(() => window.__game.world()?.info.level === 4);
+    await untilRunning(page);
+    expect(errors).toEqual([]);
+  });
+
   test('the hidden upgrade picked up: a banner with "permanent upgrade", but not when everything is maxed and it pays scraps', async ({ page }) => {
     await boot(page, '?debug=1&nointro=1');
     for (const maxed of [false, true]) {

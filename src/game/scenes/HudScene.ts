@@ -332,21 +332,22 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
    * Popups over the arena, each in a holder that fades out while a cadet is near it and back once it moves off (owner,
    * 2026-12-23: "I need the popup to fade away if the cadet is anywhere near it"). Their own tweens run inside.
    */
-  private popups: { holder: Phaser.GameObjects.Container; body: Bounded; hide: number }[] = [];
+  private popups: { holder: Phaser.GameObjects.Container; body: Bounded; hide: number; gone: boolean }[] = [];
   private popupHolder(body: Phaser.GameObjects.GameObject & Bounded): Phaser.GameObjects.Container {
     const holder = this.add.container(0, 0, [body]);
-    const entry = { holder, body, hide: 0 };
+    const entry = { holder, body, hide: 0, gone: false };
     this.popups.push(entry);
-    body.once(Phaser.GameObjects.Events.DESTROY, () => {
-      this.popups = this.popups.filter((e) => e !== entry);
-      holder.destroy();
-    });
+    // Its holder goes on the next frame, never from in here: when the level is left with a popup up, the holder is what
+    // is destroying it, and destroying that again broke the change of scene (2026-12-23).
+    body.once(Phaser.GameObjects.Events.DESTROY, () => { entry.gone = true; });
     return holder;
   }
 
   /** How far a cadet must be from a popup (in tiles, past its edges) before it shows again. */
   static readonly POPUP_CLEAR = 1.2;
   private fadePopups(dt: number): void {
+    for (const e of this.popups) if (e.gone) e.holder.destroy();
+    this.popups = this.popups.filter((e) => !e.gone);
     if (!this.popups.length) return;
     const cadets = this.play.cadetsOnScreen();
     for (const e of this.popups) {
