@@ -1,7 +1,6 @@
 // What flies out of a level type's brick besides pieces of itself (view/brickBreak.ts): painted with the type's tiles.
-import { T } from '../config';
-import { GLYPH_COUNT, paintDrumLid, paintGlyph, type SpecialType } from './blocks';
-import { type C2D, ellipse, fillLine, hex, lgrad, radial, rgba, rivet, rng, rr, shade, vgrad } from './paint';
+import type { SpecialType } from './blocks';
+import { type C2D, ellipse, fillLine, hex, lgrad, radial, rng, shade } from './paint';
 
 const INK = 'rgba(6,8,22,0.95)';
 
@@ -13,9 +12,7 @@ export interface Debris {
 }
 
 export const ROCKS = 4;
-/** A crate's side as it lies on the floor: its hinge along the top edge. */
-export const CRATE_SIDE = { w: T - 12, h: 34 } as const;
-
+export const LUMPS = 3;
 export const DEBRIS: Readonly<Partial<Record<SpecialType, readonly Debris[]>>> = {
   ice: [
     // Melted: a thin puddle with a wet edge.
@@ -30,32 +27,44 @@ export const DEBRIS: Readonly<Partial<Record<SpecialType, readonly Debris[]>>> =
       },
     },
   ],
-  conveyor: [
+  train: [
+    ...Array.from({ length: LUMPS }, (_, k): Debris => ({
+      key: `dbr_coal_${k}`, w: 28, h: 28, paint: (ctx) => {
+        const r = rng(80 + k * 7);
+        const pts = Array.from({ length: 6 }, (_, n) => {
+          const a = (n / 6) * Math.PI * 2 + r() * 0.6;
+          const d = 9 + r() * 3.5;
+          return [14 + Math.cos(a) * d, 14 + Math.sin(a) * d] as const;
+        });
+        ctx.beginPath();
+        for (const [x, y] of pts) ctx.lineTo(x, y);
+        ctx.closePath();
+        fillLine(ctx, lgrad(ctx, 4, 4, 24, 24, [[0, hex('#7d89a8')], [0.5, hex('#363d50')], [1, hex('#161a26')]]), INK, 2.2);
+        ctx.beginPath();
+        for (const [x, y] of [[8, 12], [13, 7], [17, 11]] as const) ctx.lineTo(x, y);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(214,228,255,0.65)';
+        ctx.fill();
+      },
+    })),
     {
-      key: 'dbr_side', w: CRATE_SIDE.w, h: CRATE_SIDE.h, paint: (ctx) => {
-        const wood = hex('#d98d3c');
-        const { w, h } = CRATE_SIDE;
-        const r = rng(5);
-        rr(ctx, 1.5, 1.5, w - 3, h - 3, 2);
-        fillLine(ctx, rgba(shade(wood, -0.55)), INK, 2.5);
-        for (let k = 0; k < 4; k++) {
-          rr(ctx, 4 + k * 19.4, 4, 18, h - 8, 1.5);
-          ctx.fillStyle = rgba(shade(wood, (r() - 0.5) * 0.25));
-          ctx.fill();
+      key: 'dbr_wheel', w: 40, h: 40, paint: (ctx) => {
+        ellipse(ctx, 20, 20, 17, 17);
+        fillLine(ctx, radial(ctx, 20, 20, 3, 18, [[0, hex('#5a6476')], [0.7, hex('#3a4252')], [0.72, hex('#c3cbd8')], [1, hex('#8a94a6')]]), INK, 2.6);
+        ctx.strokeStyle = '#c3cbd8';
+        ctx.lineWidth = 3;
+        for (let k = 0; k < 3; k++) {
+          const a = (k * Math.PI) / 3;
+          ctx.beginPath();
+          ctx.moveTo(20 - Math.cos(a) * 13, 20 - Math.sin(a) * 13);
+          ctx.lineTo(20 + Math.cos(a) * 13, 20 + Math.sin(a) * 13);
+          ctx.stroke();
         }
-        for (const y of [3, h - 11]) {
-          rr(ctx, 3, y, w - 6, 8, 1.5);
-          fillLine(ctx, vgrad(ctx, y, y + 8, [[0, shade(wood, 0.25)], [1, shade(wood, -0.1)]]), rgba(shade(wood, -0.7), 0.9), 1.6);
-        }
-        for (const x of [9, w - 9]) for (const y of [7, h - 7]) rivet(ctx, x, y, 2.2, [170, 176, 190]);
+        ellipse(ctx, 20, 20, 4, 4);
+        fillLine(ctx, '#e8edf4', INK, 2);
       },
     },
   ],
-  quantum: Array.from({ length: GLYPH_COUNT }, (_, k) => ({
-    key: `dbr_glyph_${k}`, w: 18, h: 18, paint: (ctx: C2D) => {
-      paintGlyph(ctx, 1, 1, 4, k, '#ffffff');
-    },
-  })),
   water: [
     // A heap of wet sand.
     {
@@ -124,7 +133,6 @@ export const DEBRIS: Readonly<Partial<Record<SpecialType, readonly Debris[]>>> =
         }
       },
     },
-    { key: 'dbr_lid', w: 86, h: 68, paint: (ctx) => paintDrumLid(ctx, 43, 34, 40, 31) },
     {
       // A torn strip of the drum's wall.
       key: 'dbr_stave', w: 36, h: 52, paint: (ctx) => {

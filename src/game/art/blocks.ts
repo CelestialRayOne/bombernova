@@ -57,23 +57,8 @@ function brickBody(ctx: C2D, top: RGB, front: RGB, corner = 6): void {
   fillLine(ctx, lgrad(ctx, 0, 0, T, T, [[0, shade(top, 0.22)], [1, shade(top, -0.18)]]), INK, 3);
 }
 
-/** The signs of the quantum level's code, drawn by hand: 4 x 4 dots, a row to a number. */
-const GLYPHS: readonly (readonly number[])[] = [
-  [0b1111, 0b0001, 0b0110, 0b1000], [0b0100, 0b1111, 0b0101, 0b1001], [0b1110, 0b0010, 0b1111, 0b0010], [0b1001, 0b1001, 0b0001, 0b0110],
-  [0b0110, 0b0000, 0b1111, 0b0100], [0b1010, 0b1111, 0b1010, 0b0010], [0b1111, 0b1001, 0b0001, 0b0010], [0b0010, 0b1110, 0b0011, 0b0010],
-];
-export const GLYPH_COUNT = GLYPHS.length;
-
-/** One sign, in dots of `s` px from (x, y). */
-export function paintGlyph(ctx: C2D, x: number, y: number, s: number, which: number, style: string): void {
-  ctx.fillStyle = style;
-  GLYPHS[which % GLYPHS.length]!.forEach((bits, gy) => {
-    for (let gx = 0; gx < 4; gx++) if (bits & (8 >> gx)) ctx.fillRect(x + gx * s, y + gy * s, s + 0.2, s + 0.2);
-  });
-}
-
-/** The toxic drum's lid with its sign: on the drum, and flying off it. */
-export function paintDrumLid(ctx: C2D, x: number, y: number, rx: number, ry: number): void {
+/** The toxic drum's lid with its sign. */
+function paintDrumLid(ctx: C2D, x: number, y: number, rx: number, ry: number): void {
   const c = hex('#ffc81f');
   const k = ry / rx;
   ellipse(ctx, x, y, rx, ry);
@@ -180,59 +165,100 @@ const BRICKS: Readonly<Record<SpecialType, (ctx: C2D) => void>> = {
     for (const [x, y] of [[11.5, 12.5], [T - 11.5, 12.5], [11.5, T - 14.5], [T - 11.5, T - 14.5]] as const) rivet(ctx, x, y, 2.6, [170, 176, 190]);
   },
 
-  /** A warp core: a sealed case with a little vortex behind its window (it is what swallows the case when it breaks). */
+  /**
+   * A block of warped space: one spiral runs over all of it, edge to edge and on down its front (the owner took the case
+   * with a vortex in its window for a power-up: no frame, no picture in the middle).
+   */
   teleport(ctx) {
-    const c = hex('#ffb43c');
-    brickBody(ctx, c, shade(c, -0.45), 13);
-    // The case's seams and bolts.
-    for (const [x, y] of [[14, 15], [T - 14, 15], [14, T - 17], [T - 14, T - 17]] as const) rivet(ctx, x, y, 3.2, shade(c, 0.3));
-    rr(ctx, 30, T - 2, T - 60, BRICK_RISE - 8, 4);
-    fillLine(ctx, '#ffe9b0', rgba(shade(c, -0.7), 0.9), 2);
-    // The window.
-    rr(ctx, 18, 18, T - 36, T - 38, 15);
-    fillLine(ctx, radial(ctx, 48, 47, 2, 40, [[0, hex('#8a4dff')], [0.55, hex('#43189c')], [1, hex('#1a0848')]]), INK, 3);
+    const c = hex('#2be3a4');
+    const deep = hex('#0b5f68');
+    // Eight-sided, unlike a power-up's panel.
+    const n = 19;
+    const y1 = T - 8;
+    const y2 = T + BRICK_RISE - 3;
+    poly(ctx, [[5, y1 - n], [T - 5, y1 - n], [T - 5, y2 - n], [T - 5 - n, y2], [5 + n, y2], [5, y2 - n]]);
+    fillLine(ctx, vgrad(ctx, T - 26, y2, [[0, shade(c, -0.3)], [1, shade(c, -0.62)]]), INK, 3);
+    // A lit seam round its front.
+    line(ctx, [[10, y1 - 4], [25, y1 + 9], [T - 25, y1 + 9], [T - 10, y1 - 4]], 'rgba(214,255,240,0.85)', 3);
+    poly(ctx, [[5 + n, 6], [T - 5 - n, 6], [T - 5, 6 + n], [T - 5, y1 - n], [T - 5 - n, y1], [5 + n, y1], [5, y1 - n], [5, 6 + n]]);
+    fillLine(ctx, lgrad(ctx, 0, 0, T, T, [[0, shade(c, 0.3)], [1, shade(c, -0.15)]]), INK, 3);
     inside(ctx, () => {
+      const [cx, cy] = [48, 47];
       for (let k = 0; k < 3; k++) {
-        for (const [w, style] of [[7, 'rgba(196,120,255,0.55)'], [3, 'rgba(255,238,255,0.95)']] as const) {
-          ctx.strokeStyle = style;
-          ctx.lineWidth = w;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          for (let t = 0; t <= 1; t += 0.05) {
-            const a = t * 3.6 + (k * Math.PI * 2) / 3;
-            ctx.lineTo(48 + Math.cos(a) * (4 + t * 25), 47 + Math.sin(a) * (4 + t * 24));
-          }
-          ctx.stroke();
-          ctx.lineCap = 'butt';
-        }
+        // Each arm a wedge, widening from the eye out past the edge.
+        const edge = (off: number, t: number): [number, number] => {
+          const a = t * 3.3 + off + (k * Math.PI * 2) / 3;
+          return [cx + Math.cos(a) * (3 + t * 62), cy + Math.sin(a) * (3 + t * 62)];
+        };
+        const steps = Array.from({ length: 21 }, (_, q) => q / 20);
+        poly(ctx, [...steps.map((t) => edge(0, t)), ...steps.reverse().map((t) => edge(1.0, t))]);
+        ctx.fillStyle = radial(ctx, cx, cy, 2, 58, [[0, shade(deep, -0.35)], [1, deep]]);
+        ctx.fill();
+        line(ctx, Array.from({ length: 21 }, (_, q) => edge(0, q / 20)), 'rgba(226,255,244,0.92)', 2.6);
       }
-      glow(ctx, 48, 47, 16, [255, 255, 255], 0.95);
+      glow(ctx, cx, cy, 17, [240, 255, 250], 1);
     });
+    line(ctx, [[10, T - 34], [10, 27], [26, 11], [66, 11]], 'rgba(255,255,255,0.55)', 2.6);
   },
 
-  /** A block of data: green code running down a dark screen in a bright frame. */
+  /**
+   * A cube of golden voxels, a few of them out of place, built round a computer: its screen in the middle, vents and
+   * lights on its front (owner, 2026-12-29: the voxels were better than the block of code; "maybe have some computer?").
+   */
   quantum(ctx) {
-    const c = hex('#2dff8e');
-    rr(ctx, 5, T - 16, T - 10, BRICK_RISE + 14, 4);
-    fillLine(ctx, vgrad(ctx, T - 10, T + BRICK_RISE, [[0, shade(c, -0.45)], [1, shade(c, -0.72)]]), INK, 3);
-    for (let k = 0; k < 6; k++) {
-      ctx.fillStyle = k % 3 === 1 ? 'rgba(214,255,232,0.95)' : rgba(shade(c, -0.05), 0.75);
-      ctx.fillRect(13 + k * 12, T + 1, 8, 4);
-      ctx.fillStyle = 'rgba(2,26,16,0.7)';
-      ctx.fillRect(13 + k * 12, T + 9, 8, 6);
-    }
-    rr(ctx, 5, 6, T - 10, T - 14, 4);
-    fillLine(ctx, lgrad(ctx, 0, 0, T, T, [[0, shade(c, 0.25)], [1, shade(c, -0.25)]]), INK, 3);
-    rr(ctx, 12, 13, T - 24, T - 28, 2);
-    fillLine(ctx, vgrad(ctx, 13, 81, [[0, hex('#0b4a2e')], [1, hex('#052a1b')]]), 'rgba(2,26,16,0.95)', 2);
-    // Code: every column bright at its head, fading up behind it.
-    for (let x = 0; x < 4; x++) {
-      const head = [2, 3, 1, 3][x]!;
-      for (let y = 0; y < 4; y++) {
-        const behind = (head - y + 4) % 4;
-        paintGlyph(ctx, 17 + x * 16.4, 17 + y * 16.2, 2.9, x * 4 + y, behind === 0 ? '#f2fff7' : rgba(c, 1 - behind * 0.2));
+    const c = hex('#ffc92e');
+    const r = rng(93);
+    const s = 20.5;
+    rr(ctx, 5, 8, T - 10, T + BRICK_RISE - 12, 3);
+    fillLine(ctx, rgba(shade(c, -0.75)), INK, 3);
+    for (let k = 0; k < 4; k++) {
+      const x = 7 + k * s;
+      ctx.fillStyle = rgba(shade(c, -0.38 - r() * 0.15));
+      ctx.fillRect(x + 1, T - 8, s - 2, BRICK_RISE + 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      ctx.fillRect(x + 1, T - 8, s - 2, 2);
+      if (k === 0 || k === 3) {
+        for (const y of [0, 5, 10]) {
+          ctx.fillStyle = 'rgba(24,12,40,0.75)';
+          ctx.fillRect(x + 4, T - 2 + y, s - 8, 2.6);
+        }
+      } else {
+        ctx.fillStyle = k === 1 ? '#3ee8ff' : '#ff5fb4';
+        ctx.fillRect(x + 6, T, s - 12, 5);
       }
     }
+    // The rim: raised here and there, two in the wrong colour.
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+      if (x > 0 && x < 3 && y > 0 && y < 3) continue;
+      const px = 7 + x * s;
+      const py = 10 + y * 19.5;
+      const at4 = y * 4 + x;
+      const up = at4 === 2 || at4 === 4 || at4 === 15 ? 5 : 0;
+      const col = at4 === 3 ? hex('#3ee8ff') : at4 === 12 ? hex('#ff5fb4') : shade(c, (r() - 0.45) * 0.26);
+      if (up) {
+        ctx.fillStyle = rgba(shade(col, -0.5));
+        ctx.fillRect(px + 1, py + 12, s - 2, 7);
+      }
+      ctx.fillStyle = lgrad(ctx, px, py - up, px + s, py + 18 - up, [[0, shade(col, 0.35)], [1, shade(col, -0.12)]]);
+      ctx.fillRect(px + 1, py + 1 - up, s - 2, 17);
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.fillRect(px + 1, py + 1 - up, s - 2, 2);
+    }
+    // The screen: a prompt and lines of output.
+    const [sx, sy, sw, sh] = [7 + s + 1, 10 + 19.5, 2 * s - 2, 39];
+    ctx.fillStyle = '#1b1030';
+    ctx.fillRect(sx, sy, sw, sh);
+    ctx.fillStyle = vgrad(ctx, sy + 3, sy + sh - 3, [[0, hex('#0d5a78')], [1, hex('#07304a')]]);
+    ctx.fillRect(sx + 3, sy + 3, sw - 6, sh - 6);
+    ([[4, 14], [8, 20], [8, 12], [4, 18]] as const).forEach(([x, w], k) => {
+      ctx.fillStyle = k % 2 ? '#7df4ff' : '#d8fdff';
+      ctx.fillRect(sx + 3 + x, sy + 7 + k * 7, w, 3.4);
+    });
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(sx + 27, sy + 27, 4, 5);
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    poly(ctx, [[sx + 3, sy + 3], [sx + 24, sy + 3], [sx + 10, sy + sh - 3], [sx + 3, sy + sh - 3]]);
+    ctx.fill();
   },
 
   /** A plasma cell, what the lasers run on: glowing violet glass between pale ceramic corners, a bolt on it. */
@@ -338,37 +364,54 @@ const BRICKS: Readonly<Record<SpecialType, (ctx: C2D) => void>> = {
     line(ctx, [[62, T - 2], [58, T + 7], [70, T + 14]], rgba(ore, 0.8), 2.4);
   },
 
-  /** A freight container: teal corrugated steel (no robot's colour), its two doors to the front. */
+  /** A coal wagon, loaded: its tub from above, the coal in it, and its end with buffers, a coupling hook and wheels. */
   train(ctx) {
-    const c = hex('#1fbccb');
-    brickBody(ctx, c, shade(c, -0.4), 3);
-    // Doors: a seam between them, two locking bars each.
-    ctx.fillStyle = rgba(shade(c, -0.75));
-    ctx.fillRect(T / 2 - 1, T - 6, 2, BRICK_RISE + 2);
-    for (const x of [20, 34, 60, 74]) {
-      ctx.fillStyle = '#dfe6ee';
-      ctx.fillRect(x, T - 5, 3, BRICK_RISE);
-      ctx.fillStyle = rgba(shade(c, -0.75));
-      ctx.fillRect(x - 2, T + 7, 7, 4);
+    const c = hex('#1fb5c9');
+    const r = rng(17);
+    // Wheels under it, on both sides.
+    for (const x of [19, T - 19]) {
+      ellipse(ctx, x, T + BRICK_RISE - 10, 9, 8);
+      fillLine(ctx, radial(ctx, x, T + BRICK_RISE - 11, 1, 9, [[0, hex('#d6dce6')], [0.35, hex('#6d7788')], [1, hex('#2a3040')]]), INK, 2.5);
     }
-    // The roof's ribs.
-    for (let k = 0; k < 7; k++) {
-      const x = 15 + k * 9.6;
-      ctx.fillStyle = hgrad(ctx, x, x + 9.6, [[0, shade(c, 0.34)], [0.42, shade(c, 0.12)], [0.56, shade(c, -0.36)], [1, shade(c, -0.12)]]);
-      ctx.fillRect(x, 15, 9.6, T - 31);
+    // The end wall.
+    rr(ctx, 7, T - 20, T - 14, BRICK_RISE + 8, 3);
+    fillLine(ctx, vgrad(ctx, T - 12, T + 12, [[0, shade(c, -0.22)], [1, shade(c, -0.5)]]), INK, 3);
+    // Its beam: buffers and the hook.
+    rr(ctx, 5, T + 3, T - 10, 8, 2);
+    fillLine(ctx, vgrad(ctx, T + 3, T + 11, [[0, hex('#6a7384')], [1, hex('#333a48')]]), INK, 2.2);
+    for (const x of [28, T - 28]) {
+      ellipse(ctx, x, T + 7, 6.5, 6.5);
+      fillLine(ctx, radial(ctx, x - 2, T + 5, 0.5, 8, [[0, hex('#ffffff')], [1, hex('#8b95a6')]]), INK, 2.2);
     }
-    rr(ctx, 14, 14, T - 28, T - 30, 1);
-    ctx.strokeStyle = rgba(shade(c, -0.6), 0.9);
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    // Corner castings.
-    for (const [x, y] of [[6, 7], [T - 19, 7], [6, T - 21], [T - 19, T - 21]] as const) {
-      rr(ctx, x, y, 13, 13, 2);
-      fillLine(ctx, rgba(shade(c, 0.45)), rgba(shade(c, -0.7), 0.95), 2);
-      ellipse(ctx, x + 6.5, y + 6.5, 3, 3);
-      ctx.fillStyle = rgba(shade(c, -0.75));
-      ctx.fill();
+    line(ctx, [[48, T + 3], [48, T + 12], [52, T + 14]], '#e8edf4', 3);
+    // The tub, seen from above.
+    rr(ctx, 6, 7, T - 12, T - 17, 6);
+    fillLine(ctx, lgrad(ctx, 0, 0, T, T, [[0, shade(c, 0.38)], [1, shade(c, -0.1)]]), INK, 3);
+    for (const y of [32, 56]) for (const x of [7.5, T - 20.5]) {
+      ctx.fillStyle = rgba(shade(c, -0.4), 0.9);
+      ctx.fillRect(x, y, 13, 4);
     }
+    rr(ctx, 21, 21, T - 42, T - 45, 5);
+    fillLine(ctx, '#1c2230', INK, 2.5);
+    inside(ctx, () => {
+      // Coal, heaped: far lumps first.
+      for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+        const px = 25 + x * 15.5 + (r() - 0.5) * 5;
+        const py = 25 + y * 14.5 + (r() - 0.5) * 5;
+        const d = 10 + r() * 3;
+        const a0 = r() * 6;
+        const pts = Array.from({ length: 6 }, (_, k): [number, number] => {
+          const a = a0 + (k / 6) * Math.PI * 2;
+          return [px + Math.cos(a) * d, py + Math.sin(a) * d * 0.9];
+        });
+        poly(ctx, pts);
+        fillLine(ctx, lgrad(ctx, px - d, py - d, px + d, py + d, [[0, hex('#8f9cbc')], [0.5, hex('#4d5770')], [1, hex('#272d3e')]]), 'rgba(8,10,20,0.95)', 1.8);
+        poly(ctx, [[px - d * 0.55, py - d * 0.2], [px - d * 0.1, py - d * 0.62], [px + d * 0.2, py - d * 0.3]]);
+        ctx.fillStyle = 'rgba(214,228,255,0.6)';
+        ctx.fill();
+      }
+    });
+    line(ctx, [[11, 62], [11, 13], [70, 12]], 'rgba(255,255,255,0.6)', 2.6);
   },
 
   /** One big drum of waste, yellow with a black hazard sign on its lid, slime running from under it. */
@@ -591,15 +634,28 @@ const SOLIDS: Readonly<Record<SpecialType, (ctx: C2D) => void>> = {
     }
   },
 
-  /** A buffer block of plain pale concrete. */
+  /** A railway bridge's iron: riveted plates with a girder cross, buffers on its front (end of the line). */
   train(ctx) {
-    const st = hex('#c3c8d0');
-    solidBody(ctx, st, shade(st, -0.42), 5);
-    ctx.fillStyle = rgba(shade(st, -0.75), 0.6);
-    ctx.fillRect(5, T + 11, T - 10, 3);
-    rr(ctx, 14, 13, T - 28, T - 29, 5);
-    fillLine(ctx, lgrad(ctx, 14, 13, 82, 80, [[0, shade(st, -0.2)], [1, shade(st, -0.04)]]), rgba(shade(st, -0.5), 0.9), 2.5);
-    line(ctx, [[18, 78], [80, 78], [80, 18]], 'rgba(255,255,255,0.45)', 2);
+    const st = hex('#8a93a3');
+    solidBody(ctx, st, shade(st, -0.5), 5);
+    rr(ctx, 13, 13, T - 26, T - 28, 3);
+    fillLine(ctx, lgrad(ctx, 13, 13, 83, 81, [[0, shade(st, -0.34)], [1, shade(st, -0.24)]]), rgba(shade(st, -0.6), 0.95), 2.2);
+    inside(ctx, () => {
+      for (const pts of [[[8, 10], [88, 84]], [[88, 10], [8, 84]]] as const) {
+        line(ctx, pts, rgba(shade(st, -0.55)), 15.5);
+        line(ctx, pts, rgba(shade(st, 0.08)), 12);
+        line(ctx, pts.map(([x, y]) => [x, y - 3.5] as const), rgba(shade(st, 0.45), 0.7), 2);
+      }
+    });
+    rr(ctx, 35, 34, 26, 26, 4);
+    fillLine(ctx, lgrad(ctx, 35, 34, 61, 60, [[0, shade(st, 0.32)], [1, shade(st, -0.1)]]), INK, 2.5);
+    for (const [x, y] of [[41, 40], [55, 40], [41, 54], [55, 54]] as const) rivet(ctx, x, y, 2.4, shade(st, 0.3));
+    for (const x of [8, 28, 48, 68, 88]) for (const y of [8, T - 9]) rivet(ctx, x, y, 2.2, shade(st, 0.35));
+    for (const y of [28, 47, 66]) for (const x of [7.5, T - 7.5]) rivet(ctx, x, y, 2.2, shade(st, 0.35));
+    for (const x of [27, T - 27]) {
+      ellipse(ctx, x, T + 13, 9, 8.5);
+      fillLine(ctx, radial(ctx, x - 3, T + 10, 1, 11, [[0, hex('#eef2f8')], [1, hex('#6c7688')]]), INK, 2.5);
+    }
   },
 
   /** A lead-lined tank: a riveted lid with a hand wheel. */

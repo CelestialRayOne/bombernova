@@ -48,22 +48,28 @@ building, tunable at any time; change this file when a choice changes.
     length, motion and end. It is only a picture: the cell opens when the game says (see bricks and flames), and what comes
     to rest lies on the floor, under cadets, bombs and power-ups.
   - Block and how it breaks / solid wall / floor. Marked (owner): asked for in the 2026-12-29 round; the rest is choice.
-    - ice: a plain block of ice, no gems **(owner)**; shatters into pieces that lie there for about 0.8 s, then melt
-      **(owner: 0.5-1 s, like Diablo 2's frozen deaths)** / glacier rock round a steel core / as it was.
+    - ice: a plain block of ice, no gems **(owner)**; shatters, its pieces dropping straight down into the lower half of the
+      cell, never up **(owner)**, lying about 0.6 s, then melting **(owner, like Diablo 2's frozen deaths)** / glacier rock
+      round a steel core / as it was.
     - asteroid: rock with glowing ore; blown into rocks that fly 1 to 2 cells every way, fast **(owner)** / cratered rock / moon dust.
-    - laser: a plasma cell, violet glass between pale corners with a bolt on it; bursts into dozens of splinters **(owner: many
-      more pieces)** / a smooth dull blast block / scorched tiles.
-    - conveyor: a plain wooden crate, no strap or buckle **(owner)**; its lid's planks fly up and its sides fall open / a machine's
-      housing, three pressed ribs, no stripes and nothing round **(owner)** / factory plate.
-    - quantum: a block of green code; its pixels turn into code that runs down and goes dark **(owner: computer like, vanishes in
-      pixels, matrix style)** / containment pylon / plain dark panels **(owner: visibility)**.
-    - water: reef with red coral **(owner)**; slumps like a sand castle and washes away, its coral and air drifting up / a sea
-      boulder with barnacles and a starfish **(owner: water related)** / rippled sand.
-    - toxic: one drum **(owner)**; swells and blows its lid off in a cloud of gas that hurts nobody **(owner)** / lead-lined tank /
-      stained grating.
-    - train: a teal freight container; crushed flat in three blows / plain concrete / smooth dark slabs **(owner: visibility)**.
-    - teleport: a warp core, a case with a small vortex in its window; curls up into it and is gone **(owner likes the curl)** /
+    - laser: a plasma cell, violet glass between pale corners with a bolt on it; some two dozen splinters fly straight out from
+      its middle and fade **(owner: no more than that, no falling)** / a smooth dull blast block / scorched tiles.
+    - conveyor: a plain wooden crate, no strap or buckle **(owner)**; its planks tumble apart, none stay on the floor **(owner)** /
+      a machine's housing, three pressed ribs, no stripes and nothing round **(owner)** / factory plate, without the striped
+      marking that looked like a plank left lying.
+    - quantum: a cube of golden voxels round a small computer, its screen lit **(owner)**; its rows glitch sideways and the voxels
+      blink out one by one **(owner's favourite: keep it)** / containment pylon / plain dark panels **(owner: visibility)**.
+    - water: reef with red coral **(owner)**; slumps like a sand castle and washes away, its coral and air drifting up, in
+      0.85 s **(owner: slightly faster)** / a sea boulder with barnacles and a starfish **(owner: water related)** / rippled sand.
+    - toxic: one drum **(owner)**; torn apart at once in every direction, no lid flying up, in a burst of gas that hurts nobody
+      **(owner)** / lead-lined tank / stained grating.
+    - train: a loaded coal wagon **(owner: train like)**; its walls are knocked flat, the coal spills, the wheels roll off in
+      steam / riveted bridge iron with buffers / smooth dark slabs **(owner: visibility)**.
+    - teleport: an eight-sided block of warped space, one green spiral over all of it, no frame or picture in the middle
+      **(owner: the case with a window looked like a power-up)**; curls up into a point and is gone **(owner likes the curl)** /
       obelisk / smooth dark stone **(owner: visibility)**.
+  - A block must look gone at once: slow breaks read as "not destroyed" **(owner, 2026-12-29)**. Choice: about half a second,
+    but for the ice's shards on the floor and the last of the gas and sand.
   - Borders with a direction to them (conveyor, quantum, laser, train, toxic) are turned a quarter down the sides **(owner)**;
     toxic's pipes and the train station's blue line go round the corners.
   - Choice, so what breaks is always plain to see: breakable blocks are lower, inset and bright, solid walls taller, full-tile
@@ -823,9 +829,10 @@ levels, pricier than basic upgrades **(owner)**.
   x2.2, the push 1.2 tiles longer per size step. They detonate bombs
   **(owner)** and leave robots unhurt **(owner)**.
 - **Train**: full-width horizontal tracks. Trains come out of tunnels on the far right **(owner)**. A "!" warning and
-  the track flashing red 3 s before a train passes **(owner)**; after that lightning sparks slightly along the rails ahead
-  of the train until it has gone by, so you don't forget which track it's on **(owner, 2026-12-29: instead of a red wave)**;
-  choice: small arcs along a rail or across to the other, more of them close to the train. Very
+  the track flashing red 3 s before a train passes **(owner)**; after that the rails ahead
+  of the train glow slightly with electricity until it has gone by, so you don't forget which track it's on **(owner,
+  2026-12-29: no arcs)**; choice: blue, wavering, brighter pulses running ahead of the train. No screen shake as it comes in
+  **(owner, 2026-12-29)**. Very
   fast, but not instant **(owner)**, and faster every level **(owner)**; choice: 13 tiles/s at level 26 up to 20 at
   level 146 (it used to stop at 18 from level 106). A hit kills
   the player instantly **(owner)**, sets off any bomb it runs over **(owner)** and pushes robots aside unhurt **(owner)**.

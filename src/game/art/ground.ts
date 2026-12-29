@@ -56,8 +56,6 @@ export const FLOORS: Readonly<Record<Exclude<SpecialType, 'ice'>, FloorPainter>>
       rr(ctx, 14, 14, T - 28, T - 28, 5);
       fillLine(ctx, lgrad(ctx, 14, 14, 82, 82, [[0, shade(base, 0.1)], [1, shade(base, -0.12)]]), rgba(th.seam, 0.9), 2.5);
       for (const [x, y] of [[23, 23], [T - 23, 23], [23, T - 23], [T - 23, T - 23]] as const) rivet(ctx, x, y, 3, shade(base, 0.15));
-    } else if (variant === 2) {
-      stripes(ctx, 8, T - 20, T - 16, 10, shade(base, -0.45), shade(th.glow, -0.32), 8);
     }
     // Oil.
     ctx.fillStyle = radial(ctx, 20 + r() * 56, 20 + r() * 56, 0, 22, [[0, [14, 14, 20], 0.28], [1, [14, 14, 20], 0]]);

@@ -1456,11 +1456,52 @@ test.describe('level types (owner, 2026-12-29)', () => {
       expect(r.top, type).toMatch(/_h\d$/);
       expect(r.pieces, type).toBeGreaterThan(8);
       expect(r.left, type).toBe(0);
+      // A slow break reads as "not destroyed" (owner); the ice's shards lie on the floor, the reef washes away.
+      expect(r.long, type).toBeLessThanOrEqual(type === 'ice' ? 1600 : type === 'water' ? 900 : 750);
       looks.push(`${r.long}/${r.pieces}`);
     }
     // No two alike: not in length and number of pieces both.
     expect(new Set(looks).size).toBe(9);
     expect(errors).toEqual([]);
+  });
+
+  test('a train comes in without shaking the screen, the rails ahead of it glowing', async ({ page }) => {
+    await page.goto('?debug=1');
+    await page.waitForFunction(() => !!window.__game && window.__game.game.scene.isActive('Title'), null, { timeout: 30_000 });
+    const r = await page.evaluate(async () => {
+      interface Play {
+        view: { trains: Map<number, unknown>; trackGlow?: { commandBuffer: unknown[] } | null; shake(...a: unknown[]): void } | null;
+      }
+      const g = window.__game as unknown as { survival(s: object): void; world(): { info: { type: string } } | null; game: { scene: { getScene(k: string): Play } } };
+      g.survival({ arena: 'train' });
+      const frame = () => new Promise((ok) => requestAnimationFrame(ok));
+      const play = () => g.game.scene.getScene('Play');
+      const until = performance.now() + 40_000;
+      while (performance.now() < until && !(g.world()?.info.type === 'train' && play().view)) await frame();
+      const v = play().view!;
+      let shakes = 0;
+      let glow = 0;
+      // Only what shakes as the train is put on its track: the robots' portals opening shake too.
+      let entering = false;
+      const put = v.trains.set.bind(v.trains);
+      v.trains.set = (k, t) => {
+        entering = true;
+        queueMicrotask(() => { entering = false; });
+        return put(k, t);
+      };
+      v.shake = () => { if (entering) shakes++; };
+      while (performance.now() < until && !v.trains.size) await frame();
+      const trains = v.trains.size;
+      // It starts beyond the arena's edge: the rails glow from then on.
+      for (let k = 0; k < 60 && !glow; k++) {
+        await frame();
+        glow = v.trackGlow?.commandBuffer.length ?? 0;
+      }
+      return { trains, shakes, glow };
+    });
+    expect(r.trains).toBeGreaterThan(0);
+    expect(r.shakes).toBe(0);
+    expect(r.glow).toBeGreaterThan(0);
   });
 });
 

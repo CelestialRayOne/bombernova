@@ -53,21 +53,18 @@ function grid(nx: number, ny: number): Pt[][] {
   return out;
 }
 
-/** The quantum block's pixels: columns, rows. */
-export const PIXELS = [6, 7] as const;
-
 const SHAPES: Readonly<Record<SpecialType, readonly Pt[][]>> = {
   ice: broken(3, 3, 12, 0.7),
-  // The lid's planks (its sides are drawn apart: debris.ts).
-  conveyor: Array.from({ length: 5 }, (_, k) => rect(0, 6 + k * 16.4, T, 16.4)),
+  // Planks: across the top, then the front's.
+  conveyor: [...Array.from({ length: 5 }, (_, k) => rect(0, 6 + k * 16.4, T, 16.4)), rect(0, 88, 32, 34), rect(32, 88, 32, 34), rect(64, 88, 32, 34)],
   teleport: burst(48, 60, 8, 9),
-  quantum: grid(...PIXELS),
-  laser: broken(5, 5, 27, 0.7),
+  quantum: grid(5, 6),
+  laser: broken(4, 4, 27, 0.35),
   // Courses of sand, top to bottom.
   water: Array.from({ length: 8 }, (_, k) => rect(0, (k * H) / 8, T, H / 8 + 1)),
   asteroid: broken(3, 3, 35, 0),
-  // Between the ribs.
-  train: Array.from({ length: 8 }, (_, k) => rect(k * 12, 0, 12, H)),
+  // The tub's walls: back, left, right, front (the coal in it is drawn apart: debris.ts).
+  train: [rect(0, 0, T, 17), rect(0, 17, 17, 62), rect(79, 17, 17, 62), rect(0, 79, T, H - 79)],
   toxic: [rect(0, 0, T, H)],
 };
 

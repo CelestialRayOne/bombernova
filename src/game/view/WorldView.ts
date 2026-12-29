@@ -93,8 +93,7 @@ export class WorldView {
   private padImgs: { pad: Img; swirl: Img }[] = [];
   private trackWarn = new Map<number, Img[]>();
   private trackImgs: Img[] = [];
-  private trackZap: Phaser.GameObjects.Graphics | null = null;
-  private trackZapStep = -1;
+  private trackGlow: Phaser.GameObjects.Graphics | null = null;
   private toxicImgs: Img[] = [];
   private blackIceG: Phaser.GameObjects.Graphics | null = null;
   /** Escalating hazards (grow.ts): the growth list as last drawn, what had landed, every cell it touched. */
@@ -2544,7 +2543,6 @@ export class WorldView {
       if (!cars) {
         cars = Array.from({ length: t.length }, (_, k) => this.scene.add.image(0, 0, k === 0 ? 'train_head' : 'train_car').setOrigin(0.5, 1));
         this.trains.set(t.id, cars);
-        this.shake(0.004, 300);
       }
       cars.forEach((c, k) => c.setPosition(wx(t.x + k), wy(t.row) + T / 2 + 4).setDepth(row(t.row) - 2));
     }
@@ -2553,8 +2551,8 @@ export class WorldView {
       for (const c of cars) c.destroy();
       this.trains.delete(id);
     }
-    // A train on its way (owner): after the flashing warning, lightning plays on the rails ahead of it (owner,
-    // 2026-12-29; it was a red glow pulsing along), until it has gone by, so you never forget which track it's on.
+    // A train on its way (owner): after the flashing warning, the rails ahead of it glow with electricity (owner,
+    // 2026-12-29: no arcs; it was a red glow over the whole track), until it has gone by, so you never forget which track it's on.
     const coming = new Map<number, number>();
     for (const t of tr.list) if (t.warn <= 0) coming.set(t.row, Math.min(coming.get(t.row) ?? Infinity, t.x));
     for (const [r, imgs] of this.trackWarn) {
@@ -2562,46 +2560,31 @@ export class WorldView {
       const blink = warning && Math.floor(time * 6) % 2 === 0;
       for (const img of imgs) img.setVisible(blink);
     }
-    this.syncTrackZap(coming, time);
+    this.syncTrackGlow(coming, time);
   }
 
-  /** Small arcs jumping along the rails a train is coming down, more of them close to it; new ones 16 times a second. */
-  private syncTrackZap(coming: ReadonlyMap<number, number>, time: number): void {
+  /** The rails a train is coming down glow with current: a soft electric light, wavering, brighter pulses running ahead of it. */
+  private syncTrackGlow(coming: ReadonlyMap<number, number>, time: number): void {
     if (!coming.size) {
-      this.trackZap?.clear();
-      this.trackZapStep = -1;
+      this.trackGlow?.clear();
       return;
     }
-    const step = Math.floor(time * 16);
-    if (step === this.trackZapStep) return;
-    this.trackZapStep = step;
-    const g = (this.trackZap ??= this.scene.add.graphics().setDepth(D_OVER + 0.5).setBlendMode(Phaser.BlendModes.ADD)).clear();
-    const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+    const g = (this.trackGlow ??= this.scene.add.graphics().setDepth(D_OVER + 0.5)).clear();
+    const cut = T / 4;
     for (const [r, head] of coming) {
-      const end = Math.min(this.w.W - 2, head - 0.5);
-      if (end < 1) continue;
-      // The rails are live: a faint light along both.
+      const x0 = wx(1) - T / 2;
+      const x1 = wx(Math.min(this.w.W - 2, head - 0.5)) + (head - 0.5 > this.w.W - 2 ? T / 2 : 0);
       for (const rail of RAILS) {
-        g.lineStyle(7, 0x4ad8ff, rnd(0.12, 0.22)).lineBetween(wx(1) - T / 2, wy(r) + rail, wx(end), wy(r) + rail);
-      }
-      for (let x = 1; x <= end; x++) {
-        if (Math.random() > (head - x < 5 ? 0.6 : 0.24)) continue;
-        // Along one rail, or across to the other.
-        const from = Math.random() < 0.5 ? 0 : 1;
-        const to = Math.random() < 0.4 ? 1 - from : from;
-        const x0 = wx(x) + rnd(-T / 2, 0);
-        const len = to === from ? rnd(0.45, 0.95) * T : rnd(0.15, 0.5) * T;
-        const pts = Array.from({ length: 7 }, (_, k) => {
-          const f = k / 6;
-          const off = k === 0 || k === 6 ? 0 : rnd(-13, 13) - (to === from ? 8 : 0);
-          return [Math.min(wx(end), x0 + len * f), wy(r) + RAILS[from]! + (RAILS[to]! - RAILS[from]!) * f + off] as const;
-        });
-        for (const [w, color, a] of [[11, 0x2a9cff, 0.28], [5, 0x6ae6ff, 0.75], [2, 0xffffff, 1]] as const) {
-          g.lineStyle(w, color, a).beginPath();
-          pts.forEach(([px, py], k) => (k ? g.lineTo(px, py) : g.moveTo(px, py)));
-          g.strokePath();
+        const y = wy(r) + rail;
+        for (let x = x0; x < x1; x += cut) {
+          const to = Math.min(x + cut, x1);
+          // Pulses run the way the train does (to the left), over a quick faint waver.
+          const wave = Math.max(0, Math.sin((x / T) * 1.1 + time * 15 + (rail > 0 ? 1.3 : 0))) ** 5;
+          const k = 0.5 + 0.1 * Math.sin(time * 41 + x * 0.3) + 0.4 * wave;
+          g.lineStyle(34, 0x1a78ff, 0.2 * k).lineBetween(x, y, to, y);
+          g.lineStyle(18, 0x2ba8ff, 0.5 * k).lineBetween(x, y, to, y);
+          g.lineStyle(8, 0x6fe0ff, 0.5 + 0.5 * k).lineBetween(x, y, to, y);
         }
-        g.fillStyle(0xd8fbff, 0.9).fillCircle(pts[6]![0], pts[6]![1], 3.5);
       }
     }
   }
