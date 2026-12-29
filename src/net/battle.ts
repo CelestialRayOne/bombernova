@@ -4,7 +4,8 @@ import { createBattle } from '../core/battle';
 import { sanitizeModes } from '../core/modes';
 import { step } from '../core/sim';
 import type { GameEvent, Input, World } from '../core/world';
-import { type BattleMatch, matchWinner, nextRound } from '../game/match';
+import { type BattleMatch, matchWinner, nextRound, seatsIn, seatSide } from '../game/match';
+import { leaveRun } from '../core/survival';
 import { SUIT_COUNT } from '../core/skins';
 import { TAKEOVER_BOT } from './game';
 import { MAX_SEATS } from './protocol';
@@ -62,10 +63,15 @@ export interface NetBattleState {
 /** The world for a round of a match (what PlayScene.createBattle makes on one PC). */
 export function roundWorld(m: BattleMatch): World {
   const s = m.setup;
-  return createBattle({
+  const w = createBattle({
     type: m.type, escalating: s.hazards === 'escalating', powerups: s.powerups, specials: s.specials, suddenDeath: s.suddenDeath,
     teams: s.teams, seats: m.seats.map((seat) => ({ bot: seat.bot, team: seat.team })), seed: m.seed,
   });
+  // Ranked: no cadet for one who left (its place in the list stays, as seats go by it).
+  m.seats.forEach((seat, i) => {
+    if (seat.gone) Object.assign(w.players[i]!, { dead: true, deadT: 99, hp: 0, x: -9, y: -9, lastCell: -1 });
+  });
+  return w;
 }
 
 /**
@@ -78,8 +84,8 @@ export function canonicalMatch(m: BattleMatch): BattleMatch {
   for (const k of Object.keys(m.wins).map(Number).sort((a, b) => a - b)) wins[k] = m.wins[k]!;
   return {
     setup,
-    seats: m.seats.map((s) => ({ color: s.color, team: s.team, bot: s.bot, label: s.label })),
-    round: m.round, wins, type: m.type, seed: m.seed,
+    seats: m.seats.map((s) => ({ color: s.color, team: s.team, bot: s.bot, label: s.label, ...(s.gone ? { gone: true } : {}) })),
+    round: m.round, wins, type: m.type, seed: m.seed, ...(m.ranked ? { ranked: true } : {}),
   };
 }
 
@@ -103,6 +109,18 @@ export class NetBattle implements NetGame {
   step(inputs: readonly Input[]): void {
     const s = this.state;
     s.frame++;
+    if (s.phase === 'over') return;
+    if (s.match.ranked) {
+      // Everyone else has left: the one still in it has won.
+      const next = s.last?.next ?? s.match;
+      const up = seatsIn(next);
+      if (up.length < 2) {
+        s.last = { winner: null, next, champion: up.length ? seatSide(next, up[0]!) : null };
+        s.phase = 'over';
+        s.cardFrom = s.frame;
+        return;
+      }
+    }
     if (s.phase === 'play') {
       // The opening count: the round's world waits.
       if (s.ready > 0) {
@@ -201,6 +219,16 @@ export class NetBattle implements NetGame {
       fn(s.match);
       if (s.last) fn(s.last.next);
     };
+    if (mode === 'bot' && s.match.ranked) {
+      // Over already: they were in it to the end.
+      if (s.phase === 'over') return;
+      each((m) => {
+        if (m.seats[seat]) m.seats[seat] = { ...m.seats[seat]!, gone: true };
+      });
+      const p = this.world.players[seat];
+      if (p) leaveRun(this.world, p);
+      return;
+    }
     if (mode === 'bot') {
       each((m) => {
         const st = m.seats[seat];
@@ -223,7 +251,7 @@ export class NetBattle implements NetGame {
    */
   freeSeats(): number[] {
     const s = this.state;
-    if (s.phase === 'over') return [];
+    if (s.phase === 'over' || s.match.ranked) return [];
     const m = s.last?.next ?? s.match;
     const taken = new Set((s.claims ?? []).map((c) => c.seat));
     const out = m.seats.flatMap((x, i) => (x.bot && !taken.has(i) ? [i] : []));

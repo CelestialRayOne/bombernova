@@ -22,6 +22,7 @@ export interface NetSdk {
     addRequestLobbyListFilterSlotsAvailable(n: number): void;
     addRequestLobbyListDistanceFilter(d: number): void;
     addRequestLobbyListResultCountFilter(n: number): void;
+    addRequestLobbyListNearValueFilter(key: string, value: number): void;
     onGameLobbyJoinRequested(h: (e: { lobbyId: string; friendSteamId: string }) => void): () => void;
     getConnectLobbyIdFromCommandLine(): string | null;
   };
@@ -69,20 +70,37 @@ const KEY_CODE = 'code';
 const KEY_QUICK = 'quick';
 const KEY_OPEN = 'open';
 const KEY_MODE = 'mode';
+/** Ranked lobbies: the host's rating, how far from it they take players by now, and when they were made. */
+const KEY_RANKED = 'ranked';
+const KEY_RATING = 'rating';
+const KEY_SPAN = 'span';
+const KEY_MADE = 'made';
+const MAX_RANKED = 4;
+/** Past this span the search goes a region further, and with no limit at all, around the world. */
+const FAR_SPAN = 200;
+const DISTANCE_DEFAULT = 1;
+const DISTANCE_FAR = 2;
 
 /** What a lobby is (src/platform/bridge.d.ts). */
 export interface LobbySpec {
   mode: 'battle' | 'survival';
   quick?: boolean;
+  /** Ranked: this player's rating, and how far from it a search goes by now (null: any). */
+  ranked?: { rating: number; span: number | null };
 }
 
 /** A spec from the game page, checked. */
 export function lobbySpec(v: unknown): LobbySpec {
   const s = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>;
-  return { mode: s.mode === 'survival' ? 'survival' : 'battle', quick: s.quick === true };
+  const r = (typeof s.ranked === 'object' && s.ranked !== null ? s.ranked : {}) as Record<string, unknown>;
+  const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x < 100_000;
+  return {
+    mode: s.mode === 'survival' ? 'survival' : 'battle', quick: s.quick === true,
+    ...(num(r.rating) ? { ranked: { rating: Math.round(r.rating), span: num(r.span) ? Math.round(r.span) : null } } : {}),
+  };
 }
 
-export type JoinError = 'no-steam' | 'none' | 'full' | 'version' | 'failed' | 'taken';
+export type JoinError = 'no-steam' | 'none' | 'full' | 'version' | 'failed' | 'taken' | 'ranked';
 
 export interface NetJoin {
   ok: boolean;
@@ -155,7 +173,7 @@ export class SteamNet {
     this.leave();
     const mm = this.sdk.matchmaking;
     if ((await this.withCode(code)).length) return { ok: false, error: 'taken' };
-    const r = await mm.createLobby(LOBBY_PUBLIC, MAX_MEMBERS[spec.mode]);
+    const r = await mm.createLobby(LOBBY_PUBLIC, spec.ranked ? MAX_RANKED : MAX_MEMBERS[spec.mode]);
     if (!r.success || !r.lobbyId) return { ok: false, error: 'failed' };
     const id = r.lobbyId;
     mm.setLobbyData(id, KEY_GAME, '1');
@@ -163,6 +181,12 @@ export class SteamNet {
     mm.setLobbyData(id, KEY_CODE, code);
     mm.setLobbyData(id, KEY_QUICK, spec.quick ? '1' : '0');
     mm.setLobbyData(id, KEY_MODE, spec.mode);
+    mm.setLobbyData(id, KEY_RANKED, spec.ranked ? '1' : '0');
+    if (spec.ranked) {
+      mm.setLobbyData(id, KEY_RATING, String(spec.ranked.rating));
+      mm.setLobbyData(id, KEY_SPAN, String(spec.ranked.span ?? ''));
+      mm.setLobbyData(id, KEY_MADE, String(Date.now()));
+    }
     mm.setLobbyData(id, KEY_OPEN, '1');
     if ((await this.withCode(code)).some((l) => l !== id && less(l, id))) {
       mm.leaveLobby(id);
@@ -205,14 +229,38 @@ export class SteamNet {
     mm.addRequestLobbyListStringFilter(KEY_OPEN, '1', CMP_EQUAL);
     mm.addRequestLobbyListStringFilter(KEY_MODE, spec.mode, CMP_EQUAL);
     mm.addRequestLobbyListStringFilter(KEY_BUILD, build, CMP_EQUAL);
+    mm.addRequestLobbyListStringFilter(KEY_RANKED, spec.ranked ? '1' : '0', CMP_EQUAL);
     mm.addRequestLobbyListFilterSlotsAvailable(1);
+    if (spec.ranked) return this.findRanked(spec.ranked);
     mm.addRequestLobbyListResultCountFilter(10);
     const list = await mm.requestLobbyList();
     return list.success && list.lobbies.length ? list.lobbies[0]! : null;
   }
 
-  /** A lobby by its Steam ID (an invite, the friends list, a code found). */
-  async joinLobby(id: string, build: string): Promise<NetJoin> {
+  /**
+   * Ranked: the lobby nearest in rating of those close enough, going by whichever of the two has waited longer (owner:
+   * the longer the wait, the looser the search). Hosting one ourselves meanwhile, only an older one will do: of two
+   * hosts waiting alone, the newer goes to the older, never both.
+   */
+  private async findRanked(want: { rating: number; span: number | null }): Promise<string | null> {
+    const mm = this.sdk.matchmaking;
+    const own = this.lobby;
+    if (own) mm.setLobbyData(own, KEY_SPAN, String(want.span ?? ''));
+    mm.addRequestLobbyListNearValueFilter(KEY_RATING, want.rating);
+    mm.addRequestLobbyListDistanceFilter(want.span === null ? DISTANCE_WORLDWIDE : want.span >= FAR_SPAN ? DISTANCE_FAR : DISTANCE_DEFAULT);
+    mm.addRequestLobbyListResultCountFilter(50);
+    const list = await mm.requestLobbyList();
+    if (!list.success) return null;
+    const age = (id: string) => Number(mm.getLobbyData(id, KEY_MADE)) || Infinity;
+    const older = (id: string) => !own || age(id) < age(own) || (age(id) === age(own) && less(id, own));
+    const span = (s: string) => (s === '' ? Infinity : Number(s));
+    const gap = (id: string) => Math.abs(Number(mm.getLobbyData(id, KEY_RATING)) - want.rating);
+    const ok = list.lobbies.filter((id) => id !== own && gap(id) <= Math.max(want.span ?? Infinity, span(mm.getLobbyData(id, KEY_SPAN))) && older(id));
+    return ok.sort((a, b) => gap(a) - gap(b))[0] ?? null;
+  }
+
+  /** A lobby by its Steam ID (an invite, the friends list, a code found); a ranked one only from a ranked search. */
+  async joinLobby(id: string, build: string, ranked = false): Promise<NetJoin> {
     if (!/^\d+$/.test(id)) return { ok: false, error: 'none' };
     this.leave();
     const mm = this.sdk.matchmaking;
@@ -225,6 +273,10 @@ export class SteamNet {
     if (mm.getLobbyData(id, KEY_BUILD) !== build) {
       mm.leaveLobby(id);
       return { ok: false, error: 'version' };
+    }
+    if (mm.getLobbyData(id, KEY_RANKED) === '1' && !ranked) {
+      mm.leaveLobby(id);
+      return { ok: false, error: 'ranked' };
     }
     this.enter(id);
     return { ok: true, lobby: id, self: this.self, owner: mm.getLobbyOwner(id), code: mm.getLobbyData(id, KEY_CODE) };

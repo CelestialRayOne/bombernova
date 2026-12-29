@@ -18,3 +18,5 @@ steamworks_sdk/
 __pycache__/
 # Owner's scratch folder (sounds and ideas for later), not tracked
 dev-plans/
+# The rating server's own data, if run here
+/data/

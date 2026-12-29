@@ -1405,6 +1405,26 @@ Survival (built 2026-12-16; choices on the owner's rules):
     a moment of safety. A dropped connection leaves your cadet standing, waiting for you.
   - The end card leads BACK TO LOBBY or to the MAIN MENU. The score goes on each player's own co-op scoreboard, if
     they were in the run from its start.
+- Ranked and Casual (built 2026-12-29) **(owner)**: ONLINE PLAY offers RANKED and CASUAL against random players, and
+  below them HOST A LOBBY and JOIN WITH A CODE for friends, always casual. CASUAL is Quick Match as before.
+  - Ranked is for **Nova Rating (owner's name)**, one number each for Battle and Survival, in the tiers **Spark, Ember, Blaze,
+    Inferno and Supernova (owner)**. Choices: everyone starts at 1000 (Ember); Ember from 900, Blaze 1100, Inferno 1300,
+    Supernova 1500; the first ten games move it faster (48 at most a game, then 28).
+  - Battle is rated by where you finish against how strong the others are; Survival by the team's score against the one
+    expected at its rating (20,000 for two at 1000, twice that for every 150 more; choice, to tune with real play).
+  - The rules are always the same (choice): 2 to 4 people; Battle: free for all, random arena, first to 3 rounds, sudden
+    death, the default power-ups; Survival: random arena, Escalating, Normal.
+  - No bots, and nobody comes in once it has started **(owner)**. Leaving is last place, and your cadet is out for the rest
+    of the match; a dropped connection has 60 s to come back. The last one left has won. In Survival, leaving costs the
+    whole step down, however the others do.
+  - The search loosens the longer it takes **(owner: "so that the player gets to eventually play")**: within 50 of your
+    rating, 100 after 15 s, 200 after 30 s, 400 after 50 s, anyone after 80 s, and from further away in the world too
+    (choice). Whoever of the two has waited longer decides. The lobby starts 20 s after the second player, 3 s once full. Friends can't join a
+    ranked lobby (no invites, friends list or code; choice: so nobody trades wins).
+  - The end card shows the new rating as soon as the server has settled it, with PLAY AGAIN.
+- The rating server (built 2026-12-29, not running anywhere yet) **(owner: "a small server is needed")**: server/, with how
+  to run it in server/README.md. It believes a result only when the players' PCs agree on it, and sees for itself who
+  dropped out. Until the game has its address, RANKED says OPENS AT RELEASE.
 - Every match has its own number, carried by its messages: a goodbye from the match before can't be taken for the new
   one's. The lobby stays with its host when they are the first back from a match that's over.
 - Co-op campaign: up to 4 cadets **(owner)**. Everyone plays the host's level; everyone keeps their scraps and found

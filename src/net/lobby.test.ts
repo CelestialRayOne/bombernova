@@ -2,28 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { defaultBattle } from '../core/modes';
 import { Rng } from '../core/rng';
 import { canonical } from './inputs';
-import { ANYONE } from './local';
 import { Lobby, LOBBY_MAX, MSG_LOBBY, type StartInfo } from './lobby';
-import { LoopbackNet } from './loopback';
 import type { SurvivalRules } from './survival';
 import { NetHub } from './online';
 import { FRAME_MS } from './session';
-import { LoopbackTransport } from './transport';
-import { inputStream } from './testkit';
-
-/** Peers on a pretend network, each with a transport; `*` reaches everyone (as on one PC's channel). */
-function network(ids: string[], latency = 30) {
-  const net = new LoopbackNet(3);
-  const ts = new Map<string, LoopbackTransport>();
-  for (const id of ids) {
-    ts.set(id, new LoopbackTransport(id, (to, data, reliable) => {
-      for (const t of to === ANYONE ? ids.filter((x) => x !== id) : [to]) net.send(id, t, data, reliable);
-    }));
-  }
-  for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) net.link(ids[a]!, ids[b]!, { latency, jitter: 8, loss: 0.02, duplicate: 0 });
-  const advance = (t: number) => net.advance(t, (to, from, data) => ts.get(to)?.deliver(from, data));
-  return { net, ts, advance };
-}
+import { inputStream, network } from './testkit';
 
 const BUILD = 'test-build';
 

@@ -17,13 +17,14 @@ import { type BattleMatch, seatSide, sideName } from '../match';
 import { TEAM_CSS, TEAM_NAMES } from './BattleSetupScene';
 import { CADET_COLORS, PLAYER_TINTS } from '../art/cadet';
 import { hex, toInt } from '../art/paint';
-import { bar, button, clockOf, dimmer, drawPanel, formatGold, formatScore, text } from '../ui';
+import { bar, type Button, button, clockOf, dimmer, drawPanel, formatGold, formatScore, text } from '../ui';
 import { boardOf } from '../../core/scores';
 import { DIFFICULTY_SCORE, ESCALATING_SCORE } from '../../core/survivalRules';
 import { boardName, DIFFICULTY_NAMES, type ScoresData } from './ScoresScene';
 import { RobotRig } from '../view/rigs';
 import type { LevelResult, PlayScene, SurvivalResult } from './PlayScene';
 import type { OnlineMatch } from '../../net/online';
+import { tierOf } from '../../net/rating';
 
 /** Something drawn whose on-screen box can be read (a text, a container). */
 type Bounded = { getBounds(): Phaser.Geom.Rectangle };
@@ -433,7 +434,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     const items: [string, () => void][] = this.play.online ? [
       ['RESUME', resume],
       ['SETTINGS', () => this.openSettings()],
-      [this.play.run ? 'LEAVE THE RUN' : 'LEAVE MATCH', () => this.play.leaveOnline('lobby')],
+      [this.play.online.ranked ? (this.play.run ? 'LEAVE (COSTS RATING)' : 'LEAVE (LAST PLACE)') : this.play.run ? 'LEAVE THE RUN' : 'LEAVE MATCH', () => this.play.leaveOnline('lobby')],
       ['QUIT TO MAIN MENU', () => this.play.leaveOnline('menu')],
     ] : this.play.run ? [
       ['RESUME', resume],
@@ -1018,7 +1019,7 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
     const cont = this.add.container(0, 0);
     cont.add(dimmer(this, 0.72));
     const pw = Math.min(640, width - 40);
-    const ph = Math.min(350, height - 30);
+    const ph = Math.min(this.play.online?.ranked ? 400 : 350, height - 30);
     const px = (width - pw) / 2;
     const py = (height - ph) / 2;
     const top = r.typeRank === 1;
@@ -1042,7 +1043,8 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
     const by = py + ph - 50;
     if (this.play.online) {
       const ow = Math.min(220, (pw - 60) / 2);
-      const lobby = button(this, width / 2 - ow / 2 - 10, by, ow, 52, 'BACK TO LOBBY', () => this.play.leaveOnline('lobby'), { size: 17 });
+      const lobby = this.onwards(width / 2 - ow / 2 - 10, by, ow, 52);
+      if (this.play.online.ranked) this.ratingLine(cont, by - 70);
       const out = button(this, width / 2 + ow / 2 + 10, by, ow, 52, 'MAIN MENU', () => this.play.leaveOnline('menu'), { size: 17 });
       for (const b of [lobby, out]) cont.add(b.root);
       layer.initial(lobby.nav);
@@ -1159,7 +1161,7 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
     const m = next;
     const pw = Math.min(620, width - 40);
     const rows = m.setup.teams ? new Set(m.seats.map((s) => s.team)).size : m.seats.length;
-    const ph = Math.min(height - 30, 190 + rows * 34 + (champion !== null ? 70 : 20));
+    const ph = Math.min(height - 30, 190 + rows * 34 + (champion !== null ? 70 : 20) + (champion !== null && m.ranked ? 44 : 0));
     const px = (width - pw) / 2;
     const py = (height - ph) / 2;
     const g = this.add.graphics();
@@ -1200,7 +1202,8 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
       const layer = NavLayer.modal(this, cont, { armMs: 900 });
       const by = py + ph - 46;
       const bw = Math.min(220, (pw - 60) / 2);
-      const lobby = button(this, width / 2 - bw / 2 - 10, by, bw, 50, 'BACK TO LOBBY', () => this.play.leaveOnline('lobby'), { size: 17 });
+      const lobby = this.onwards(width / 2 - bw / 2 - 10, by, bw, 50);
+      if (m.ranked) this.ratingLine(cont, by - 70);
       const menu = button(this, width / 2 + bw / 2 + 10, by, bw, 50, 'MAIN MENU', () => this.play.leaveOnline('menu'), { size: 17 });
       for (const b of [lobby, menu]) cont.add(b.root);
       layer.initial(lobby.nav);
@@ -1232,6 +1235,41 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
       layer.initial(again.nav);
     }
     this.overlay = cont;
+  }
+
+  /** A match's end card, online: back to the lobby, or ranked, on to the next match. */
+  private onwards(x: number, y: number, w: number, h: number): Button {
+    return this.play.online?.ranked
+      ? button(this, x, y, w, h, 'PLAY AGAIN', () => this.play.nextRanked(), { size: 17 })
+      : button(this, x, y, w, h, 'BACK TO LOBBY', () => this.play.leaveOnline('lobby'), { size: 17 });
+  }
+
+  /** Ranked: what the match did to our Nova Rating, as soon as the server says. */
+  private ratingLine(cont: Phaser.GameObjects.Container, y: number): void {
+    const t = text(this, this.scale.width / 2, y, '', 22, CSS.dim, { title: true }).setOrigin(0.5);
+    const under = text(this, this.scale.width / 2, y + 24, '', 13, CSS.dim).setOrigin(0.5);
+    cont.add([t, under]);
+    let shown = '';
+    const show = () => {
+      const r = ctx().net?.report;
+      const state = r?.state ?? 'void';
+      if (state === shown) return;
+      shown = state;
+      if (r && state === 'done') {
+        const by = r.after - r.before;
+        const [was, now] = [tierOf(r.before), tierOf(r.after)];
+        t.setText(`NOVA RATING ${r.after}  (${by >= 0 ? '+' : ''}${by})`).setColor(by > 0 ? CSS.lime : by < 0 ? CSS.red : CSS.ink);
+        under.setText(was === now ? now.name : now.from > was.from ? `UP TO ${now.name}!` : `DOWN TO ${now.name}`).setColor(now.color);
+        if (now.from > was.from) this.tweens.add({ targets: under, scale: 1.35, duration: 260, yoyo: true, repeat: 2 });
+        return;
+      }
+      t.setText(state === 'void' ? "THIS MATCH DIDN'T COUNT" : 'NOVA RATING...').setColor(CSS.dim);
+      under.setText(state === 'void' ? "The players' games didn't agree on how it ended, or not everyone was in it."
+        : state === 'offline' ? "The rating server can't be reached just now: still trying." : "Waiting for everyone's game to say how it ended.").setColor(CSS.dim);
+    };
+    show();
+    const ev = this.time.addEvent({ delay: 150, loop: true, callback: show });
+    cont.once('destroy', () => ev.remove());
   }
 
   /** Online: the round card's countdown (the game's clock). */

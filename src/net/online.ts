@@ -8,6 +8,7 @@ import { Lobby, MSG_LOBBY, type OnlineMode, type StartInfo } from './lobby';
 import { type Control, decodeControl, forMatch, matchOf, MSG_CONTROL, MSG_INPUT } from './protocol';
 import { inputDelay, type PeerId, type SeatNews, Session, type SessionStats, type TickResult } from './session';
 import { decodeValue } from './state';
+import { type RatingLink, RankedReport } from './ranked';
 import type { Transport } from './transport';
 
 /** The round card as every peer will see it (its frame has everyone's input: it can't be undone). */
@@ -20,6 +21,9 @@ export interface RoundCard {
 }
 
 type Resync = Extract<Control, { t: 'resync' }>;
+
+/** Ranked: a dropped connection has this long to come back, then it counts as leaving (owner: 60 s; ms). */
+export const RANKED_RETURN = 60_000;
 
 export class OnlineMatch {
   /** What a new schedule said (who went quiet, came back, left, joined), for the screen to tell; taken by it. */
@@ -42,6 +46,7 @@ export class OnlineMatch {
     const who = Object.fromEntries(Object.entries(start.names).map(([id, name]) => [id, { name, suit: null }]));
     const session = new Session(game, {
       self: transport.self, seats: start.seats, order: start.order, who, delay, now,
+      ...(start.match?.ranked || start.run?.ranked ? { leaveAfter: RANKED_RETURN } : {}),
       send: (to, data, reliable) => transport.send(to, forMatch(start.id, data), reliable),
     });
     const m = new OnlineMatch(game, session, transport.self, start.id);
@@ -71,6 +76,10 @@ export class OnlineMatch {
   /** This round's world (a new one each round). */
   get world(): World {
     return this.game.world;
+  }
+
+  get ranked(): boolean {
+    return !!(this.match?.ranked ?? this.run?.ranked);
   }
 
   get mode(): OnlineMode {
@@ -169,6 +178,9 @@ export class NetHub {
   onPlaying?: (on: boolean) => void;
   /** Asked to be let into the match that's on (waiting for the host's game). */
   joining = false;
+  /** Ranked: the way to the rating server, and what it says of the match that's on (or just over). */
+  rating: RatingLink | null = null;
+  report: RankedReport | null = null;
   /** Left a match that goes on without us (we may join it again). */
   leftMatch = false;
   private closed = false;
@@ -177,7 +189,7 @@ export class NetHub {
     lobby.onStart = (s) => this.begin(s);
     // The host lets a member into the match that's on (they play from its next round).
     lobby.onJoinAsk = (id, m) => {
-      if (this.match && !this.match.over && !this.match.session.ended) this.match.session.admit(id, { name: m.name, suit: m.suit });
+      if (this.match && !this.match.ranked && !this.match.over && !this.match.session.ended) this.match.session.admit(id, { name: m.name, suit: m.suit });
     };
     // A member who said goodbye left on purpose: a bot plays their cadet.
     lobby.onBye = (id) => this.match?.session.peerLeft(id);
@@ -194,6 +206,10 @@ export class NetHub {
     this.match?.leave();
     const delay = inputDelay(this.lobby.worstPing());
     this.setMatch(OnlineMatch.start(this.transport, start, delay, this.now));
+    const m = this.match!;
+    this.report?.close();
+    // The first host's id and the match's number: no other match has both.
+    this.report = m.ranked && this.rating ? new RankedReport(this.rating, m, `${start.order[0]}-${start.id}`, m.mode, start.seats.map((x) => x!)) : null;
   }
 
   private setMatch(m: OnlineMatch): void {
@@ -242,6 +258,7 @@ export class NetHub {
     this.lobby.tick();
     // The host: a match won is over for the lobby (whoever comes now waits for the next START).
     if (this.match?.over && this.lobby.isHost && this.lobby.info?.playing) this.lobby.setPlaying(false);
+    this.report?.tick(this.now());
     if (!this.match || !sample) return null;
     return this.match.session.tick(dtMs, sample);
   }
@@ -259,6 +276,7 @@ export class NetHub {
     const m = this.match;
     if (!m) return;
     const goingOn = !m.over && !m.session.ended && m.session.remotes.some((id) => m.session.seatAhead(id) >= 0);
+    this.report?.close();
     m.leave();
     this.match = null;
     this.leftMatch = goingOn;
@@ -292,6 +310,7 @@ export class NetHub {
     if (this.closed) return;
     this.stopKeep?.();
     this.stopKeep = null;
+    this.report?.close();
     this.match?.leave();
     this.lobby.leave();
     // Let the goodbyes go before the channel shuts.

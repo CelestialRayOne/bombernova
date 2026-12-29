@@ -1,6 +1,7 @@
 // Services the scenes use, set once by the composition root (src/main.ts).
 import type { Progress } from '../core/types';
 import type { NetHub } from '../net/online';
+import type { RatingLink } from '../net/ranked';
 import type { SteamLink } from '../net/steam';
 import type { AudioService, MusicId, Platform, PlayOptions, SafeArea, SaveStore, SfxId } from '../platform';
 import type { UrlFlags } from './config';
@@ -25,6 +26,8 @@ export class GameContext {
   net: NetHub | null = null;
   /** Online play over Steam (null without it: a browser, or no Steam). */
   steam: SteamLink | null = null;
+  /** Ranked play: the way to the rating server (null without one to ask). */
+  rating: RatingLink | null = null;
 
   constructor(readonly services: Services, progress: Progress) {
     this.progress = progress;

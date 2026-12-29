@@ -26,6 +26,8 @@ export interface NetRun {
   seed: number;
   /** `gone`: its player left, and the cadet with them. */
   seats: { color: number; label: string; gone?: boolean }[];
+  /** Ranked: nobody comes in, and one who left doesn't come back. */
+  ranked?: boolean;
 }
 
 /** How a run ended: the score everyone shares. */
@@ -55,7 +57,7 @@ export function survivalRules(s: SurvivalRules): SurvivalRules {
 
 /** The run with its fields in one fixed order (checksums see objects field by field, in order). */
 export function canonicalRun(r: NetRun): NetRun {
-  return { setup: survivalRules(r.setup), type: r.type, seed: r.seed, seats: r.seats.map((s) => ({ color: s.color, label: s.label, ...(s.gone ? { gone: true } : {}) })) };
+  return { setup: survivalRules(r.setup), type: r.type, seed: r.seed, seats: r.seats.map((s) => ({ color: s.color, label: s.label, ...(s.gone ? { gone: true } : {}) })), ...(r.ranked ? { ranked: true } : {}) };
 }
 
 /** The first suit nobody else wears (theirs from Cosmetics if they wear one: two may wear the same). */
@@ -172,7 +174,7 @@ export class NetSurvival implements NetGame {
 
   /** A newcomer: a cadet of their own while there is room, else one whose player left (its own player's first: Session). */
   freeSeats(): number[] {
-    if (this.state.phase === 'over') return [];
+    if (this.state.phase === 'over' || this.state.run.ranked) return [];
     const out: number[] = [];
     if (this.world.players.length < MAX_COOP_PLAYERS) out.push(this.world.players.length);
     this.state.run.seats.forEach((x, i) => {

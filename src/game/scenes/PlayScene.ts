@@ -498,7 +498,7 @@ export class PlayScene extends Phaser.Scene {
       }
       for (const id of n.back) hud?.toastPublic(`${om.nameOf(id)} IS BACK`, CSS.lime);
       const run = om.mode === 'survival';
-      for (const id of n.left) hud?.toastPublic(`${om.nameOf(id)} LEFT${run ? '' : ': A BOT PLAYS FOR THEM'}`, CSS.dim);
+      for (const id of n.left) hud?.toastPublic(`${om.nameOf(id)} LEFT${run ? '' : om.ranked ? ': LAST PLACE' : ': A BOT PLAYS FOR THEM'}`, CSS.dim);
       for (const id of n.joined) hud?.toastPublic(`${om.nameOf(id)} JOINED${run ? ' THE RUN' : ': PLAYS FROM THE NEXT ROUND'}`, CSS.cyan);
     }
     if (om.resynced > this.resyncShown) {
@@ -540,12 +540,23 @@ export class PlayScene extends Phaser.Scene {
     return false;
   }
 
+  /** Ranked, over: straight on to looking for the next match. */
+  nextRanked(): void {
+    const mode = this.online?.mode ?? 'battle';
+    ctx().net?.close();
+    ctx().net = null;
+    ctx().music('musicMenu');
+    this.scene.stop(HudScene.KEY);
+    this.scene.start('Online', { mode, again: true });
+  }
+
   /** Online: out of the match, back to the lobby (the others play on, a bot in this seat), or out of online play. */
   leaveOnline(to: 'lobby' | 'menu'): void {
     const hub = ctx().net;
     const mode = this.online?.mode ?? 'battle';
     if (hub) {
-      if (to === 'menu') {
+      // A ranked lobby is for its one match.
+      if (to === 'menu' || this.online?.ranked) {
         hub.close();
         ctx().net = null;
       } else hub.endMatch();

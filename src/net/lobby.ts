@@ -18,7 +18,18 @@ export const LOBBY_MAX = 8;
 /** What a lobby is for (owner, 2026-12-29: Survival online too, up to 4 cadets). */
 export type OnlineMode = 'battle' | 'survival';
 /** How many people a lobby holds. */
-export const lobbyMax = (mode: OnlineMode): number => (mode === 'survival' ? MAX_COOP_PLAYERS : LOBBY_MAX);
+export const lobbyMax = (mode: OnlineMode, ranked = false): number => (ranked ? RANKED_MAX : mode === 'survival' ? MAX_COOP_PLAYERS : LOBBY_MAX);
+/** Ranked (owner, 2026-12-29: random players, no bots): 2 to 4 of them, always by the same rules (choice). */
+export const RANKED_MAX = 4;
+/** With enough players for a match, others have this long to come too (choice); full, it starts at once (ms). */
+export const RANKED_WAIT = 20_000;
+export const RANKED_FULL = 3_000;
+export const RANKED_MIN = 2;
+export function rankedBattle(players: number): BattleSetup {
+  const s = defaultBattle();
+  return { ...s, arena: 'random', firstTo: 3, suddenDeath: true, slots: s.slots.map((x, i) => ({ ...x, kind: i < players ? 'player' : 'empty' })) };
+}
+export const RANKED_SURVIVAL: Readonly<SurvivalRules> = { arena: 'random', hazards: 'escalating', difficulty: 'normal' };
 /**
  * A member silent this long has gone from the lobby (ms; pings keep everyone heard). Long (owner, 2026-12-18: a
  * frozen window or a dropped connection mustn't throw anyone out): Steam says at once when someone really leaves.
@@ -35,6 +46,8 @@ export interface Member {
   name: string;
   /** The suit they wear from Cosmetics (null: their seat's colour). */
   suit: number | null;
+  /** Ranked: their Nova Rating, as their PC says it (to show; the server has the real one). */
+  rating?: number;
 }
 
 export interface LobbyInfo {
@@ -53,6 +66,8 @@ export interface LobbyInfo {
   playing: boolean;
   /** Quick Match: random players; it starts by itself, bots in the empty seats (owner). */
   quick: boolean;
+  /** Ranked: for Nova Rating, by the ranked rules. */
+  ranked: boolean;
   rev: number;
 }
 
@@ -70,7 +85,7 @@ export interface StartInfo {
 export type Refusal = 'version' | 'full';
 
 type Msg =
-  | { t: 'hello'; name: string; suit: number | null; build: string }
+  | { t: 'hello'; name: string; suit: number | null; rating?: number; build: string }
   /** A member asks the host to let them into the match that's on. */
   | { t: 'join' }
   | { t: 'info'; info: LobbyInfo }
@@ -103,9 +118,12 @@ export function cleanName(v: unknown): string {
 const isSuit = (v: unknown): v is number | null => v === null || (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < SUIT_COUNT);
 const LEVEL_TYPES: readonly string[] = ['regular', ...SPECIAL_TYPES];
 
+/** A rating as its player gives it, to be shown (the server has the real one). */
+const rated = (v: unknown): { rating?: number } => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 10000 ? { rating: Math.round(v) } : {});
+
 function parseMember(v: unknown): Member | null {
   if (!isRec(v) || !isId(v.id) || !isSuit(v.suit)) return null;
-  return { id: v.id, name: cleanName(v.name), suit: v.suit };
+  return { id: v.id, name: cleanName(v.name), suit: v.suit, ...rated(v.rating) };
 }
 
 function parseInfo(v: unknown): LobbyInfo | null {
@@ -120,11 +138,12 @@ function parseInfo(v: unknown): LobbyInfo | null {
   // The rules go through the same checks a save does.
   const setup = sanitizeModes({ battle: v.setup }).battle;
   const mode: OnlineMode = v.mode === 'survival' ? 'survival' : 'battle';
-  if (members.length > lobbyMax(mode)) return null;
+  const ranked = v.ranked === true;
+  if (members.length > lobbyMax(mode, ranked)) return null;
   const rules = survivalRules(sanitizeModes({ survival: v.rules }).survival);
   if (typeof v.rev !== 'number' || !Number.isFinite(v.rev)) return null;
   const term = typeof v.term === 'number' && Number.isInteger(v.term) && v.term >= 0 ? v.term : 0;
-  return { code: v.code, host: v.host, term, members, mode, rules, setup, playing: v.playing === true, quick: v.quick === true, rev: v.rev };
+  return { code: v.code, host: v.host, term, members, mode, rules, setup, playing: v.playing === true, quick: v.quick === true, ranked, rev: v.rev };
 }
 
 function parseStart(v: unknown): StartInfo | null {
@@ -138,6 +157,7 @@ function parseStart(v: unknown): StartInfo | null {
   const base = { id: v.id, seats: seats as (PeerId | null)[], order: v.order as PeerId[], names };
   if (isRec(v.run)) {
     const run = parseRun(v.run, seats.length);
+    if (run && v.run.ranked === true) Object.assign(run, { ranked: true, setup: survivalRules(RANKED_SURVIVAL) });
     return run && seats.every((s) => s !== null) ? { match: null, run, ...base } : null;
   }
   const m = v.match;
@@ -155,6 +175,13 @@ function parseStart(v: unknown): StartInfo | null {
       return { color: color >= 0 && color < SUIT_COUNT ? color : 0, team: Math.max(0, Math.min(3, Math.floor(r.team as number))), bot: r.bot as BattleMatch['seats'][number]['bot'], label: cleanName(r.label) };
     }),
   };
+  if (m.ranked === true) {
+    // By the ranked rules, whatever the host sent: people only.
+    if (seats.some((x) => x === null) || seats.length < RANKED_MIN || seats.length > RANKED_MAX) return null;
+    match.setup = sanitizeModes({ battle: rankedBattle(seats.length) }).battle;
+    match.seats.forEach((x) => Object.assign(x, { bot: null, team: 0 }));
+    match.ranked = true;
+  }
   return { match, run: null, ...base };
 }
 
@@ -182,7 +209,7 @@ function parse(buf: Uint8Array): Msg | null {
   if (!isRec(raw)) return null;
   switch (raw.t) {
     case 'hello':
-      return isSuit(raw.suit) && typeof raw.build === 'string' && raw.build.length < 100 ? { t: 'hello', name: cleanName(raw.name), suit: raw.suit, build: raw.build } : null;
+      return isSuit(raw.suit) && typeof raw.build === 'string' && raw.build.length < 100 ? { t: 'hello', name: cleanName(raw.name), suit: raw.suit, ...rated(raw.rating), build: raw.build } : null;
     case 'info': {
       const info = parseInfo(raw.info);
       return info ? { t: 'info', info } : null;
@@ -209,7 +236,7 @@ function parse(buf: Uint8Array): Msg | null {
 
 export interface LobbyOptions {
   transport: Transport;
-  me: { name: string; suit: number | null };
+  me: { name: string; suit: number | null; rating?: number };
   build: string;
   code: string;
   now: () => number;
@@ -218,6 +245,8 @@ export interface LobbyOptions {
   rules?: SurvivalRules;
   /** Hosting a Quick Match lobby. */
   quick?: boolean;
+  /** Hosting a ranked one. */
+  ranked?: boolean;
   /** Joining: the host if known (Steam's lobby owner); otherwise asked of everyone on the channel. */
   host?: PeerId;
 }
@@ -241,9 +270,11 @@ export class Lobby {
   /** Whether this PC is in the match that's on (its members aren't timed out by the lobby: the match waits). */
   inMatch?: (id: PeerId) => boolean;
   private readonly t: Transport;
-  private readonly me: { name: string; suit: number | null };
+  private readonly me: { name: string; suit: number | null; rating?: number };
   private readonly build: string;
   private readonly now: () => number;
+  /** Ranked: when it starts by itself, once there are enough players (null: not yet). */
+  startAt: number | null = null;
   private heard = new Map<PeerId, number>();
   private lastPing = -Infinity;
   private lastHello = -Infinity;
@@ -252,14 +283,14 @@ export class Lobby {
   constructor(o: LobbyOptions) {
     this.t = o.transport;
     this.self = o.transport.self;
-    this.me = { name: cleanName(o.me.name), suit: o.me.suit };
+    this.me = { name: cleanName(o.me.name), suit: o.me.suit, ...rated(o.me.rating) };
     this.build = o.build;
     this.now = o.now;
     this.hostHint = o.host ?? null;
     if (o.setup || o.rules) {
       this.info = {
         code: o.code, host: this.self, term: 0, members: [{ id: this.self, ...this.me }], mode: o.rules ? 'survival' : 'battle',
-        rules: survivalRules(o.rules ?? sanitizeModes({}).survival), setup: structuredClone(o.setup ?? defaultBattle()), playing: false, quick: !!o.quick, rev: 1,
+        rules: survivalRules(o.rules ?? sanitizeModes({}).survival), setup: structuredClone(o.setup ?? defaultBattle()), playing: false, quick: !!o.quick, ranked: !!o.ranked, rev: 1,
       };
       this.status = 'in';
     }
@@ -325,7 +356,7 @@ export class Lobby {
         if (this.status === 'in' && this.info?.members.some((x) => x.id === from)) this.onChat?.(from, m.text);
         return;
       case 'start':
-        if (this.info && from === this.info.host && m.start.seats.includes(this.self)) {
+        if (this.info && from === this.info.host && m.start.seats.includes(this.self) && !!(m.start.match?.ranked ?? m.start.run?.ranked) === this.info.ranked) {
           this.info.playing = true;
           this.onStart?.(m.start);
         }
@@ -349,11 +380,12 @@ export class Lobby {
     }
     const known = info.members.find((x) => x.id === from);
     if (!known) {
-      if (info.members.length >= lobbyMax(info.mode)) {
+      // A ranked match that's on takes nobody in.
+      if (info.members.length >= lobbyMax(info.mode, info.ranked) || (info.ranked && info.playing)) {
         this.t.send(from, encode({ t: 'refuse', why: 'full' }), true);
         return;
       }
-      info.members.push({ id: from, name: m.name, suit: m.suit });
+      info.members.push({ id: from, name: m.name, suit: m.suit, ...rated(m.rating) });
       this.changed();
     } else this.t.send(from, encode({ t: 'info', info }), true);
   }
@@ -417,6 +449,12 @@ export class Lobby {
       if (this.inMatch?.(x.id)) continue;
       if (t - this.heard.get(x.id)! > LOBBY_TIMEOUT) this.gone(x.id);
     }
+    // Ranked starts by itself (here, not on the screen: the host's window may be minimised).
+    if (info.ranked && !info.playing) {
+      const n = info.members.length;
+      this.startAt = n < RANKED_MIN ? null : Math.min(this.startAt ?? Infinity, t + (n >= RANKED_MAX ? RANKED_FULL : RANKED_WAIT));
+      if (this.isHost && this.startAt !== null && t >= this.startAt) this.start();
+    }
     // The host quiet a while, no match on for us: the first member still heard runs the lobby.
     if (!this.isHost && !this.inMatch?.(this.self)) {
       const quiet = (id: PeerId) => t - (this.heard.get(id) ?? t) > HOST_TIMEOUT;
@@ -461,6 +499,8 @@ export class Lobby {
   /** The host: a match is over (or still on), so late comers know. */
   setPlaying(on: boolean): void {
     if (!this.isHost || this.info!.playing === on) return;
+    // A ranked lobby is for its one match: started, it never opens again.
+    if (this.info!.ranked && !on) return;
     this.info!.playing = on;
     this.changed();
   }
@@ -473,7 +513,8 @@ export class Lobby {
     if (!this.isHost) return null;
     const info = this.info!;
     if (info.mode === 'survival') return this.startRun(seed);
-    const setup = structuredClone(info.setup);
+    if (info.ranked && info.members.length < RANKED_MIN) return null;
+    const setup = info.ranked ? rankedBattle(info.members.length) : structuredClone(info.setup);
     setup.slots = setup.slots.map((s, i) => (i < info.members.length ? { ...s, kind: 'player' } : s.kind === 'player' ? { ...s, kind: 'empty' } : s));
     const match = newMatch(setup, null, seed, null);
     const seats: (PeerId | null)[] = [];
@@ -490,13 +531,16 @@ export class Lobby {
       s.label = m.name;
       if (m.suit !== null) s.color = m.suit;
     });
+    if (info.ranked) match.ranked = true;
     return this.begin({ match, run: null, seats, order: info.members.map((x) => x.id), names });
   }
 
   /** START in a Survival lobby: a cadet for every member, in the suit they wear or their seat's colour. */
   private startRun(seed: number): StartInfo | null {
-    const { members, rules } = this.info!;
-    const run: NetRun = { setup: rules, type: newRun(rules, null, seed).type, seed, seats: members.map((m, i) => ({ color: m.suit ?? i, label: m.name })) };
+    const { members, ranked } = this.info!;
+    if (ranked && members.length < RANKED_MIN) return null;
+    const rules = ranked ? RANKED_SURVIVAL : this.info!.rules;
+    const run: NetRun = { ...(ranked ? { ranked } : {}), setup: rules, type: newRun(rules, null, seed).type, seed, seats: members.map((m, i) => ({ color: m.suit ?? i, label: m.name })) };
     const ids = members.map((m) => m.id);
     return this.begin({ match: null, run, seats: ids, order: ids, names: Object.fromEntries(members.map((m) => [m.id, m.name])) });
   }

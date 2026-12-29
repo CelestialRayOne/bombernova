@@ -18,10 +18,11 @@ const bridge: DesktopBridge = {
     };
   },
   quit: () => ipcRenderer.send('bn:quit'),
+  rating: { call: (op, body) => ipcRenderer.invoke('bn:rating', op, body ?? {}) },
   net: {
     host: (code, build, spec) => ipcRenderer.invoke('bn:net:host', code, build, spec),
     join: (code, build) => ipcRenderer.invoke('bn:net:join', code, build),
-    joinLobby: (lobby, build) => ipcRenderer.invoke('bn:net:joinLobby', lobby, build),
+    joinLobby: (lobby, build, ranked) => ipcRenderer.invoke('bn:net:joinLobby', lobby, build, ranked === true),
     quick: (build, spec) => ipcRenderer.invoke('bn:net:quick', build, spec),
     leave: () => ipcRenderer.send('bn:net:leave'),
     invite: () => ipcRenderer.send('bn:net:invite'),

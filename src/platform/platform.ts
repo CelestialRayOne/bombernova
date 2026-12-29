@@ -1,6 +1,6 @@
 // What the game needs from the machine it runs on: the desktop app (Electron, Steam) or a browser (development and
 // tests). Scenes only see this interface.
-import type { DesktopBridge, DisplayState, NetBridge, SteamInfo } from './bridge';
+import type { DesktopBridge, DisplayState, NetBridge, RatingBridge, SteamInfo } from './bridge';
 
 export type PlatformKind = 'desktop' | 'web';
 
@@ -23,6 +23,8 @@ export interface Platform {
   steam(): SteamInfo;
   /** Online play over Steam, when Steam is running with it (null in a browser, or without Steam). */
   net(): NetBridge | null;
+  /** The way to the rating server for ranked play (null in a browser). */
+  rating(): RatingBridge | null;
   /** Reads what the app knows at start (display mode, Steam). Never rejects. */
   init(): Promise<void>;
 }
@@ -37,6 +39,7 @@ export function webPlatform(): Platform {
     display: null,
     steam: () => ({ ...NO_STEAM }),
     net: () => null,
+    rating: () => null,
     init: async () => {},
   };
 }
@@ -83,6 +86,7 @@ export function desktopPlatform(bridge: DesktopBridge): Platform {
     },
     steam: () => ({ ...steam }),
     net: () => (steam.online && bridge.net ? bridge.net : null),
+    rating: () => (steam.online && bridge.rating ? bridge.rating : null),
     async init() {
       try {
         const info = await bridge.info();

@@ -14,8 +14,10 @@ export interface MatchSeat {
   bot: BotLevel | null;
   /** A person's controller or keys (none: one person, on every device). */
   device?: PlayDevice;
-  /** Its tag: P1, P2... for people, CPU for bots. */
+  /** Its tag: P1, P2... for people, CPU for bots; online, their name. */
   label: string;
+  /** Ranked: its player left, and no bot plays it: out of this round and every one after. */
+  gone?: boolean;
 }
 
 export interface BattleMatch {
@@ -28,6 +30,30 @@ export interface BattleMatch {
   /** This round's level type. */
   type: LevelType;
   seed: number;
+  /** Ranked (owner, 2026-12-29): a player who leaves is gone, no bot plays for them, and nobody comes in. */
+  ranked?: boolean;
+}
+
+/** Ranked: the seats whose players are still in it. */
+export function seatsIn(m: BattleMatch): number[] {
+  return m.seats.flatMap((s, i) => (s.gone ? [] : [i]));
+}
+
+/**
+ * Ranked: who finished where once the match is over, by seat, best first: the winner, then by rounds won (as many:
+ * level), and apart from them those who left.
+ */
+export function placements(m: BattleMatch, champion: number | null): { places: number[][]; left: number[] } {
+  const wins = (i: number) => m.wins[seatSide(m, i)] ?? 0;
+  const first = seatsIn(m).filter((i) => seatSide(m, i) === champion);
+  const places = first.length ? [first] : [];
+  const rest = seatsIn(m).filter((i) => !first.includes(i)).sort((a, b) => wins(b) - wins(a));
+  for (const i of rest) {
+    const g = places[places.length - 1];
+    if (g && g !== first && wins(g[0]!) === wins(i)) g.push(i);
+    else places.push([i]);
+  }
+  return { places, left: m.seats.flatMap((s, i) => (s.gone ? [i] : [])) };
 }
 
 export function seatSide(m: BattleMatch, i: number): number {
@@ -84,7 +110,9 @@ export function matchWinner(m: BattleMatch): number | null {
 export function sideName(m: BattleMatch, side: number, teamNames: readonly string[]): string {
   if (m.setup.teams) return `${teamNames[side - 1] ?? 'TEAM'} TEAM`;
   const seat = m.seats[side - 100];
-  return seat ? (seat.bot ? `CPU ${side - 100 + 1}` : `PLAYER ${seat.label.slice(1)}`) : '';
+  if (!seat) return '';
+  // P1, P2... on one PC; online, the player's own name.
+  return seat.bot ? `CPU ${side - 100 + 1}` : /^P\d+$/.test(seat.label) ? `PLAYER ${seat.label.slice(1)}` : seat.label;
 }
 
 /** A Survival run (owner): the setup it started from, the level type in play (RANDOM picked once), who plays. */

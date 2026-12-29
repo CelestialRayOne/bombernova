@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { SteamworksSDK } from 'steamworks-ffi-node';
 import { type NetSdk, SteamNet } from './steamNet.cjs';
+import { steamTickets, type TicketSdk, type TicketSource } from './rating.cjs';
 
 export interface SteamState {
   running: boolean;
@@ -21,11 +22,13 @@ export interface SteamHandle {
   readonly restarting: boolean;
   /** Online play over Steam's lobbies and relays (null without Steam). */
   readonly net: SteamNet | null;
+  /** Tickets that say who this player is, for the rating server (null without Steam). */
+  readonly tickets: TicketSource | null;
   shutdown(): void;
 }
 
 const OFF: SteamState = { running: false, appId: null, steamId: null, name: null, deck: false };
-const off = (restarting = false): SteamHandle => ({ state: { ...OFF }, restarting, net: null, shutdown() {} });
+const off = (restarting = false): SteamHandle => ({ state: { ...OFF }, restarting, net: null, tickets: null, shutdown() {} });
 
 /** The Steam library inside the SDK folder for this OS, or null when it isn't there. */
 export function steamLibrary(sdkDir: string): string | null {
@@ -107,6 +110,7 @@ export function startSteam(opts: SteamOptions): SteamHandle {
     state,
     restarting: false,
     net,
+    tickets: state.steamId ? steamTickets(sdk as unknown as TicketSdk) : null,
     shutdown() {
       clearInterval(timer);
       safe(() => net?.close(), undefined);

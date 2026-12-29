@@ -10,8 +10,11 @@ import { wornSuit } from '../../core/skins';
 import { SURVIVAL_DIFFICULTIES } from '../../core/survivalRules';
 import { buildId } from '../../net/build';
 import { linkFromQuery, LocalTransport } from '../../net/local';
-import { Lobby, lobbyMax, type LobbyOptions, type OnlineMode } from '../../net/lobby';
+import { Lobby, lobbyMax, type LobbyOptions, type OnlineMode, RANKED_MAX } from '../../net/lobby';
 import { NetHub } from '../../net/online';
+import { DevRating, myStandings, type Standings } from '../../net/ranked';
+import { PLACING_GAMES, RATING_START, searchSpan, tierOf } from '../../net/rating';
+import type { LobbySpec } from '../../platform/bridge';
 import { CADET_COLORS } from '../art/cadet';
 import { CSS, UI } from '../config';
 import { chatUi } from '../chat';
@@ -38,7 +41,22 @@ export interface OnlineData {
   busy?: string;
   /** Quick Match, hosting: seconds until it starts by itself (kept across the screen being rebuilt). */
   quickLeft?: number;
+  /** Ranked: look for another match at once (from a match's end). */
+  again?: boolean;
+  /** Ranked: looking for a match since then (performance.now()). */
+  rankedSince?: number;
 }
+
+/** Ranked: alone in our own lobby, we keep looking for others' this often (ms). */
+const RANKED_LOOK = 8000;
+/** Ranked in windows of this PC (testing): they all meet in one lobby; nobody answering in it by then, we host it. */
+const LOCAL_RANKED: Readonly<Record<OnlineMode, string>> = { battle: 'RANKEDB', survival: 'RANKEDS' };
+const LOCAL_WAIT = 1500;
+
+/** This player's ratings as last heard, so the screen shows them at once while it asks again. */
+let standings: Standings | 'closed' | 'offline' | null = null;
+/** This window's id between windows of one PC. */
+const localId = `local-${Math.random().toString(36).slice(2, 10)}`;
 
 /** How online play connects here: Steam (the desktop app with Steam running), or windows of this PC (testing). */
 export type OnlineWay = 'steam' | 'local' | 'none';
@@ -62,6 +80,7 @@ const JOIN_ERRORS: Record<string, string> = {
   failed: "Steam couldn't do it just now: try again.",
   taken: "Couldn't find a free lobby code just now: try again.",
   'no-steam': 'Steam is not running.',
+  ranked: 'They are playing ranked, which is only against random players.',
 };
 
 /** What online Survival's lobby says beside its rules. */
@@ -107,6 +126,9 @@ export class OnlineScene extends Phaser.Scene {
   private pingTexts = new Map<string, Phaser.GameObjects.Text>();
   /** When we last asked to be let into the match that's on. */
   private askedAt = -Infinity;
+  /** Ranked: when we last looked for another lobby, and whether an answer is on its way. */
+  private lookedAt = 0;
+  private looking = false;
 
   constructor() {
     super(OnlineScene.KEY);
@@ -125,6 +147,10 @@ export class OnlineScene extends Phaser.Scene {
     this.scale.on('resize', rebuild);
     this.events.once('shutdown', () => this.scale.off('resize', rebuild));
     menuBackdrop(this);
+    // Testing without Steam: the rating server on this PC, if asked for.
+    const dev = new URLSearchParams(location.search).get('rating');
+    if (dev && c.debug && !c.rating) c.rating = new DevRating(dev, localId);
+    this.looking = false;
     if (this.data0.busy) {
       this.busyView(this.data0.busy);
       return;
@@ -141,8 +167,26 @@ export class OnlineScene extends Phaser.Scene {
         this.scene.start('Play', { level: 1, online: true } satisfies PlayData);
         return;
       }
-      hub.onMatch = () => this.scene.start('Play', { level: 1, online: true } satisfies PlayData);
+      hub.onMatch = (m) => {
+        // A ranked match takes nobody else in: no search needs to find it.
+        if (m.ranked) c.steam?.setOpen(false);
+        this.scene.start('Play', { level: 1, online: true } satisfies PlayData);
+      };
       this.lobbyView(hub);
+      return;
+    }
+    if (this.data0.again) {
+      const asked: OnlineData = {};
+      this.data0 = asked;
+      // The new rating first: the search goes by it.
+      void myStandings(c.rating).then((r) => {
+        standings = r;
+        // Gone back meanwhile.
+        if (this.data0 !== asked || !this.scene.isActive()) return;
+        if (typeof r === 'object') this.findRanked();
+        else this.scene.restart({});
+      });
+      this.busyView('FINDING A RANKED MATCH...');
       return;
     }
     if (this.data0.entering) this.codeView();
@@ -154,8 +198,11 @@ export class OnlineScene extends Phaser.Scene {
     if (!hub) return;
     hub.tick(deltaMs);
     const l = hub.lobby;
+    if (l.info?.ranked || this.data0.rankedSince !== undefined) {
+      if (this.rankedTick(hub)) return;
+    }
     // Quick Match, hosting: it starts by itself once the wait is over, with at least one other player.
-    if (l.isHost && l.info?.quick && !l.info.playing && this.data0.quickLeft !== undefined) {
+    if (l.isHost && l.info?.quick && !l.info.ranked && !l.info.playing && this.data0.quickLeft !== undefined) {
       this.data0.quickLeft -= deltaMs / 1000;
       this.quickText?.setText(this.quickLine());
       if (this.data0.quickLeft <= 0) {
@@ -166,6 +213,16 @@ export class OnlineScene extends Phaser.Scene {
         // Nobody yet: keep looking (START NOW plays the bots).
         this.data0.quickLeft = QUICK_MORE;
       }
+    }
+    if (l.status === 'refused' && this.data0.rankedSince !== undefined) {
+      // It started (or filled up) just before we got there: on with the search.
+      const since = this.data0.rankedSince;
+      hub.close();
+      ctx().net = null;
+      // Our own lobby first, or we might be sent to the same one again and again; the search goes on from there.
+      if (ctx().steam) this.findRanked(since, false);
+      else this.localRanked(true, since);
+      return;
     }
     if (l.status === 'refused' || l.status === 'left') {
       const note = l.status === 'refused'
@@ -178,7 +235,7 @@ export class OnlineScene extends Phaser.Scene {
     }
     // A match on that we're not in: someone new goes straight in (owner, 2026-12-18: nobody waits a match out); one
     // who left it can go back in with JOIN THE MATCH. Asked again now and then until the host's game comes.
-    if (l.status === 'in' && l.info?.playing && !hub.match && !l.isHost) {
+    if (l.status === 'in' && l.info?.playing && !l.info.ranked && !hub.match && !l.isHost) {
       const t = performance.now();
       if (!hub.joining && !hub.leftMatch) this.joinMatch(hub);
       else if (hub.joining && t - this.askedAt > JOIN_AGAIN) this.joinMatch(hub);
@@ -209,6 +266,8 @@ export class OnlineScene extends Phaser.Scene {
   }
 
   private back(): void {
+    // A search on its way finds nobody waiting for it.
+    this.data0 = {};
     const hub = ctx().net;
     if (hub) {
       hub.close();
@@ -260,22 +319,28 @@ export class OnlineScene extends Phaser.Scene {
   }
 
   /** A hub over a Steam lobby just made or joined. */
-  private steamHub(r: Awaited<ReturnType<NonNullable<ReturnType<typeof ctx>['steam']>['host']>>, hosting: boolean, quick = false): void {
+  private steamHub(r: Awaited<ReturnType<NonNullable<ReturnType<typeof ctx>['steam']>['host']>>, hosting: boolean, quick = false, ranked: OnlineData | null = null): void {
     const c = ctx();
+    // Gone back to the menu while Steam was at it.
+    if (!this.scene.isActive()) {
+      r.transport?.close();
+      return;
+    }
     if (!r.transport || !r.join.ok) {
       this.scene.restart({ note: JOIN_ERRORS[r.join.error ?? 'failed'] ?? JOIN_ERRORS.failed } satisfies OnlineData);
       return;
     }
     const now = () => performance.now();
-    const me = { name: c.services.platform.steam().name ?? 'CADET', suit: wornSuit(c.progress) };
+    const me = { name: c.services.platform.steam().name ?? 'CADET', suit: wornSuit(c.progress), ...(ranked ? { rating: this.rating } : {}) };
     const lobby = new Lobby({
       transport: r.transport, me, build: buildId(), code: r.join.code ?? '', now,
-      ...(hosting ? { ...this.hostRules(), quick } : {}),
+      ...(hosting ? { ...this.hostRules(), quick, ranked: !!ranked } : {}),
     });
     const hub = new NetHub(r.transport, lobby, now);
+    hub.rating = c.rating;
     hub.keepAlive();
     c.net = hub;
-    this.scene.restart({ ...(quick && hosting ? { quickLeft: QUICK_WAIT } : {}) } satisfies OnlineData);
+    this.scene.restart({ ...(ranked ? { rankedSince: ranked.rankedSince } : quick && hosting ? { quickLeft: QUICK_WAIT } : {}) } satisfies OnlineData);
   }
 
   private steamJoin(lobby: string): void {
@@ -302,11 +367,153 @@ export class OnlineScene extends Phaser.Scene {
     });
   }
 
+  // ---- Ranked (owner, 2026-12-29) ----
+
+  private get rating(): number {
+    return typeof standings === 'object' && standings ? standings[this.mode].rating : RATING_START;
+  }
+
+  private rankedSpec(since: number): LobbySpec {
+    const span = searchSpan((performance.now() - since) / 1000);
+    return { mode: this.mode, quick: true, ranked: { rating: this.rating, span: Number.isFinite(span) ? span : null } };
+  }
+
+  /**
+   * RANKED: a lobby with someone near our rating, or our own for others to find while we keep looking; the search
+   * loosens the longer it takes (owner), so everyone gets to play.
+   */
+  private findRanked(since = performance.now(), look = true): void {
+    const link = ctx().steam;
+    if (!link) {
+      this.localRanked(false, since);
+      return;
+    }
+    // Ours from now on, not from the next frame: Steam may answer before the screen has started over.
+    this.data0 = { busy: 'FINDING A RANKED MATCH...', rankedSince: since };
+    this.lookedAt = performance.now();
+    this.scene.restart(this.data0);
+    void (look ? link.quick(buildId(), this.rankedSpec(since)) : Promise.resolve(null)).then(async (found) => {
+      if (this.data0.rankedSince !== since) return;
+      if (found) {
+        const r = await link.joinLobby(found, buildId(), true);
+        if (this.data0.rankedSince !== since) {
+          r.transport?.close();
+          return;
+        }
+        if (r.join.ok) {
+          this.steamHub(r, false, true, { rankedSince: since });
+          return;
+        }
+      }
+      const r = await this.hostSteam(true, this.rankedSpec(since));
+      if (this.data0.rankedSince === since) this.steamHub(r, true, true, { rankedSince: since });
+      else r.transport?.close();
+    });
+  }
+
+  /** Ranked between windows of this PC (testing): into the one ranked lobby, or hosting it if nobody does. */
+  private localRanked(hosting: boolean, since: number): void {
+    const c = ctx();
+    c.net?.close();
+    const transport = new LocalTransport(LOCAL_RANKED[this.mode], localId, linkFromQuery(location.search));
+    const now = () => performance.now();
+    const me = { name: localName(), suit: wornSuit(c.progress), rating: this.rating };
+    const lobby = new Lobby({ transport, me, build: buildId(), code: LOCAL_RANKED[this.mode], now, ...(hosting ? { ...this.hostRules(), quick: true, ranked: true } : {}) });
+    const hub = new NetHub(transport, lobby, now);
+    hub.rating = c.rating;
+    hub.keepAlive();
+    window.addEventListener('pagehide', () => hub.close(), { once: true });
+    c.net = hub;
+    this.scene.restart({ rankedSince: since } satisfies OnlineData);
+  }
+
+  /** Every frame of the ranked lobby: the search going on, and the start. True: the screen is starting over. */
+  private rankedTick(hub: NetHub): boolean {
+    const l = hub.lobby;
+    const since = (this.data0.rankedSince ??= performance.now());
+    const t = performance.now();
+    if (!ctx().steam && l.status === 'joining' && t - since > LOCAL_WAIT) {
+      this.localRanked(true, since);
+      return true;
+    }
+    const n = l.info?.members.length ?? 1;
+    this.rankedText?.setText(this.rankedLine(hub));
+    // Still alone in our own lobby: someone nearer, or older ones we take by now?
+    const link = ctx().steam;
+    if (link && l.isHost && n === 1 && !this.looking && t - this.lookedAt > RANKED_LOOK) {
+      this.looking = true;
+      this.lookedAt = t;
+      void link.quick(buildId(), this.rankedSpec(since)).then(async (found) => {
+        this.looking = false;
+        // Someone came meanwhile, or we left.
+        if (!found || ctx().net !== hub || (l.info?.members.length ?? 0) !== 1) return;
+        const r = await link.joinLobby(found, buildId(), true);
+        hub.close();
+        ctx().net = null;
+        if (r.join.ok) this.steamHub(r, false, true, { rankedSince: since });
+        else this.findRanked(since);
+      });
+    }
+    return false;
+  }
+
+  private rankedText: Phaser.GameObjects.Text | null = null;
+  private rankedLine(hub: NetHub): string {
+    const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+    const at = hub.lobby.startAt;
+    if (at !== null) return `STARTS IN ${clock(Math.max(0, Math.ceil((at - performance.now()) / 1000)))}`;
+    const waited = (performance.now() - (this.data0.rankedSince ?? performance.now())) / 1000;
+    const span = searchSpan(waited);
+    return `LOOKING FOR PLAYERS...  ${clock(waited)}   ·   ${Number.isFinite(span) ? `NOVA RATING ${Math.max(0, this.rating - span)} TO ${this.rating + span}` : 'ANY NOVA RATING'}`;
+  }
+
+  /** The ranked lobby: who is in, with their ratings; it starts by itself. */
+  private rankedView(hub: NetHub, layer: NavLayer, back: () => void): void {
+    const { width, height } = this.scale;
+    const l = hub.lobby;
+    const members = l.info?.members ?? [];
+    const survival = this.mode === 'survival';
+    const top = header(this, `RANKED ${survival ? 'SURVIVAL' : 'BATTLE'}`, back, survival ? '2 TO 4 CADETS, ONE RUN: YOUR TEAM AGAINST ITS RATING' : '2 TO 4 PLAYERS, NO BOTS, FIRST TO 3 ROUNDS');
+    const pw = Math.min(640, width - 40);
+    const rh = 58;
+    const ph = 108 + RANKED_MAX * rh;
+    const px = (width - pw) / 2;
+    const py = top + Math.max(6, (height - top - ph - 170) / 2);
+    const g = this.add.graphics();
+    drawPanel(g, px, py, pw, ph, UI.gold, 20, UI.panel, 0.94);
+    for (let i = 0; i < RANKED_MAX; i++) {
+      const y = py + 20 + (i + 0.5) * rh;
+      const m = members[i];
+      if (!m) {
+        text(this, px + 30, y, 'WAITING FOR A PLAYER...', 16, CSS.mute).setOrigin(0, 0.5);
+        continue;
+      }
+      const plate = CADET_COLORS[m.suit ?? i]?.plate ?? [255, 255, 255];
+      const name = text(this, px + 30, y, m.name, 20, `rgb(${plate[0]},${plate[1]},${plate[2]})`, { title: true }).setOrigin(0, 0.5);
+      if (m.id === l.self) text(this, name.x + name.width + 12, y, 'YOU', 13, CSS.dim).setOrigin(0, 0.5);
+      if (m.rating !== undefined) {
+        const tier = tierOf(m.rating);
+        text(this, px + pw - 30, y, `${m.rating}`, 22, CSS.ink, { title: true }).setOrigin(1, 0.5);
+        text(this, px + pw - 100, y, tier.name, 15, tier.color, { title: true }).setOrigin(1, 0.5);
+      }
+      if (m.id !== l.self) {
+        this.pingTexts.set(m.id, text(this, px + pw - 290, y, '', 13, CSS.mute).setOrigin(1, 0.5));
+        button(this, px + pw - 245, y, 76, 34, chatUi().isMuted(m.id) ? 'MUTED' : 'MUTE', () => chatUi().toggleMute(m.id, m.name), { navId: `mute${m.id}`, size: 12 });
+      }
+    }
+    this.rankedText = text(this, width / 2, py + ph - 62, this.rankedLine(hub), 19, CSS.gold, { title: true }).setOrigin(0.5);
+    text(this, width / 2, py + ph - 30, 'Leaving once it has started is last place; a dropped connection has 60 seconds to come back.', 13, CSS.dim, {
+      style: { align: 'center', wordWrap: { width: pw - 40 } },
+    }).setOrigin(0.5);
+    const stop = button(this, width / 2, py + ph + 46, 240, 50, 'STOP LOOKING', back, { navId: 'stop', size: 17 });
+    layer.initial(stop.nav);
+  }
+
   /** A new Steam lobby with a code of its own (another lobby has it: a new code). */
-  private async hostSteam(quick: boolean): Promise<Awaited<ReturnType<NonNullable<ReturnType<typeof ctx>['steam']>['host']>>> {
+  private async hostSteam(quick: boolean, spec: LobbySpec = { mode: this.mode, quick }): Promise<Awaited<ReturnType<NonNullable<ReturnType<typeof ctx>['steam']>['host']>>> {
     const link = ctx().steam!;
-    let r = await link.host(newCode(), buildId(), { mode: this.mode, quick });
-    for (let k = 1; k < CODE_TRIES && r.join.error === 'taken'; k++) r = await link.host(newCode(), buildId(), { mode: this.mode, quick });
+    let r = await link.host(newCode(), buildId(), spec);
+    for (let k = 1; k < CODE_TRIES && r.join.error === 'taken'; k++) r = await link.host(newCode(), buildId(), spec);
     return r;
   }
 
@@ -318,27 +525,73 @@ export class OnlineScene extends Phaser.Scene {
     const layer = new NavLayer(this, { back });
     const top = header(this, this.title, back, way === 'local' ? 'TEST ON THIS PC: OPEN THE GAME IN TWO WINDOWS' : 'STEAM');
     const { width, height } = this.scale;
-    const pw = Math.min(620, width - 40);
-    const ph = Math.min(360, height - top - 40);
-    const px = (width - pw) / 2;
-    const py = top + 10;
-    const g = this.add.graphics();
-    drawPanel(g, px, py, pw, ph, UI.cyan, 20, UI.panel, 0.92);
+    const steam = way === 'steam';
     if (way === 'none') {
-      text(this, width / 2, py + ph / 2 - 20, 'Online play runs through Steam.', 22, CSS.ink, { title: true }).setOrigin(0.5);
-      text(this, width / 2, py + ph / 2 + 18, 'Start Bombernova from your Steam library to play online.', 16, CSS.dim).setOrigin(0.5);
+      const g = this.add.graphics();
+      drawPanel(g, (width - 620) / 2, top + 10, 620, 200, UI.cyan, 20, UI.panel, 0.92);
+      text(this, width / 2, top + 90, 'Online play runs through Steam.', 22, CSS.ink, { title: true }).setOrigin(0.5);
+      text(this, width / 2, top + 128, 'Start Bombernova from your Steam library to play online.', 16, CSS.dim).setOrigin(0.5);
       return;
     }
-    const intro = way === 'local'
-      ? 'No Steam here: a lobby joins windows of the game on this PC.\nHost in one window, then join with its code in another.'
-      : 'Host a lobby and invite friends, or join one with its code.';
-    text(this, width / 2, py + 50, intro, 16, CSS.dim, { style: { align: 'center' } }).setOrigin(0.5);
-    const steam = way === 'steam';
-    const host = button(this, width / 2, py + 120, 320, 54, 'HOST A LOBBY', () => this.host(), { navId: 'host' });
-    button(this, width / 2, py + 184, 320, 54, 'JOIN WITH A CODE', () => this.scene.restart({ entering: true } satisfies OnlineData), { navId: 'join' });
-    if (steam) button(this, width / 2, py + 248, 320, 54, 'QUICK MATCH', () => this.quickMatch(), { navId: 'quick' });
-    if (this.data0.note) text(this, width / 2, py + ph - 40, this.data0.note, 15, CSS.red, { style: { align: 'center', wordWrap: { width: pw - 40 } } }).setOrigin(0.5);
-    layer.initial(host.nav);
+    // Random players: Ranked or Casual (owner, 2026-12-29); friends below, always casual.
+    const gap = 20;
+    const cw = Math.min(400, (width - 60 - gap) / 2);
+    const ch = Math.min(290, height - top - 210);
+    const cy = top + 8;
+    const survival = this.mode === 'survival';
+    const card = (k: number, title: string, accent: number, lines: string[]) => {
+      const x = width / 2 + (k ? gap / 2 : -gap / 2 - cw);
+      const g = this.add.graphics();
+      drawPanel(g, x, cy, cw, ch, accent, 20, UI.panel, 0.94);
+      text(this, x + cw / 2, cy + 32, title, 28, k ? CSS.cyan : CSS.gold, { title: true }).setOrigin(0.5);
+      text(this, x + cw / 2, cy + ch - 116, lines.join('\n'), 14, CSS.dim, { style: { align: 'center', lineSpacing: 4, wordWrap: { width: cw - 40 } } }).setOrigin(0.5);
+      return x + cw / 2;
+    };
+    const rx = card(0, 'RANKED', UI.gold, survival
+      ? ['Random players near your rating, one run.', 'Your team is rated by its score.']
+      : ['Random players near your rating, no bots.', 'Rated by where you finish.']);
+    const cx = card(1, 'CASUAL', UI.cyan, survival
+      ? ['Random players, nothing at stake.', 'Others can drop into the run.']
+      : ['Random players, nothing at stake.', 'Bots fill the empty seats.']);
+    const play = button(this, rx, cy + ch - 44, cw - 60, 54, 'PLAY RANKED', () => this.findRanked(), { navId: 'ranked' });
+    const quick = button(this, cx, cy + ch - 44, cw - 60, 54, 'QUICK MATCH', () => this.quickMatch(), { navId: 'quick' });
+    text(this, cx, cy + 92, steam ? 'JUST FOR FUN' : 'RUNS THROUGH STEAM', 16, CSS.mute, { title: true }).setOrigin(0.5);
+    quick.setEnabled(steam);
+    // Our rating here, or why there is none.
+    const big = text(this, rx, cy + 86, '', 40, CSS.ink, { title: true }).setOrigin(0.5);
+    const small = text(this, rx, cy + 122, '', 15, CSS.dim, { title: true }).setOrigin(0.5);
+    const show = () => {
+      if (!big.active) return;
+      const st = standings;
+      const ok = typeof st === 'object' && st !== null;
+      play.setEnabled(ok);
+      if (ok) {
+        const mine = st[this.mode];
+        const tier = tierOf(mine.rating);
+        big.setText(`${mine.rating}`).setFontSize(40).setColor(CSS.ink);
+        const left = PLACING_GAMES - mine.games;
+        small.setText(`${tier.name}  ·  ${left > 0 ? `${left} PLACEMENT ${left === 1 ? 'GAME' : 'GAMES'} LEFT` : `${mine.games} GAMES`}`).setColor(tier.color);
+        return;
+      }
+      big.setText(st === null ? '...' : st === 'closed' ? 'OPENS AT RELEASE' : 'NO ANSWER').setFontSize(26).setColor(CSS.dim);
+      small.setText(st === 'offline' ? "THE RATING SERVER CAN'T BE REACHED JUST NOW" : '').setColor(CSS.red);
+    };
+    show();
+    const ask = () => void myStandings(ctx().rating).then((r) => {
+      standings = r;
+      show();
+    });
+    ask();
+    // Again a little later: a match just left may only be settled by then.
+    this.time.delayedCall(4000, ask);
+    // With friends.
+    const fy = cy + ch + 34;
+    text(this, width / 2, fy, steam ? 'WITH FRIENDS' : 'TESTING: HOST IN ONE WINDOW, JOIN WITH ITS CODE IN ANOTHER', 15, CSS.dim, { title: true }).setOrigin(0.5);
+    const bw = Math.min(300, cw);
+    const host = button(this, width / 2 - gap / 2 - bw / 2, fy + 46, bw, 54, 'HOST A LOBBY', () => this.host(), { navId: 'host' });
+    button(this, width / 2 + gap / 2 + bw / 2, fy + 46, bw, 54, 'JOIN WITH A CODE', () => this.scene.restart({ entering: true } satisfies OnlineData), { navId: 'join' });
+    if (this.data0.note) text(this, width / 2, fy + 98, this.data0.note, 15, CSS.red, { style: { align: 'center', wordWrap: { width: width - 80 } } }).setOrigin(0.5);
+    layer.initial(steam ? quick.nav : host.nav);
   }
 
   private connect(code: string, hosting: boolean): void {
@@ -349,8 +602,7 @@ export class OnlineScene extends Phaser.Scene {
       void (hosting ? this.hostSteam(false) : link.join(code, buildId())).then((r) => this.steamHub(r, hosting));
       return;
     }
-    const id = `local-${Math.random().toString(36).slice(2, 10)}`;
-    const transport = new LocalTransport(code, id, linkFromQuery(location.search));
+    const transport = new LocalTransport(code, `${localId}-${Math.random().toString(36).slice(2, 6)}`, linkFromQuery(location.search));
     const now = () => performance.now();
     const me = { name: localName(), suit: wornSuit(c.progress) };
     const lobby = new Lobby({ transport, me, build: buildId(), code, now, ...(hosting ? this.hostRules() : {}) });
@@ -485,6 +737,10 @@ export class OnlineScene extends Phaser.Scene {
     const layer = new NavLayer(this, { back });
     const { width, height } = this.scale;
     this.shownStatus = this.statusKey(hub);
+    if (l.info?.ranked || this.data0.rankedSince !== undefined) {
+      this.rankedView(hub, layer, back);
+      return;
+    }
     if (l.status === 'joining' || !l.info) {
       header(this, 'JOINING...', back, 'LOOKING FOR THE LOBBY');
       const t = text(this, width / 2, height / 2, 'Waiting for the host...', 22, CSS.dim, { title: true }).setOrigin(0.5);

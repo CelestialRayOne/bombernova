@@ -10,6 +10,7 @@ import { type Bounds, DisplayStore, onScreen } from './display.cjs';
 import { Log } from './log.cjs';
 import { isSaveName, SaveFiles, saveFolder } from './saves.cjs';
 import { type SteamHandle, startSteam } from './steam.cjs';
+import { RatingClient, ratingUrl } from './rating.cjs';
 import { lobbySpec } from './steamNet.cjs';
 
 /** The game's Steam App ID: 480 is Valve's test app (Spacewar) until the real one is set up. */
@@ -56,7 +57,7 @@ async function start(): Promise<void> {
 
   const sdkDir = app.isPackaged ? path.join(process.resourcesPath, 'steamworks_sdk') : path.join(app.getAppPath(), 'steamworks_sdk');
   const steam: SteamHandle = process.env.BOMBERNOVA_STEAM === '0'
-    ? { state: { running: false, appId: null, steamId: null, name: null, deck: false }, restarting: false, net: null, shutdown() {} }
+    ? { state: { running: false, appId: null, steamId: null, name: null, deck: false }, restarting: false, net: null, tickets: null, shutdown() {} }
     : startSteam({ appId: STEAM_APP_ID, sdkDir, enforceLaunch: app.isPackaged && STEAM_APP_ID !== 480, log: (level, ...p) => log.write(level, ...p) });
   if (steam.restarting) {
     app.exit(0);
@@ -151,17 +152,21 @@ async function start(): Promise<void> {
     if (!steamNet || !c || !b) return noSteam;
     return steamNet.joinCode(c, b);
   }));
-  ipcMain.handle('bn:net:joinLobby', guard((lobby: unknown, build: unknown) => {
+  ipcMain.handle('bn:net:joinLobby', guard((lobby: unknown, build: unknown, ranked: unknown) => {
     const l = str(lobby, 32);
     const b = str(build, 100);
     if (!steamNet || !l || !b) return noSteam;
-    return steamNet.joinLobby(l, b);
+    return steamNet.joinLobby(l, b, ranked === true);
   }));
   ipcMain.handle('bn:net:quick', guard((build: unknown, spec: unknown) => {
     const b = str(build, 100);
     if (!steamNet || !b) return null;
     return steamNet.findQuick(b, lobbySpec(spec));
   }));
+  // ---- Ranked play: the rating server ----
+  const rating = new RatingClient(ratingUrl(process.env.BOMBERNOVA_RATING_URL), steam.tickets);
+  ipcMain.handle('bn:rating', guard((op: unknown, body: unknown) => rating.call(op, body)));
+
   ipcMain.on('bn:net:leave', (e) => {
     if (trusted(e)) steamNet?.leave();
   });

@@ -75,6 +75,8 @@ export interface SessionOptions {
   send: (to: PeerId, data: Uint8Array, reliable: boolean) => void;
   /** No packet from a PC for this long: it has gone quiet (ms; its cadet then waits for it). */
   awayAfter?: number;
+  /** Ranked: one quiet this long (ms) counts as having left (never, otherwise: owner). */
+  leaveAfter?: number;
   /** Joining a match already on (or coming back to one): the host's game to start from. */
   welcome?: Resync;
 }
@@ -137,6 +139,8 @@ interface Peer {
   /** For each seat: the last frame this peer has all the inputs of. */
   acks: Map<number, number>;
   lastHeard: number;
+  /** Since when it can't be heard (null: it can). */
+  quietFrom: number | null;
   heard: boolean;
   rtt: number;
   rttSamples: number;
@@ -262,6 +266,7 @@ export class Session {
   private readonly now: () => number;
   private readonly sendRaw: (to: PeerId, data: Uint8Array, reliable: boolean) => void;
   private readonly awayAfter: number;
+  private readonly leaveAfter: number;
   private readonly game: NetGame;
   private sched: Sched;
   private readonly peers = new Map<PeerId, Peer>();
@@ -313,6 +318,7 @@ export class Session {
     this.now = o.now;
     this.sendRaw = o.send;
     this.awayAfter = o.awayAfter ?? AWAY_AFTER;
+    this.leaveAfter = o.leaveAfter ?? Infinity;
     this.known = Array.from({ length: MAX_SEATS }, () => new Int32Array(INPUT_RING));
     this.knownAt = Array.from({ length: MAX_SEATS }, () => new Int32Array(INPUT_RING).fill(-1));
     this.used = Array.from({ length: MAX_SEATS }, () => new Int32Array(INPUT_RING));
@@ -708,7 +714,7 @@ export class Session {
       let p = this.peers.get(id);
       if (!p) {
         p = {
-          id, acks: new Map(), lastHeard: t, heard: false, rtt: 100, rttSamples: 0, frame: 0, frameAt: t, advantage: 0, ping: 0, pingAt: t,
+          id, acks: new Map(), lastHeard: t, quietFrom: null, heard: false, rtt: 100, rttSamples: 0, frame: 0, frameAt: t, advantage: 0, ping: 0, pingAt: t,
           term: 0, version: 0, left: false, leaving: false, resyncAt: -Infinity, synced: false, wantsSeat: false, schedAt: -Infinity,
         };
         // A newcomer has the host's game from just behind where we are: our inputs from a little before that.
@@ -806,6 +812,7 @@ export class Session {
 
   /** Every tick: who can't be heard, whether the host has gone (the next in line takes over), and the host's work. */
   private watch(t: number): void {
+    for (const p of this.peers.values()) p.quietFrom = t - p.lastHeard > this.awayAfter ? (p.quietFrom ?? t) : null;
     if (this.staleSince !== null) return;
     const s = this.sched;
     if (s.host !== this.self) {
@@ -850,6 +857,8 @@ export class Session {
         p.schedAt = t;
         this.sendRaw(p.id, encodeControl({ t: 'sched', sched: this.sched, cuts: [...this.cuts.values()] }), true);
       }
+      // Ranked: a connection gone too long is leaving (owner: 60 s to come back).
+      if (p.quietFrom !== null && t - p.quietFrom > this.leaveAfter) p.leaving = true;
       if (p.leaving) {
         this.decide((s, cuts) => {
           s.seats.forEach((spans, seat) => {

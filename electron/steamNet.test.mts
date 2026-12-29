@@ -76,6 +76,7 @@ class FakeSteam {
         },
         addRequestLobbyListDistanceFilter: () => {},
         addRequestLobbyListResultCountFilter: () => {},
+        addRequestLobbyListNearValueFilter: () => {},
         onGameLobbyJoinRequested: (f) => {
           h().join = f;
           return () => {};
@@ -279,5 +280,39 @@ describe('online play over Steam (electron/steamNet.cts, a pretend Steam)', () =
     steam.handlers.get(ids[1]!)!.join!({ lobbyId: '9123', friendSteamId: ids[0]! });
     expect(nets[1]!.pump().joins).toEqual(['9123']);
     expect(nets[1]!.pump().joins).toEqual([]);
+  });
+
+  it('Quick Match finds only its own kind: Battle or Survival, ranked or casual', async () => {
+    const { nets } = setup();
+    const [a, b] = nets;
+    const quick = { mode: 'survival' as const, quick: true };
+    const casual = await a!.host('AAAAAA', 'b', quick);
+    expect(await b!.findQuick('b', { mode: 'battle', quick: true })).toBeNull();
+    expect(await b!.findQuick('b', { ...quick, ranked: { rating: 1000, span: null } })).toBeNull();
+    expect(await b!.findQuick('b', quick)).toBe(casual.lobby);
+    const ranked = await a!.host('BBBBBB', 'b', { ...quick, ranked: { rating: 1000, span: 50 } });
+    expect(await b!.findQuick('b', quick)).toBeNull();
+    expect(await b!.findQuick('b', { ...quick, ranked: { rating: 1040, span: 50 } })).toBe(ranked.lobby);
+    // A friend can't get into a ranked lobby from the friends list or with its code: only a ranked search finds it.
+    expect(await b!.joinLobby(ranked.lobby!, 'b')).toEqual({ ok: false, error: 'ranked' });
+    expect(await b!.joinCode('BBBBBB', 'b')).toEqual({ ok: false, error: 'ranked' });
+    expect((await b!.joinLobby(ranked.lobby!, 'b', true)).ok).toBe(true);
+  });
+
+  it('ranked: a search loosens as either side waits (owner), the nearest rating first; of two waiting hosts the newer goes to the older', async () => {
+    const { steam, nets } = setup();
+    const [a, b, c] = nets;
+    const spec = (rating: number, span: number | null) => ({ mode: 'battle' as const, quick: true, ranked: { rating, span } });
+    const first = await a!.host('AAAAAA', 'b', spec(1000, 50));
+    expect(await c!.findQuick('b', spec(1300, 50))).toBeNull();
+    expect(await c!.findQuick('b', spec(1300, 400))).toBe(first.lobby);
+    // The host has waited longer: it takes them now, however new they are.
+    expect(await a!.findQuick('b', spec(1000, null))).toBeNull();
+    expect(await c!.findQuick('b', spec(1300, 50))).toBe(first.lobby);
+    const second = await b!.host('BBBBBB', 'b', spec(1250, 50));
+    steam.lobbies.get(second.lobby!)!.data.made = String(Date.now() + 5);
+    expect(await c!.findQuick('b', spec(1300, 50))).toBe(second.lobby);
+    expect(await a!.findQuick('b', spec(1000, null))).toBeNull();
+    expect(await b!.findQuick('b', spec(1250, 50))).toBe(first.lobby);
   });
 });

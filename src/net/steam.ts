@@ -102,9 +102,9 @@ export class SteamLink {
     return this.use(await this.bridge.join(code, build));
   }
 
-  async joinLobby(lobby: string, build: string): Promise<{ join: NetJoin; transport: Transport | null }> {
+  async joinLobby(lobby: string, build: string, ranked = false): Promise<{ join: NetJoin; transport: Transport | null }> {
     if (this.pendingJoin === lobby) this.pendingJoin = null;
-    return this.use(await this.bridge.joinLobby(lobby, build));
+    return this.use(await this.bridge.joinLobby(lobby, build, ranked));
   }
 
   /** Quick Match: an open quick lobby to join (null: none, host one). */

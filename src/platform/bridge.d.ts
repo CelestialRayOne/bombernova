@@ -24,7 +24,7 @@ export interface SteamInfo {
 /** How joining or hosting a Steam lobby went (electron/steamNet.cts). */
 export interface NetJoin {
   ok: boolean;
-  error?: 'no-steam' | 'none' | 'full' | 'version' | 'failed' | 'taken';
+  error?: 'no-steam' | 'none' | 'full' | 'version' | 'failed' | 'taken' | 'ranked';
   lobby?: string;
   /** This player's Steam ID, the lobby's owner and its code. */
   self?: string;
@@ -44,13 +44,16 @@ export interface LobbySpec {
   mode: 'battle' | 'survival';
   /** Quick Match may find it. */
   quick?: boolean;
+  /** Ranked: this player's rating, and how far from it a search goes by now (null: any). */
+  ranked?: { rating: number; span: number | null };
 }
 
 /** Online play over Steam (the desktop app with Steam running). */
 export interface NetBridge {
   host(code: string, build: string, spec: LobbySpec): Promise<NetJoin>;
   join(code: string, build: string): Promise<NetJoin>;
-  joinLobby(lobby: string, build: string): Promise<NetJoin>;
+  /** `ranked`: found by a ranked search (the only way into a ranked lobby: no friends in it). */
+  joinLobby(lobby: string, build: string, ranked?: boolean): Promise<NetJoin>;
   /** Quick Match: an open lobby of this kind to join, or null. */
   quick(build: string, spec: LobbySpec): Promise<string | null>;
   leave(): void;
@@ -60,6 +63,13 @@ export interface NetBridge {
   send(batch: { to: string; data: Uint8Array; reliable: boolean }[]): void;
   /** Start hearing what comes in (the game is ready for it). Returns an unsubscribe function. */
   onIncoming(cb: (r: NetIncoming) => void): () => void;
+}
+
+/** Ranked play: one call to the rating server, and its answer (src/net/ranked.ts RatingLink). */
+export interface RatingBridge {
+  call(
+    op: 'me' | 'start' | 'beat' | 'leave' | 'result' | 'outcome', body?: Record<string, unknown>,
+  ): Promise<{ ok: true; data: unknown } | { ok: false; error: 'closed' | 'offline' | 'refused' }>;
 }
 
 export interface AppInfo {
@@ -85,4 +95,6 @@ export interface DesktopBridge {
   onDisplay(cb: (s: DisplayState) => void): () => void;
   quit(): void;
   readonly net: NetBridge;
+  /** The rating server (electron/rating.cts). */
+  readonly rating: RatingBridge;
 }

@@ -34,6 +34,7 @@ export class BootScene extends Phaser.Scene {
         // Online play over Steam: a friend's invite or "Join Game" opens online play and joins their lobby (not in
         // the middle of an online match: then when it is over).
         c.steam = steamLink(sv.platform.net());
+        c.rating = sv.platform.rating();
         if (c.steam) {
           const game = this.game;
           c.steam.onJoin = (lobby) => {

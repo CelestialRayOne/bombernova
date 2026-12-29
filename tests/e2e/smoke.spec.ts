@@ -1,6 +1,7 @@
 /* global window, localStorage */
 // Smoke tests against the production build: boot, the menus (mouse, keys and a controller), a level played with real
 // input, win/lose flows, saving, the Workshop, the mode setups and every level type.
+import { spawn } from 'node:child_process';
 import { expect, type Page, test } from '@playwright/test';
 
 type G = {
@@ -18,7 +19,8 @@ type G = {
   give(gold: number): void;
   audio(): { music: string | null; rate: number };
   net(): {
-    lobby: { status: string; isHost: boolean; info: { code: string; host: string; mode: string; playing: boolean; members: { id: string; name: string }[] } | null; start(seed?: number): unknown };
+    report: { state: string; after: number } | null;
+    lobby: { status: string; isHost: boolean; startAt: number | null; info: { code: string; host: string; mode: string; playing: boolean; members: { id: string; name: string }[] } | null; start(seed?: number): unknown };
     match: {
       mySeat: number; seatComing: boolean;
       stats(): { frame: number; desyncs: number; stalls: number; resyncs: number; away: string[]; waitingFor: string[] };
@@ -1368,6 +1370,66 @@ test.describe('online Survival (owner, 2026-12-29)', () => {
     expect(await host.evaluate(() => window.__game.net()!.lobby.isHost)).toBe(true);
     expect([...e1, ...e2]).toEqual([]);
     await context.close();
+  });
+});
+
+test.describe('ranked (owner, 2026-12-29)', () => {
+  test('without a rating server ranked says it opens later; with one, a match from the search to both new ratings', async ({ browser }) => {
+    const port = 8793;
+    const server = spawn(process.execPath, ['server/main.ts'], { env: { ...process.env, RATING_DEV: '1', PORT: String(port) }, stdio: 'ignore' });
+    try {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+      const open = async (name: string, rating = true) => {
+        const page = await context.newPage();
+        await page.goto(`?debug=1&name=${name}${rating ? `&rating=http://127.0.0.1:${port}` : ''}`);
+        await page.waitForFunction(() => !!window.__game && window.__game.game.scene.isActive('Title'), null, { timeout: 30_000 });
+        await page.evaluate(() => {
+          const g = window.__game.game as unknown as { scene: { stop(k: string): void; start(k: string, d?: object): void } };
+          g.scene.stop('Title');
+          g.scene.start('Online', { mode: 'battle' });
+        });
+        await active(page, 'Online');
+        return page;
+      };
+      const says = (p: Page, s: string) => p.waitForFunction((x) => {
+        const has = (o: { text?: string; list?: unknown[] }): boolean => o.text === x || (o.list ?? []).some((k) => has(k as { text?: string }));
+        return window.__game.game.scene.getScene('Online').children.list.some((o) => has(o as { text?: string }));
+      }, s, { timeout: 15_000 });
+      const none = await open('NOBODY', false);
+      await says(none, 'OPENS AT RELEASE');
+      await none.close();
+      const a = await open('ALICE');
+      await says(a, '1000');
+      await clickLabel(a, 'Online', 'PLAY RANKED');
+      await a.waitForFunction(() => window.__game.net()?.lobby.isHost, null, { timeout: 15_000 });
+      const b = await open('BOB');
+      await says(b, '1000');
+      await clickLabel(b, 'Online', 'PLAY RANKED');
+      await b.waitForFunction(() => window.__game.net()?.lobby.info?.members.length === 2, null, { timeout: 15_000 });
+      // It starts by itself; the wait for more players cut short here.
+      await a.bringToFront();
+      await a.waitForFunction(() => {
+        const l = window.__game.net()!.lobby;
+        if (l.startAt === null) return false;
+        l.startAt = 0;
+        return true;
+      });
+      for (const p of [a, b]) {
+        await p.bringToFront();
+        await p.waitForFunction(() => (window.__game.net()?.match?.world.time ?? 0) > 0.2, null, { timeout: 30_000 });
+      }
+      expect(await a.evaluate(() => window.__game.net()!.match!.world.players.map((p) => !!p.bot))).toEqual([false, false]);
+      // Bob leaves: last place, no bot, and Alice has won.
+      await b.evaluate(() => (window.__game.game.scene.getScene('Play') as unknown as { leaveOnline(to: string): void }).leaveOnline('lobby'));
+      await a.bringToFront();
+      await a.waitForFunction(() => window.__game.net()?.report?.state === 'done', null, { timeout: 20_000 });
+      expect(await a.evaluate(() => window.__game.net()!.report!.after)).toBe(1024);
+      await b.bringToFront();
+      await says(b, '976');
+      await context.close();
+    } finally {
+      server.kill();
+    }
   });
 });
 
