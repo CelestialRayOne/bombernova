@@ -103,7 +103,7 @@ export class WorldView {
   /** Their warnings, redrawn every frame, and the sprites tinted for them this frame. */
   private growWarnG: Phaser.GameObjects.Graphics | null = null;
   private growTinted: Img[] = [];
-  private bombs = new Map<number, { img: Img; label: Phaser.GameObjects.Text | null; spark: Img | null; fuse: Phaser.GameObjects.Graphics | null; halo?: Img }>();
+  private bombs = new Map<number, { img: Img; label: Phaser.GameObjects.Text | null; spark: Img | null; fuse: Phaser.GameObjects.Graphics | null; halo?: Img; hot?: Img }>();
   private flames = new Map<number, FlameView>();
   private pickups = new Map<number, Img>();
   private robots = new Map<number, RobotRig>();
@@ -1133,7 +1133,7 @@ export class WorldView {
         const lk = b.owner === 'player' ? this.looks[b.by ?? 0] : null;
         const skin = lk && lk.bomb !== 'black' ? lk.bomb : null;
         const gold = b.golden && !(skin && !lk!.goldOverBomb);
-        const key = b.bossVoid ? 'bomb_void' : b.kind === 'boss' ? (b.bossRemote !== undefined ? 'bomb_boss_remote' : 'bomb_boss') : b.kind === 'remote' ? (gold ? 'bomb_golden_remote' : skin ? `bomb_remote_${skin}` : 'bomb_remote')
+        const key = b.bossVoid ? 'bomb_void' : b.kind === 'boss' ? `bomb_boss${b.bossHot ? '_hot' : ''}${b.bossRemote !== undefined ? '_remote' : ''}` : b.kind === 'remote' ? (gold ? 'bomb_golden_remote' : skin ? `bomb_remote_${skin}` : 'bomb_remote')
           : gold ? 'bomb_golden' : skin ? `bomb_normal_${skin}` : 'bomb_normal';
         const img = this.scene.add.image(0, 0, key);
         // The Inferno Core's bombs count down like a cadet's remote bomb (owner, 2026-12-19).
@@ -1144,6 +1144,8 @@ export class WorldView {
         v = { img, label, spark, fuse };
         // A black bomb (the Void Reaper's) is ringed by a pulsing violet halo, so it shows on its dark floor.
         if (b.bossVoid) v.halo = this.scene.add.image(0, 0, 'ring').setTint(0xc070ff).setBlendMode(Phaser.BlendModes.ADD);
+        // An enraged Inferno Core's glows red-hot: it reaches further (owner, 2026-12-29). Drawn solid, not added on: its floor is ice.
+        if (b.bossHot) v.hot = this.scene.add.image(0, 0, 'puff').setTint(0xff3a0a);
         this.bombs.set(b.id, v);
         img.setScale(0.4);
         this.scene.tweens.add({ targets: img, scale: 1, duration: 140, ease: 'Back.easeOut' });
@@ -1158,6 +1160,7 @@ export class WorldView {
         const ph = (time * 1.6) % 1;
         v.halo.setPosition(x, y + 6).setDepth(row(b.y) - 31).setScale(0.75 + ph * 0.7).setAlpha(0.95 * (1 - ph));
       }
+      v.hot?.setPosition(x, y + 6).setDepth(row(b.y) - 31).setScale(2 + Math.sin(time * 7 + b.id) * 0.22).setAlpha(0.72 + Math.sin(time * 7 + b.id) * 0.2);
       if (v.img.scale >= 0.99 || !this.scene.tweens.isTweening(v.img)) v.img.setScale(pulse);
       if (b.fuse !== Infinity && left < 0.3 && Math.floor(time * 16) % 2 === 0) {
         v.img.setTint(0xff6060);
@@ -1214,6 +1217,7 @@ export class WorldView {
       if (seen.has(id)) continue;
       v.img.destroy();
       v.halo?.destroy();
+      v.hot?.destroy();
       v.label?.destroy();
       v.spark?.destroy();
       v.fuse?.destroy();
@@ -2463,7 +2467,7 @@ export class WorldView {
     const tail = round && t.style !== 'lob' ? this.scene.add.image(0, 0, 'asteroid_tail').setOrigin(0.5, (ASTEROID_TAIL.h - ASTEROID_TAIL.w / 2) / ASTEROID_TAIL.h).setDepth(9199).setBlendMode(Phaser.BlendModes.ADD).setVisible(false) : null;
     const at = t.cells.length ? { x: wx(t.cells.reduce((a, c) => a + c.x, 0) / t.cells.length), y: wy(t.cells.reduce((a, c) => a + c.y, 0) / t.cells.length) } : { x: 0, y: 0 };
     const v: TelegraphView = { imgs, rock, tail, lit: false, ring, k: 0, style: t.style, at, ...(t.from ? { from: t.from } : {}) };
-    if (t.lob) v.lob = this.scene.add.image(0, 0, t.lob.arm !== undefined ? 'bomb_boss_remote' : 'bomb_boss').setDepth(9200).setVisible(false);
+    if (t.lob) v.lob = this.scene.add.image(0, 0, `bomb_boss${this.w.boss?.enraged ? '_hot' : ''}${t.lob.arm !== undefined ? '_remote' : ''}`).setDepth(9200).setVisible(false);
     if (t.style === 'hook' && t.cells.length) {
       // Gearhead's claw (owner, 2026-12-18: a clearer warning of its path): its whole lane boxed in bold, with
       // chevrons running the way it will fly, over walls and all.

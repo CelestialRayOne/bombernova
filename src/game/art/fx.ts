@@ -15,10 +15,10 @@ export const BOMB_SHELLS: Record<'blue' | 'red' | 'orange' | 'white', [RGB, RGB]
   white: [hex('#dfe5f0'), hex('#f2f5fb')],
 };
 
-export function paintBomb(ctx: C2D, kind: 'normal' | 'golden' | 'remote' | 'golden_remote' | 'boss' | 'boss_remote', shell?: RGB): void {
+export function paintBomb(ctx: C2D, kind: 'normal' | 'golden' | 'remote' | 'golden_remote' | 'boss' | 'boss_remote' | 'boss_hot' | 'boss_hot_remote', shell?: RGB): void {
   // The Inferno Core's remote bombs (owner, 2026-12-18): its spiked bomb with a detonator on top (antenna, red eye).
-  if (kind === 'boss_remote') {
-    paintBomb(ctx, 'boss');
+  if (kind === 'boss_remote' || kind === 'boss_hot_remote') {
+    paintBomb(ctx, kind === 'boss_remote' ? 'boss' : 'boss_hot');
     const cx = T / 2;
     const cy = T * 0.56;
     rr(ctx, cx - 14, cy - 10, 28, 16, 4);
@@ -45,22 +45,23 @@ export function paintBomb(ctx: C2D, kind: 'normal' | 'golden' | 'remote' | 'gold
   const cy = w * 0.56;
   const r = 31;
   const gold = kind === 'golden' || kind === 'golden_remote';
-  const body: RGB = shell ?? (gold ? hex('#ffc93c') : kind === 'remote' ? hex('#2b3a66') : kind === 'boss' ? hex('#5a1050') : hex('#1c2446'));
+  const body: RGB = shell ?? (gold ? hex('#ffc93c') : kind === 'remote' ? hex('#2b3a66') : kind === 'boss' ? hex('#5a1050') : kind === 'boss_hot' ? hex('#3a0a0c') : hex('#1c2446'));
   const core: RGB = kind === 'golden' ? hex('#fff6c0') : kind === 'boss' ? hex('#ff3fa4') : kind === 'remote' ? hex('#ff4a5a') : hex('#3ee8ff');
   // Shadow.
   ctx.fillStyle = 'rgba(0,0,16,0.45)';
   ellipse(ctx, cx, cy + r * 0.85, r * 0.95, r * 0.32);
   ctx.fill();
-  if (kind === 'boss') {
-    // Spikes.
+  const hot = kind === 'boss_hot';
+  if (kind === 'boss' || hot) {
+    // Spikes; longer and red-hot on an enraged Inferno Core's (owner, 2026-12-29).
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * Math.PI * 2;
       ctx.beginPath();
       ctx.moveTo(cx + Math.cos(a - 0.2) * r * 0.9, cy + Math.sin(a - 0.2) * r * 0.9);
-      ctx.lineTo(cx + Math.cos(a) * r * 1.35, cy + Math.sin(a) * r * 1.35);
+      ctx.lineTo(cx + Math.cos(a) * r * (hot ? 1.5 : 1.35), cy + Math.sin(a) * r * (hot ? 1.5 : 1.35));
       ctx.lineTo(cx + Math.cos(a + 0.2) * r * 0.9, cy + Math.sin(a + 0.2) * r * 0.9);
       ctx.closePath();
-      fillLine(ctx, '#c9a0d8', INK, 2.5);
+      fillLine(ctx, hot ? radial(ctx, cx, cy, r * 0.8, r * 1.5, [[0, hex('#d81e10')], [0.6, hex('#ff7a1a')], [1, hex('#fff0a0')]]) : '#c9a0d8', INK, 2.5);
     }
   }
   // Sphere.
@@ -69,6 +70,18 @@ export function paintBomb(ctx: C2D, kind: 'normal' | 'golden' | 'remote' | 'gold
   fillLine(ctx, radial(ctx, cx - r * 0.35, cy - r * 0.4, 2, r * 1.3, [[0, shade(body, 0.55)], [0.5, body], [1, shade(body, -0.6)]]), INK, 3.5);
   // Plain sphere: no ring or band around it (owner).
   void core;
+  if (hot) {
+    // Its shell cracked, molten inside; the middle stays dark for the count.
+    for (const pts of [[[-30, -4], [-20, -9], [-17, -18], [-8, -25]], [[29, -8], [20, -12], [17, -21]], [[-27, 12], [-17, 14], [-11, 23], [-13, 28]], [[27, 13], [17, 15], [12, 22], [3, 21], [1, 30]]] as const) {
+      for (const [lw, col] of [[7, 'rgba(255,60,10,0.55)'], [3.6, '#ff8a1e'], [1.5, '#fff2a8']] as const) {
+        ctx.beginPath();
+        for (const [x, y] of pts) ctx.lineTo(cx + x, cy + y);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = lw;
+        ctx.stroke();
+      }
+    }
+  }
   if (kind === 'remote' || kind === 'golden_remote') {
     // LED display panel (the frozen red timer text is drawn on top by the view).
     rr(ctx, cx - 20, cy - 12, 40, 20, 4);

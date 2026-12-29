@@ -452,12 +452,14 @@ Each is drawn as its own animated machine of many parts **(owner: "bosses are th
   slow homing goo that a wall stops **(owner)**; it slows you 60% for 3 s (owner, 2026-12-19: was 80%) and it hurts
   **(owner)**, half again a plain bolt's hit (choice). It moves 50% faster (1.5 tiles/s) and waits (above) **(owner,
   2026-12-19)**.
-- **Inferno Core (100)**: only bombs **(owner)**. Every 5 s it throws eight round you (owner, 2026-12-19: two fewer,
-  thrown), never on your cell: each flies 0.75 s in an arc from its chimney onto a marked landing cell. Two are remote:
-  once armed (1.8 s) they go off the moment you step into their blast lines (shown in red), otherwise after 6 s; the
-  rest have 3 s fuses (owner, 2026-12-19: a second more on every fuse and on the arming). Its bombs show their fuse
-  count like the cadet's remote bombs **(owner)**. Every 3 s (2 enraged) it makes a bomb and kicks it at you **(owner)**. Enraged, its bombs leave fire
-  that burns you (2.5 s, a third of a blast's damage a tick) **(owner)**.
+- **Inferno Core (100)**: only bombs **(owner)**. Every 10 s it throws six round you, never on your cell: each flies
+  0.75 s in an arc from its chimney onto a marked landing cell. They reach 5 cells and have 4 s fuses; two are remote: once
+  armed (1.8 s) they go off the moment you step into their blast lines (shown in red), otherwise after 7 s. Every 10 s,
+  enraged too, it makes a bomb and kicks it at you (4.4 s fuse) **(owner, 2026-12-29: the fight was a stalemate; two fewer
+  bombs, a second more on the fuses, two cells more reach, 5 s more between throws, one kick every 10 s)**. Its bombs show
+  their fuse count like the cadet's remote bombs **(owner)**. Enraged, they reach 7 cells and look it: a cracked, molten
+  shell, longer red-hot spikes, a pulsing red glow; they no longer leave fire on the ground **(owner, 2026-12-29: you
+  couldn't move without taking damage)**.
 
 ### Every boss's death (owner, 2026-12-19)
 

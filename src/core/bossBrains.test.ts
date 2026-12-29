@@ -947,19 +947,19 @@ describe('Sludge Titan (level 90)', () => {
 });
 
 describe('Inferno Core (level 100)', () => {
-  it('every 5 s eight bombs thrown round you (never on you), two of them remote, each landing on its marker; no other attacks', () => {
+  it('every 10 s six bombs thrown round you (never on you), two of them remote, each landing on its marker; no other attacks', () => {
     const { w, b } = arena(100, 33, 8);
     b.awake = true;
     w.player.safeT = 1e9;
     (b.mem ??= {}).kick = 1e9;
     let volleys = 0;
-    run(w, 7, (ev) => {
+    run(w, 12, (ev) => {
       if (fxs(ev, 'bombs').length) {
         volleys++;
         // Nothing yet but the markers, one a bomb (owner, 2026-12-19: thrown, not appearing at once).
         const lobs = w.telegraphs.filter((t) => t.style === 'lob' && t.total - t.t < 0.05);
         expect(lobs.length).toBe(INFERNO.n);
-        expect(INFERNO.n).toBe(8);
+        expect(INFERNO.n).toBe(6);
         expect(lobs.filter((t) => t.lob!.arm !== undefined).length).toBe(INFERNO.remotes);
         expect(lobs.some((t) => t.cells[0]!.x === 33 && t.cells[0]!.y === 8)).toBe(false);
         const before = new Set(w.bombs.map((m) => m.id));
@@ -971,16 +971,17 @@ describe('Inferno Core (level 100)', () => {
         expect(mine.length).toBe(INFERNO.n);
         for (const m of mine) expect(spots.some((c) => c.x === m.x && c.y === m.y)).toBe(true);
         expect(mine.filter((m) => m.bossRemote !== undefined).length).toBe(INFERNO.remotes);
-        // A second longer (owner, 2026-12-19).
-        expect(mine.find((m) => m.bossRemote === undefined)!.maxFuse).toBe(3);
-        expect(mine.find((m) => m.bossRemote !== undefined)!.maxFuse).toBe(6);
+        // Longer again, and further (owner, 2026-12-29).
+        for (const m of mine) expect(m.range).toBe(5);
+        expect(mine.find((m) => m.bossRemote === undefined)!.maxFuse).toBe(4);
+        expect(mine.find((m) => m.bossRemote !== undefined)!.maxFuse).toBe(7);
       }
       for (const e of ev) expect(e.e).not.toBe('bossShot');
       for (const t of w.telegraphs) expect(t.style).not.toBe('beam');
     });
     expect(volleys).toBe(2);
     expect(INFERNO.arm).toBeCloseTo(1.8, 6);
-    expect(INFERNO.kickFuse).toBeCloseTo(3.4, 6);
+    expect(INFERNO.kickFuse).toBeCloseTo(4.4, 6);
   });
 
   it('a remote bomb goes off the moment you step into its line (once armed), else after 5 s', () => {
@@ -1006,32 +1007,25 @@ describe('Inferno Core (level 100)', () => {
     expect(w.bombs.includes(c)).toBe(false);
   });
 
-  it('enraged its bombs leave fire that burns you; every 3 s (2 enraged) it kicks a bomb at you', () => {
-    const { w, b } = arena(100, 30, Math.round(b0(100).y - 0.5));
-    b.awake = true;
-    b.enraged = true;
-    (b.mem ??= {}).bombs = 1e9;
-    let kicks = 0;
-    let kicked = false;
-    run(w, 6.1, (ev) => {
-      kicks += fxs(ev, 'kickBomb').length;
-      if (w.bombs.some((m) => m.owner === 'boss' && m.slideDir === 3 && m.bossLinger)) kicked = true;
-    });
-    expect(kicks).toBeGreaterThanOrEqual(2);
-    expect(kicked).toBe(true);
-    // Its fire hurts a cadet standing in it.
-    const { w: w3, b: b3 } = arena(100, 30, 8);
-    b3.enraged = true;
-    w3.player.hp = w3.player.maxHp = 1000;
-    w3.bombs.push({ id: 77, x: 30, y: 6, fuse: 0.01, maxFuse: 2, kind: 'boss', golden: false, range: 3, damage: 50, owner: 'boss', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0, bossLinger: true });
-    for (let i = 0; i < 30; i++) step(w3, NO_INPUT);
-    expect(w3.lingers.some((l) => l.boss)).toBe(true);
-    const hp = w3.player.hp;
-    w3.player.x = 30;
-    w3.player.y = 6;
-    w3.player.flameAt = -9;
-    for (let i = 0; i < 70; i++) step(w3, NO_INPUT);
-    expect(w3.player.hp).toBeLessThan(hp);
+  it('one kicked bomb every 10 s, enraged too; enraged its bombs reach two cells further and leave no fire (owner, 2026-12-29)', () => {
+    for (const enraged of [false, true]) {
+      const { w, b } = arena(100, 30, Math.round(b0(100).y - 0.5));
+      b.awake = true;
+      b.enraged = enraged;
+      const kicks: number[] = [];
+      const ranges = new Set<number>();
+      run(w, 24, (ev) => {
+        if (fxs(ev, 'kickBomb').length) kicks.push(w.time);
+        for (const m of w.bombs) if (m.owner === 'boss') {
+          ranges.add(m.range);
+          expect(!!m.bossHot).toBe(enraged);
+        }
+        expect(w.lingers.length).toBe(0);
+      });
+      expect(kicks.length).toBeGreaterThanOrEqual(2);
+      for (let k = 1; k < kicks.length; k++) expect(kicks[k]! - kicks[k - 1]!).toBeGreaterThan(9.9);
+      expect([...ranges]).toEqual([enraged ? 7 : 5]);
+    }
   });
 });
 

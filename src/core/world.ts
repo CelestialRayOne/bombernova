@@ -47,8 +47,8 @@ export interface Bomb {
    * once armed (world time), or by itself when its fuse runs out.
    */
   bossRemote?: number;
-  /** Leaves lingering fire that burns cadets (the Inferno Core enraged). */
-  bossLinger?: boolean;
+  /** The Inferno Core's, enraged: it reaches further, and glows to say so (owner, 2026-12-29). */
+  bossHot?: boolean;
   /** The Void Reaper's black bomb (owner, 2026-12-18): endless reach, and its flames kill outright. */
   bossVoid?: boolean;
   /** Set when a flame reached it (chain reaction scheduled). */
@@ -77,7 +77,7 @@ export interface Explosion {
   hitPlayers?: Set<number>;
   /** The second burst of an Echo Bomb (owner): the same flames again, 0.3 s later. */
   echo?: boolean;
-  /** An enraged Inferno Core's: leaves fire that burns cadets. */
+  /** Leaves fire that burns cadets (the Solar Tyrant's). */
   bossLinger?: boolean;
   /** Kills a cadet it touches outright (the Void Reaper's black bombs, owner 2026-12-18). */
   lethal?: boolean;
@@ -122,7 +122,7 @@ export interface Linger {
   t: number;
   tick: number;
   damage: number;
-  /** A boss's fire (Inferno Core enraged): it burns cadets, not robots or the boss. */
+  /** A boss's fire (the Solar Tyrant's): it burns cadets, not robots or the boss. */
   boss?: boolean;
 }
 

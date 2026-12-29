@@ -1188,14 +1188,16 @@ function trail(w: World, b: BossState): void {
 // ---- 10. Inferno Core ----------------------------------------------------------------------------------------
 
 /**
- * The Inferno Core (owner, 2026-12-18, "Iron Core"): only its bombs. Every 5 s ten round you, two of them remote: those
- * go off the moment you step into their blast lines (or after 5 s). Enraged, its bombs leave burning fire. Every 3 s
- * (2 enraged) it makes a bomb and kicks it at you.
+ * The Inferno Core (owner, 2026-12-18, "Iron Core"): only its bombs. Every 10 s six round you, two of them remote: those
+ * go off the moment you step into their blast lines (or after 7 s). Every 10 s it makes a bomb and kicks it at you.
+ * Enraged, its bombs glow and reach two cells further (owner, 2026-12-29: no fire left on the ground any more).
  */
 export const INFERNO = {
   // Owner, 2026-12-19: two fewer regular bombs (eight in all), each fuse a second longer, its remotes armed a second
   // later; and they're thrown, landing `fly` (plus `stagger` each) after it throws them, where a marker shows.
-  every: 5, n: 8, remotes: 2, fuse: 3, remoteFuse: 6, arm: 1.8, range: 3, kick: 3, kickRage: 2, kickFuse: 3.4, fly: 0.75, stagger: 0.07,
+  // Owner, 2026-12-29 (it was a stalemate): two fewer again, each fuse a second longer, reaching two further, the throws
+  // 5 s further apart, one kick every 10 s; enraged, two further still.
+  every: 10, n: 6, remotes: 2, fuse: 4, remoteFuse: 7, arm: 1.8, range: 5, rangeRage: 7, kick: 10, kickFuse: 4.4, fly: 0.75, stagger: 0.07,
 } as const;
 
 const inferno: Brain = {
@@ -1225,7 +1227,7 @@ const inferno: Brain = {
         b.action = 'cast';
         b.timer = 0.7;
       } else if (b.action === 'idle' && ready(w, b, 'kick')) {
-        arm(w, b, 'kick', rage(b, INFERNO.kick, INFERNO.kickRage));
+        arm(w, b, 'kick', INFERNO.kick);
         b.action = 'kick';
         b.timer = 0.35;
       }
@@ -1237,13 +1239,13 @@ const inferno: Brain = {
 
 function bossBomb(w: World, b: BossState, x: number, y: number, fuse: number): void {
   w.bombs.push({
-    id: w.nextId++, x, y, fuse, maxFuse: fuse, kind: 'boss', golden: false, range: INFERNO.range, damage: Math.round(b.power * 1.3),
-    owner: 'boss', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0, ...(b.enraged ? { bossLinger: true } : {}),
+    id: w.nextId++, x, y, fuse, maxFuse: fuse, kind: 'boss', golden: false, range: rage(b, INFERNO.range, INFERNO.rangeRage), damage: Math.round(b.power * 1.3),
+    owner: 'boss', slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0, ...(b.enraged ? { bossHot: true } : {}),
   });
   w.events.push({ e: 'bomb', x, y, kind: 'boss' });
 }
 
-/** Ten bombs round the cadet (never on their own cell); two of them remote. */
+/** Its bombs round the cadet (never on their own cell); two of them remote. */
 function scatter(w: World, b: BossState, p: Player): void {
   const px = Math.round(p.x);
   const py = Math.round(p.y);

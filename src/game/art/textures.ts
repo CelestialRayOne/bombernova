@@ -109,7 +109,7 @@ export function registerShared(scene: Phaser.Scene): void {
   for (const b of BOSSES) addParts(scene, bossParts(b.kind));
   for (const paint of Object.values(BOSS_ART)) addParts(scene, paint());
 
-  for (const kind of ['normal', 'golden', 'remote', 'golden_remote', 'boss', 'boss_remote'] as const) add(scene, `bomb_${kind}`, T, T, (c) => FX.paintBomb(c, kind));
+  for (const kind of ['normal', 'golden', 'remote', 'golden_remote', 'boss', 'boss_remote', 'boss_hot', 'boss_hot_remote'] as const) add(scene, `bomb_${kind}`, T, T, (c) => FX.paintBomb(c, kind));
   // The bomb colours from Cosmetics: bomb_normal_<colour>, bomb_remote_<colour>.
   for (const [skin, [shell, remote]] of Object.entries(FX.BOMB_SHELLS)) {
     add(scene, `bomb_normal_${skin}`, T, T, (c) => FX.paintBomb(c, 'normal', shell));

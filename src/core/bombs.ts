@@ -399,7 +399,7 @@ export function bombReach(w: World, b: Bomb): { x: number; y: number }[] {
   return blastCells(w, Math.round(b.x), Math.round(b.y), range, 0, b, false, blastSide(b.owner, b.by), false).cells;
 }
 
-/** Lingering fire from an enraged Inferno Core's bombs: how long it burns, and its damage each 0.5 s (of its power). */
+/** A boss's fire left on the ground (the Solar Tyrant's): how long it burns, and its damage each 0.5 s (of its power). */
 export const BOSS_LINGER_TIME = 2.5;
 export const BOSS_LINGER_DMG = 0.3;
 
@@ -422,7 +422,7 @@ export function explode(w: World, b: Bomb): void {
   // Flames reaching a bomb in the centre cell too (stacked bombs cannot happen, but kicked ones can pass).
   const ex: Explosion = {
     id: w.nextId++, x: cx, y: cy, damage, owner: b.owner, golden: b.golden, t: FLAME_LIFE, life: FLAME_LIFE,
-    cells, hit: new Set(), playerHit: false, ...(b.by !== undefined ? { by: b.by } : {}), ...(b.bossLinger ? { bossLinger: true } : {}),
+    cells, hit: new Set(), playerHit: false, ...(b.by !== undefined ? { by: b.by } : {}),
     ...(b.bossVoid ? { lethal: true, tone: 'void' as const } : {}),
   };
   w.explosions.push(ex);
@@ -597,7 +597,7 @@ export function updateExplosions(w: World, dt: number): void {
   if (done.length) {
     w.explosions = w.explosions.filter((e) => e.t > 0);
     for (const ex of done) {
-      // An enraged Inferno Core's bombs leave fire that burns cadets (owner, 2026-12-18).
+      // The Solar Tyrant's flames leave fire that burns cadets (owner, 2026-12-18).
       if (ex.bossLinger) {
         const dmg = Math.round(ex.damage * BOSS_LINGER_DMG);
         for (const c of ex.cells) {
