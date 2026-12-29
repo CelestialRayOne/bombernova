@@ -147,6 +147,8 @@ describe('Battle (game modes, milestone 5)', () => {
     expect(mine.every((b) => b.kind === 'remote')).toBe(true);
     // Remote Control at its longest fuse.
     expect(Math.max(...mine.map((b) => b.maxFuse))).toBe(SPECIAL_NUMBERS.remoteFuse(5));
+    // A line of remote bombs isn't cut short as a line of regular ones is (owner, 2026-12-29).
+    expect(Math.min(...mine.map((b) => b.fuse))).toBeGreaterThan(SPECIAL_NUMBERS.remoteFuse(5) - 0.2);
     step(w, inputs({ ...NO_INPUT, specialDown: true }));
     step(w, inputs(NO_INPUT));
     expect(w.bombs.filter((b) => b.by === p.id).length).toBe(0);

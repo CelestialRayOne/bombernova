@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addBomb, breakBrick, explode, GOLDEN_BOSS_MULT, playerLayBomb } from './bombs';
+import { addBomb, breakBrick, explode, FUSE, GOLDEN_BOSS_MULT, LINE_FUSE, playerLayBomb } from './bombs';
 import { damagePlayer, damageRobot, deathKindOf, killPlayer, killRobot, knockPlayer, nearestPlayer, SCRAP_BURST, scrapTier } from './combat';
 import { BLEED_OUT, REVIVE_AIR, REVIVE_HP, REVIVE_SAFE, REVIVE_TIME } from './coop';
 import { trainSpeed, waterTank } from './gen';
@@ -2120,6 +2120,41 @@ describe('round: echoes through broken bricks, line bombs, lingering fire, bosse
     w.robots = [r];
     explode(w, { ...bomb(1, 6, 5), line: true, by: 0 });
     expect(1000 - r.hp).toBe(20);
+  });
+
+  it('a line burns twice as fast; the first bomb too, unless it is closer to going off already (owner, 2026-12-29)', () => {
+    expect(LINE_FUSE).toBeCloseTo(FUSE / 2);
+    const line = (wait: number, blocked = false) => {
+      const w = arena('line', null, 5);
+      w.player.load.bombs = 4;
+      w.player.x = 2;
+      w.player.y = 5;
+      w.player.facing = 1;
+      if (blocked) w.tiles[5 * w.W + 3] = Tile.Hard;
+      playerLayBomb(w);
+      const first = w.bombs[0]!;
+      first.fuse -= wait;
+      const drawn = first.fuse / first.maxFuse;
+      playerLayBomb(w);
+      return { first, drawn, rest: w.bombs.slice(1) };
+    };
+    // Straight away, and after a moment: all of it together.
+    for (const wait of [0.1, 0.8]) {
+      const { first, drawn, rest } = line(wait);
+      expect(rest.length).toBe(3);
+      expect(first.fuse).toBeCloseTo(LINE_FUSE);
+      // The fuse drawn on it doesn't jump back up.
+      expect(first.fuse / first.maxFuse).toBeCloseTo(drawn);
+      for (const b of rest) expect([b.fuse, b.fuse / b.maxFuse]).toEqual([LINE_FUSE, 1]);
+    }
+    // Waited 2 s: the first one keeps its last 0.2 s.
+    const late = line(2);
+    expect(late.first.fuse).toBeCloseTo(0.2);
+    for (const b of late.rest) expect(b.fuse).toBeCloseTo(LINE_FUSE);
+    // No room for a line: the bomb underfoot burns on as it was.
+    const none = line(0.1, true);
+    expect(none.rest.length).toBe(0);
+    expect(none.first.fuse).toBeCloseTo(FUSE - 0.1);
   });
 
   it('no line bomb from a press while a direction is held (owner, 2026-12-18: "I died so many times because of this")', () => {

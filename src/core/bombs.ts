@@ -9,6 +9,8 @@ import { DX, DY, type Dir, hasSpecial, specialLv, type Loadout, SPECIAL_IDS, Til
 import type { Bomb, BombKind, Explosion, FlameCell, PendingEcho, Player, World } from './world';
 
 export const FUSE = 2.2;
+/** The fuse of bombs laid in a line (owner, 2026-12-29: half the usual one; remote bombs keep theirs). */
+export const LINE_FUSE = FUSE / 2;
 /** Delay before a bomb hit by flames goes off (owner: 0.1 s). */
 export const CHAIN_DELAY = 0.1;
 /** Void bots unleashed by a destroyed cursed portal (owner: 20, one a second). */
@@ -106,6 +108,7 @@ function layLine(w: World, p: Player, cx: number, cy: number): void {
   let x = cx;
   let y = cy;
   let left = lineLength(p.load) - 1;
+  let laid = false;
   for (let k = 0; k < w.W + w.H && left > 0 && playerBombCount(w, p) < p.load.bombs; k++) {
     x += DX[d]!;
     y += DY[d]!;
@@ -113,10 +116,23 @@ function layLine(w: World, p: Player, cx: number, cy: number): void {
     if (w.robots.some((r) => r.state !== 'dying' && Math.round(r.x) === x && Math.round(r.y) === y)) continue;
     const b = addBomb(w, x, y, 'normal', { by: p.id });
     b.line = true;
+    shortFuse(b);
+    laid = true;
     letOff(w, b, p);
     left--;
   }
+  // The first bomb burns down with its line, unless it is closer to going off already (owner, 2026-12-29).
+  const first = laid ? bombAt(w, cx, cy) : null;
+  if (first) shortFuse(first);
   p.lastBombCell = -1;
+}
+
+/** A regular bomb of a line: no more than LINE_FUSE left to burn. A remote one keeps its own fuse (owner). */
+function shortFuse(b: Bomb): void {
+  if (b.kind !== 'normal' || b.fuse <= LINE_FUSE) return;
+  // The drawn fuse is fuse / maxFuse: it burns on from where it was, faster (never growing back).
+  b.maxFuse *= LINE_FUSE / b.fuse;
+  b.fuse = LINE_FUSE;
 }
 
 /** A teammate standing on (or partly on) a bomb a cadet just laid may walk off it, as its layer may. */

@@ -630,7 +630,10 @@ levels, pricier than basic upgrades **(owner)**.
     2026-12-17: the upgrades only lengthen it, no damage bonus)**; choice: rounded, at least two, never more than you
     have left. A wall, brick or bomb ends it; a robot in the way doesn't: its cell is skipped and the line goes on
     past it **(owner)**. Only standing still: the second press while a direction is held lays no line **(owner,
-    2026-12-18: "I died so many times because of this")**.
+    2026-12-18: "I died so many times because of this")**. A line's bombs burn twice as fast, 1.1 s **(owner,
+    2026-12-29, to be tested)**; the first bomb is cut to 1.1 s with them if it has more than that left, and keeps
+    what it has if less **(owner)**. Remote bombs in a line keep their own fuse **(owner)**. Bombs still set each other
+    off, so a first bomb about to go takes the line with it.
 - **Movement** **(owner)**
   - Magnet skates: immune to ice. Upgrades reduce knockback (12% per level) **(owner: no speed bonus)**.
   - Wall passer **(owner, 2026-12-17)**: always on, no button and no cooldown: you walk through bricks whenever you
