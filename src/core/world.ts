@@ -181,6 +181,8 @@ export interface Robot {
   wanderT: number;
   /** Robot spawned by a boss, a split or a cursed portal (no scrap drop). */
   minion: boolean;
+  /** When the blasts that last hurt it went off, by whose they were and the way their flames ran (bombs.ts sameSide). */
+  blasts?: Record<string, number>;
   /** Phantom: seconds of double speed left after a blast hit it (owner). */
   boostT: number;
   /** Hit and backing off before it strikes again (seconds left); then `strikeT` seconds of a faster rush. */

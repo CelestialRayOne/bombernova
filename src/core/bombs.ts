@@ -6,7 +6,7 @@ import { SPECIAL_NUMBERS } from './progress';
 import { wallSpecialNow } from './survivalRules';
 import { bossOnCell, flameBoss } from './boss';
 import { DX, DY, type Dir, hasSpecial, specialLv, type Loadout, SPECIAL_IDS, Tile } from './types';
-import type { Bomb, BombKind, Explosion, FlameCell, PendingEcho, Player, World } from './world';
+import type { Bomb, BombKind, Explosion, FlameCell, PendingEcho, Player, Robot, World } from './world';
 
 export const FUSE = 2.2;
 /** Delay before a bomb hit by flames goes off (owner: 0.1 s). */
@@ -499,6 +499,21 @@ export function breakBrick(w: World, x: number, y: number): void {
 }
 
 /**
+ * Whether a cadet's flames running this way have just hurt this robot (owner, 2026-12-29: hurt by one bomb of a row, it
+ * stepped aside into the next one's flame, running beside it, and was hurt again; bombs only add up from different
+ * sides). Blasts that went off less than a flame's life apart count as together; an echo is a burst of its own, and
+ * another cadet's flames never wait. Notes this blast down if not.
+ */
+function sameSide(w: World, r: Robot, ex: Explosion, dir: number): boolean {
+  const key = `${ex.by ?? 0} ${dir}${ex.echo ? ' echo' : ''}`;
+  const born = w.time - (ex.life - ex.t);
+  const last = r.blasts?.[key];
+  if (last !== undefined && Math.abs(born - last) < FLAME_LIFE - 1e-6) return true;
+  (r.blasts ??= {})[key] = born;
+  return false;
+}
+
+/**
  * Flames hit every unit on their cells once per explosion; a cadet just hurt by one has a moment's grace (owner,
  * 2026-12-18). Every flame hurts
  * every cadet, a teammate's too (owner); Flame Shield only softens your own.
@@ -538,8 +553,10 @@ function applyFlames(w: World, ex: Explosion): void {
     if (r.state === 'dying' || ex.hit.has(r.id)) continue;
     const rx = Math.round(r.x);
     const ry = Math.round(r.y);
-    if (clear.some((c) => c.x === rx && c.y === ry)) {
+    const flame = clear.find((c) => c.x === rx && c.y === ry);
+    if (flame) {
       ex.hit.add(r.id);
+      if (sameSide(w, r, ex, flame.dir)) continue;
       // Golden Flame (owner): destroys any robot in one hit; in Survival it deals double damage instead (owner, 2026-12-17).
       const oneShot = ex.golden && w.mode !== 'survival';
       damageRobot(w, r, oneShot ? Math.max(ex.damage, r.hp) : ex.golden ? ex.damage * GOLDEN_BOSS_MULT : ex.damage);

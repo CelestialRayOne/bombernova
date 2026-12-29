@@ -185,7 +185,10 @@ building, tunable at any time; change this file when a choice changes.
   choice: an echo's flames included (one hit from one string of blasts).
 - Robots and bosses have no such moment: every bomb whose flames reach them hurts them, whoever laid it, together or one
   after another, **unless another bomb is in between** **(owner, 2026-12-29)**. Four bombs round a robot hurt it four
-  times; a line of bombs hurts what is at its end once, since the last bomb blocks all the rest. Choice: a bomb that has
+  times; a line of bombs hurts what is at its end once, since the last bomb blocks all the rest. For robots one cadet's
+  bombs only add up from different sides **(owner, 2026-12-29: hurt by one bomb of a row, a robot stepped aside into the
+  next one's flame, running beside it, and was hurt again)**; choice: blasts that went off less than 0.45 s apart (a
+  flame's life) count as together, an echo is a burst of its own. Choice: a bomb that has
   just gone off (its flames still burning) blocks too, so it doesn't matter which end of a line is lit; a robot standing
   on a bomb's own cell is in front of it; the flames still go on past to break bricks, set bombs off, hurt cadets and the
   cursed portal; a bomb's echo is blocked, or not, the same way. (Until then robots couldn't be hurt for 0.45 s after a
@@ -375,12 +378,12 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
 |---|---|---|---|---|
 | 1 | 10 | Gearhead | ice | Kick |
 | 2 | 20 | Hauler | conveyor | Magnet Skates |
-| 3 | 30 | Warp Weaver | teleport | Remote Control |
+| 3 | 30 | Warp Weaver | teleport | Echo Bombs |
 | 4 | 40 | Flicker | quantum | Flame Shield |
 | 5 | 50 | Prism | laser | Piercing Flame |
 | 6 | 60 | Leviathan | water | Wall Passer |
 | 7 | 70 | Meteor Caller | asteroid | Golden Flame |
-| 8 | 80 | Locomotor | train | Echo Bombs |
+| 8 | 80 | Locomotor | train | Remote Control |
 | 9 | 90 | Sludge Titan | toxic | Slime Skates |
 | 10 | 100 | Inferno Core | ice | Lingering Flame |
 | 11 | 110 | Hydra Array | laser | Line Bombs |
@@ -388,6 +391,9 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
 | 13 | 130 | Solar Tyrant | asteroid | scraps |
 | 14 | 140 | Void Reaper | teleport | scraps |
 | 15 | 150 | Omega Prime | quantum | scraps |
+
+Echo Bombs and Remote Control swapped places **(owner, 2026-12-29: Remote Control is by far the strongest, so it comes
+later)**. Choice: a save that already has Remote Control keeps it; Echo Bombs then wait at level 30.
 
 ### The first ten (owner, 2026-12-18)
 

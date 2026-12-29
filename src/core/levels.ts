@@ -2,15 +2,16 @@
 import { hashSeed } from './rng';
 import { AREA_SCALE, type BossKind, LEVEL_COUNT, type LevelInfo, type LevelType, type RobotKind, SPECIAL_TYPES, type SpecialId } from './types';
 
+// Echo Bombs come before Remote Control (owner, 2026-12-29: swapped, the strongest one later).
 export const BOSSES: readonly { kind: BossKind; name: string; type: LevelType; reward: SpecialId | null }[] = [
   { kind: 'gearhead', name: 'Gearhead', type: 'ice', reward: 'kick' },
   { kind: 'hauler', name: 'Hauler', type: 'conveyor', reward: 'magnet' },
-  { kind: 'weaver', name: 'Warp Weaver', type: 'teleport', reward: 'remote' },
+  { kind: 'weaver', name: 'Warp Weaver', type: 'teleport', reward: 'echo' },
   { kind: 'flicker', name: 'Flicker', type: 'quantum', reward: 'shield' },
   { kind: 'prism', name: 'Prism', type: 'laser', reward: 'pierce' },
   { kind: 'leviathan', name: 'Leviathan', type: 'water', reward: 'wallpass' },
   { kind: 'meteor', name: 'Meteor Caller', type: 'asteroid', reward: 'golden' },
-  { kind: 'locomotor', name: 'Locomotor', type: 'train', reward: 'echo' },
+  { kind: 'locomotor', name: 'Locomotor', type: 'train', reward: 'remote' },
   { kind: 'sludge', name: 'Sludge Titan', type: 'toxic', reward: 'slime' },
   { kind: 'inferno', name: 'Inferno Core', type: 'ice', reward: 'linger' },
   { kind: 'hydra', name: 'Hydra Array', type: 'laser', reward: 'line' },

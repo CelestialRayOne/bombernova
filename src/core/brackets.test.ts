@@ -36,7 +36,7 @@ describe('testing brackets (owner, 2026-12-18: MAX10, MAX20 ...)', () => {
     p.basic.hp = 5;
     applyBracket(p, 20);
     applyBracket(p, 50);
-    expect(p.owned.sort()).toEqual(['kick', 'magnet', 'pierce', 'remote', 'shield'].sort());
+    expect(p.owned.sort()).toEqual(['kick', 'magnet', 'pierce', 'echo', 'shield'].sort());
     expect(goldBy(50)).toBeGreaterThan(goldBy(20));
     expect(goldBy(20)).toBeGreaterThan(goldBy(10));
     expect(applyBracket(p, 0)).toBe(true);
