@@ -12,7 +12,7 @@ export interface Debris {
 }
 
 export const ROCKS = 4;
-export const PANES = 3;
+export const LUMPS = 3;
 export const DEBRIS: Readonly<Partial<Record<SpecialType, readonly Debris[]>>> = {
   ice: [
     // Melted: a thin puddle with a wet edge.
@@ -28,12 +28,23 @@ export const DEBRIS: Readonly<Partial<Record<SpecialType, readonly Debris[]>>> =
     },
   ],
   train: [
-    ...Array.from({ length: PANES }, (_, k): Debris => ({
-      key: `dbr_pane_${k}`, w: 24, h: 24, paint: (ctx) => {
+    ...Array.from({ length: LUMPS }, (_, k): Debris => ({
+      key: `dbr_coal_${k}`, w: 28, h: 28, paint: (ctx) => {
+        const r = rng(80 + k * 7);
+        const pts = Array.from({ length: 6 }, (_, n) => {
+          const a = (n / 6) * Math.PI * 2 + r() * 0.6;
+          const d = 9 + r() * 3.5;
+          return [14 + Math.cos(a) * d, 14 + Math.sin(a) * d] as const;
+        });
         ctx.beginPath();
-        for (const [x, y] of ([[[4, 6], [20, 3], [13, 20]], [[3, 12], [14, 3], [21, 15], [10, 20]], [[6, 3], [19, 9], [5, 21]]] as const)[k % 3]!) ctx.lineTo(x, y);
+        for (const [x, y] of pts) ctx.lineTo(x, y);
         ctx.closePath();
-        fillLine(ctx, lgrad(ctx, 4, 4, 20, 20, [[0, hex('#fffbe4')], [1, hex('#ffcf5a')]]), INK, 1.8);
+        fillLine(ctx, lgrad(ctx, 4, 4, 24, 24, [[0, hex('#8f9cbc')], [0.5, hex('#4d5770')], [1, hex('#272d3e')]]), INK, 2.2);
+        ctx.beginPath();
+        for (const [x, y] of [[8, 12], [13, 7], [17, 11]] as const) ctx.lineTo(x, y);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(214,228,255,0.65)';
+        ctx.fill();
       },
     })),
     {

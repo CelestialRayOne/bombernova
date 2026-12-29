@@ -63,9 +63,9 @@ building, tunable at any time; change this file when a choice changes.
       0.85 s **(owner: slightly faster)** / a sea boulder with barnacles and a starfish **(owner: water related)** / rippled sand.
     - toxic: one drum **(owner)**; torn apart at once in every direction, no lid flying up, in a burst of gas that hurts nobody
       **(owner)** / lead-lined tank / stained grating.
-    - train: a mini train wagon **(owner, 2026-12-29)**, choice: a teal passenger carriage seen from the side, windows lit,
-      wheels inside its own cell, coupled to its neighbours; its roof flies one way, its side splits in two, the windows
-      burst, the wheels roll off in steam / riveted bridge iron with buffers / smooth dark slabs **(owner: visibility)**.
+    - train: a mini train wagon that keeps its coal and wheels, in its break too **(owner, 2026-12-29)**, choice: a teal coal
+      wagon seen from the side, coal heaped over its rim, wheels inside its own cell, coupled to its neighbours; its rim
+      flies up, its side splits in two, the coal spills, the wheels roll off in steam / riveted bridge iron with buffers / smooth dark slabs **(owner: visibility)**.
     - teleport: an eight-sided block of warped space, one green spiral over all of it, no frame or picture in the middle
       **(owner: the case with a window looked like a power-up)**; curls up into a point and is gone **(owner likes the curl)** /
       obelisk / smooth dark stone **(owner: visibility)**.

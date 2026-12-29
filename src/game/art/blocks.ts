@@ -365,45 +365,62 @@ const BRICKS: Readonly<Record<SpecialType, (ctx: C2D) => void>> = {
   },
 
   /**
-   * A little carriage from the side (owner, 2026-12-29: mini train wagons; the coal wagon from above looked like a box):
-   * its roof, windows, and wheels all inside its own cell, so the row below never hides them; its couplings reach the
-   * tile's edges, so a row of them is a train.
+   * A mini coal wagon from the side (owner, 2026-12-29: mini train wagons, the coal and the wheels stay): coal heaped over
+   * its rim, and wheels all inside its own cell, so the row below never hides them; its couplings reach the tile's edges,
+   * so a row of them is a train.
    */
   train(ctx) {
     const c = hex('#1fb5c9');
+    const r = rng(17);
     ellipse(ctx, 48, 97, 41, 7);
     ctx.fillStyle = 'rgba(0,0,10,0.45)';
     ctx.fill();
     // Couplings, and the frame.
-    rr(ctx, 0.5, 81, T - 1, 6, 2);
-    fillLine(ctx, vgrad(ctx, 81, 87, [[0, hex('#aab4c4')], [1, hex('#5a6476')]]), INK, 2.2);
-    rr(ctx, 7, 77, T - 14, 12, 3);
-    fillLine(ctx, vgrad(ctx, 77, 89, [[0, hex('#5a6476')], [1, hex('#2a3040')]]), INK, 2.5);
-    // Its side.
-    rr(ctx, 6, 26, T - 12, 54, 5);
-    fillLine(ctx, vgrad(ctx, 30, 80, [[0, shade(c, 0.16)], [1, shade(c, -0.26)]]), INK, 3);
-    ctx.fillStyle = '#f4f0dc';
-    ctx.fillRect(8, 68, T - 16, 5);
-    // Windows, lit.
-    for (const x of [13, 37.5, 62]) {
-      rr(ctx, x, 41, 21, 21, 4);
-      fillLine(ctx, vgrad(ctx, 41, 62, [[0, hex('#fff6c8')], [1, hex('#ffcf5a')]]), INK, 2.6);
-      poly(ctx, [[x + 4, 58], [x + 12, 44], [x + 17, 44], [x + 9, 58]]);
-      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    rr(ctx, 0.5, 78, T - 1, 6, 2);
+    fillLine(ctx, vgrad(ctx, 78, 84, [[0, hex('#aab4c4')], [1, hex('#5a6476')]]), INK, 2.2);
+    rr(ctx, 9, 74, T - 18, 12, 3);
+    fillLine(ctx, vgrad(ctx, 74, 86, [[0, hex('#5a6476')], [1, hex('#2a3040')]]), INK, 2.5);
+    // The tub's far rim, and its dark inside.
+    poly(ctx, [[5, 42], [13, 21], [T - 13, 21], [T - 5, 42]]);
+    fillLine(ctx, vgrad(ctx, 21, 42, [[0, shade(c, 0.3)], [1, shade(c, -0.1)]]), INK, 3);
+    poly(ctx, [[13, 42], [18, 27], [T - 18, 27], [T - 13, 42]]);
+    ctx.fillStyle = '#1c2230';
+    ctx.fill();
+    // Coal, heaped: far lumps first.
+    for (const [y, n, half] of [[15, 3, 15], [25, 4, 25], [36, 5, 31]] as const) for (let k = 0; k < n; k++) {
+      const px = 48 - half + (k * 2 * half) / (n - 1) + (r() - 0.5) * 4;
+      const py = y + (r() - 0.5) * 4;
+      const d = 10.5 + r() * 2;
+      const a0 = r() * 6;
+      poly(ctx, Array.from({ length: 6 }, (_, q): [number, number] => {
+        const a = a0 + (q / 6) * Math.PI * 2;
+        return [px + Math.cos(a) * d, py + Math.sin(a) * d * 0.95];
+      }));
+      fillLine(ctx, lgrad(ctx, px - d, py - d, px + d, py + d, [[0, hex('#8f9cbc')], [0.5, hex('#4d5770')], [1, hex('#272d3e')]]), 'rgba(8,10,20,0.95)', 2);
+      poly(ctx, [[px - d * 0.55, py - d * 0.15], [px - d * 0.1, py - d * 0.65], [px + d * 0.25, py - d * 0.3]]);
+      ctx.fillStyle = 'rgba(214,228,255,0.7)';
       ctx.fill();
     }
-    // Its roof, from a little above, with two vents.
-    rr(ctx, 3, 5, T - 6, 31, 12);
-    fillLine(ctx, vgrad(ctx, 5, 36, [[0, hex('#f2fbff')], [0.6, hex('#b4dfe8')], [1, hex('#6fa9b8')]]), INK, 3);
-    for (const x of [24, 56]) {
-      rr(ctx, x, 12, 16, 9, 3);
-      fillLine(ctx, vgrad(ctx, 12, 21, [[0, hex('#8fa3b4')], [1, hex('#566878')]]), INK, 2.2);
+    // Its near side, narrower at the bottom, with ribs.
+    poly(ctx, [[6, 44], [T - 6, 44], [T - 12, 77], [12, 77]]);
+    fillLine(ctx, vgrad(ctx, 44, 77, [[0, shade(c, 0.12)], [1, shade(c, -0.36)]]), INK, 3);
+    for (const [x, x2] of [[28, 30], [48, 48], [68, 66]] as const) {
+      line(ctx, [[x, 50], [x2, 75]], rgba(shade(c, -0.55), 0.95), 6);
+      line(ctx, [[x - 1, 50], [x2 - 1, 74]], rgba(shade(c, 0.3), 0.95), 2.4);
     }
-    line(ctx, [[14, 9.5], [T - 14, 9.5]], 'rgba(255,255,255,0.9)', 2.4);
+    // The rim on top of it.
+    rr(ctx, 3, 40, T - 6, 10, 4);
+    fillLine(ctx, vgrad(ctx, 40, 50, [[0, shade(c, 0.6)], [1, shade(c, 0.05)]]), INK, 2.8);
     // Wheels.
-    for (const x of [24, T - 24]) {
-      ellipse(ctx, x, 89, 11, 11);
-      fillLine(ctx, radial(ctx, x, 89, 1, 11, [[0, hex('#ffffff')], [0.28, hex('#aeb8c8')], [0.34, hex('#465064')], [0.68, hex('#465064')], [0.74, hex('#dfe6ef')], [1, hex('#8a94a6')]]), INK, 2.6);
+    for (const x of [25, T - 25]) {
+      ellipse(ctx, x, 86, 14, 14);
+      fillLine(ctx, radial(ctx, x, 86, 2, 14, [[0, hex('#5a6476')], [0.68, hex('#3a4252')], [0.72, hex('#dfe6ef')], [1, hex('#8a94a6')]]), INK, 2.8);
+      for (let k = 0; k < 3; k++) {
+        const a = (k * Math.PI) / 3;
+        line(ctx, [[x - Math.cos(a) * 10.5, 86 - Math.sin(a) * 10.5], [x + Math.cos(a) * 10.5, 86 + Math.sin(a) * 10.5]], '#c3cbd8', 2.6);
+      }
+      ellipse(ctx, x, 86, 3.6, 3.6);
+      fillLine(ctx, '#e8edf4', INK, 1.8);
     }
   },
 

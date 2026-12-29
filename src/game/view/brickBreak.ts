@@ -5,7 +5,7 @@
 // time reads as not destroyed (owner, 2026-12-29), so apart from the ice's shards they are over within about half a second.
 import Phaser from 'phaser';
 import { BRICK_RISE, type SpecialType } from '../art/blocks';
-import { PANES, ROCKS } from '../art/debris';
+import { LUMPS, ROCKS } from '../art/debris';
 import { PIECES } from '../art/textures';
 import { T } from '../config';
 
@@ -256,14 +256,16 @@ const BREAKS: Readonly<Record<SpecialType, (s: Stage) => Break>> = {
     };
   },
 
-  /** The carriage comes apart: its roof goes one way, its side splits in two, its windows burst, its wheels roll off. */
+  /** The coal wagon bursts: its rim flies up, its side splits in two, the heap of coal spills, its wheels roll off in steam. */
   train(s) {
-    const walls = s.bits().map((p) => ({ ...p, vx: [0.12, -1, 1][p.k]!, vy: [-0.85, 0.3, 0.3][p.k]!, spin: [0.45, -0.9, 0.9][p.k]! }));
-    const glass = Array.from({ length: 15 }, (_, k) => {
-      const a = (k / 15) * TAU + rnd(-0.2, 0.2);
-      return { img: s.add(`dbr_pane_${k % PANES}`, s.up + 0.15), x: ((k % 3) - 1) * 24, y: -8, dx: Math.cos(a) * rnd(34, 78), dy: Math.sin(a) * rnd(24, 56), rot: rnd(-5, 5), size: rnd(0.55, 1) };
+    const walls = s.bits().map((p) => ({ ...p, vx: [0.12, -1, 1][p.k]!, vy: [-1.1, 0.3, 0.3][p.k]!, spin: [0.45, -0.9, 0.9][p.k]! }));
+    // The heap as it lay on the wagon (three rows of it), thrown outwards and down to the floor around the cell.
+    const coal = Array.from({ length: 18 }, (_, k) => {
+      const row = k % 3;
+      const side = (Math.floor(k / 3) / 5) * 2 - 1;
+      return { img: s.add(`dbr_coal_${k % LUMPS}`, s.up + 0.05 + row * 0.01), x: side * (15 + row * 9), y: 15 + row * 10 - H / 2, dx: side * rnd(26, 52) + rnd(-10, 10), land: s.gy - s.cy + rnd(-22, 30), hop: rnd(14, 34), rot: rnd(-3, 3), size: rnd(0.8, 1.15) };
     });
-    const wheels = [-1, 1].map((side) => ({ img: s.add('dbr_wheel', s.up + 0.1), side, v: 78 }));
+    const wheels = [-1, 1].flatMap((side) => [0, 1].map((n) => ({ img: s.add('dbr_wheel', s.up + 0.1 + n * 0.01), side, y: n * 16, v: n ? 92 : 62 })));
     const steam = Array.from({ length: 8 }, (_, k) => ({ img: s.add('puff', s.up + 0.2), side: k % 2 ? 1 : -1, at: k * 0.012, far: rnd(26, 74), up: rnd(4, 40), size: rnd(0.7, 1.2) }));
     return {
       time: 0.56,
@@ -271,8 +273,11 @@ const BREAKS: Readonly<Record<SpecialType, (s: Stage) => Break>> = {
         const t = now / 0.56;
         const e = out(t);
         for (const p of walls) p.img.setPosition(s.cx + p.x + p.vx * 44 * e, s.cy + p.y + p.vy * 44 * e).setRotation(p.spin * e).setScale(1 - t * 0.2).setAlpha(1 - span(t, 0.35, 0.75));
-        for (const g of glass) g.img.setPosition(s.cx + g.x + g.dx * e, s.cy + g.y + g.dy * e).setRotation(g.rot * e).setScale(g.size * (1 - 0.4 * t)).setAlpha(1 - span(t, 0.5, 0.9));
-        for (const w of wheels) w.img.setPosition(s.cx + w.side * (24 + w.v * e), s.cy - H / 2 + 89).setRotation((w.side * w.v * e) / 17).setScale(0.7).setAlpha(1 - span(t, 0.6, 1));
+        for (const c of coal) {
+          const f = clamp(t / 0.65);
+          c.img.setPosition(s.cx + c.x + c.dx * out(f), s.cy + c.y + (c.land - c.y) * f * f - c.hop * 4 * f * (1 - f)).setRotation(c.rot * f).setScale(c.size * (1 - 0.25 * t)).setAlpha(1 - span(t, 0.65, 1));
+        }
+        for (const w of wheels) w.img.setPosition(s.cx + w.side * (23 + w.v * e), s.cy - H / 2 + 86 + w.y * e).setRotation((w.side * w.v * e) / 14).setScale(0.82).setAlpha(1 - span(t, 0.65, 1));
         for (const q of steam) {
           const f = clamp((now - q.at) / 0.44);
           q.img.setPosition(s.cx + q.side * q.far * out(f), s.gy - q.up * f).setScale(q.size * (0.4 + f)).setAlpha(f > 0 ? 0.75 * (1 - f) : 0);

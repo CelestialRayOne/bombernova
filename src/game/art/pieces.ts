@@ -63,8 +63,8 @@ const SHAPES: Readonly<Record<SpecialType, readonly Pt[][]>> = {
   // Courses of sand, top to bottom.
   water: Array.from({ length: 8 }, (_, k) => rect(0, (k * H) / 8, T, H / 8 + 1)),
   asteroid: broken(3, 3, 35, 0),
-  // The carriage: its roof, and its side in two (its wheels and window glass are drawn apart: debris.ts).
-  train: [rect(0, 0, T, 37), rect(0, 37, 48, 48), rect(48, 37, 48, 48)],
+  // The wagon: its rim, and its side in two (its coal and wheels are drawn apart: debris.ts).
+  train: [rect(0, 38, T, 13), rect(0, 51, 48, 21), rect(48, 51, 48, 21)],
   toxic: [rect(0, 0, T, H)],
 };
 
