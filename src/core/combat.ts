@@ -215,22 +215,16 @@ export function dropBrickGold(w: World, x: number, y: number): void {
   spawnPickup(w, 'gold', x, y, Math.max(1, Math.round(brickGold(w.info.level) * goldMult(w) * k)));
 }
 
-/** Seconds a robot can't be hurt again after a hit. */
-export const ROBOT_IFRAMES = 0.45;
+/** Seconds a cadet can't be hurt again by the same cadet's (or boss's) flames after they hurt them. */
+export const FLAME_GRACE = 0.45;
 
 /**
- * Hurts a robot. `provoke`: whether it reacts to you (hunts you from then on, a phantom rushes at you, a hunter goes on
+ * Hurts a robot, every time (owner, 2026-12-29: no more moment of invulnerability after a hit; what keeps a line of bombs
+ * from hurting it once each is that a bomb blocks the ones behind it: bombs.ts blastCells). `provoke`: whether it reacts to you (hunts you from then on, a phantom rushes at you, a hunter goes on
  * alert, a smart one backs off); lingering fire doesn't provoke (owner, 2026-12-16).
  */
-export function damageRobot(w: World, r: Robot, dmg: number, provoke = true, iframes = true): void {
+export function damageRobot(w: World, r: Robot, dmg: number, provoke = true): void {
   if (r.state === 'dying' || dmg <= 0) return;
-  // Owner: 0.45 s of invulnerability after each hit, so two flames back to back count once (robots only). Lingering
-  // fire's burn (iframes false) neither starts it nor is stopped by it (owner, 2026-12-18: a robot standing in it
-  // shrugged off the bomb that hit it); it burns at its own pace, a tick every half second.
-  if (iframes) {
-    if (r.hurtAt !== undefined && w.time - r.hurtAt < ROBOT_IFRAMES) return;
-    r.hurtAt = w.time;
-  }
   const d = Math.max(1, Math.round(dmg));
   r.hp -= d;
   r.flash = 0.18;

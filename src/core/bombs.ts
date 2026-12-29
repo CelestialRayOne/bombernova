@@ -1,5 +1,5 @@
 // Bombs: laying, fuses, sliding (kick, belts), explosions, chain reactions, flame damage, lingering fire.
-import { damagePlayer, damageRobot, dropBrickGold, hurtsNow, killPlayer, knockPlayer, ROBOT_IFRAMES, spawnPickup } from './combat';
+import { damagePlayer, damageRobot, dropBrickGold, hurtsNow, killPlayer, knockPlayer, FLAME_GRACE, spawnPickup } from './combat';
 import { bombAt, isSoft, isWall } from './physics';
 import { battlePower, burnPowers, maxedForAll, POWER_CODE, POWER_HIDDEN, POWER_LIST, WALL_BASIC, WALL_SPECIAL, wallPower } from './powers';
 import { SPECIAL_NUMBERS } from './progress';
@@ -9,8 +9,6 @@ import { DX, DY, type Dir, hasSpecial, specialLv, type Loadout, SPECIAL_IDS, Til
 import type { Bomb, BombKind, Explosion, FlameCell, PendingEcho, Player, World } from './world';
 
 export const FUSE = 2.2;
-/** The fuse of bombs laid in a line (owner, 2026-12-29: half the usual one; remote bombs keep theirs). */
-export const LINE_FUSE = FUSE / 2;
 /** Delay before a bomb hit by flames goes off (owner: 0.1 s). */
 export const CHAIN_DELAY = 0.1;
 /** Void bots unleashed by a destroyed cursed portal (owner: 20, one a second). */
@@ -108,7 +106,6 @@ function layLine(w: World, p: Player, cx: number, cy: number): void {
   let x = cx;
   let y = cy;
   let left = lineLength(p.load) - 1;
-  let laid = false;
   for (let k = 0; k < w.W + w.H && left > 0 && playerBombCount(w, p) < p.load.bombs; k++) {
     x += DX[d]!;
     y += DY[d]!;
@@ -116,23 +113,10 @@ function layLine(w: World, p: Player, cx: number, cy: number): void {
     if (w.robots.some((r) => r.state !== 'dying' && Math.round(r.x) === x && Math.round(r.y) === y)) continue;
     const b = addBomb(w, x, y, 'normal', { by: p.id });
     b.line = true;
-    shortFuse(b);
-    laid = true;
     letOff(w, b, p);
     left--;
   }
-  // The first bomb burns down with its line, unless it is closer to going off already (owner, 2026-12-29).
-  const first = laid ? bombAt(w, cx, cy) : null;
-  if (first) shortFuse(first);
   p.lastBombCell = -1;
-}
-
-/** A regular bomb of a line: no more than LINE_FUSE left to burn. A remote one keeps its own fuse (owner). */
-function shortFuse(b: Bomb): void {
-  if (b.kind !== 'normal' || b.fuse <= LINE_FUSE) return;
-  // The drawn fuse is fuse / maxFuse: it burns on from where it was, faster (never growing back).
-  b.maxFuse *= LINE_FUSE / b.fuse;
-  b.fuse = LINE_FUSE;
 }
 
 /** A teammate standing on (or partly on) a bomb a cadet just laid may walk off it, as its layer may. */
@@ -339,8 +323,10 @@ export function blastSide(owner: Bomb['owner'], by: number | undefined): number 
  * the first soft brick (piercing flames burn on through \`pierce\` more). A brick swallows the flame that breaks it, and
  * a collapsing one keeps absorbing flames (owner), costing piercing ones as much as a standing one - except an echo's (\`throughCollapse\`): it goes on through the
  * bricks a blast just broke (owner: the second burst clears the brick behind). A bomb in the way is set off (after
- * CHAIN_DELAY). Flames go on through the same cadet's bombs (owner, 2026-12-17: so a cadet's bombs lined up towards a
- * boss each reach it), and stop at anyone else's (owner: the classic rule, a bomb shields you from the blast behind
+ * CHAIN_DELAY). Flames go on through the same cadet's bombs, but past a bomb they hurt no robot or boss any more (`behind`;
+ * owner, 2026-12-29: a line of bombs hurts what is at its end once, bombs on several sides once each; it used to be that
+ * a cadet's bombs lined up towards a boss each hurt it), one that has just gone off itself included, or whichever goes
+ * first would change it. They stop at anyone else's (owner: the classic rule, a bomb shields you from the blast behind
  * it, since cadets' flames reach differently; in co-op too, a teammate's bomb blocks yours). \`side\`: whose the blast
  * is (blastSide). \`chain\`: false only works out where the flames would go (the echo's forecast) without setting
  * anything off. Returns the flame cells and the bricks to break.
@@ -351,8 +337,12 @@ function blastCells(
 ): { cells: FlameCell[]; broken: [number, number][] } {
   const cells: FlameCell[] = [{ x: cx, y: cy, part: 'c', end: false, dir: -1, dist: 0 }];
   const broken: [number, number][] = [];
+  // Where a cadet's bomb has just gone off, its flames still burning: it was in the way of the ones behind it.
+  const gone = new Set<number>();
+  for (const e of w.explosions) if (e.owner === 'player') gone.add(e.y * w.W + e.x);
   for (let d = 0 as Dir; d < 4; d = (d + 1) as Dir) {
     let pierce = pierceMax;
+    let behind = false;
     for (let k = 1; k < range; k++) {
       const x = cx + DX[d]! * k;
       const y = cy + DY[d]! * k;
@@ -374,10 +364,12 @@ function blastCells(
         if (last.dir === d) last.end = true;
         break;
       }
-      const cell: FlameCell = { x, y, part: horiz ? 'h' : 'v', end: k === range - 1, dir: d, dist: k };
+      const cell: FlameCell = { x, y, part: horiz ? 'h' : 'v', end: k === range - 1, dir: d, dist: k, ...(behind ? { behind } : {}) };
       cells.push(cell);
+      if (gone.has(y * w.W + x)) behind = true;
       const other = bombAt(w, x, y);
       if (other && other !== self) {
+        behind = true;
         if (chain) {
           if (other.fuse > CHAIN_DELAY) other.fuse = CHAIN_DELAY;
           other.chained = true;
@@ -507,8 +499,8 @@ export function breakBrick(w: World, x: number, y: number): void {
 }
 
 /**
- * Flames hit every unit on their cells once per explosion, and a unit just hurt by one has a moment's grace (robots:
- * owner, 2026-11-28; cadets: owner, 2026-12-18). Every flame hurts
+ * Flames hit every unit on their cells once per explosion; a cadet just hurt by one has a moment's grace (owner,
+ * 2026-12-18). Every flame hurts
  * every cadet, a teammate's too (owner); Flame Shield only softens your own.
  */
 function applyFlames(w: World, ex: Explosion): void {
@@ -521,16 +513,16 @@ function applyFlames(w: World, ex: Explosion): void {
     if (hit.has(p.id) || (p.id === 0 && ex.playerHit)) continue;
     hit.add(p.id);
     if (p.id === 0) ex.playerHit = true;
-    // A moment's grace after a flame hit, as robots have (owner, 2026-12-18: a line of bombs going off in your face
-    // was fatal): no flame of the same cadet (or boss) hurts or pushes this one again for ROBOT_IFRAMES, an echo's
+    // A moment's grace after a flame hit (owner, 2026-12-18: a line of bombs going off in your face
+    // was fatal): no flame of the same cadet (or boss) hurts or pushes this one again for FLAME_GRACE, an echo's
     // included; someone else's does (owner, 2026-12-29: different sources never wait for each other) (choice: the point is
-    // one hit from one string of blasts); this blast then has had its go at it, as with robots.
+    // one hit from one string of blasts); this blast then has had its go at them.
     // The Void Reaper's black flames kill outright (owner, 2026-12-18), grace or not.
     if (ex.lethal) {
       killPlayer(w, w.boss?.name ?? 'a black bomb', 'burn', p);
       continue;
     }
-    if (!hurtsNow(w, p, `flames ${ex.owner === 'player' ? ex.by ?? 0 : 'boss'}`, ROBOT_IFRAMES)) continue;
+    if (!hurtsNow(w, p, `flames ${ex.owner === 'player' ? ex.by ?? 0 : 'boss'}`, FLAME_GRACE)) continue;
     const own = ex.owner === 'player' && (ex.by ?? 0) === p.id;
     if (ex.owner === 'player') p.killer = ex.by ?? 0;
     let dmg = ex.damage;
@@ -540,15 +532,16 @@ function applyFlames(w: World, ex: Explosion): void {
     knockPlayer(w, ex.x, ex.y, Math.max(2.2, Math.hypot(p.x - ex.x, p.y - ex.y) + 0.5), 2.4, p);
   }
   if (ex.owner !== 'player') return;
+  // Robots and bosses: only where no other bomb stands between them and this one (owner, 2026-12-29).
+  const clear = ex.cells.filter((c) => !c.behind);
   for (const r of w.robots) {
     if (r.state === 'dying' || ex.hit.has(r.id)) continue;
-    if (onCell(Math.round(r.x), Math.round(r.y))) {
+    const rx = Math.round(r.x);
+    const ry = Math.round(r.y);
+    if (clear.some((c) => c.x === rx && c.y === ry)) {
       ex.hit.add(r.id);
-      // Golden Flame (owner): destroys any robot in one hit, even one that was hit a moment ago; in Survival it deals
-      // double damage instead (owner, 2026-12-17). An echo lands inside the robot's 0.45 s of invulnerability by design
-      // (owner: 0.3 s after the blast, and it must hurt), so it ignores it too.
+      // Golden Flame (owner): destroys any robot in one hit; in Survival it deals double damage instead (owner, 2026-12-17).
       const oneShot = ex.golden && w.mode !== 'survival';
-      if (oneShot || ex.echo) r.hurtAt = undefined;
       damageRobot(w, r, oneShot ? Math.max(ex.damage, r.hp) : ex.golden ? ex.damage * GOLDEN_BOSS_MULT : ex.damage);
       if (r.kind === 'phantom') r.boostT = 0.5;
     }
@@ -577,7 +570,7 @@ function applyFlames(w: World, ex: Explosion): void {
     }
   }
   // The boss: its parts, its body, or (split) its bots, each once a blast.
-  flameBoss(w, ex.cells, ex.golden ? ex.damage * GOLDEN_BOSS_MULT : ex.damage, 'blast', ex.hit);
+  flameBoss(w, clear, ex.golden ? ex.damage * GOLDEN_BOSS_MULT : ex.damage, 'blast', ex.hit);
 }
 
 export function updateExplosions(w: World, dt: number): void {
@@ -641,7 +634,7 @@ export function updateExplosions(w: World, dt: number): void {
       }
       continue;
     }
-    for (const r of w.robots) if (r.state !== 'dying' && Math.round(r.x) === l.x && Math.round(r.y) === l.y) damageRobot(w, r, l.damage, false, false);
+    for (const r of w.robots) if (r.state !== 'dying' && Math.round(r.x) === l.x && Math.round(r.y) === l.y) damageRobot(w, r, l.damage, false);
     // A boss burns as one: one tick every 0.5 s however many burning cells it covers (it used to take one per cell,
     // so a single bomb's fire could hurt it several times at once).
     if (boss && !boss.dead && (boss.lingerCd ?? 0) <= 0 && flameBoss(w, [l], l.damage * 0.5, 'linger')) boss.lingerCd = 0.45;

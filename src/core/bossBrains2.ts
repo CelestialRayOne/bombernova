@@ -393,17 +393,19 @@ function headAim(w: World, b: BossState, d: Dir): void {
   fx(w, 'chargeAim', b.x, b.y);
 }
 
-/** It comes apart: three giant bots round where it stood, sharing out what HP it has left. */
+/**
+ * It comes apart: three giant bots round where it stood, each with all the HP it has left (owner, 2026-12-29; it was a
+ * third each). The bar is the three together, so it fills up again as they split.
+ */
 function split(w: World, b: BossState): void {
   const kinds = ['walker', 'laser', 'charger'] as const;
   const bd = bounds(w, b);
   const spots = [{ x: -2.5, y: -1.5 }, { x: 2.5, y: -1.5 }, { x: 0, y: 2.5 }];
-  const each = Math.floor(b.hp / 3);
   b.bodies = kinds.map((bot, k) => ({
     ...b, mem: {}, cds: {}, hits: new Set<number>(), bot, hook: undefined, bodies: undefined, parts: undefined,
     x: Math.max(bd.x0, Math.min(bd.x1, Math.round(b.x + spots[k]!.x - 0.5) + 0.5)),
     y: Math.max(bd.y0, Math.min(bd.y1, Math.round(b.y + spots[k]!.y - 0.5) + 0.5)),
-    hp: k === 2 ? b.hp - each * 2 : each, maxHp: Math.round(b.maxHp / 6), action: 'idle', timer: 0, vx: 0, vy: 0,
+    hp: b.hp, maxHp: b.hp, action: 'idle', timer: 0, vx: 0, vy: 0,
     visible: true, invulnerable: true, enraged: true, phase: 2, dashDir: null, dashHit: false, contactCd: 0.6, flash: 0,
   }));
   for (const q of b.bodies) {
@@ -412,6 +414,8 @@ function split(w: World, b: BossState): void {
     // Each bot's moves start a moment apart.
     arm(w, q, 'go', 0.8 + kinds.indexOf(q.bot!) * 0.5);
   }
+  b.hp *= 3;
+  b.maxHp = b.hp;
   b.visible = false;
   b.invulnerable = true;
   b.action = 'apart';

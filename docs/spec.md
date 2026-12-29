@@ -167,7 +167,7 @@ building, tunable at any time; change this file when a choice changes.
   3 (centre + 2) **(owner)** and is a basic upgrade, +1 per level, 10 levels **(owner)**.
 - The flame is a cross. Each arm stops at a hard wall, and destroys and stops at the first soft brick. Bombs in the
   path chain-detonate after 0.1 s **(owner)**. The flames go on through the same cadet's bombs to their full reach
-  **(owner, 2026-12-17: so a cadet's bombs lined up towards a boss each reach it)**, and stop at anyone else's bomb
+  **(owner, 2026-12-17)**, past a bomb without hurting robots or bosses (below), and stop at anyone else's bomb
   **(owner: the classic rule, a bomb shields you from the flame behind it since cadets' flames reach differently; in
   co-op a teammate's bomb blocks yours too)**; a boss's bombs and a cadet's block each other (choice). Flames pass
   through robots **(owner)**, gold and pickups. Battle's bots and the robots that dodge know all of it.
@@ -180,11 +180,16 @@ building, tunable at any time; change this file when a choice changes.
   **(owner)** (visual only; the cell still never hurts anyone). It visibly crumbles and blocks
   the way for about 0.3 s before anyone can walk through **(owner)**.
 - Flames hit each unit once per explosion. A cadet hurt by a flame can't be hurt or pushed by another flame of the same
-  cadet's (or boss's) bombs for 0.45 s, as robots **(owner, 2026-12-18: a line of bombs going off in your face was nearly
+  cadet's (or boss's) bombs for 0.45 s **(owner, 2026-12-18: a line of bombs going off in your face was nearly
   always fatal; it had none)**; someone else's flames hurt at once (see the next point);
-  choice: an echo's flames included (one hit from one string of blasts). Robots (not
-  bosses) can't be hurt again for 0.45 s after a hit, so two flames back to back count once **(owner)**; an Echo Bomb's
-  second burst ignores it (owner: it must hurt, that's the point of it). A boss takes each bomb's blast once: after
+  choice: an echo's flames included (one hit from one string of blasts).
+- Robots and bosses have no such moment: every bomb whose flames reach them hurts them, whoever laid it, together or one
+  after another, **unless another bomb is in between** **(owner, 2026-12-29)**. Four bombs round a robot hurt it four
+  times; a line of bombs hurts what is at its end once, since the last bomb blocks all the rest. Choice: a bomb that has
+  just gone off (its flames still burning) blocks too, so it doesn't matter which end of a line is lit; a robot standing
+  on a bomb's own cell is in front of it; the flames still go on past to break bricks, set bombs off, hurt cadets and the
+  cursed portal; a bomb's echo is blocked, or not, the same way. (Until then robots couldn't be hurt for 0.45 s after a
+  hit, and a cadet's bombs lined up towards a boss each hurt it.) A boss takes each bomb's blast once: after
   a blast hit it, that blast can't hurt it again **(owner, 2026-12-16)**, the echo counting as its own blast
   **(owner)**. Lingering fire burns a boss as one: one tick every 0.5 s however many burning cells it covers (it used
   to tick once per cell, so one bomb's fire could hurt a boss several times at once). Your own flames hurt you as much
@@ -352,8 +357,8 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
   between levels 50 and 60, so there's no jump.
 - HP and damage scale with the level number **(owner)**.
 - Tuning (choice): robot HP grows 7% of base per level, robot damage 3%. Bosses grow 5% of base per level from 264
-  base HP (220 until 2026-12-17: 20% more since flames go on through a cadet's own bombs, owner: "buff their HP a
-  bit"; a single bomb's hit is about 1/8 of a level-10 boss and 1/26 of a level-150 one). Damage and max HP have 80 levels of +2 damage / +4 HP (owner: was +10; applies to levels already bought) (twice the levels at half the step, once the
+  base HP (220 until 2026-12-17: 20% more since flames went on through a cadet's own bombs, owner: "buff their HP a
+  bit"; kept when bombs began to block each other, 2026-12-29: bosses were pushovers; a single bomb's hit is about 1/8 of a level-10 boss and 1/26 of a level-150 one). Damage and max HP have 80 levels of +2 damage / +4 HP (owner: was +10; applies to levels already bought) (twice the levels at half the step, once the
   hidden level upgrades arrived), range/speed/bombs keep their owner caps. Prices are set so a player who spends as they go
   keeps meeting walkers that die in one hit and sturdier robots that take two or three, survives 10-30 melee hits,
   and still has upgrades to buy past level 110. `src/core/balance.test.ts` checks this curve.
@@ -501,7 +506,8 @@ like the first ten.
     over the whole level at 30 tiles/s, breaking every brick and flattening every steel wall inside the border; bots
     are unhurt.
   - Enraged, it splits into its three bots, giant yellow (the hook and stomp), red (the lasers) and orange (the charge)
-    ones, sharing the HP it has left, each far more aggressive **(owner)** (choice: their moves come 2 to 3 times as
+    ones, each with all the HP it has left **(owner, 2026-12-29; it was a third each)** (choice: the boss bar is the three
+    together, so it fills up again), each far more aggressive **(owner)** (choice: their moves come 2 to 3 times as
     often). The fight ends when the last is down. It cannot be hurt while it splits **(owner, 2026-12-20)**: from the
     hit that enrages it (the move it is in plays out first) until its bots have landed (0.6 s after they hop out).
 - **Nano Hive (120)**: 4x4, gigantic and extremely slow (0.35 tiles/s) **(owner)**.
@@ -680,7 +686,7 @@ levels, pricier than basic upgrades **(owner)**.
     **(owner)**; choice: 30% with no upgrade, +14% per category level (30/44/58/72/86/100%). The echo is a new
     explosion from the same spot, its flames worked out when it bursts: it is not stopped by the bricks the first
     blast just broke, it burns through them and breaks the next brick behind **(owner, 2026-12-16)**; a wall stops it
-    as usual. It hurts robots (through their 0.45 s, see above), bosses, the cursed portal and you like any of your
+    as usual. It hurts robots, bosses, the cursed portal and you like any of your
     flames (Flame Shield applies), sets off bombs in its way and can leave lingering fire. A golden bomb's echo is
     golden too: endless range, robots destroyed outright, double damage to bosses **(owner)**. An echo never burns a
     power-up, not even one its first blast just uncovered **(owner, 2026-12-18)**. Every echo is drawn
@@ -691,9 +697,8 @@ levels, pricier than basic upgrades **(owner)**.
     2026-12-17: the upgrades only lengthen it, no damage bonus)**; choice: rounded, at least two, never more than you
     have left. A wall, brick or bomb ends it; a robot in the way doesn't: its cell is skipped and the line goes on
     past it **(owner)**. Only standing still: the second press while a direction is held lays no line **(owner,
-    2026-12-18: "I died so many times because of this")**. A line's bombs burn twice as fast, 1.1 s **(owner,
-    2026-12-29, to be tested)**; the first bomb is cut to 1.1 s with them if it has more than that left, and keeps
-    what it has if less **(owner)**. Remote bombs in a line keep their own fuse **(owner)**. Bombs still set each other
+    2026-12-18: "I died so many times because of this")**. A line's bombs have the usual fuse **(owner,
+    2026-12-29: half of it was tried and taken back, strong enough without)**. Bombs still set each other
     off, so a first bomb about to go takes the line with it.
 - **Movement** **(owner)**
   - Magnet skates: immune to ice. Upgrades reduce knockback (12% per level) **(owner: no speed bonus)**.
@@ -722,8 +727,7 @@ levels, pricier than basic upgrades **(owner)**.
     at most 50% of the flame's damage per second **(owner)**; choice: 15% a second with no upgrade, +7% per level.
     Upgrades raise the damage **(owner)**. It never hurts the player **(owner, 2026-12-16; it used to)**, and it
     doesn't provoke: a robot burning in it doesn't start hunting you, a phantom doesn't rush at you **(owner)**. Its
-    burn neither starts a robot's 0.45 s of invulnerability nor is stopped by it **(owner, 2026-12-18: a robot standing
-    in it sometimes took nothing from a bomb's blast, which must never happen)**: it ticks at its own pace. It looks
+    burn never keeps a bomb's blast from hurting a robot **(owner, 2026-12-18)**: it ticks at its own pace. It looks
     like an actual fire **(owner)**, the cells just slightly on fire, very slightly **(owner, 2026-12-17: it was too
     much in the way)**: choice: a light scorch, a faint warm glow and four little flames licking low along the floor of
     each cell (on the floor, under everyone), now and then a spark; it flares up and dies down at the end.

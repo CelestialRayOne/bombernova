@@ -112,6 +112,8 @@ export interface FlameCell {
   dir: Dir | -1;
   /** Distance from the centre (for the spreading animation). */
   dist: number;
+  /** Behind another cadet's or its own cadet's bomb on its arm: it burns, but hurts no robot or boss (owner, 2026-12-29). */
+  behind?: boolean;
   /** Turned this many degrees instead of along `dir` (the Solar Tyrant's diagonal beams). */
   ang?: number;
 }
@@ -181,8 +183,6 @@ export interface Robot {
   minion: boolean;
   /** Phantom: seconds of double speed left after a blast hit it (owner). */
   boostT: number;
-  /** World time of the last hit taken (0.45 s of invulnerability follow). */
-  hurtAt?: number;
   /** Hit and backing off before it strikes again (seconds left); then `strikeT` seconds of a faster rush. */
   retreatT?: number;
   /**

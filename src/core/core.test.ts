@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addBomb, breakBrick, explode, FUSE, GOLDEN_BOSS_MULT, LINE_FUSE, playerLayBomb, updateBombs } from './bombs';
+import { addBomb, breakBrick, explode, FUSE, GOLDEN_BOSS_MULT, playerLayBomb, updateBombs } from './bombs';
 import { damagePlayer, damageRobot, deathKindOf, killPlayer, killRobot, knockPlayer, nearestPlayer, SCRAP_BURST, scrapTier } from './combat';
 import { BLEED_OUT, REVIVE_AIR, REVIVE_HP, REVIVE_SAFE, REVIVE_TIME } from './coop';
 import { trainSpeed, waterTank } from './gen';
@@ -1323,14 +1323,11 @@ describe('robots read piercing flames (owner)', () => {
 });
 
 describe('this round (owner)', () => {
-  it('robots shrug off a second hit within 0.45 s; bosses have no such grace', () => {
+  it('robots have no moment of invulnerability after a hit (owner, 2026-12-29)', () => {
     const w = createLevel(5, loadoutOf(defaultProgress()));
     const r = w.robots[0]!;
     r.hp = r.maxHp = 100;
     damageRobot(w, r, 10);
-    damageRobot(w, r, 10);
-    expect(r.hp).toBe(90);
-    w.time += 0.46;
     damageRobot(w, r, 10);
     expect(r.hp).toBe(80);
   });
@@ -1860,7 +1857,7 @@ describe('round: golden flame, kicker intercepts, trains, burn timing (owner)', 
       const r = makeRobot(w, 'hunter', 8, 5, false);
       r.hp = r.maxHp = 5000;
       w.robots = [r];
-      damageRobot(w, r, 1); // just hit: in its brief invulnerability
+      damageRobot(w, r, 1); // just hit
       explode(w, bomb(1, 7, 5, golden));
       expect(r.state === 'dying', `golden ${golden}`).toBe(golden);
     }
@@ -2007,7 +2004,7 @@ describe('round: Echo Bombs, kick damage, golden and shield numbers, the cheat (
     return r;
   };
 
-  it('an echo bursts on the same cells 0.3 s later for its share of the damage, through the robot\'s invulnerability', () => {
+  it('an echo bursts on the same cells 0.3 s later for its share of the damage', () => {
     for (const lv of [0, 5]) {
       const w = open('echo', null, lv);
       const r = sturdy(w, 8, 5);
@@ -2226,39 +2223,19 @@ describe('round: echoes through broken bricks, line bombs, lingering fire, bosse
     expect(1000 - r.hp).toBe(20);
   });
 
-  it('a line burns twice as fast; the first bomb too, unless it is closer to going off already (owner, 2026-12-29)', () => {
-    expect(LINE_FUSE).toBeCloseTo(FUSE / 2);
-    const line = (wait: number, blocked = false) => {
-      const w = arena('line', null, 5);
-      w.player.load.bombs = 4;
-      w.player.x = 2;
-      w.player.y = 5;
-      w.player.facing = 1;
-      if (blocked) w.tiles[5 * w.W + 3] = Tile.Hard;
-      playerLayBomb(w);
-      const first = w.bombs[0]!;
-      first.fuse -= wait;
-      const drawn = first.fuse / first.maxFuse;
-      playerLayBomb(w);
-      return { first, drawn, rest: w.bombs.slice(1) };
-    };
-    // Straight away, and after a moment: all of it together.
-    for (const wait of [0.1, 0.8]) {
-      const { first, drawn, rest } = line(wait);
-      expect(rest.length).toBe(3);
-      expect(first.fuse).toBeCloseTo(LINE_FUSE);
-      // The fuse drawn on it doesn't jump back up.
-      expect(first.fuse / first.maxFuse).toBeCloseTo(drawn);
-      for (const b of rest) expect([b.fuse, b.fuse / b.maxFuse]).toEqual([LINE_FUSE, 1]);
-    }
-    // Waited 2 s: the first one keeps its last 0.2 s.
-    const late = line(2);
-    expect(late.first.fuse).toBeCloseTo(0.2);
-    for (const b of late.rest) expect(b.fuse).toBeCloseTo(LINE_FUSE);
-    // No room for a line: the bomb underfoot burns on as it was.
-    const none = line(0.1, true);
-    expect(none.rest.length).toBe(0);
-    expect(none.first.fuse).toBeCloseTo(FUSE - 0.1);
+  it('a line burns as long as any bomb (owner, 2026-12-29: strong enough without the shorter fuse), the first one on from where it was', () => {
+    const w = arena('line', null, 5);
+    w.player.load.bombs = 4;
+    w.player.x = 2;
+    w.player.y = 5;
+    w.player.facing = 1;
+    playerLayBomb(w);
+    const first = w.bombs[0]!;
+    first.fuse -= 0.4;
+    playerLayBomb(w);
+    expect(w.bombs.length).toBe(4);
+    expect([first.fuse, first.maxFuse]).toEqual([FUSE - 0.4, FUSE]);
+    for (const b of w.bombs.slice(1)) expect([b.fuse, b.maxFuse]).toEqual([FUSE, FUSE]);
   });
 
   it('no line bomb from a press while a direction is held (owner, 2026-12-18: "I died so many times because of this")', () => {
@@ -2280,7 +2257,7 @@ describe('round: echoes through broken bricks, line bombs, lingering fire, bosse
     expect(second({ dir: null, mx: 0.7, my: -0.7 })).toBe(1);
   });
 
-  it('a cadet hurt by a flame has the robots\' grace, 0.45 s (owner, 2026-12-18): a line going off in its face hurts once', () => {
+  it('a cadet hurt by a flame has a grace of 0.45 s (owner, 2026-12-18): a line going off in its face hurts once', () => {
     const hurt = (gap: number) => {
       const w = arena('line', null, 5);
       w.player.x = 3;
@@ -2674,19 +2651,77 @@ describe("owner round, 2026-12-17: flames go on through the same cadet's bombs, 
     expect(w.explosions[0]!.cells.some((c) => c.x === 6 && c.y === 5)).toBe(false);
   });
 
-  it('bombs lined up towards a boss each hurt it once', () => {
-    const w = open(30);
-    const b = w.boss!;
-    Object.assign(b, { visible: true, invulnerable: false, awake: true, hp: 1e6, maxHp: 1e6, enraged: true });
-    const bx = Math.round(b.x);
-    const by = Math.round(b.y);
-    // Three bombs in a row to the boss's left, the farthest set off first: its flames go on through the other two.
-    for (let x = bx - 5; x < bx; x++) w.tiles[by * w.W + x] = Tile.Floor;
-    w.bombs.push(bomb(1, bx - 4, by, 0, 6), bomb(2, bx - 3, by, 9, 6), bomb(3, bx - 2, by, 9, 6));
-    const hp0 = b.hp;
-    for (let i = 0; i < 40; i++) step(w, NO_INPUT);
-    expect(w.bombs.length).toBe(0);
-    expect(hp0 - b.hp).toBe(3 * 40);
+  /** Steps until every bomb and flame is gone. */
+  const burn = (w: World) => {
+    for (let i = 0; i < 150 && (w.bombs.length || w.explosions.length || w.echoes.length); i++) step(w, NO_INPUT);
+    expect(w.bombs.length + w.explosions.length).toBe(0);
+  };
+  /** A robot on (8, 6) that never moves or dies. */
+  const target = (w: World) => {
+    const r = makeRobot(w, 'walker', 8, 6, false);
+    Object.assign(r, { hp: 1e6, maxHp: 1e6, speed: 0 });
+    w.robots = [r];
+    return () => (1e6 - r.hp) / 40;
+  };
+
+  it('a line of bombs hurts a robot at its end once, whichever goes first, all at once, or echoing (owner, 2026-12-29)', () => {
+    for (const lit of [0, 1, 2, 3, 'all'] as const) {
+      const w = open();
+      const hits = target(w);
+      for (let k = 0; k < 4; k++) w.bombs.push(bomb(10 + k, 7 - k, 6, lit === 'all' || lit === k ? 0 : 9, 8));
+      burn(w);
+      expect(hits(), `lit ${lit}`).toBe(1);
+    }
+    const w = open(20);
+    const lo = loadoutOf(defaultProgress());
+    lo.specials = { bomb: 'echo' };
+    lo.cat = { bomb: 5, move: 0, flame: 0, util: 0 };
+    w.player.load = lo;
+    w.load = lo;
+    const hits = target(w);
+    for (let k = 0; k < 4; k++) w.bombs.push({ ...bomb(10 + k, 7 - k, 6, k === 3 ? 0 : 9, 8), by: 0 });
+    burn(w);
+    expect(hits()).toBeCloseTo(1 + SPECIAL_NUMBERS.echo(5), 1);
+  });
+
+  it('bombs on two, three or four sides of a robot each hurt it, together or one after another (owner, 2026-12-29)', () => {
+    const round = [[7, 6], [9, 6], [8, 5], [8, 7]] as const;
+    for (const n of [2, 3, 4]) for (const gap of [0, 0.03]) {
+      const w = open();
+      const hits = target(w);
+      round.slice(0, n).forEach(([x, y], k) => w.bombs.push(bomb(10 + k, x, y, 0.05 + k * gap)));
+      burn(w);
+      expect(hits(), `${n} bombs, ${gap} s apart`).toBe(n);
+    }
+  });
+
+  it("different cadets' bombs hurt a robot with no delay between them; one behind the other still only once (owner, 2026-12-29)", () => {
+    for (const [x, y, n] of [[8, 5, 2], [6, 6, 1]] as const) {
+      const w = open();
+      addPlayer(w, loadoutOf(defaultProgress()), 1, 3);
+      w.players[1]!.hp = 1e9;
+      const hits = target(w);
+      w.bombs.push({ ...bomb(10, 7, 6, 0), by: 0 }, { ...bomb(11, x, y, 0.02), by: 1 });
+      burn(w);
+      expect(hits(), `the other at ${x},${y}`).toBe(n);
+    }
+  });
+
+  it('bosses the same: a line of bombs hurts one once, bombs side by side once each (owner, 2026-12-29)', () => {
+    for (const line of [true, false]) {
+      const w = open(30);
+      const b = w.boss!;
+      Object.assign(b, { visible: true, invulnerable: false, awake: true, hp: 1e6, maxHp: 1e6, enraged: true });
+      const bx = Math.round(b.x);
+      const by = Math.round(b.y);
+      for (let x = bx - 5; x < bx; x++) for (const y of [by - 1, by]) w.tiles[y * w.W + x] = Tile.Floor;
+      if (line) w.bombs.push(bomb(1, bx - 4, by, 0, 6), bomb(2, bx - 3, by, 9, 6), bomb(3, bx - 2, by, 9, 6));
+      else w.bombs.push(bomb(1, bx - 2, by, 0, 6), bomb(2, bx - 2, by - 1, 9, 6));
+      const hp0 = b.hp;
+      for (let i = 0; i < 40; i++) step(w, NO_INPUT);
+      expect(w.bombs.length).toBe(0);
+      expect(hp0 - b.hp, line ? 'in a line' : 'side by side').toBe((line ? 1 : 2) * 40);
+    }
   });
 
   it("an echo's forecast sets nothing off: a bomb behind a brick the blast broke waits for the echo itself", () => {

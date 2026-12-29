@@ -205,7 +205,7 @@ describe('bosses 11 to 15 (owner, 2026-12-18)', () => {
       expect(hurt).toBe(1);
     });
 
-    it('enraged, it splits into its three bots, which take the HP it has left between them and each fight on', () => {
+    it('enraged, it splits into its three bots, each with all the HP it has left (owner, 2026-12-29), and each fights on', () => {
       const { w, b } = arena(110);
       only(w, b);
       b.awake = true;
@@ -216,13 +216,14 @@ describe('bosses 11 to 15 (owner, 2026-12-18)', () => {
       expect(fxs(ev, 'split').length).toBeGreaterThanOrEqual(1);
       expect(b.bodies).toHaveLength(3);
       expect(b.bodies!.map((q) => q.bot).sort()).toEqual(['charger', 'laser', 'walker']);
-      expect(b.bodies!.reduce((s, q) => s + q.hp, 0)).toBe(left);
+      for (const q of b.bodies!) expect([q.hp, q.maxHp]).toEqual([left, left]);
+      // The bar is all three together: full again.
+      expect([b.hp, b.maxHp]).toEqual([left * 3, left * 3]);
       expect(b.visible).toBe(false);
       // Each bot is hit on its own cells.
       const q = b.bodies![1]!;
       flameBoss(w, bodyCells(q), 50, 'blast');
-      expect(q.hp).toBe(Math.max(0, b.bodies![1]!.hp));
-      expect(b.hp).toBe(left - 50);
+      expect([q.hp, b.hp]).toEqual([left - 50, left * 3 - 50]);
       // They all get going: hooks, lasers and charges within a few seconds.
       const ev2 = run(w, 10);
       expect(fxs(ev2, 'lasers').length).toBeGreaterThan(1);
@@ -253,11 +254,11 @@ describe('bosses 11 to 15 (owner, 2026-12-18)', () => {
       expect(fxs(ev, 'split').length).toBeGreaterThanOrEqual(1);
       expect(b.bodies).toHaveLength(3);
       expect(hurts).toBe(0);
-      expect(b.hp).toBe(left);
+      expect(b.hp).toBe(left * 3);
       // Landed: now they can.
       run(w, 0.2);
       flameBoss(w, bodyCells(b.bodies![0]!), 50, 'blast');
-      expect(b.hp).toBe(left - 50);
+      expect(b.hp).toBe(left * 3 - 50);
     });
   });
 
