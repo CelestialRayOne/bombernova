@@ -689,8 +689,9 @@ levels, pricier than basic upgrades **(owner)**.
     as usual. It hurts robots, bosses, the cursed portal and you like any of your
     flames (Flame Shield applies), sets off bombs in its way and can leave lingering fire. A golden bomb's echo is
     golden too: endless range, robots destroyed outright, double damage to bosses **(owner)**. An echo never burns a
-    power-up, not even one its first blast just uncovered **(owner, 2026-12-18)**. Every echo is drawn
-    as cold blue plasma, a golden one too **(owner)**, with a softer, higher boom; robots keep out of an echo still to
+    power-up, not even one its first blast just uncovered **(owner, 2026-12-18)**. An echo burns
+    in the flame colour you wear from Cosmetics, its flash and ring too **(owner, 2026-12-29)**, and as cold blue plasma
+    with the usual flames **(owner)**; choice: a golden bomb's echo the same, even if you let the gold win, with a softer, higher boom; robots keep out of an echo still to
     come. No button, no quota. A save that had Cluster Bombs has Echo Bombs instead.
   - Line bombs: pressing the bomb button twice on the same tile lays bombs in a line in the direction you face: 50%
     of your bomb count with no upgrade, 60/70/80/90/100% at category levels 1-5, the bomb underfoot included **(owner,
@@ -792,8 +793,8 @@ levels, pricier than basic upgrades **(owner)**.
   Wear any look you own at will **(owner)**.
 - Golden Flame over your colour **(owner: you choose; off by default, the colour you wear comes first, for bombs and
   flames alike)**: on the BOMBS tab, whether the special still turns your bombs gold; choice: the same switch for
-  flames on the FLAMES tab. With the usual flames and the black bomb the gold always shows. Echoes stay blue (owner's
-  rule). Saves from the first build with looks, whose switches were on by default, start with them off.
+  flames on the FLAMES tab. With the usual flames and the black bomb the gold always shows. Echoes take
+  the colour worn, never the gold **(owner, 2026-12-29: they copy it)**; blue with the usual flames. Saves from the first build with looks, whose switches were on by default, start with them off.
 - Your suit in a match **(owner)**: you wear it, and anyone who would have had that colour takes another: everyone
   else keeps their place's colour unless someone wears it, then takes the first colour nobody has, in the usual order.
   Two players who bought and wear the same colour both keep it (online, later); on this PC the save is player 1's, so

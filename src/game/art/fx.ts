@@ -207,7 +207,7 @@ export const FLAME: Record<FlameColor, [RGB, RGB, RGB]> = {
   fire: [hex('#ff4a1a'), hex('#ffb02e'), hex('#fff6d0')],
   gold: [hex('#ffa31a'), hex('#ffe14a'), hex('#ffffff')],
   boss: [hex('#a0109a'), hex('#ff3fa4'), hex('#ffd6f0')],
-  // Echo Bombs' second burst (choice): the same flame as cold blue plasma, so it reads as the echo.
+  // Echo Bombs' second burst with the usual flames (choice): cold blue plasma, so it reads as the echo.
   echo: [hex('#1f6bff'), hex('#4fc8ff'), hex('#e8fbff')],
   // Flame colours from Cosmetics (owner, 2026-12-17). Blue is a deep royal blue, apart from the echo's cyan; black
   // burns dark inside a violet rim, so it still shows on any floor.

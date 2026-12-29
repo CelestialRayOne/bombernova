@@ -24,6 +24,7 @@ import { formatScore } from '../format';
 import { BossDeath, DEATH_SHOW } from './bossDeath';
 import { breakBrickView } from './brickBreak';
 import { type BossView, LOOKS, makeBossView } from './bossLooks';
+import { flameColor } from './flameColor';
 import { CadetRig, RobotRig } from './rigs';
 
 type Img = Phaser.GameObjects.Image;
@@ -702,17 +703,19 @@ export class WorldView {
       case 'explode': {
         const x = wx(ev.x);
         const y = wy(ev.y);
-        // An Echo Bomb's second burst: a lighter, blue pulse (the first one had the sparks, smoke and the big shake).
+        // An Echo Bomb's second burst: a lighter pulse in its flames' colour (the first one had the sparks, smoke and the big shake).
         const echo = !!ev.echo;
+        const its = echo ? this.w.explosions.find((q) => q.id === ev.id) : undefined;
+        const col = its ? flameColor(its, this.looks[its.by ?? 0]) : 'echo';
         if (!echo) {
           this.sparks.explode(ev.golden ? 26 : 14, x, y);
           this.smoke.explode(6, x, y);
         }
         const flash = this.scene.add.image(x, y, 'puff').setBlendMode(Phaser.BlendModes.ADD).setDepth(9300)
-          .setTint(ev.owner === 'boss' ? 0xff3fa4 : echo ? 0x4fc8ff : ev.golden ? 0xffe14a : 0xffb02e).setScale(echo ? 1.6 : 2.2);
+          .setTint(ev.owner === 'boss' ? 0xff3fa4 : echo ? FLAME_GLOW[col] : ev.golden ? 0xffe14a : 0xffb02e).setScale(echo ? 1.6 : 2.2);
         this.scene.tweens.add({ targets: flash, scale: echo ? 3.4 : 4.5, alpha: 0, duration: 260, onComplete: () => flash.destroy() });
         const ring = this.scene.add.image(x, y, 'shock').setDepth(9300).setScale(0.3).setAlpha(0.8);
-        if (echo) ring.setTint(0x8fe4ff);
+        if (echo) ring.setTint(col === 'echo' ? 0x8fe4ff : FLAME_GLOW[col]);
         this.scene.tweens.add({ targets: ring, scale: 2.2, alpha: 0, duration: 340, onComplete: () => ring.destroy() });
         this.shake(ev.golden ? 0.012 : echo ? 0.003 : 0.006, ev.golden ? 260 : echo ? 110 : 150);
         break;
@@ -1256,13 +1259,7 @@ export class WorldView {
   }
 
   private makeFlame(ex: Explosion): FlameView {
-    // An echo is blue whatever bomb it echoes, golden ones too (owner). A flame colour from Cosmetics is the cadet's
-    // own fire, gold with the Golden Flame only if the cadet lets the gold win (owner, 2026-12-17: the colour wins by
-    // default).
-    const lk = ex.owner === 'player' ? this.looks[ex.by ?? 0] : null;
-    const skin: FlameColor = lk?.flame && lk.flame !== 'fire' ? lk.flame : 'fire';
-    // The Solar Tyrant's nova burns as sunfire, the Void Reaper's black bombs as void (owner, 2026-12-18).
-    const col: FlameColor = ex.tone === 'sun' ? 'gold' : ex.tone === 'void' ? 'black' : ex.owner === 'boss' ? 'boss' : ex.echo ? 'echo' : ex.golden && (skin === 'fire' || lk!.goldOverFlame) ? 'gold' : skin;
+    const col = flameColor(ex, ex.owner === 'player' ? this.looks[ex.by ?? 0] : null);
     // The flames shoot out quicker than they used to (owner): 12 ms a cell, and however long an arm is (a golden
     // bomb's runs to the walls) it is all alight within 0.15 s, well inside the 0.45 s the flames burn.
     const reach = ex.cells.reduce((m, c) => Math.max(m, c.dist), 1);
