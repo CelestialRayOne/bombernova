@@ -6,9 +6,9 @@ import { takeSlot } from '../core/hardcore';
 import { sanitizeModes } from '../core/modes';
 import { sanitizeSkins } from '../core/skins';
 import { defaultKeys, defaultKeys2, defaultProgress, frontier, SAVE_VERSION } from '../core/progress';
-import { BASIC, CATEGORY_MAX } from '../core/progress';
+import { BASIC, CATEGORY_MAX, shortestFuse } from '../core/progress';
 import {
-  BASIC_UPGRADES, CATEGORIES, LEVEL_COUNT, type Progress, SPECIAL_CATEGORY, SPECIAL_IDS, type SpecialId,
+  BASIC_UPGRADES, CATEGORIES, LEVEL_COUNT, LONGEST_FUSE, type Progress, SPECIAL_CATEGORY, SPECIAL_IDS, type SpecialId,
 } from '../core/types';
 import type { DesktopBridge, SaveName } from './bridge';
 import { type KeyValue, safeLocalStorage } from './storage';
@@ -33,6 +33,7 @@ export function sanitizeProgress(raw: unknown): Progress {
   if (isInt(raw.gold, 0, 1e10)) out.gold = raw.gold;
   if (isInt(raw.deaths, 0, 1e9)) out.deaths = raw.deaths;
   if (isRecord(raw.basic)) for (const id of BASIC_UPGRADES) if (isInt(raw.basic[id], 0, BASIC[id].max)) out.basic[id] = raw.basic[id];
+  if (isInt(raw.fuse, shortestFuse(BASIC.fuse.max), LONGEST_FUSE)) out.fuse = raw.fuse;
   // Saves from before the hidden level upgrades (no "found" list) had half as many damage/HP steps at double the
   // gain: double them so nobody loses power.
   if (!Array.isArray(raw.found)) {

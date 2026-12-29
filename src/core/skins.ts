@@ -42,7 +42,7 @@ export function defaultSkins(): Skins {
  * picking up every scrap: every scrap brick and robot at replay pay (half), the final boss's shower (half), the clear
  * bonus (half). Worked out from the level generator and the economy; src/core/skins.test.ts checks it still is.
  */
-export const LEVEL_150_FARM = 7_692;
+export const LEVEL_150_FARM = 8_099;
 
 /** Rounds to two significant figures (2,678,700 -> 2,700,000). */
 function round2(n: number): number {

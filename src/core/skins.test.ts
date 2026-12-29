@@ -43,9 +43,9 @@ describe('Cosmetics (owner, 2026-12-17)', () => {
     expect(skinsOf('flame').map((s) => s.value)).toEqual(['fire', 'red', 'blue', 'purple', 'black']);
     expect(skinsOf('bomb').map((s) => s.value)).toEqual(['black', 'blue', 'red', 'orange', 'white']);
     // In figures (two significant ones).
-    expect(skinsOf('cadet').map((s) => s.price)).toEqual([0, 77_000, 170_000, 360_000, 770_000, 1_700_000, 3_600_000, 7_700_000]);
-    expect(skinsOf('flame').map((s) => s.price)).toEqual([0, 77_000, 360_000, 1_700_000, 7_700_000]);
-    expect(skinsOf('bomb').map((s) => s.price)).toEqual([0, 77_000, 360_000, 1_700_000, 7_700_000]);
+    expect(skinsOf('cadet').map((s) => s.price)).toEqual([0, 81_000, 170_000, 380_000, 810_000, 1_700_000, 3_800_000, 8_100_000]);
+    expect(skinsOf('flame').map((s) => s.price)).toEqual([0, 81_000, 380_000, 1_700_000, 8_100_000]);
+    expect(skinsOf('bomb').map((s) => s.price)).toEqual([0, 81_000, 380_000, 1_700_000, 8_100_000]);
   });
 
   it('buying takes the scraps and puts the look on; you can only wear what you own; not enough scraps, no sale', () => {
@@ -99,10 +99,10 @@ describe('Cosmetics (owner, 2026-12-17)', () => {
     // Bought while it's on: undone when it goes off, the scraps paid back (the save from before comes back whole).
     p.gold = 500_000;
     expect(buySkin(p, 'flame:red')).toBe(true);
-    expect(p.gold).toBe(423_000);
+    expect(p.gold).toBe(419_000);
     toggleCheat(p);
     expect(p.skins).toMatchObject({ owned: ['cadet:1'], cadet: 1, flame: 'fire' });
-    expect(p.gold).toBe(100_000 - 77_000);
+    expect(p.gold).toBe(100_000 - 81_000);
   });
 
   it('suits (owner): yours first; whoever would have had it takes the first free colour; two wearing one both keep it', () => {

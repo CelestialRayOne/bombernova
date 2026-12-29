@@ -345,6 +345,64 @@ test.describe('desktop browser', () => {
     expect(errors).toEqual([]);
   });
 
+  test('gear shop: the fuse slider picks a fuse and keeps it; in a paused level it asks first, CANCEL changes nothing (owner, 2026-12-29)', async ({ page }) => {
+    await boot(page);
+    const fuse = () => page.evaluate(() => (window.__game.progress() as unknown as { fuse: number }).fuse);
+    const open = (live: number | null) => page.evaluate((live) => {
+      const p = window.__game.progress() as unknown as { fuse: number; basic: Record<string, number> };
+      p.basic.fuse = 4;
+      p.fuse = 18;
+      const m = window.__game.game.scene as unknown as {
+        getScenes(active: boolean): { scene: { key: string } }[]; stop(key: string): void; start(key: string, data: object): void;
+      };
+      for (const s of m.getScenes(true)) m.stop(s.scene.key);
+      m.start('Workshop', { tab: 'basic', from: 'Campaign', live });
+    }, live);
+    // The game reads the mouse once a frame, and the test browser can be slow: a few frames between the steps.
+    const frames = () => page.evaluate(() => new Promise<void>((done) => {
+      let n = 4;
+      const next = () => (n-- > 0 ? requestAnimationFrame(next) : done());
+      next();
+    }));
+    // The slider lies under its caption: drag from there to one side.
+    const drag = async (dx: number) => {
+      const at = await page.evaluate(() => {
+        type Obj = { type?: string; text?: string; getBounds?: () => { centerX: number; bottom: number } };
+        const cap = (window.__game.game.scene.getScene('Workshop').children.list as Obj[]).find((o) => o.type === 'Text' && o.text?.startsWith('Your bombs:'))!.getBounds!();
+        return { x: cap.centerX, y: cap.bottom + 17 };
+      });
+      await page.mouse.move(at.x, at.y);
+      await frames();
+      await page.mouse.down();
+      await frames();
+      await page.mouse.move(at.x + dx, at.y, { steps: 6 });
+      await frames();
+      await page.mouse.up();
+      await frames();
+      await page.waitForTimeout(250);
+    };
+    await open(null);
+    await active(page, 'Workshop');
+    await page.waitForTimeout(300);
+    await drag(-150);
+    expect(await fuse()).toBe(16);
+    // Let go past the edge of the window: it still counts.
+    await drag(150);
+    expect(await fuse()).toBe(20);
+    await open(1);
+    await page.waitForTimeout(400);
+    await drag(-150);
+    expect(await fuse()).toBe(18);
+    await clickLabel(page, 'Workshop', 'CANCEL');
+    await page.waitForTimeout(400);
+    expect(await fuse()).toBe(18);
+    await drag(-150);
+    await clickLabel(page, 'Workshop', 'CONTINUE');
+    await page.waitForTimeout(250);
+    expect(await fuse()).toBe(16);
+    expect(errors).toEqual([]);
+  });
+
   test('level map: locked levels cannot be opened and show nothing on hover', async ({ page }) => {
     await boot(page);
     await page.evaluate(() => {
@@ -857,7 +915,7 @@ test.describe('cosmetics (owner, 2026-12-17)', () => {
     await active(page, 'Cosmetics');
     await page.waitForTimeout(400);
     // The cheapest suit costs ten replays of level 150 (owner), shown short.
-    await clickLabel(page, 'Cosmetics', '77K');
+    await clickLabel(page, 'Cosmetics', '81K');
     await page.waitForTimeout(300);
     // Not enough scraps: nothing happens but a line saying so.
     await clickLabel(page, 'Cosmetics', 'YELLOW');
@@ -877,7 +935,7 @@ test.describe('cosmetics (owner, 2026-12-17)', () => {
     let p = await page.evaluate(() => window.__game.progress());
     expect(p.skins.owned).toEqual(['cadet:1']);
     expect(p.skins.cadet).toBe(1);
-    expect(p.gold).toBe(23_000);
+    expect(p.gold).toBe(19_000);
     // Blue again, and back to yellow: owned, so no card and no charge.
     await clickLabel(page, 'Cosmetics', 'BLUE');
     await page.waitForTimeout(400);

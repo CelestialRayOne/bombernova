@@ -1,6 +1,6 @@
 // The level: runs the simulation at a fixed step, draws it, plays sounds, and settles results.
 import Phaser from 'phaser';
-import { BASIC, defaultKeys2, grantSpecial, loadoutOf, pickHiddenUpgrade, pickRareUpgrade, settleLevel } from '../../core/progress';
+import { BASIC, defaultKeys2, grantSpecial, loadoutOf, pickHiddenUpgrade, pickRareUpgrade, SCRAP_RATE, settleLevel } from '../../core/progress';
 import { coopClear, coopDeath, type CoopResult } from '../../core/coopScore';
 import { bank, type Fall, levelGoldScale, scrapMult } from '../../core/hardcore';
 
@@ -1217,7 +1217,7 @@ export class PlayScene extends Phaser.Scene {
       refreshLoadouts(w, fresh);
       hud?.upgradeToast(`+1 ${BASIC_NAMES[id].toUpperCase()}!`, id);
     } else {
-      const gold = Math.round((100 + this.level * 12) * scrapMult(p));
+      const gold = Math.round((100 + this.level * 12) * SCRAP_RATE * scrapMult(p));
       bank(p, gold);
       if (bonus) this.voidPrize = { scraps: gold };
       hud?.upgradeToast(`+${gold} SCRAPS!`, null);

@@ -24,7 +24,7 @@ import {
   CAMPAIGN_TOP, OVERDRIVE_AFTER, PORTAL_EVERY, PORTALS_MAX, PORTALS_START, robotCap, spawnInterval, SURVIVAL_BRICKS,
   type SurvivalDifficulty, survivalLevel, survivalMix, survivalPace, survivalScales, wallDeck, wallSpecials,
 } from './survivalRules';
-import { BASIC_UPGRADES, type LevelInfo, type LevelType, type Loadout, type RobotKind, SPECIAL_IDS, Tile } from './types';
+import { POWER_UPGRADES, type LevelInfo, type LevelType, type Loadout, type RobotKind, SPECIAL_IDS, Tile } from './types';
 import type { Player, SurvivalState, World } from './world';
 
 export interface SurvivalSpec {
@@ -152,7 +152,7 @@ function randomStart(w: World, rng: Rng): [number, number] {
   return [sx, sy];
 }
 
-/** Steps to a cell out of the first bomb's flames (choice: 4, under 1.4 s at the base speed, the fuse being 2.2 s). */
+/** Steps to a cell out of the first bomb's flames (choice: 4, under 1.4 s at the base speed, the fuse being 2 s). */
 export const START_ESCAPE = 4;
 
 /**
@@ -333,7 +333,7 @@ export function updateSurvival(w: World, dt: number): void {
   st.level = survivalLevel(w.time, st.difficulty);
   const lv = Math.floor(st.level);
   // Every cadet has topped out all its upgrades: overdrive starts now, if it hadn't (survivalRules.ts).
-  if (lv < st.overdriveFrom && w.players.every((p) => BASIC_UPGRADES.every((u) => (p.ups?.[u] ?? 0) >= BASIC[u].max))) st.overdriveFrom = lv;
+  if (lv < st.overdriveFrom && w.players.every((p) => POWER_UPGRADES.every((u) => (p.ups?.[u] ?? 0) >= BASIC[u].max))) st.overdriveFrom = lv;
   // The robots that come out now are like the campaign's level `lv`: its kinds, toughness, speed and wits (aiSmarts
   // reads the level); past the campaign's end they keep growing on the same curves (owner: they never stop), void bots
   // join them, and in overdrive they grow faster still.
@@ -402,7 +402,7 @@ export function leaveRun(w: World, p: Player): void {
  */
 export function joinRun(w: World): Player {
   const up = w.players.filter((p) => !p.dead);
-  const power = (p: Player) => BASIC_UPGRADES.reduce((n, u) => n + (p.ups?.[u] ?? 0), 0);
+  const power = (p: Player) => POWER_UPGRADES.reduce((n, u) => n + (p.ups?.[u] ?? 0), 0);
   const like = up.length ? up.reduce((a, p) => (power(p) < power(a) ? p : a)) : w.player;
   const cx = Math.round(like.x);
   const cy = Math.round(like.y);

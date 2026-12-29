@@ -4,7 +4,7 @@ import { type Fall, fallHardcore, bank, isHardcore, scrapMult } from './hardcore
 import { defaultModes } from './modes';
 import { defaultSkins } from './skins';
 import {
-  AREA_SCALE, type BasicUpgrade, BASIC_UPGRADES, type Category, CATEGORIES, LEVEL_COUNT, type Loadout, type Progress,
+  AREA_SCALE, type BasicUpgrade, BASIC_UPGRADES, type Category, CATEGORIES, LEVEL_COUNT, LONGEST_FUSE, type Loadout, type Progress,
   SPECIAL_CATEGORY, SPECIAL_IDS, type SpecialId,
 } from './types';
 
@@ -25,15 +25,17 @@ export const BASIC: Readonly<Record<BasicUpgrade, BasicDef>> = {
   range: { id: 'range', max: 10, base: 500, growth: 1.47 },
   speed: { id: 'speed', max: 10, base: 400, growth: 1.45 },
   bombs: { id: 'bombs', max: 10, base: 300, growth: 1.5 },
+  // Owner, 2026-12-29: a shorter fuse, at half the price of the speed upgrade.
+  fuse: { id: 'fuse', max: 10, base: 200, growth: 1.45 },
 };
 
 export const CATEGORY_MAX = 5;
 export const CATEGORY_COST: readonly number[] = [1500, 4000, 10000, 22000, 45000];
 
 /** Base player numbers (spec). */
-export const PLAYER_BASE = { hp: 100, damage: 20, range: 3, speed: 3, bombs: 1 } as const;
-/** Speed: 10 levels of +0.3 tiles/s, 3 -> 6 (owner: cap 6); robots speed up with the level to compensate. */
-export const PER_LEVEL = { hp: 4, damage: 2, range: 1, speed: 0.3, bombs: 1 } as const;
+export const PLAYER_BASE = { hp: 100, damage: 20, range: 3, speed: 3, bombs: 1, fuse: LONGEST_FUSE / 10 } as const;
+/** Fuse: 10 levels of -0.1 s, 2 -> 1 (owner, 2026-12-29: 2 s, it was 2.2, "it feels like it explodes too slowly, even at level 1"). Speed: 10 levels of +0.3 tiles/s, 3 -> 6 (owner: cap 6); robots speed up with the level to compensate. */
+export const PER_LEVEL = { hp: 4, damage: 2, range: 1, speed: 0.3, bombs: 1, fuse: -0.1 } as const;
 
 export function basicCost(id: BasicUpgrade, current: number): number | null {
   const d = BASIC[id];
@@ -88,7 +90,8 @@ export function defaultProgress(): Progress {
     version: SAVE_VERSION,
     unlocked: 1,
     gold: 0,
-    basic: { damage: 0, hp: 0, range: 0, speed: 0, bombs: 0 },
+    basic: { damage: 0, hp: 0, range: 0, speed: 0, bombs: 0, fuse: 0 },
+    fuse: LONGEST_FUSE,
     cat: { bomb: 0, move: 0, flame: 0, util: 0 },
     owned: [],
     equipped: { bomb: null, move: null, flame: null, util: null },
@@ -120,6 +123,20 @@ export function frontier(cleared: readonly number[]): number {
   return level;
 }
 
+/** The shortest fuse an upgrade level allows, in tenths of a second. */
+export function shortestFuse(level: number): number {
+  return Math.round((PLAYER_BASE.fuse + PER_LEVEL.fuse * level) * 10);
+}
+
+/**
+ * The fuse the cadet's bombs have, in tenths of a second: the one chosen, never shorter than the upgrades allow. Buying
+ * the upgrade chooses the new shortest one; finding it in a level doesn't change it, so nobody is taken by surprise in
+ * the middle of one (owner, 2026-12-29).
+ */
+export function fuseOf(p: Progress): number {
+  return Math.min(LONGEST_FUSE, Math.max(shortestFuse(p.basic.fuse), p.fuse));
+}
+
 export function loadoutOf(p: Progress): Loadout {
   const specials: Loadout['specials'] = {};
   for (const c of CATEGORIES) {
@@ -132,6 +149,7 @@ export function loadoutOf(p: Progress): Loadout {
     range: PLAYER_BASE.range + PER_LEVEL.range * p.basic.range,
     speed: PLAYER_BASE.speed + PER_LEVEL.speed * p.basic.speed,
     bombs: PLAYER_BASE.bombs + PER_LEVEL.bombs * p.basic.bombs,
+    fuse: fuseOf(p) / 10,
     specials,
     cat: { ...p.cat },
   };
@@ -139,13 +157,15 @@ export function loadoutOf(p: Progress): Loadout {
 
 /**
  * Hidden-upgrade odds (owner: any basic upgrade; flame range, speed and bomb capacity rarer). Maxed upgrades are
- * skipped; with everything maxed the brick holds a big gold pile instead.
+ * skipped; with everything maxed the brick holds a big gold pile instead. Range, speed and bomb capacity alike,
+ * the fuse twice as often as each, being half as dear (owner, 2026-12-29).
  */
-export const HIDDEN_UPGRADE_WEIGHT: Readonly<Record<BasicUpgrade, number>> = { damage: 4, hp: 4, range: 0.5, speed: 0.7, bombs: 0.7 };
+export const HIDDEN_UPGRADE_WEIGHT: Readonly<Record<BasicUpgrade, number>> = { damage: 4, hp: 4, range: 0.7, speed: 0.7, bombs: 0.7, fuse: 1.4 };
 
-/** The void bots' reward: a rare upgrade (flame range, speed or bomb capacity) if any is left, else any. */
+/** The void bots' reward: a rare upgrade (flame range, speed, bomb capacity or fuse) if any is left, else any. */
 export function pickRareUpgrade(p: Progress, r: number): BasicUpgrade | null {
-  const rare = (['range', 'speed', 'bombs'] as const).filter((id) => p.basic[id] < BASIC[id].max);
+  // The fuse is in twice, as in the bricks (owner, 2026-12-29).
+  const rare = (['range', 'speed', 'bombs', 'fuse', 'fuse'] as const).filter((id) => p.basic[id] < BASIC[id].max);
   if (rare.length) return rare[Math.floor(r * rare.length) % rare.length]!;
   return pickHiddenUpgrade(p, r);
 }
@@ -164,8 +184,10 @@ export function pickHiddenUpgrade(p: Progress, r: number): BasicUpgrade | null {
 
 /** Special numbers by category level (0..5). Kept here so the Workshop can describe them. */
 export const SPECIAL_NUMBERS = {
-  /** Remote bombs' own fuse in seconds: 3 s, +1 s per upgrade (choice). */
-  remoteFuse: (lv: number) => 3 + lv,
+  /** Remote bombs' own fuse in seconds, whatever the upgrades (owner, 2026-12-29; it was 3 s, +1 s a level). */
+  remoteFuse: 4,
+  /** A remote bomb's share of your damage (owner, 2026-12-29: 75%, +5% a level; all of it at level 5). */
+  remoteDamage: (lv: number) => Math.min(1, 0.75 + 0.05 * lv),
   /** Echo Bomb (owner): every bomb's flames burst again this long after the blast. */
   echoDelay: 0.3,
   /**
@@ -221,7 +243,7 @@ const N = SPECIAL_NUMBERS;
 
 export const SPECIALS: Readonly<Record<SpecialId, SpecialDef>> = {
   remote: { id: 'remote', name: 'Remote Control', short: 'Detonate on command', active: true,
-    describe: (lv) => `All your bombs are remote bombs on a ${N.remoteFuse(lv)} s fuse. The special button detonates them all instantly.` },
+    describe: (lv) => `All your bombs are remote bombs on a ${N.remoteFuse} s fuse, dealing ${pct(N.remoteDamage(lv))} damage. The special button detonates them all instantly.` },
   echo: { id: 'echo', name: 'Echo Bombs', short: 'Every blast bursts twice', active: false,
     describe: (lv) => `Every bomb's flames burst again ${N.echoDelay} s after the blast, dealing ${pct(N.echo(lv))} of its damage.` },
   line: { id: 'line', name: 'Line Bombs', short: 'Double-tap for a line', active: false,
@@ -252,12 +274,19 @@ export const CATEGORY_NAMES: Readonly<Record<Category, string>> = {
 
 // ---- Economy -------------------------------------------------------------------------------------------
 
+/**
+ * Every scrap source pays this much more since the fuse upgrade came (owner, 2026-12-29: "slightly increase the scrap
+ * rewarded from everything to compensate"). Choice: 8%, so a player buying the fuse too still has the other upgrades at
+ * about the levels they had them.
+ */
+export const SCRAP_RATE = 1.08;
+
 /** Scraps in one brick drop at this level. */
 export function brickGold(level: number): number {
   // Scaled down when levels got more bricks (owner), so total income stays on the balance curve.
   // Owner: twice as many brick drops at a quarter of the value (a slight nerf overall). Taller levels (17 rows) hold
   // more bricks: each pays that much less (AREA_SCALE).
-  return Math.max(1, Math.round(((3 + level * 0.45) * 0.82 * 0.25) / AREA_SCALE));
+  return Math.max(1, Math.round(((3 + level * 0.45) * 0.82 * 0.25 * SCRAP_RATE) / AREA_SCALE));
 }
 
 /** Gold dropped by one robot (robots pay more than bricks). */
@@ -265,17 +294,17 @@ export function robotGold(level: number, kind: string): number {
   const k = kind === 'mini' ? 0.5 : kind === 'walker' ? 1 : 1.3;
   // Scaled down when levels got more robots (owner), so total income stays on the balance curve.
   // Owner: robots pay a bit less too (x0.8 on top). Taller levels (17 rows) have more robots: each pays less (AREA_SCALE).
-  return Math.max(1, Math.round(((8 + level * 1.2) * k * 0.65 * 0.8) / AREA_SCALE));
+  return Math.max(1, Math.round(((8 + level * 1.2) * k * 0.65 * 0.8 * SCRAP_RATE) / AREA_SCALE));
 }
 
 export function bossGold(level: number, bossIndex: number): number {
   // Bosses without a special to give pay a lot more.
-  return Math.round(200 + level * 18 + (bossIndex >= 13 ? level * 40 : 0));
+  return Math.round((200 + level * 18 + (bossIndex >= 13 ? level * 40 : 0)) * SCRAP_RATE);
 }
 
 /** Paid when a level is won: more the first time. */
 export function completionGold(level: number, firstClear: boolean): number {
-  const base = 15 + level * 3;
+  const base = Math.round((15 + level * 3) * SCRAP_RATE);
   return firstClear ? base * 2 : base;
 }
 
@@ -321,6 +350,7 @@ export function buyBasic(p: Progress, id: BasicUpgrade): boolean {
   if (c === null || p.gold < c) return false;
   p.gold -= c;
   p.basic[id]++;
+  if (id === 'fuse') p.fuse = shortestFuse(p.basic.fuse);
   return true;
 }
 
@@ -354,6 +384,7 @@ export function toggleCheat(p: Progress): boolean {
   delete before.cheat;
   p.cheat = before;
   for (const id of BASIC_UPGRADES) p.basic[id] = BASIC[id].max;
+  p.fuse = shortestFuse(p.basic.fuse);
   for (const c of CATEGORIES) p.cat[c] = CATEGORY_MAX;
   p.owned = [...SPECIAL_IDS];
   for (const c of CATEGORIES) p.equipped[c] ??= SPECIAL_IDS.find((s) => SPECIAL_CATEGORY[s] === c) ?? null;

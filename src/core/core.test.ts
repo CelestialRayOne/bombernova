@@ -838,7 +838,7 @@ describe('hidden level upgrade', () => {
     p.basic.hp = BASIC.hp.max;
     const got = new Set<string>();
     for (let k = 0; k < 100; k++) got.add(pickHiddenUpgrade(p, k / 100)!);
-    expect([...got].sort()).toEqual(['bombs', 'range', 'speed']);
+    expect([...got].sort()).toEqual(['bombs', 'fuse', 'range', 'speed']);
     for (const id of BASIC_UPGRADES) p.basic[id] = BASIC[id].max;
     expect(pickHiddenUpgrade(p, 0.5)).toBe(null);
     const q = defaultProgress();
@@ -1236,22 +1236,36 @@ describe('remote bombs (owner rework)', () => {
     return w;
   };
   const tap = (over: Partial<Input>): Input => ({ ...NO_INPUT, ...over });
-  it('every bomb is a remote bomb that ticks down by itself; upgrades lengthen its fuse', () => {
-    for (const lv of [0, 3]) {
+  it('every bomb is a remote bomb that ticks down by itself, 4 s at every level (owner, 2026-12-29)', () => {
+    for (const lv of [0, 3, 5]) {
       const w = setup(lv);
       step(w, tap({ bomb: true }));
       const b = w.bombs[0]!;
       expect(b.kind).toBe('remote');
-      expect(b.maxFuse).toBe(SPECIAL_NUMBERS.remoteFuse(lv));
+      expect(b.maxFuse).toBe(4);
       let t = 0;
       while (w.bombs.length && t < 20) {
         step(w, NO_INPUT);
         w.events.length = 0;
         t += 1 / 60;
       }
-      expect(Math.abs(t - SPECIAL_NUMBERS.remoteFuse(lv))).toBeLessThan(0.1);
+      expect(Math.abs(t - 4)).toBeLessThan(0.1);
     }
-    expect(SPECIAL_NUMBERS.remoteFuse(3)).toBeGreaterThan(SPECIAL_NUMBERS.remoteFuse(0));
+  });
+  it('deals 75% of your damage, +5% a level, all of it at level 5; other bombs always all of it (owner, 2026-12-29)', () => {
+    const dealt = (lv: number, remote: boolean) => {
+      const w = setup(lv);
+      if (!remote) w.load.specials = {};
+      w.load.damage = 1000;
+      w.robots = [{ ...createLevel(3, loadoutOf(defaultProgress())).robots[0]!, x: 5, y: 3, hp: 1e6, maxHp: 1e6, state: 'walk' }];
+      addBomb(w, 3, 3, 'normal').fuse = 0.05;
+      for (let i = 0; i < 20; i++) step(w, NO_INPUT);
+      return 1e6 - w.robots[0]!.hp;
+    };
+    const full = dealt(0, false);
+    expect(full).toBeGreaterThan(0);
+    for (let lv = 0; lv <= 5; lv++) expect(dealt(lv, true) / full).toBeCloseTo(0.75 + 0.05 * lv, 6);
+    expect(dealt(5, false)).toBe(full);
   });
   it('the special button detonates them all instantly and never lays a bomb', () => {
     const w = setup(0);

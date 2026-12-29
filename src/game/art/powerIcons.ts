@@ -7,7 +7,7 @@ import { BASIC_UPGRADES, type BasicUpgrade, SPECIAL_IDS, type SpecialId } from '
 import { scrapPile } from './icons';
 import { type C2D, type RGB, at, ellipse, glow, hex, lgrad, radial, rgba, rr, shade, star } from './paint';
 
-/** Everything with a power-up picture: the five upgrades, the specials, the curse, scraps (a maxed-out hidden upgrade)
+/** Everything with a power-up picture: the six upgrades, the specials, the curse, scraps (a maxed-out hidden upgrade)
  * and a hidden upgrade not found yet (the HUD). */
 export type PowerArt = BasicUpgrade | SpecialId | 'curse' | 'scraps' | 'hidden';
 export const POWER_ARTS: readonly PowerArt[] = [...BASIC_UPGRADES, ...SPECIAL_IDS, 'curse', 'scraps', 'hidden'];
@@ -180,6 +180,21 @@ function brick(ctx: C2D, x: number, y: number, w: number, h: number): void {
 const GLYPHS: Readonly<Record<PowerArt, (ctx: C2D) => void>> = {
   // Bomb Up: one more bomb - the classic bomb, lit.
   bombs: (ctx) => bomb(ctx, 45, 57, 26),
+  // Short Fuse: the bomb goes off sooner - a bomb with a stopwatch's face, most of its time gone.
+  fuse: (ctx) => {
+    bomb(ctx, 45, 57, 28);
+    ctx.beginPath();
+    ctx.arc(45, 58, 18, 0, TAU);
+    fillInk(ctx, '#ffffff', 3);
+    ctx.beginPath();
+    ctx.moveTo(45, 58);
+    ctx.arc(45, 58, 14.5, -Math.PI / 2, Math.PI * 0.85);
+    ctx.closePath();
+    ctx.fillStyle = '#ff3a2a';
+    ctx.fill();
+    line(ctx, [[45, 58], [45, 46]], INK, 3.4);
+    line(ctx, [[45, 58], [34, 63.5]], INK, 3.4);
+  },
   // Fire Up: flames reach further - a big flame with arrows out to both sides.
   range: (ctx) => {
     flame(ctx, 50, 70, 46, 56);
@@ -568,6 +583,7 @@ type Tier = 'basic' | 'special' | 'curse' | 'gold' | 'dim';
 /** Each panel's field colours (top, bottom) and frame. */
 const LOOKS: Readonly<Record<PowerArt, { field: readonly [string, string]; tier: Tier }>> = {
   bombs: { field: ['#4aa2ff', '#1440b8'], tier: 'basic' },
+  fuse: { field: ['#ffe45a', '#b88a10'], tier: 'basic' },
   range: { field: ['#c8203a', '#5a0a1a'], tier: 'basic' },
   speed: { field: ['#40d860', '#127a30'], tier: 'basic' },
   damage: { field: ['#9a48e8', '#3a1080'], tier: 'basic' },

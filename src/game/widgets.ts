@@ -143,11 +143,11 @@ export function selector(
 
 /**
  * A slider row: name on the left, the bar, the value on the right. Drag it, or left/right in `step`s. `onChange` while
- * it moves, `onRelease` once it stops (drag released, or a key/stick step).
+ * it moves, `onRelease` once it stops (drag released, or a key/stick step). `bare`: the bar alone, across the row.
  */
 export function slider(
   scene: Phaser.Scene, x: number, y: number, w: number, h: number, label: string, v0: number, onChange: (v: number) => void,
-  opts: { id?: string; step?: number; format?: (v: number) => string; onRelease?: () => void; accent?: number; size?: number } = {},
+  opts: { id?: string; step?: number; format?: (v: number) => string; onRelease?: () => void; accent?: number; size?: number; bare?: boolean } = {},
 ): Row {
   const root = scene.add.container(x, y);
   const g = scene.add.graphics();
@@ -159,12 +159,12 @@ export function slider(
   let v = Phaser.Math.Clamp(v0, 0, 1);
   let on = true;
   let lit = false;
-  const name = text(scene, 14, h / 2, label, size, CSS.ink).setOrigin(0, 0.5);
+  const name = text(scene, 14, h / 2, opts.bare ? '' : label, size, CSS.ink).setOrigin(0, 0.5);
   const valW = 64;
   // The bar starts after the name (long names push it right).
-  const bx = Math.max(Math.min(w * 0.45, 230), name.width + 34);
-  const bw = Math.max(60, w - bx - valW - 16);
-  const val = text(scene, w - 12, h / 2, format(v), size, CSS.cyan).setOrigin(1, 0.5);
+  const bx = opts.bare ? 16 : Math.max(Math.min(w * 0.45, 230), name.width + 34);
+  const bw = opts.bare ? w - 32 : Math.max(60, w - bx - valW - 16);
+  const val = text(scene, w - 12, h / 2, opts.bare ? '' : format(v), size, CSS.cyan).setOrigin(1, 0.5);
   root.add([bg, g, name, val]);
   const paint = () => {
     if (!root.active) return;
@@ -173,7 +173,7 @@ export function slider(
     bar(g, bx, h / 2 - 5, bw, 10, v, accent);
     g.fillStyle(0xffffff, 1).fillCircle(bx + bw * v, h / 2, 10);
     g.lineStyle(3, accent, 1).strokeCircle(bx + bw * v, h / 2, 10);
-    val.setText(format(v));
+    if (!opts.bare) val.setText(format(v));
     root.setAlpha(on ? 1 : 0.45);
   };
   const set = (nv: number) => {
@@ -226,9 +226,12 @@ export function slider(
   };
   scene.input.on('pointermove', move);
   scene.input.on('pointerup', up);
+  // Let go past the edge of the game: that counts too.
+  scene.input.on('pointerupoutside', up);
   root.once('destroy', () => {
     scene.input.off('pointermove', move);
     scene.input.off('pointerup', up);
+    scene.input.off('pointerupoutside', up);
   });
   paint();
   return {

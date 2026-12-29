@@ -6,8 +6,8 @@
 // The save keeps the campaign being played in its usual fields (gold, basic, cleared ...), so the rest of the game
 // needn't know there are two; the other campaign waits on the shelf and is swapped in when it is picked.
 import {
-  BASIC_UPGRADES, type BasicUpgrade, CATEGORIES, type CampaignKind, type CampaignSlot, type Category, type Progress,
-  type SpecialId,
+  BASIC_UPGRADES, type BasicUpgrade, CATEGORIES, type CampaignKind, type CampaignSlot, type Category, LONGEST_FUSE,
+  type Progress, type SpecialId,
 } from './types';
 
 /** Hardcore pays 25% more scraps from every source (owner). */
@@ -20,6 +20,7 @@ export function freshSlot(): CampaignSlot {
     gold: 0,
     earned: 0,
     basic: Object.fromEntries(BASIC_UPGRADES.map((id) => [id, 0])) as Record<BasicUpgrade, number>,
+    fuse: LONGEST_FUSE,
     cat: Object.fromEntries(CATEGORIES.map((c) => [c, 0])) as Record<Category, number>,
     owned: [],
     equipped: Object.fromEntries(CATEGORIES.map((c) => [c, null])) as Record<Category, SpecialId | null>,
@@ -31,7 +32,7 @@ export function freshSlot(): CampaignSlot {
 /** A copy of the campaign being played. */
 export function takeSlot(p: Progress): CampaignSlot {
   return {
-    unlocked: p.unlocked, gold: p.gold, earned: p.earned, basic: { ...p.basic }, cat: { ...p.cat }, owned: [...p.owned],
+    unlocked: p.unlocked, gold: p.gold, earned: p.earned, basic: { ...p.basic }, fuse: p.fuse, cat: { ...p.cat }, owned: [...p.owned],
     equipped: { ...p.equipped }, cleared: [...p.cleared], found: [...p.found],
   };
 }
@@ -42,6 +43,7 @@ export function putSlot(p: Progress, s: CampaignSlot): void {
   p.gold = s.gold;
   p.earned = s.earned;
   p.basic = { ...s.basic };
+  p.fuse = s.fuse;
   p.cat = { ...s.cat };
   p.owned = [...s.owned];
   p.equipped = { ...s.equipped };

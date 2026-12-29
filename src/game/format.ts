@@ -12,7 +12,7 @@ export function clockOf(seconds: number): string {
 
 /**
  * Scraps, short: every figure below 10,000, then thousands, millions and billions to three figures at most, without
- * trailing zeros (77K, 1.7M, 7.7M: the prices in Cosmetics). What would round up to 1000 of a unit is one of the next
+ * trailing zeros (81K, 1.7M, 8.1M: the prices in Cosmetics). What would round up to 1000 of a unit is one of the next
  * (999,999 is 1M, not 1000K).
  */
 export function formatGold(n: number): string {

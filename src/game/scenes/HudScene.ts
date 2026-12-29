@@ -320,6 +320,8 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     t.setStroke('#0b0f2a', 9);
     cont.add(t);
     if (id) cont.add(text(this, 0, 40, 'PERMANENT UPGRADE', 18, CSS.ink).setOrigin(0.5));
+    // A found fuse doesn't change your bombs by itself (owner, 2026-12-29): it says where to.
+    if (id === 'fuse') cont.add(text(this, 0, 64, 'Set your fuse in the Gear Shop', 16, CSS.cyan).setOrigin(0.5));
     this.popupHolder(cont);
     this.tweens.add({ targets: cont, alpha: 1, scale: 1, duration: 300, ease: 'Back.easeOut' });
     const pulse = this.tweens.add({ targets: cont, scale: 1.06, duration: 480, delay: 300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });

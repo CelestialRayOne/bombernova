@@ -16,7 +16,7 @@ import {
 import { levelInfo } from './levels';
 import { makeRobot, ROBOT_DEFS } from './robots';
 import { Rng } from './rng';
-import { BASIC_UPGRADES, CATEGORIES, hasSpecial, ROWS, SPECIAL_CATEGORY, SPECIAL_IDS, specialLv, Tile } from './types';
+import { CATEGORIES, hasSpecial, POWER_UPGRADES, ROWS, SPECIAL_CATEGORY, SPECIAL_IDS, specialLv, Tile } from './types';
 import { NO_INPUT, type World } from './world';
 
 const spec = (over: Partial<SurvivalSpec> = {}): SurvivalSpec => ({ type: 'regular', escalating: false, players: 1, seed: 99, ...over });
@@ -301,7 +301,7 @@ describe('Survival (game modes, milestone 6)', () => {
     w.time = 60 * SECONDS_PER_LEVEL;
     run(w, 0.1);
     expect(w.survival!.overdriveFrom).toBe(CAMPAIGN_TOP + OVERDRIVE_AFTER);
-    w.player.ups = Object.fromEntries(BASIC_UPGRADES.map((u) => [u, BASIC[u].max])) as typeof w.player.ups;
+    w.player.ups = Object.fromEntries(POWER_UPGRADES.map((u) => [u, BASIC[u].max])) as typeof w.player.ups;
     run(w, 0.1);
     expect(w.survival!.overdriveFrom).toBe(61);
     w.time = 200 * SECONDS_PER_LEVEL;
@@ -535,9 +535,9 @@ describe('Survival (game modes, milestone 6)', () => {
       expect(got.length).toBe(30);
       for (const pw of got) applyPower(w, p, pw);
       const ups = p.ups!;
-      const levels = BASIC_UPGRADES.reduce((a, u) => a + ups[u], 0) / BASIC_UPGRADES.reduce((a, u) => a + BASIC[u].max, 0);
-      const pickups = BASIC_UPGRADES.reduce((a, u) => a + ups[u] / DROP_LEVELS[u], 0) / BASIC_UPGRADES.reduce((a, u) => a + BASIC[u].max / DROP_LEVELS[u], 0);
-      const each = BASIC_UPGRADES.reduce((a, u) => a + ups[u] / BASIC[u].max, 0) / BASIC_UPGRADES.length;
+      const levels = POWER_UPGRADES.reduce((a, u) => a + ups[u], 0) / POWER_UPGRADES.reduce((a, u) => a + BASIC[u].max, 0);
+      const pickups = POWER_UPGRADES.reduce((a, u) => a + ups[u] / DROP_LEVELS[u], 0) / POWER_UPGRADES.reduce((a, u) => a + BASIC[u].max / DROP_LEVELS[u], 0);
+      const each = POWER_UPGRADES.reduce((a, u) => a + ups[u] / BASIC[u].max, 0) / POWER_UPGRADES.length;
       for (const share of [levels, pickups, each]) {
         expect(share).toBeGreaterThanOrEqual(0.2);
         expect(share).toBeLessThanOrEqual(0.26);

@@ -5,14 +5,16 @@ import Phaser from 'phaser';
 import { isHardcore } from '../../core/hardcore';
 import { BOSSES } from '../../core/levels';
 import {
-  BASIC, basicCost, buyBasic, buyCategory, CATEGORY_MAX, CATEGORY_NAMES, categoryCost, equip, loadoutOf, PER_LEVEL, SPECIALS,
+  BASIC, basicCost, buyBasic, buyCategory, CATEGORY_MAX, CATEGORY_NAMES, categoryCost, equip, fuseOf, loadoutOf, PER_LEVEL, shortestFuse,
+  SPECIALS,
 } from '../../core/progress';
-import { BASIC_UPGRADES, type BasicUpgrade, CATEGORIES, type Category, LEVEL_COUNT, SPECIAL_CATEGORY, SPECIAL_IDS, type SpecialId } from '../../core/types';
+import { BASIC_UPGRADES, type BasicUpgrade, CATEGORIES, type Category, LEVEL_COUNT, LONGEST_FUSE, SPECIAL_CATEGORY, SPECIAL_IDS, type SpecialId } from '../../core/types';
 import { CSS, UI } from '../config';
 import { type Focusable, NavLayer } from '../nav';
 import { ctx } from '../services';
 import { BASIC_NAMES } from '../strings';
 import { button, chamferFill, chamferStroke, dimmer, drawPanel, formatGold, menuBackdrop, navItem, text } from '../ui';
+import { slider } from '../widgets';
 
 /** The power-up panels (owner, 2026-12-17: the same pictures as on the floor). */
 const PANEL_PX = 128;
@@ -60,9 +62,9 @@ export class WorkshopScene extends Phaser.Scene {
 
   /**
    * Buying or changing gear while a level is kept asleep restarts it (owner): ask the first time, then not again
-   * (the level is already going to restart).
+   * (the level is already going to restart). `no`: what to do if they'd rather not.
    */
-  private guard(fn: () => void): void {
+  private guard(fn: () => void, no: () => void = () => {}): void {
     if (this.live === null || this.dirty) {
       fn();
       return;
@@ -80,8 +82,12 @@ export class WorkshopScene extends Phaser.Scene {
 Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } }).setOrigin(0.5));
     const by = (height + ph) / 2 - 46;
     // Its own navigation layer: Esc / B cancel, and the shop behind can't be reached until it closes.
-    const layer = NavLayer.modal(this, cont, { back: () => cont.destroy() });
-    const cancel = button(this, width / 2 - 110, by, 190, 50, 'CANCEL', () => cont.destroy());
+    const stay = () => {
+      cont.destroy();
+      no();
+    };
+    const layer = NavLayer.modal(this, cont, { back: stay });
+    const cancel = button(this, width / 2 - 110, by, 190, 50, 'CANCEL', stay);
     cont.add(cancel.root);
     cont.add(button(this, width / 2 + 110, by, 190, 50, 'CONTINUE', () => {
       cont.destroy();
@@ -175,7 +181,7 @@ Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } })
     const compact = this.compact();
     const chh = Math.min(330, height - top - (compact ? 12 : 30));
     // Vertical positions inside a card: icon, name, level, value, pips.
-    const Y = compact ? [36, 74, 96, 124, 146] : [56, 112, 142, 178, 206];
+    const Y = compact ? [36, 74, 96, 124, 146] : [52, 106, 132, 163, 187];
     const total = n * cw + (n - 1) * 14;
     const x0 = (width - total) / 2;
     const value: Record<BasicUpgrade, (lvl: number) => string> = {
@@ -184,8 +190,11 @@ Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } })
       range: (l) => `${3 + l}`,
       speed: (l) => `${(3 + PER_LEVEL.speed * l).toFixed(1)}`,
       bombs: (l) => `${1 + l}`,
+      fuse: (l) => `${(shortestFuse(l) / 10).toFixed(1)} s`,
     };
     void load;
+    // Six cards on a small phone: what is too wide for its card is drawn smaller.
+    const fit = (t: Phaser.GameObjects.Text) => t.setScale(Math.min(1, (cw - 14) / t.width));
     BASIC_UPGRADES.forEach((id, i) => {
       const x = x0 + i * (cw + 14);
       const g = this.add.graphics();
@@ -193,11 +202,11 @@ Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } })
       const lvl = p.basic[id];
       const max = BASIC[id].max;
       this.add.image(x + cw / 2, top + Y[0]!, `pw_${id}`).setScale((compact ? 58 : 84) / PANEL_PX);
-      text(this, x + cw / 2, top + Y[1]!, BASIC_NAMES[id].toUpperCase(), compact ? 16 : 18, CSS.ink, { title: true }).setOrigin(0.5);
+      fit(text(this, x + cw / 2, top + Y[1]!, BASIC_NAMES[id].toUpperCase(), compact ? 16 : 18, CSS.ink, { title: true }).setOrigin(0.5));
       text(this, x + cw / 2, top + Y[2]!, `Level ${lvl} / ${max}`, compact ? 14 : 16, CSS.dim).setOrigin(0.5);
       const cur = value[id](lvl);
       const nxt = lvl < max ? value[id](lvl + 1) : null;
-      text(this, x + cw / 2, top + Y[3]!, nxt ? `${cur}  →  ${nxt}` : `${cur}  (MAX)`, compact ? 20 : 24, nxt ? CSS.lime : CSS.gold).setOrigin(0.5);
+      fit(text(this, x + cw / 2, top + Y[3]!, nxt ? `${cur}  →  ${nxt}` : `${cur}  (MAX)`, compact ? 20 : 24, nxt ? CSS.lime : CSS.gold).setOrigin(0.5));
       // Pips.
       const pg = this.add.graphics();
       const pips = Math.min(max, 10);
@@ -207,6 +216,7 @@ Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } })
         pg.fillStyle(k < filled ? UI.gold : 0x22305a, 1);
         pg.fillRoundedRect(x + 20 + k * pw + 1, top + Y[4]!, pw - 3, 8, 3);
       }
+      if (id === 'fuse' && lvl > 0) this.drawFuse(x, top + Y[4]! + 13, cw, compact);
       const cost = basicCost(id, lvl);
       const can = cost !== null && p.gold >= cost;
       const b = button(this, x + cw / 2, top + chh - (compact ? 32 : 44), cw - 30, compact ? 44 : 52, cost === null ? 'MAXED' : `${formatGold(cost)}`, () => {
@@ -225,6 +235,30 @@ Your progress in it will be lost.`, 18, CSS.ink, { style: { align: 'center' } })
       b.setEnabled(cost !== null);
       if (cost !== null && !can) b.label.setColor(CSS.red);
       if (cost !== null) this.firstItem ??= b.nav;
+    });
+  }
+
+  /** The fuse your bombs have (owner, 2026-12-29): a slider from the shortest the upgrades allow to the usual one. */
+  private drawFuse(x: number, y: number, cw: number, compact: boolean): void {
+    const c = ctx();
+    const p = c.progress;
+    const least = shortestFuse(p.basic.fuse);
+    const span = LONGEST_FUSE - least;
+    const say = (tenths: number) => `Your bombs: ${(tenths / 10).toFixed(1)} s`;
+    let want = fuseOf(p);
+    const cap = text(this, x + cw / 2, y + 8, say(want), compact ? 12 : 14, CSS.cyan).setOrigin(0.5);
+    slider(this, x + 10, y + 18, cw - 20, compact ? 26 : 30, 'FUSE', (want - least) / span, (v) => {
+      want = least + Math.round(v * span);
+      cap.setText(say(want));
+    }, {
+      id: 'fuse', bare: true, step: 1 / span,
+      onRelease: () => {
+        if (want === fuseOf(p)) return;
+        this.guard(() => {
+          p.fuse = want;
+          c.commit();
+        }, () => this.redraw());
+      },
     });
   }
 

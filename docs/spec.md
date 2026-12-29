@@ -163,7 +163,8 @@ building, tunable at any time; change this file when a choice changes.
 ## Bombs and flames
 
 - Flames burn for 0.45 s **(owner: 0.1 s shorter than before)**.
-- Fuse 2.2 s. Start with 1 bomb; bomb capacity has 10 upgrade levels, so up to 11 **(owner)**. Flame range starts at
+- Fuse 2 s in every mode **(owner, 2026-12-29: it was 2.2; new players kept misjudging it, "it feels like it explodes too
+  slowly, even at level 1")**, down to 1 s with the fuse upgrade (Upgrades). Start with 1 bomb; bomb capacity has 10 upgrade levels, so up to 11 **(owner)**. Flame range starts at
   3 (centre + 2) **(owner)** and is a basic upgrade, +1 per level, 10 levels **(owner)**.
 - The flame is a cross. Each arm stops at a hard wall, and destroys and stops at the first soft brick. Bombs in the
   path chain-detonate after 0.1 s **(owner)**. The flames go on through the same cadet's bombs to their full reach
@@ -188,7 +189,8 @@ building, tunable at any time; change this file when a choice changes.
   times; a line of bombs hurts what is at its end once, since the last bomb blocks all the rest. For robots one cadet's
   bombs only add up from different sides **(owner, 2026-12-29: hurt by one bomb of a row, a robot stepped aside into the
   next one's flame, running beside it, and was hurt again)**; choice: blasts that went off less than 0.45 s apart (a
-  flame's life) count as together, an echo is a burst of its own. Choice: a bomb that has
+  flame's life) count as together, an echo is a burst of its own. Not for bosses **(owner, 2026-12-29: the only way to
+  hurt them with more than one bomb)**. Choice: a bomb that has
   just gone off (its flames still burning) blocks too, so it doesn't matter which end of a line is lit; a robot standing
   on a bomb's own cell is in front of it; the flames still go on past to break bricks, set bombs off, hurt cadets and the
   cursed portal; a bomb's echo is blocked, or not, the same way. (Until then robots couldn't be hurt for 0.45 s after a
@@ -363,6 +365,8 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
   base HP (220 until 2026-12-17: 20% more since flames went on through a cadet's own bombs, owner: "buff their HP a
   bit"; kept when bombs began to block each other, 2026-12-29: bosses were pushovers; a single bomb's hit is about 1/8 of a level-10 boss and 1/26 of a level-150 one). Damage and max HP have 80 levels of +2 damage / +4 HP (owner: was +10; applies to levels already bought) (twice the levels at half the step, once the
   hidden level upgrades arrived), range/speed/bombs keep their owner caps. Prices are set so a player who spends as they go
+  (every scrap source pays 8% more since the fuse upgrade came **(owner, 2026-12-29: slightly more, to make up for it)**, choice of 8%: the other upgrades stay at about
+  the levels they had)
   keeps meeting walkers that die in one hit and sturdier robots that take two or three, survives 10-30 melee hits,
   and still has upgrades to buy past level 110. `src/core/balance.test.ts` checks this curve.
 
@@ -643,8 +647,9 @@ like the first ten.
 - BACK and PLAY LEVEL sit right by the upgrade cards (owner: not up in the corners): a row under the cards on the
   Upgrades tab, beside the tabs on Specials and on phones.
 - Every level hides one permanent upgrade in one of its bricks **(owner)**: +1 level of a basic upgrade, exactly as if
-  bought, saved immediately. Flame range, speed and bomb capacity are rarer **(owner)**; choice: weights damage 4,
-  HP 4, range 0.5, speed 0.7, bombs 0.7, maxed upgrades skipped, everything maxed = a gold pile. Found once per
+  bought, saved immediately. Flame range, speed and bomb capacity are rarer **(owner)**, all
+  three alike and the fuse twice as often as each **(owner, 2026-12-29)**; choice: weights damage 4,
+  HP 4, range 0.7, speed 0.7, bombs 0.7, fuse 1.4, maxed upgrades skipped, everything maxed = a gold pile. Found once per
   level, ever; on a replay that brick holds gold. Entering the portal also collects a revealed upgrade.
 - The level map marks levels whose hidden upgrade has been found with a small gold badge **(owner)**.
 - A life bar floats over the cadet's head when hurt **(owner)**: see-through normally, solid and flashing for a
@@ -668,7 +673,7 @@ like the first ten.
   the owner to go through one by one (choices): a raised bevelled frame, silver for the upgrades and Battle's basic
   power-ups, gold for the specials, purple for the curse; each its own field colour. Pictures: bomb capacity a lit
   bomb on blue; flame range a flame over a double arrow on red; speed a roller skate with speed lines on green;
-  damage a blast on purple; max HP a heart on pink; Remote Control a detonator with its antenna sending; Echo Bombs a
+  the fuse a bomb with a stopwatch's face on yellow; damage a blast on purple; max HP a heart on pink; Remote Control a detonator with its antenna sending; Echo Bombs a
   blue blast and its echo; Line Bombs three bombs and an arrow; Magnet Skates a magnet and a snowflake; Wall Passer a
   ghost slipping through a brick; Slime Skates a boot pulling its heel out of green slime, strands and all **(owner, 2026-12-29: redesigned)**; Golden Flame a golden bomb with
   sparkles; Piercing Flame a flame driven through a brick; Lingering Flame flames on the floor and an hourglass; Kick
@@ -678,12 +683,22 @@ like the first ten.
 Basic upgrades (scraps): flame damage, max HP, flame range, speed, bomb capacity **(owner)**. Range, speed and
 bombs have 10 levels each **(owner)**; speed goes 3 -> 6 tiles/s (+0.3 per level, owner: cap 6).
 
+The sixth, the fuse ("Short Fuse") **(owner, 2026-12-29: bombs took too long late in the game, and Remote Control was far
+ahead of Line and Echo Bombs)**: 10 levels of -0.1 s, 2 s to 1 s, at half the price of the speed upgrade **(owner)**.
+A slider on its card chooses any fuse from your shortest to 2 s **(owner)**. Buying a level goes to the new shortest;
+finding one hidden in a level leaves your bombs as they are, so nobody is taken by surprise **(owner)** (the popup says
+to set it in the Gear Shop). It is found twice as often as flame range, speed or bomb capacity, being half as dear **(owner)**.
+Choice: each campaign keeps its own; Remote Control's bombs keep their own fuse; the campaign only, not Battle or
+Survival.
+
 Specials: one equipped per category **(owner)**. Each category has one upgrade track shared by its items, 5
 levels, pricier than basic upgrades **(owner)**.
 
 - **Bomb type** **(owner)**
   - Remote control: every regular bomb you lay is a remote bomb **(owner)**, with a red digital timer on it. It ticks
-    down by itself; upgrades only lengthen its fuse **(owner)** (choice: 3 s, +1 s per category level). The special
+    down by itself, in 4 s whatever the upgrades, and deals 75% of your damage, +5% per category level (all of it at
+    level 5) **(owner, 2026-12-29: even fully upgraded it blew the others out of the water; it was 3 s, +1 s a level,
+    at full damage)**. That is what it does to you too (choice). The special
     button is a separate button that only detonates: all your remote bombs go off instantly **(owner)**. It never
     lays a bomb (owner: the old press-to-lay, hold-to-detonate dropped a bomb under you first). No quota. Remote
     bombs count against the bomb limit **(owner)**.
@@ -788,10 +803,10 @@ levels, pricier than basic upgrades **(owner)**.
   royal blue (the echo's are cyan); black flames burn dark inside a violet rim, so they show on every floor.
 - Prices **(owner)**: the cheapest of each kind costs what ten replays of level 150, the hardest level, bring in
   **(owner, 2026-12-17: level 150 itself, not all 150 levels)**, rising exponentially to 1,000 replays (the owner's
-  example: the black flame). One replay of level 150, picking up every scrap, is 7,692 scraps (bricks and robots at
+  example: the black flame). One replay of level 150, picking up every scrap, is 8,099 scraps (bricks and robots at
   replay pay, the final boss's shower, half the clear bonus); prices round to two figures. Choice: every kind tops out
   at 1,000 replays, so the seven suits climb in smaller steps (x2.15) than the four flames and bombs (x4.64). Suits:
-  77K, 170K, 360K, 770K, 1.7M, 3.6M, 7.7M; flames and bombs: 77K, 360K, 1.7M, 7.7M. A test checks the replay figure
+  81K, 170K, 380K, 810K, 1.7M, 3.8M, 8.1M; flames and bombs: 81K, 380K, 1.7M, 8.1M. A test checks the replay figure
   against the economy.
 - Each card shows the look alive (the cadet standing, a blast burning, a bomb fizzing), its name and WEARING, OWNED or
   its price (red when you can't afford it). Choosing a look you own wears it; one you don't asks first (BUY ... ?, the

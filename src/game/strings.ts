@@ -2,7 +2,7 @@
 import type { BasicUpgrade, BossKind, LevelType, RobotKind } from '../core/types';
 
 export const BASIC_NAMES: Readonly<Record<BasicUpgrade, string>> = {
-  damage: 'Flame Damage', hp: 'Max HP', range: 'Flame Range', speed: 'Move Speed', bombs: 'Bomb Capacity',
+  damage: 'Flame Damage', hp: 'Max HP', range: 'Flame Range', speed: 'Move Speed', bombs: 'Bomb Capacity', fuse: 'Short Fuse',
 };
 
 export const TYPE_NAMES: Readonly<Record<LevelType, string>> = {

@@ -248,7 +248,7 @@ function plannedOf(w: World, b: Bomb, viewer?: Player, now = false): Planned {
 /** The bomb a cadet would lay on cell i, `delay` seconds from now: where a belt takes it, what sets it off sooner. */
 function bombOf(w: World, q: Player, i: number, delay = 0): Planned {
   const lo = q.load;
-  const fuse = hasSpecial(lo, 'remote') ? SPECIAL_NUMBERS.remoteFuse(specialLv(lo, 'remote')) : FUSE;
+  const fuse = hasSpecial(lo, 'remote') ? SPECIAL_NUMBERS.remoteFuse : FUSE;
   let t = fuse + delay;
   // On a belt it rides off from the moment it is laid.
   const track = onBelt(w, i)

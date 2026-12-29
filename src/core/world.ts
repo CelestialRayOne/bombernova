@@ -3,7 +3,7 @@ import type { BotLevel } from './modes';
 import type { CurseKind, PowerId } from './powers';
 import type { Rng } from './rng';
 import type { SurvivalDifficulty } from './survivalRules';
-import type { BossKind, Dir, LevelInfo, Loadout, RobotKind, Tile, BasicUpgrade } from './types';
+import type { BossKind, Dir, LevelInfo, Loadout, RobotKind, Tile, BasicUpgrade, PowerUpgrade } from './types';
 
 export type BombKind = 'normal' | 'remote' | 'boss';
 
@@ -525,7 +525,7 @@ export interface Player {
   /** Battle: who blasted it (a player id), for the round's tally. */
   killer?: number;
   /** Survival: levels of each campaign upgrade picked up this run. */
-  ups?: Record<BasicUpgrade, number>;
+  ups?: Record<PowerUpgrade, number>;
   /** Battle: the power-ups it has picked up and kept, scattered over the arena when it goes down (owner). */
   carried?: PowerId[];
 }
@@ -546,7 +546,7 @@ export interface SurvivalState {
   /** Robots destroyed in a row without a drop (never more than DRY_MAX). */
   dry?: number;
   /** The basic power-ups still hidden in the bricks, by kind (wallDeck; each one's kind is settled as it breaks). */
-  deck?: BasicUpgrade[];
+  deck?: PowerUpgrade[];
   /** The run's score (owner, 2026-12-17): robots destroyed, each worth more the further the run has got (robotPoints). */
   score: number;
   /** Easy, Normal or Hard (owner, 2026-12-17). */

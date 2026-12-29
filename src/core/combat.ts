@@ -5,7 +5,7 @@ import { BASIC, brickGold, robotGold, SPECIAL_NUMBERS } from './progress';
 import { bombAt, isSoft, isWall } from './physics';
 import { maxedForAll, type PowerId, SCATTER_DELAY } from './powers';
 import { DROP_CHANCE, DRY_MAX, heldBack, robotPoints, SPECIAL_DROP, SURVIVAL_SPECIALS } from './survivalRules';
-import { BASIC_UPGRADES, type BasicUpgrade, DX, DY, hasSpecial, specialLv, Tile } from './types';
+import { POWER_UPGRADES, type PowerUpgrade, DX, DY, hasSpecial, specialLv, Tile } from './types';
 import type { Dir } from './types';
 import type { DeathKind, Pickup, Player, Robot, World } from './world';
 
@@ -341,7 +341,7 @@ function survivalDrop(w: World, x: number, y: number): void {
 }
 
 /** Upgrade drops by kind (choice: towards damage and HP, which have the most levels). */
-const DROP_WEIGHTS: Readonly<Record<BasicUpgrade, number>> = { damage: 0.32, hp: 0.32, range: 0.12, speed: 0.12, bombs: 0.12 };
+const DROP_WEIGHTS: Readonly<Record<PowerUpgrade, number>> = { damage: 0.32, hp: 0.32, range: 0.12, speed: 0.12, bombs: 0.12 };
 
 /**
  * A drop: SPECIAL_DROP a special (any of them); otherwise an upgrade some cadet can still grow (choice: none wasted on an
@@ -355,7 +355,7 @@ function rollDrop(w: World): PowerId | null {
     const can = SURVIVAL_SPECIALS.filter((s) => !heldBack(s, w.time) && !maxedForAll(w, s));
     if (can.length) return can[w.rng.int(0, can.length - 1)]!;
   }
-  const open = BASIC_UPGRADES.filter((u) => w.players.some((p) => (p.ups?.[u] ?? 0) < BASIC[u].max));
+  const open = POWER_UPGRADES.filter((u) => w.players.some((p) => (p.ups?.[u] ?? 0) < BASIC[u].max));
   if (!open.length) return null;
   return `up_${w.rng.weighted(open, open.map((u) => DROP_WEIGHTS[u]))}`;
 }

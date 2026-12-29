@@ -2,13 +2,13 @@
 import { damagePlayer, damageRobot, dropBrickGold, hurtsNow, killPlayer, knockPlayer, FLAME_GRACE, spawnPickup } from './combat';
 import { bombAt, isSoft, isWall } from './physics';
 import { battlePower, burnPowers, maxedForAll, POWER_CODE, POWER_HIDDEN, POWER_LIST, WALL_BASIC, WALL_SPECIAL, wallPower } from './powers';
-import { SPECIAL_NUMBERS } from './progress';
+import { PLAYER_BASE, SPECIAL_NUMBERS } from './progress';
 import { wallSpecialNow } from './survivalRules';
 import { bossOnCell, flameBoss } from './boss';
 import { DX, DY, type Dir, hasSpecial, specialLv, type Loadout, SPECIAL_IDS, Tile } from './types';
 import type { Bomb, BombKind, Explosion, FlameCell, PendingEcho, Player, Robot, World } from './world';
 
-export const FUSE = 2.2;
+export const FUSE = PLAYER_BASE.fuse;
 /** Delay before a bomb hit by flames goes off (owner: 0.1 s). */
 export const CHAIN_DELAY = 0.1;
 /** Void bots unleashed by a destroyed cursed portal (owner: 20, one a second). */
@@ -46,14 +46,15 @@ export function canPlaceAt(w: World, x: number, y: number): boolean {
 }
 
 export function addBomb(w: World, x: number, y: number, kind: BombKind, opts: Partial<Bomb> = {}): Bomb {
-  // Remote Control (owner): every regular bomb you lay is a remote bomb. It ticks down by itself, on a longer fuse
-  // that upgrades lengthen, and the special button sets them all off at once.
+  // Remote Control (owner): every regular bomb you lay is a remote bomb. It ticks down by itself, on a longer fuse of
+  // its own, and the special button sets them all off at once; its blasts are weaker until fully upgraded.
   // A cadet's bomb takes its range, damage and specials from that cadet's loadout.
   const mine = (opts.owner ?? 'player') === 'player';
   const by = mine ? (opts.by ?? 0) : undefined;
   const lo = loadOf(w, by);
   if (kind === 'normal' && mine && hasSpecial(lo, 'remote')) kind = 'remote';
-  const fuse = kind === 'remote' ? SPECIAL_NUMBERS.remoteFuse(specialLv(lo, 'remote')) : FUSE;
+  const fuse = kind === 'remote' ? SPECIAL_NUMBERS.remoteFuse : lo.fuse ?? FUSE;
+  const damage = kind === 'remote' ? lo.damage * SPECIAL_NUMBERS.remoteDamage(specialLv(lo, 'remote')) : lo.damage;
   // In Battle every bomb of a cadet with Golden Flame is golden (owner, 2026-12-17); elsewhere a chance by its level.
   const golden = (kind === 'normal' || kind === 'remote') && opts.owner !== 'boss' && hasSpecial(lo, 'golden') &&
     (w.mode === 'battle' || w.rng.chance(SPECIAL_NUMBERS.goldenChance(specialLv(lo, 'golden'))));
@@ -61,7 +62,7 @@ export function addBomb(w: World, x: number, y: number, kind: BombKind, opts: Pa
   const range = by !== undefined && w.players[by]?.curse === 'tiny' ? 2 : lo.range;
   const b: Bomb = {
     id: w.nextId++, x, y, fuse, maxFuse: fuse, kind, golden,
-    range, damage: lo.damage, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false,
+    range, damage, owner: 'player', slideDir: null, slideSpeed: 0, kicked: false,
     chained: false, age: 0, ...(by !== undefined ? { by } : {}), ...opts,
   };
   if (opts.golden !== undefined) b.golden = opts.golden;

@@ -53,8 +53,14 @@ export const SPECIAL_CATEGORY: Readonly<Record<SpecialId, Category>> = {
 };
 export const SPECIAL_IDS = Object.keys(SPECIAL_CATEGORY) as SpecialId[];
 
-export type BasicUpgrade = 'damage' | 'hp' | 'range' | 'speed' | 'bombs';
-export const BASIC_UPGRADES: readonly BasicUpgrade[] = ['damage', 'hp', 'range', 'speed', 'bombs'];
+/** The upgrades Survival hands out as power-ups too. */
+export type PowerUpgrade = 'damage' | 'hp' | 'range' | 'speed' | 'bombs';
+export const POWER_UPGRADES: readonly PowerUpgrade[] = ['damage', 'hp', 'range', 'speed', 'bombs'];
+/** The Gear Shop's: those and the fuse, which only the campaign has (owner, 2026-12-29; choice: the campaign only). */
+export type BasicUpgrade = PowerUpgrade | 'fuse';
+export const BASIC_UPGRADES: readonly BasicUpgrade[] = [...POWER_UPGRADES, 'fuse'];
+/** The usual bomb fuse in tenths of a second (owner, 2026-12-29: 2 s, it was 2.2): the longest that can be chosen. */
+export const LONGEST_FUSE = 20;
 
 export type BossKind =
   | 'gearhead' | 'hauler' | 'weaver' | 'flicker' | 'prism' | 'leviathan' | 'meteor' | 'locomotor'
@@ -100,6 +106,7 @@ export interface CampaignSlot {
   gold: number;
   earned: number;
   basic: Record<BasicUpgrade, number>;
+  fuse: number;
   cat: Record<Category, number>;
   owned: SpecialId[];
   equipped: Record<Category, SpecialId | null>;
@@ -113,6 +120,8 @@ export interface Progress {
   unlocked: number;
   gold: number;
   basic: Record<BasicUpgrade, number>;
+  /** The bomb fuse chosen in the Gear Shop, in tenths of a second (owner, 2026-12-29; progress.ts fuseOf). */
+  fuse: number;
   /** Category upgrade levels. */
   cat: Record<Category, number>;
   owned: SpecialId[];
@@ -155,6 +164,8 @@ export interface Progress {
 /** What the player brings into a level, derived from Progress. */
 export interface Loadout {
   maxHp: number;
+  /** Seconds a bomb takes to go off, remote ones aside (none: the usual FUSE). */
+  fuse?: number;
   damage: number;
   range: number;
   speed: number;

@@ -3,8 +3,8 @@
 // plus a curse (owner: "what each one does is decided later" - the choices are below).
 import { BASIC, CATEGORY_MAX, PER_LEVEL } from './progress';
 import { DROP_LEVELS } from './survivalRules';
-import type { BasicUpgrade, Loadout, SpecialId } from './types';
-import { BASIC_UPGRADES, hasSpecial, SPECIAL_IDS } from './types';
+import type { PowerUpgrade, Loadout, SpecialId } from './types';
+import { POWER_UPGRADES, hasSpecial, SPECIAL_IDS } from './types';
 import type { Player, World } from './world';
 
 /** The campaign specials that do something in a fight between cadets (choice). */
@@ -12,10 +12,10 @@ export const PVP_SPECIALS: readonly SpecialId[] = ['remote', 'line', 'echo', 'ki
 
 export type BasicPower = 'bomb' | 'flame' | 'speed';
 /** Battle's power-ups, and Survival's: levels of a campaign upgrade (up_...) or a special. */
-export type PowerId = BasicPower | SpecialId | 'curse' | `up_${BasicUpgrade}`;
+export type PowerId = BasicPower | SpecialId | 'curse' | `up_${PowerUpgrade}`;
 
 /** A Survival power-up: levels of a campaign upgrade. */
-export function isUpgradePower(p: PowerId): p is `up_${BasicUpgrade}` {
+export function isUpgradePower(p: PowerId): p is `up_${PowerUpgrade}` {
   return p.startsWith('up_');
 }
 
@@ -65,12 +65,12 @@ export function battlePower(w: World): PowerId {
  */
 export function wallPower(w: World): PowerId | null {
   const deck = w.survival?.deck ?? [];
-  const grows = (u: BasicUpgrade) => w.players.some((p) => (p.ups?.[u] ?? 0) < BASIC[u].max);
+  const grows = (u: PowerUpgrade) => w.players.some((p) => (p.ups?.[u] ?? 0) < BASIC[u].max);
   const fits = deck.map((_, k) => k).filter((k) => grows(deck[k]!));
   const k = fits.length ? w.rng.pick(fits) : deck.length ? w.rng.int(0, deck.length - 1) : -1;
   const kind = k >= 0 ? deck.splice(k, 1)[0]! : null;
   if (kind && grows(kind)) return `up_${kind}`;
-  const open = BASIC_UPGRADES.filter(grows);
+  const open = POWER_UPGRADES.filter(grows);
   return open.length ? `up_${w.rng.pick(open)}` : null;
 }
 
@@ -81,7 +81,7 @@ export function wallPower(w: World): PowerId | null {
  */
 export function maxedForAll(w: World, power: PowerId): boolean {
   if (isUpgradePower(power)) {
-    const u = power.slice(3) as BasicUpgrade;
+    const u = power.slice(3) as PowerUpgrade;
     return w.players.every((p) => (p.ups?.[u] ?? 0) >= BASIC[u].max);
   }
   if (!(SPECIAL_IDS as readonly string[]).includes(power)) return false;
@@ -164,7 +164,7 @@ export function rollPower(rnd: () => number, specialChance: number): PowerId {
 export function applyPower(w: World, p: Player, power: PowerId, levels?: number): void {
   const l = p.load;
   if (isUpgradePower(power)) {
-    const up = power.slice(3) as BasicUpgrade;
+    const up = power.slice(3) as PowerUpgrade;
     const n = applyUpgrade(p, up, levels ?? DROP_LEVELS[up]);
     if (w.survival) w.survival.drops++;
     w.events.push({ e: 'power', pid: p.id, power, x: p.x, y: p.y, levels: n });
@@ -213,7 +213,7 @@ export function applyPower(w: World, p: Player, power: PowerId, levels?: number)
  * Survival: levels of a campaign upgrade for this run, as the Gear Shop's would be, up to its top level; HP picked up
  * heals as much as it adds. Returns the levels taken.
  */
-export function applyUpgrade(p: Player, up: BasicUpgrade, levels: number): number {
+export function applyUpgrade(p: Player, up: PowerUpgrade, levels: number): number {
   const have = (p.ups ??= { damage: 0, hp: 0, range: 0, speed: 0, bombs: 0 });
   const n = Math.max(0, Math.min(levels, BASIC[up].max - have[up]));
   if (!n) return 0;

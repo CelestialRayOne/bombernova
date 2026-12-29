@@ -1,7 +1,7 @@
 // Survival's numbers (owner, 2026-12-15/16/17; choices marked), shared by the robots' drops (combat.ts), the
 // power-ups (powers.ts) and the mode itself (survival.ts).
 import { BASIC } from './progress';
-import { BASIC_UPGRADES, type BasicUpgrade, CATEGORIES, type RobotKind, SPECIAL_CATEGORY, SPECIAL_IDS, type SpecialId } from './types';
+import { POWER_UPGRADES, type PowerUpgrade, CATEGORIES, type RobotKind, SPECIAL_CATEGORY, SPECIAL_IDS, type SpecialId } from './types';
 
 /** How hard a run is (owner, 2026-12-17): how fast the robots grow, and how many power-ups the bricks hide. */
 export type SurvivalDifficulty = 'easy' | 'normal' | 'hard';
@@ -56,7 +56,7 @@ export const SURVIVAL_BRICKS = 0.75;
  * not from how strong they are by then). Choice: two of damage and HP, which have 80 levels each, one of the others,
  * which have 10; a cadet who destroys a robot every two or three seconds tops out around the 8-minute mark.
  */
-export const DROP_LEVELS: Readonly<Record<BasicUpgrade, number>> = { damage: 2, hp: 2, range: 1, speed: 1, bombs: 1 };
+export const DROP_LEVELS: Readonly<Record<PowerUpgrade, number>> = { damage: 2, hp: 2, range: 1, speed: 1, bombs: 1 };
 
 /**
  * What the bricks hide of the basic power: this share of the pickups it takes to top every upgrade out (owner,
@@ -71,14 +71,14 @@ export const WALL_SHARE = 0.125;
  * player as with the robots' drops (owner); the leftover fractions go to the kinds nearest their next one, ties at
  * random. Alone: 5 damage, 5 HP, one each of range, speed and bombs and one more of those three (14, 12.7%).
  */
-export function wallDeck(players: number, rnd: () => number, difficulty: SurvivalDifficulty = 'normal'): BasicUpgrade[] {
+export function wallDeck(players: number, rnd: () => number, difficulty: SurvivalDifficulty = 'normal'): PowerUpgrade[] {
   const more = (1 + 0.5 * (Math.max(1, players) - 1)) * WALL_POWER[difficulty];
-  const want = BASIC_UPGRADES.map((u) => ({ n: (more * WALL_SHARE * BASIC[u].max) / DROP_LEVELS[u], tie: rnd() }));
+  const want = POWER_UPGRADES.map((u) => ({ n: (more * WALL_SHARE * BASIC[u].max) / DROP_LEVELS[u], tie: rnd() }));
   const counts = want.map((x) => Math.floor(x.n + 1e-9));
   let left = Math.round(want.reduce((a, x) => a + x.n, 0)) - counts.reduce((a, b) => a + b, 0);
   const order = want.map((_, k) => k).sort((a, b) => (want[b]!.n % 1) - (want[a]!.n % 1) || want[a]!.tie - want[b]!.tie);
   for (let k = 0; left > 0; k++, left--) counts[order[k % order.length]!]!++;
-  return BASIC_UPGRADES.flatMap((u, k) => Array.from({ length: counts[k]! }, () => u));
+  return POWER_UPGRADES.flatMap((u, k) => Array.from({ length: counts[k]! }, () => u));
 }
 
 /**
