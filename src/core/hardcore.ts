@@ -114,6 +114,8 @@ export interface Fall {
 export function fallHardcore(p: Progress, unbanked = 0): Fall | null {
   if (!isHardcore(p)) return null;
   const levels = p.cleared.length;
+  // The next run's co-op tries start clean (choice); the records stay.
+  p.coop.hard.deaths = {};
   // A death under the testing cheat or a bracket deposits nothing and counts for no record (owner, 2026-12-19: "No").
   // The run still starts over: a death is a death.
   if (p.cheat || p.bracket) {

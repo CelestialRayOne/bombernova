@@ -77,6 +77,23 @@ export interface Settings {
 /** The two campaigns (owner, 2026-12-19): softcore (a death costs scraps) and hardcore (a death resets it all). */
 export type CampaignKind = 'soft' | 'hard';
 
+/** The best co-op clear of a level (coopScore.ts works its score out from it). */
+export interface CoopBest {
+  /** Cadets' deaths on the level up to this clear. */
+  deaths: number;
+  /** Seconds the clear took. */
+  time: number;
+  players: number;
+  /** The day it was played (YYYY-MM-DD). */
+  date: string;
+}
+/** A campaign's co-op scores: each level's best, and the deaths on levels not cleared (again) yet. */
+export interface CoopBoard {
+  best: Partial<Record<number, CoopBest>>;
+  deaths: Partial<Record<number, number>>;
+}
+export type CoopScores = Record<CampaignKind, CoopBoard>;
+
 /** One campaign's own progress: what a hardcore death wipes, and what is kept apart between the two campaigns. */
 export interface CampaignSlot {
   unlocked: number;
@@ -127,6 +144,8 @@ export interface Progress {
   /** Hardcore records: the most levels one hardcore run cleared before it fell, and how many runs fell. */
   hcBest: number;
   hcFalls: number;
+  /** The co-op campaign's high scores, by level (owner, 2026-12-29; coopScore.ts). */
+  coop: CoopScores;
   /** The testing cheat is on (owner): the save as it was before, to put back when it is typed again. */
   cheat?: Progress;
   /** A testing bracket is on (owner, MAX10, MAX20 ...): the save as it was before, put back by MAX0 (brackets.ts). */

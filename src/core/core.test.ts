@@ -1367,6 +1367,8 @@ describe('round: toxic, held bombs, kicker reach, asteroids, smarter robots (own
     const run = (toxic: boolean) => {
       const w = open();
       if (toxic) w.hazards.toxic = new Uint8Array(w.W * w.H).fill(1);
+      // No robots left: the way to the portal would dry up (clearWay.ts).
+      w.portal.lookAt = Infinity;
       w.player.x = 3;
       w.player.y = 5;
       for (let i = 0; i < 30; i++) step(w, { ...NO_INPUT, dir: 1 });

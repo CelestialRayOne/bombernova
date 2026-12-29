@@ -16,6 +16,7 @@ import { NavLayer } from '../nav';
 import { ctx } from '../services';
 import { button, formatGold, text } from '../ui';
 import { TitleShow } from '../view/titleShow';
+import type { ScoresData } from './ScoresScene';
 
 export class TitleScene extends Phaser.Scene {
   static readonly KEY = 'Title';
@@ -105,6 +106,8 @@ export class TitleScene extends Phaser.Scene {
       }],
       // Cosmetics (owner, 2026-12-17: above CREDITS): looks for your cadet, bought with scraps.
       ['COSMETICS', () => this.scene.start('Cosmetics')],
+      // The scores of every mode and your Nova Rating (owner, 2026-12-29).
+      ['HALL OF FAME', () => this.scene.start('Scores', { from: TitleScene.KEY } satisfies ScoresData)],
       ['CREDITS', () => this.scene.start('Credits')],
     ];
     // The desktop app can close itself; a browser tab can't.

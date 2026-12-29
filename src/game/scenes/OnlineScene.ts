@@ -12,7 +12,6 @@ import { buildId } from '../../net/build';
 import { linkFromQuery, LocalTransport } from '../../net/local';
 import { Lobby, lobbyMax, type LobbyOptions, type OnlineMode, RANKED_MAX } from '../../net/lobby';
 import { NetHub } from '../../net/online';
-import { DevRating, myStandings, type Standings } from '../../net/ranked';
 import { PLACING_GAMES, RATING_START, searchSpan, tierOf } from '../../net/rating';
 import type { LobbySpec } from '../../platform/bridge';
 import { CADET_COLORS } from '../art/cadet';
@@ -21,6 +20,7 @@ import { chatUi } from '../chat';
 import { NavLayer } from '../nav';
 import { header } from '../screens';
 import { ctx } from '../services';
+import { askStandings, devRating, lastStandings, localId } from '../standings';
 import { type Button, button, dimmer, drawPanel, menuBackdrop, text } from '../ui';
 import { type Row, selector, slider } from '../widgets';
 import { roundsName, TEAM_CSS, TEAM_NAMES, timeName } from './BattleSetupScene';
@@ -52,11 +52,6 @@ const RANKED_LOOK = 8000;
 /** Ranked in windows of this PC (testing): they all meet in one lobby; nobody answering in it by then, we host it. */
 const LOCAL_RANKED: Readonly<Record<OnlineMode, string>> = { battle: 'RANKEDB', survival: 'RANKEDS' };
 const LOCAL_WAIT = 1500;
-
-/** This player's ratings as last heard, so the screen shows them at once while it asks again. */
-let standings: Standings | 'closed' | 'offline' | null = null;
-/** This window's id between windows of one PC. */
-const localId = `local-${Math.random().toString(36).slice(2, 10)}`;
 
 /** How online play connects here: Steam (the desktop app with Steam running), or windows of this PC (testing). */
 export type OnlineWay = 'steam' | 'local' | 'none';
@@ -147,9 +142,7 @@ export class OnlineScene extends Phaser.Scene {
     this.scale.on('resize', rebuild);
     this.events.once('shutdown', () => this.scale.off('resize', rebuild));
     menuBackdrop(this);
-    // Testing without Steam: the rating server on this PC, if asked for.
-    const dev = new URLSearchParams(location.search).get('rating');
-    if (dev && c.debug && !c.rating) c.rating = new DevRating(dev, localId);
+    devRating();
     this.looking = false;
     if (this.data0.busy) {
       this.busyView(this.data0.busy);
@@ -179,8 +172,7 @@ export class OnlineScene extends Phaser.Scene {
       const asked: OnlineData = {};
       this.data0 = asked;
       // The new rating first: the search goes by it.
-      void myStandings(c.rating).then((r) => {
-        standings = r;
+      void askStandings().then((r) => {
         // Gone back meanwhile.
         if (this.data0 !== asked || !this.scene.isActive()) return;
         if (typeof r === 'object') this.findRanked();
@@ -370,6 +362,7 @@ export class OnlineScene extends Phaser.Scene {
   // ---- Ranked (owner, 2026-12-29) ----
 
   private get rating(): number {
+    const standings = lastStandings();
     return typeof standings === 'object' && standings ? standings[this.mode].rating : RATING_START;
   }
 
@@ -562,7 +555,7 @@ export class OnlineScene extends Phaser.Scene {
     const small = text(this, rx, cy + 122, '', 15, CSS.dim, { title: true }).setOrigin(0.5);
     const show = () => {
       if (!big.active) return;
-      const st = standings;
+      const st = lastStandings();
       const ok = typeof st === 'object' && st !== null;
       play.setEnabled(ok);
       if (ok) {
@@ -577,10 +570,7 @@ export class OnlineScene extends Phaser.Scene {
       small.setText(st === 'offline' ? "THE RATING SERVER CAN'T BE REACHED JUST NOW" : '').setColor(CSS.red);
     };
     show();
-    const ask = () => void myStandings(ctx().rating).then((r) => {
-      standings = r;
-      show();
-    });
+    const ask = () => void askStandings().then(show);
     ask();
     // Again a little later: a match just left may only be settled by then.
     this.time.delayedCall(4000, ask);

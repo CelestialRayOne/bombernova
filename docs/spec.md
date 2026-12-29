@@ -578,6 +578,16 @@ like the first ten.
   describing a level; a save that skipped levels while testing comes back to the first level not cleared (its clears
   are kept, but the map only counts the ones you've reached). `?unlock=1` opens every level, as a test switch.
 
+## The way to the portal
+
+- Once every robot is gone, lasers and sludge that can't be passed without being hurt go out, so a cadet on their last hit
+  points can finish the level; only those between the cadet and the portal **(owner, 2026-12-29: turning all of them off
+  would make the void bots easy)**. Choices: bricks count as a way round (they can be bombed); the way crossing the
+  fewest is the one opened; a beam goes out whole, sludge opens three cells wide; every cadet up in co-op gets a way; a
+  portal not found yet counts too, and it is looked at again every half second while the portal is open, for a cadet who
+  walks back across a beam. Nothing more goes once a cursed portal breaks. Trains, quantum walls and a boss's fire and
+  goo stay: they can be waited out.
+
 ## The cursed portal (easter egg, owner)
 
 - 10% of level starts, rolled fresh every time (a replay has the same 10% chance; nothing ties it to the level),
@@ -845,7 +855,8 @@ levels, pricier than basic upgrades **(owner)**.
 
 ## Menus and onboarding
 
-- Main menu **(owner, 2026-12-15)**: PLAY, SETTINGS, COSMETICS **(owner, 2026-12-17: above CREDITS)**, CREDITS, QUIT
+- Main menu **(owner, 2026-12-15)**: PLAY, SETTINGS, COSMETICS **(owner, 2026-12-17: above CREDITS)**, HALL OF FAME **(owner,
+  2026-12-29)**, CREDITS, QUIT
   (QUIT only in the desktop app). PLAY leads to
   CAMPAIGN, BATTLE and SURVIVAL **(owner)**: big cards with living pictures (choice). CAMPAIGN has SINGLE PLAYER
   (CONTINUE · LEVEL N, LEVEL MAP), CO-OP and the GEAR SHOP, which only the campaign uses **(owner)**, under the
@@ -853,6 +864,11 @@ levels, pricier than basic upgrades **(owner)**.
   SURVIVAL each offer LOCAL PLAY and ONLINE PLAY **(owner: "single player and online, or something like that")**;
   choice: "local" because it covers you against bots as well as friends on the same PC. CO-OP offers WITH FRIENDS,
   QUICK MATCH and SAME SCREEN. What isn't built yet shows a COMING SOON badge (co-op online).
+- Hall of Fame **(owner, 2026-12-29: the scores of Survival and the campaign, and your rating)**: two tabs (LB / RB),
+  SURVIVAL (its scoreboards, see there; the Survival setup and result card open this too) and CO-OP CAMPAIGN (the
+  campaign's score, how many levels it has and how many of them deathless, and ten levels at a time: best score, deaths,
+  time, players, day; a level without a score shows only its number). Your Nova Rating in Battle and Survival, with its
+  tier and games, stays beside the tabs; until the rating server is up it says OPENS AT RELEASE. Choice: the layout.
 - Pausing a level: RESUME, RESTART, SETTINGS, GEAR SHOP, QUIT TO MAIN MENU **(owner: quit goes to the main menu, not
   the map)**. Choice: the result card keeps NEXT / RETRY, GEAR SHOP and MAP (going on to another level is a campaign
   step).
@@ -1078,6 +1094,15 @@ Co-op on one screen (built 2026-12-16):
   controller that comes unplugged stops the game with a card until it, or any free controller, presses A (that
   controller then belongs to the player). Sounds are heard from the nearest cadet that is up; the music stops only when
   nobody is left playing.
+- High scores **(owner, 2026-12-29)**: every level keeps its best co-op score, and they add up to one campaign score
+  **(owner)**. Fewer deaths always score higher; the time decides between runs with as many **(owner)**. A death is a
+  cadet dying for good, each one counted, also when the team still wins or all fall together; being downed and revived is
+  none **(owner)**. Choices: no deaths 5,000 to 10,000, one 3,333 to 5,000, two 2,500 to 3,333 and so on, the time of the
+  clear placing it in the band (half way at 2.5 s for each column of the arena); deaths add up from the first try until
+  the level is cleared and are saved as they happen, so RESTART and QUIT don't take them back; a replay counts its own
+  and can only improve the best; softcore and hardcore apart, hardcore's bests outliving a fallen run; the testing cheat
+  and brackets set none. The result card shows the score (NEW HIGH SCORE! or the best), a lost level the deaths so far,
+  the level map the best of the level pointed at; all of them are in the Hall of Fame.
 - Downed cadets (choices on the owner's rules): a teammate within 1.6 tiles (the 8 cells around) revives; with nobody
   there the revive drains back as fast as it filled and the bleed-out runs, and while someone is reviving the bleed-out
   waits (Borderlands). A revived cadet comes back with 40% HP, can't be hurt for 1.5 s, gets 30% of a tank of air if it

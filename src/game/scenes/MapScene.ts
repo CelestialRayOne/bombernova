@@ -5,6 +5,7 @@
 // you can't play yet are greyed out and faded, and show nothing on hover (owner). Keys and controllers move between
 // the open stops; LB/RB (or Q/E) change sector.
 import Phaser from 'phaser';
+import { coopScoreOf } from '../../core/coopScore';
 import { isHardcore } from '../../core/hardcore';
 import { BOSSES, levelInfo } from '../../core/levels';
 import { lastOpenLevel } from '../../core/progress';
@@ -15,7 +16,7 @@ import { CSS, UI } from '../config';
 import { type Focusable, NavLayer } from '../nav';
 import { ctx } from '../services';
 import { ROBOT_NAMES, TYPE_NAMES } from '../strings';
-import { bar, button, chamferFill, chamferStroke, drawPanel, formatGold, menuBackdrop, navItem, text } from '../ui';
+import { bar, button, chamferFill, chamferStroke, drawPanel, formatGold, formatScore, menuBackdrop, navItem, text } from '../ui';
 import { bossPortrait } from '../view/bossPortrait';
 
 const PER_PAGE = 25;
@@ -194,6 +195,8 @@ export class MapScene extends Phaser.Scene {
       if (li.introducesType) parts.push('NEW LEVEL TYPE');
       parts.push(done(lv) ? 'CLEARED' : 'OPEN');
       if (p.found.includes(lv)) parts.push('UPGRADE FOUND');
+      const coop = p.coop[p.campaign].best[lv];
+      if (coop) parts.push(`CO-OP BEST ${formatScore(coopScoreOf(lv, coop))}`);
       return parts.join('   ·   ');
     };
     // The strip's resting text: where you are, else this sector's first level; a locked sector says what opens it

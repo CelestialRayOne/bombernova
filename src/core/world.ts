@@ -710,6 +710,8 @@ export type GameEvent =
   | { e: 'curseReward'; x: number; y: number }
   | { e: 'gold'; amount: number; x: number; y: number; pid?: number }
   | { e: 'portalOpen'; x: number; y: number }
+  /** Beams and sludge between a cadet and the open portal went out (clearWay.ts). */
+  | { e: 'clearWay'; cells: number[] }
   | { e: 'robotHurt'; id: number; x: number; y: number; dmg: number }
   | { e: 'robotDie'; id: number; kind: RobotKind; x: number; y: number; dir: Dir }
   | { e: 'robotAttack'; id: number }
@@ -802,8 +804,8 @@ export interface World {
   hidden: Uint8Array;
   /** Quantum walls currently solid (1) or not (0), per cell. */
   qSolid: Uint8Array;
-  /** openedAt: world time the portal unlocked (a hint glow shows on its brick 15 s later if still hidden). */
-  portal: { x: number; y: number; revealed: boolean; open: boolean; openedAt?: number };
+  /** openedAt: world time the portal unlocked (a hint glow shows on its brick 15 s later if still hidden). lookAt: when the way to it is looked at next (clearWay.ts). */
+  portal: { x: number; y: number; revealed: boolean; open: boolean; openedAt?: number; lookAt?: number };
   /** What is being played. */
   mode: GameMode;
   /** Robot and boss HP multiplier (co-op: +50% per extra cadet, owner). */

@@ -1,4 +1,5 @@
 // Upgrades, specials, economy and the derived loadout.
+import { emptyCoopScores } from './coopScore';
 import { type Fall, fallHardcore, bank, isHardcore, scrapMult } from './hardcore';
 import { defaultModes } from './modes';
 import { defaultSkins } from './skins';
@@ -104,6 +105,7 @@ export function defaultProgress(): Progress {
     vault: 0,
     hcBest: 0,
     hcFalls: 0,
+    coop: emptyCoopScores(),
   };
 }
 

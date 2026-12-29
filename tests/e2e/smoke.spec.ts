@@ -588,7 +588,7 @@ test.describe('desktop browser', () => {
     await boot(page);
     for (const [key, data] of [
       ['Menu', { menu: 'play' }], ['Campaign', {}], ['Menu', { menu: 'coop' }], ['Menu', { menu: 'battle' }], ['BattleSetup', {}],
-      ['Menu', { menu: 'survival' }], ['SurvivalSetup', {}], ['Scores', {}], ['Scores', { type: 'ice', coop: true }], ['Credits', {}], ['Cosmetics', { tab: 'flame' }], ['Cosmetics', { tab: 'bomb' }],
+      ['Menu', { menu: 'survival' }], ['SurvivalSetup', {}], ['Scores', {}], ['Scores', { type: 'ice', coop: true }], ['Scores', { tab: 'coop', from: 'Title' }], ['Credits', {}], ['Cosmetics', { tab: 'flame' }], ['Cosmetics', { tab: 'bomb' }],
       ['Title', {}],
     ] as const) {
       await page.evaluate(([k, d]) => {
@@ -1558,10 +1558,90 @@ test.describe('ranked (owner, 2026-12-29)', () => {
       expect(await a.evaluate(() => window.__game.net()!.report!.after)).toBe(1024);
       await b.bringToFront();
       await says(b, '976');
+      // The Hall of Fame shows it too (owner).
+      await b.evaluate(() => {
+        const g = window.__game.game.scene as unknown as { getScenes(a: boolean): { scene: { start(k: string, d: object): void } }[] };
+        g.getScenes(true)[0]!.scene.start('Scores', { from: 'Title' });
+      });
+      await active(b, 'Scores');
+      await b.waitForFunction(() => {
+        const all = (window.__game.game.scene.getScene('Scores') as unknown as { children: { list: { text?: string }[] } }).children.list.map((o) => o.text ?? '');
+        return all.includes('976') && all.includes('1000') && all.includes('EMBER  ·  1 GAME');
+      }, null, { timeout: 10_000 });
       await context.close();
     } finally {
       server.kill();
     }
+  });
+});
+
+test.describe('co-op high scores and the Hall of Fame (owner, 2026-12-29)', () => {
+  type Coop2 = { coop: { soft: { best: Record<string, { deaths: number; time: number; players: number }>; deaths: Record<string, number> } } };
+  const saved = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('bombernova.progress') ?? '{}') as Coop2).coop.soft);
+  const said = (page: Page, scene: string) => page.evaluate((scene) => {
+    const out: string[] = [];
+    const walk = (list: { text?: string; list?: unknown[] }[]) => {
+      for (const o of list) {
+        if (o.text) out.push(o.text);
+        if (o.list) walk(o.list as never);
+      }
+    };
+    walk((window.__game.game.scene.getScene(scene) as unknown as { children: { list: never[] } }).children.list);
+    return out;
+  }, scene);
+
+  test('deaths on a level count at once and over tries; the clear scores it, and the main menu\'s HALL OF FAME shows it', async ({ page }) => {
+    await boot(page, '?debug=1&nointro=1');
+    await page.evaluate(() => localStorage.clear());
+    await page.evaluate(() => (window.__game as unknown as { coop(l: number, d: string[]): void }).coop(1, ['keys1', 'keys2']));
+    const two = () => page.waitForFunction(() => {
+      const w = window.__game.world() as unknown as { players?: { dead: boolean }[]; status: string; time: number } | undefined;
+      return w?.players?.length === 2 && w.status === 'play' && w.time > 0.3 && w.players.every((p) => !p.dead);
+    }, null, { timeout: 15_000 });
+    const hurt = (pid: number) => page.evaluate((pid) => (window.__game as unknown as { hurt(p: number, d: number): void }).hurt(pid, 99999), pid);
+    await two();
+    // Down is not dead: nothing counted until the whole team is.
+    await hurt(0);
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => (window.__game.progress() as unknown as Coop2).coop.soft.deaths)).toEqual({});
+    await hurt(1);
+    await page.waitForTimeout(400);
+    expect((await saved(page)).deaths).toEqual({ 1: 2 });
+    await page.waitForFunction(() => window.__game.world()?.status === 'lost', null, { timeout: 10_000 });
+    await page.waitForTimeout(1000);
+    expect(await said(page, 'Hud')).toContain('CO-OP DEATHS ON THIS LEVEL: 2');
+    await clickLabel(page, 'Hud', 'RETRY');
+    await two();
+    await page.evaluate(() => window.__game.win());
+    await page.waitForFunction(() => window.__game.world()?.status === 'won', null, { timeout: 10_000 });
+    await page.waitForTimeout(1000);
+    const line = (await said(page, 'Hud')).find((t) => t.startsWith('CO-OP SCORE'))!;
+    expect(line).toMatch(/^CO-OP SCORE [23],\d{3} {2}· {2}2 DEATHS {2}· {2}NEW HIGH SCORE!$/);
+    const after = await saved(page);
+    expect(after.deaths).toEqual({});
+    expect(after.best[1]).toMatchObject({ deaths: 2, players: 2 });
+    // From the main menu.
+    await page.evaluate(() => {
+      const g = window.__game.game.scene as unknown as { getScenes(a: boolean): { scene: { key: string; stop(k: string): void } }[]; start(k: string): void };
+      for (const s of g.getScenes(true)) s.scene.stop(s.scene.key);
+      g.start('Title');
+    });
+    await active(page, 'Title');
+    await page.waitForTimeout(1200);
+    await clickLabel(page, 'Title', 'HALL OF FAME');
+    await active(page, 'Scores');
+    await page.waitForTimeout(500);
+    expect(await said(page, 'Scores')).toContain('OPENS AT RELEASE');
+    await clickLabel(page, 'Scores', 'CO-OP CAMPAIGN');
+    await page.waitForTimeout(700);
+    const hall = await said(page, 'Scores');
+    const score = /[23],\d{3}/.exec(line)![0];
+    // The level's, and the campaign's (its only level so far).
+    expect(hall.filter((t) => t === score)).toHaveLength(2);
+    expect(hall).toContain('1/150 LEVELS  ·  0 DEATHLESS');
+    await clickLabel(page, 'Scores', 'BACK');
+    await active(page, 'Title');
+    expect(errors).toEqual([]);
   });
 });
 

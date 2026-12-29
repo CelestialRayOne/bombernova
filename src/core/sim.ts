@@ -2,6 +2,7 @@
 import { sideOf, updateBattle } from './battle';
 import { updateBombs, updateExplosions } from './bombs';
 import { botInput } from './bots';
+import { updateClearWay } from './clearWay';
 import { checkAllDown } from './coop';
 import { updateAttacks, updateBoss } from './boss';
 import { holdForReap } from './bossBrains2';
@@ -128,6 +129,7 @@ export function step(w: World, input: Input | readonly Input[] = NO_INPUT, dt = 
     w.portal.openedAt = w.time;
     w.events.push({ e: 'portalOpen', x: w.portal.x, y: w.portal.y });
   }
+  if (portalLevel) updateClearWay(w);
   // Cursed portal destroyed: void bots come out one a second; the portal is gone (owner).
   const cu = w.curse;
   if (cu?.graceT) cu.graceT = Math.max(0, cu.graceT - dt);

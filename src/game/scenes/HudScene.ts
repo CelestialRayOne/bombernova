@@ -499,11 +499,13 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
         ? { icon: `pw_${v.id}`, title: `+1 ${BASIC_NAMES[v.id].toUpperCase()}`, line: `From the void bots. Yours for good: now level ${v.level} of ${BASIC[v.id].max}.` }
         : { icon: 'pw_scraps', title: `+${formatGold(v.scraps)} SCRAPS`, line: 'From the void bots. Every upgrade is maxed already.' });
     }
-    const tall = prizes.length ? 352 + prizes.length * 118 : r.won ? 400 : r.fall ? 340 : 330;
+    // Co-op's score for the level (owner, 2026-12-29), or on a loss what it has cost so far.
+    const extra = r.coop && !r.fall ? 34 : 0;
+    const tall = (prizes.length ? 352 + prizes.length * 118 : r.won ? 400 : r.fall ? 340 : 330) + extra;
     // Short screens: two of them go side by side.
     const beside = prizes.length > 1 && height - 30 < tall;
     const pw = Math.min(beside ? 860 : 560, width - 40);
-    const ph = Math.min(beside ? 470 : tall, height - 30);
+    const ph = Math.min(beside ? 470 + extra : tall, height - 30);
     const px = (width - pw) / 2;
     const py = (height - ph) / 2;
     const g = this.add.graphics();
@@ -525,6 +527,13 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
       y += k ? 25 : 34;
       cont.add(text(this, width / 2, y, `Robots destroyed: ${r.kills}   Time: ${Math.floor(r.time / 60)}:${String(Math.floor(r.time % 60)).padStart(2, '0')}`, k ? 15 : 18, CSS.dim).setOrigin(0.5));
       y += k ? 20 : 30;
+      if (r.coop && 'score' in r.coop) {
+        const q = r.coop;
+        const how = q.deaths ? `${q.deaths} DEATH${q.deaths === 1 ? '' : 'S'}` : 'DEATHLESS';
+        const best = q.newBest ? 'NEW HIGH SCORE!' : `BEST ${formatScore(q.before)}`;
+        cont.add(text(this, width / 2, y + (k ? 0 : 4), `CO-OP SCORE ${formatScore(q.score)}  ·  ${how}  ·  ${best}`, k ? 15 : 18, q.newBest ? CSS.lime : CSS.cyan, { title: true }).setOrigin(0.5));
+        y += k ? 20 : 34;
+      }
       const rh = k ? 84 : 108;
       const rw = beside ? (pw - 70) / 2 : pw - 60;
       prizes.forEach((prize, n) => {
@@ -537,8 +546,8 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
         this.tweens.add({ targets: icon, scale: icon.scale * 1.12, duration: 500, yoyo: true, repeat: -1 });
         cont.add(icon);
         const tx = rx + (k ? 86 : 100);
-        cont.add(text(this, tx, ry + (k ? 10 : 16), prize.title, k || beside ? 17 : 20, CSS.gold, { title: true }));
-        cont.add(text(this, tx, ry + (k ? 34 : 46), prize.line, k || beside ? 13 : 15, CSS.dim, { style: { wordWrap: { width: rw - (k ? 100 : 120) } } }));
+        cont.add(text(this, tx, ry + (k ? 10 : 13), prize.title, k || beside ? 17 : 20, CSS.gold, { title: true }));
+        cont.add(text(this, tx, ry + (k ? 34 : 40), prize.line, k || beside ? 13 : 15, CSS.dim, { style: { wordWrap: { width: rw - (k ? 100 : 120) } } }));
       });
     } else if (r.fall) {
       // A hardcore death (owner, 2026-12-19): the campaign starts over, and every scrap the run collected goes to Cosmetics.
@@ -563,6 +572,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
       cont.add(text(this, width / 2, y, `Scraps lost: ${formatGold(r.gold)} collected + ${formatGold(r.penalty)} (5% of savings)`, 18, CSS.red).setOrigin(0.5));
       y += 34;
       cont.add(text(this, width / 2, y, 'Upgrades in the Gear Shop can help.', 18, CSS.dim).setOrigin(0.5));
+      if (r.coop) cont.add(text(this, width / 2, y + 34, `CO-OP DEATHS ON THIS LEVEL: ${r.coop.deaths}`, 17, CSS.cyan, { title: true }).setOrigin(0.5));
     }
     const scrapLine = r.fall ? `Scraps for Cosmetics: ${formatGold(cosmeticScraps(ctx().progress))}` : `Scraps: ${formatGold(ctx().progress.gold)}`;
     cont.add(text(this, width / 2, py + ph - (k ? 82 : 108), scrapLine, k ? 18 : 20, CSS.gold).setOrigin(0.5));

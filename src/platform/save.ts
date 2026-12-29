@@ -1,6 +1,7 @@
 // Player progress behind the async SaveStore interface: a file in the desktop app (written by electron/saves.cts),
 // localStorage in a browser. Every load goes through sanitizeProgress, so a corrupt or hand-edited save can never
 // crash the game.
+import { sanitizeCoop } from '../core/coopScore';
 import { takeSlot } from '../core/hardcore';
 import { sanitizeModes } from '../core/modes';
 import { sanitizeSkins } from '../core/skins';
@@ -62,6 +63,7 @@ export function sanitizeProgress(raw: unknown): Progress {
   if (isInt(raw.vault, 0, 1e12)) out.vault = raw.vault;
   if (isInt(raw.hcBest, 0, LEVEL_COUNT)) out.hcBest = raw.hcBest;
   if (isInt(raw.hcFalls, 0, 1e9)) out.hcFalls = raw.hcFalls;
+  out.coop = sanitizeCoop(raw.coop);
   // The other campaign is read like the fields above (its own levels, upgrades and scraps).
   if (isRecord(raw.shelf)) out.shelf = takeSlot(sanitizeProgress({ ...raw.shelf, version: SAVE_VERSION, found: Array.isArray(raw.shelf.found) ? raw.shelf.found : [] }));
   // The testing cheat (owner): the save from before it, kept whole to put back (one level deep, never nested).

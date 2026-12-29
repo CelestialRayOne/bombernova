@@ -1,6 +1,7 @@
 // The level: runs the simulation at a fixed step, draws it, plays sounds, and settles results.
 import Phaser from 'phaser';
 import { BASIC, defaultKeys2, grantSpecial, loadoutOf, pickHiddenUpgrade, pickRareUpgrade, settleLevel } from '../../core/progress';
+import { coopClear, coopDeath, type CoopResult } from '../../core/coopScore';
 import { bank, type Fall, levelGoldScale, scrapMult } from '../../core/hardcore';
 
 /** Chance a level's portal is cursed (owner: 10%, rolled at every level start). */
@@ -84,6 +85,8 @@ export interface LevelResult {
   firstClear: boolean;
   /** A hardcore death: the run is over, its scraps deposited for Cosmetics (core/hardcore.ts). */
   fall?: Fall | null;
+  /** Co-op: a clear's score, or on a loss the deaths on the level so far (null: not co-op, or testing). */
+  coop: CoopResult | { deaths: number } | null;
 }
 
 /** Special-level hazard sounds peak at 70% of their old loudness (owner). */
@@ -142,6 +145,8 @@ export class PlayScene extends Phaser.Scene {
   private devices: (LocalPlayer | null)[] = [];
   level = 1;
   paused = false;
+  /** Co-op: deaths on this level so far, earlier tries included (0: none in this one). */
+  private coopDeaths = 0;
   private acc = 0;
   private camX = 0;
   private settled = false;
@@ -185,6 +190,7 @@ export class PlayScene extends Phaser.Scene {
     this.locals = party && party.length > 1 ? party.map((l) => ({ ...l })) : null;
     this.lostPad = null;
     this.paused = false;
+    this.coopDeaths = 0;
     this.acc = 0;
     this.settled = false;
     this.committed = false;
@@ -771,6 +777,11 @@ export class PlayScene extends Phaser.Scene {
         break;
       case 'playerDie':
         this.deathSound(ev.kind);
+        // Kept at once: restarting or quitting doesn't take a death back (co-op's scores).
+        if (this.world.mode === 'coop' && !this.committed) {
+          this.coopDeaths = coopDeath(ctx().progress, this.level);
+          ctx().commit();
+        }
         // The music stops when nobody is left playing.
         if (!this.world.players.some((q) => !q.dead)) ctx().music(null);
         break;
@@ -1076,12 +1087,15 @@ export class PlayScene extends Phaser.Scene {
         if (!had) reward = w.info.reward;
       }
     }
+    const coop = w.mode !== 'coop' ? null
+      : won ? coopClear(p, this.level, { time: w.time, players: w.players.length, date: dayOf(new Date()) })
+        : this.coopDeaths > 0 ? { deaths: this.coopDeaths } : null;
     c.commit();
     c.inPlay = false;
     const result: LevelResult = {
       won, level: this.level, gold: w.roundGold, bonus, penalty, cause: (w.players.find((q) => q.dead) ?? w.player).deathCause, reward,
       voidPrize: won ? this.voidPrize : null, kills: w.kills,
-      time: w.time, firstClear, fall: pay.fall,
+      time: w.time, firstClear, fall: pay.fall, coop,
     };
     this.result = result;
   }

@@ -439,14 +439,37 @@ export class WorldView {
     }
   }
 
-  private drawToxic(): void {
+  private drawToxic(pools: Uint8Array | null = this.w.hazards.toxic): void {
     for (const img of this.toxicImgs) {
       const key = img.texture.key;
       img.destroy();
       this.scene.textures.remove(key);
     }
     this.toxicImgs = [];
-    if (this.w.hazards.toxic) this.drawToxicPools(this.w.hazards.toxic);
+    if (pools) this.drawToxicPools(pools);
+  }
+
+  /** Beams and sludge between a cadet and the open portal went out (clearWay.ts): redrawn without them, fizzling away. */
+  private clearWay(cells: readonly number[]): void {
+    const w = this.w;
+    this.drawBeams();
+    const tox = w.hazards.toxic;
+    if (tox && this.toxicBase) {
+      // The level's own pools, and a boss's trail apart, as before.
+      this.toxicBase = this.toxicBase.map((v, i) => (tox[i] ? v : 0));
+      this.drawToxic(this.toxicBase);
+      this.toxicSeen = tox;
+      this.drawTrail(tox);
+    }
+    const sludge = w.info.type === 'toxic';
+    this.sparks.setParticleTint(sludge ? 0x9cff4a : 0xff4a4a);
+    for (const c of cells) {
+      const x = wx(c % w.W);
+      const y = wy(Math.floor(c / w.W)) - (sludge ? 0 : 18);
+      this.sparks.explode(5, x, y);
+      this.smoke.explode(1, x, y);
+    }
+    this.sparks.setParticleTint(0xffffff);
   }
 
   /** Black ice (owner, later ice levels): dark, glossy patches. */
@@ -766,6 +789,9 @@ export class WorldView {
         break;
       case 'reveal':
         if (ev.what === 'portal') this.ring(wx(ev.x), wy(ev.y), 0x7ff6ff);
+        break;
+      case 'clearWay':
+        this.clearWay(ev.cells);
         break;
       case 'portalOpen':
         // A hidden portal stays hidden (owner): no burst at its brick.
