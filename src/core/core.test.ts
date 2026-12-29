@@ -953,11 +953,62 @@ describe('robot rework (round 10)', () => {
     return w;
   };
   const bomb = (id: number, x: number, y: number) => ({ id, x, y, fuse: 9, maxFuse: 9, kind: 'normal' as const, golden: false, range: 2, damage: 1, owner: 'player' as const, slideDir: null, slideSpeed: 0, kicked: false, chained: false, age: 0 });
-  it('phantoms float through bombs; other robots do not', () => {
+  it('bombs stop every robot, phantoms too; bricks stop all but phantoms (owner, 2026-12-29)', () => {
     const w = open();
     w.bombs.push(bomb(1, 5, 5));
-    expect(robotBlocked(w, 5, 5, 'phantom')).toBe(false);
-    expect(robotBlocked(w, 5, 5, 'walker')).toBe(true);
+    w.tiles[5 * w.W + 7] = Tile.Soft;
+    for (const kind of ['phantom', 'walker'] as const) expect(robotBlocked(w, 5, 5, kind)).toBe(true);
+    expect(robotBlocked(w, 7, 5, 'phantom')).toBe(false);
+    expect(robotBlocked(w, 7, 5, 'walker')).toBe(true);
+  });
+  /**
+   * A phantom in the dead end of a corridor (x 4-6), a bomb by it whose flames reach all of it, the only cell out
+   * of them past the bomb (9, 4), and the cadet beyond; the furthest along the corridor it got in 4 s.
+   */
+  const deadEnd = (startle: boolean, seed: number) => {
+    const w = open();
+    w.rng = new Rng(seed);
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) {
+      w.tiles[y * w.W + x] = (y === 5 && x >= 4) || (x === 9 && y === 4) ? Tile.Floor : Tile.Hard;
+    }
+    Object.assign(w.player, { x: 14, y: 5 });
+    const r = makeRobot(w, 'phantom', 6, 5, false);
+    Object.assign(r, { hp: 1e6, maxHp: 1e6, aggro: Infinity });
+    w.robots.push(r);
+    w.bombs.push({ ...bomb(1, 7, 5), fuse: 99, maxFuse: 99, range: 12 });
+    if (startle) damageRobot(w, r, 1);
+    let far = 0;
+    for (let i = 0; i < 240; i++) {
+      w.viewX0 = 0;
+      w.viewX1 = w.W;
+      step(w, NO_INPUT);
+      far = Math.max(far, r.x);
+    }
+    return far;
+  };
+  it('a phantom never walks through a bomb, not even to get out of its blast; startled, it rushes through (owner, 2026-12-29)', () => {
+    for (let seed = 1; seed <= 8; seed++) {
+      expect(deadEnd(false, seed), `calm, seed ${seed}`).toBeLessThanOrEqual(6);
+      expect(deadEnd(true, seed), `startled, seed ${seed}`).toBeGreaterThan(7.5);
+    }
+  });
+  it('a phantom whose rush ends on a bomb walks off it, and is stopped by it again', () => {
+    const w = open();
+    Object.assign(w.player, { x: 12, y: 5 });
+    const r = makeRobot(w, 'phantom', 7, 5, false);
+    Object.assign(r, { hp: 1e6, maxHp: 1e6, aggro: Infinity, rushT: 0.01 });
+    w.robots.push(r);
+    w.bombs.push({ ...bomb(1, 7, 5), fuse: 99, maxFuse: 99, range: 1 });
+    let left = false;
+    for (let i = 0; i < 240; i++) {
+      w.viewX0 = 0;
+      w.viewX1 = w.W;
+      step(w, NO_INPUT);
+      const on = Math.round(r.x) === 7 && Math.round(r.y) === 5;
+      if (left) expect(on).toBe(false);
+      else left = !on;
+    }
+    expect(left).toBe(true);
   });
   it('a splitter kicks an adjacent bomb at the cadet when lined up', () => {
     const w = open();

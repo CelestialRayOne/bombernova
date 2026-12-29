@@ -116,7 +116,7 @@ export function makeRobot(w: World, kind: RobotKind, x: number, y: number, minio
 
 /**
  * BFS distance field to the nearest cadet (every cadet still in the level is a source; the first one when nobody
- * is). ghost=true lets soft bricks through (phantoms).
+ * is). ghost=true lets soft bricks through (phantoms), never bombs (owner, 2026-12-29).
  */
 export function computeField(w: World, out: Int16Array, ghost: boolean): void {
   out.fill(-1);
@@ -143,7 +143,7 @@ export function computeField(w: World, out: Int16Array, ghost: boolean): void {
       const ny = y + DY[d]!;
       const n = ny * w.W + nx;
       if (nx < 0 || ny < 0 || nx >= w.W || ny >= w.H || (out[n] as number) >= 0) continue;
-      if (isWall(w, nx, ny) || (!ghost && (isSoft(w, nx, ny) || bombAt(w, nx, ny)))) continue;
+      if (isWall(w, nx, ny) || bombAt(w, nx, ny) || (!ghost && isSoft(w, nx, ny))) continue;
       out[n] = dist + 1;
       q[tail++] = n;
     }
@@ -180,7 +180,7 @@ function fieldFrom(w: World, sx: number, sy: number, ghost: boolean): Int16Array
       const ny = y + DY[d]!;
       const n = ny * w.W + nx;
       if (nx < 0 || ny < 0 || nx >= w.W || ny >= w.H || out[n]! >= 0) continue;
-      if (isWall(w, nx, ny) || (!ghost && (isSoft(w, nx, ny) || bombAt(w, nx, ny)))) continue;
+      if (isWall(w, nx, ny) || bombAt(w, nx, ny) || (!ghost && isSoft(w, nx, ny))) continue;
       out[n] = out[c]! + 1;
       q.push(n);
     }
@@ -604,8 +604,8 @@ export function updateRobots(w: World, dt: number): void {
         damagePlayer(w, r.melee, 'a phantom bot', undefined, p);
       }
       if (r.rushT <= 0) {
-        // Back onto the grid: the nearest cell it may stand on.
-        const spot = nearestCell(w, Math.round(r.x), Math.round(r.y), (x, y) => !robotBlocked(w, x, y, r.kind)) ?? [Math.round(r.x), Math.round(r.y)];
+        // Back onto the grid: the nearest cell with no wall. On a bomb it stays, and walks off it like any robot.
+        const spot = nearestCell(w, Math.round(r.x), Math.round(r.y), (x, y) => !isWall(w, x, y)) ?? [Math.round(r.x), Math.round(r.y)];
         r.x = r.tx = spot[0];
         r.y = r.ty = spot[1];
         r.state = 'walk';
@@ -742,7 +742,7 @@ export function updateRobots(w: World, dt: number): void {
     }
     // Between swings, still in reach: it stays where it is, facing you, for the next one (owner, 2026-12-20: they moved
     // between attacks). Not on a bomb: one laid right on top of it, it walks off (owner, 2026-12-29).
-    const onBomb = r.kind !== 'phantom' && !!bombAt(w, Math.round(r.x), Math.round(r.y));
+    const onBomb = !!bombAt(w, Math.round(r.x), Math.round(r.y));
     if (close && r.meleeCd > 0 && r.state === 'walk' && !onBomb) {
       r.hold = true;
       const dx = p.x - r.x;
