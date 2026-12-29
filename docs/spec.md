@@ -1041,7 +1041,7 @@ Co-op on one screen (built 2026-12-16):
   press it again when ready, and once everyone (two or more) is, the game starts after a 3-second countdown (choice).
   B, or the keyboard set's pause key, leaves the seat (with nobody seated, it goes back); a controller unplugged in the
   lobby gives up its seat; START with the mouse starts at once. Suits go by seat (owner's colours). Choice: player 2's
-  default keys are the arrows, Enter / Num 0 to bomb, Right Shift / Num 1 for the special and Backspace / Num . to
+  default keys are the arrows, / or Num 0 to bomb (Enter until chat took it, 2026-12-29: an older save's Enter moves to /), Right Shift / Num 1 for the special and Backspace / Num . to
   pause, so player 1 keeps WASD, Space, Q and Esc; with both on the keyboard, a key in player 2's set is player 2's. Settings > Controls > KEYS FOR switches between the two sets. Controllers remap
   through Steam Input, each one its own way (choice: as before, no in-game controller remapping).
 - One save on one PC (choice): everyone plays with this save's upgrades and specials, the scraps go to it, a found
@@ -1356,6 +1356,20 @@ Survival (built 2026-12-16; choices on the owner's rules):
     and a ninth player; when the host leaves the lobby (or goes quiet 6 s with no match on), the next one who came is
     host; one lost a while is let back in, not thrown out. During a match the match's host runs the lobby. A host who
     leaves the match goes back to the lobby while the others play on (JOIN THE MATCH takes them back in).
+  - Chat (built 2026-12-29) **(owner)**: in every lobby (online, and SAME SCREEN) and in every game, playing alone too;
+    messages at the bottom left. Enter opens it (Settings > Controls > Chat changes the key; Y on a controller, choice),
+    Enter sends, Esc closes. Nothing pauses, playing alone either **(owner)**; while you type your keys move no cadet
+    (controllers on the same PC play on). In a lobby Enter is the chat and Space still presses buttons; on a dialog, a
+    pause menu or a result card Enter presses the button as before (online a round's card never takes the chat's key).
+    Choices: messages of up to 120 characters; in game each shows for 9 s, and fades while a cadet is near them.
+    - Muting **(owner: "very trivial and easy")**: one click on a player's name in the chat; Tab with the chat open for
+      whoever spoke last; or MUTE beside them in the lobby. The same again hears them again. Their earlier messages go
+      too, they aren't told, and they stay muted the next time you meet (choice: kept in the save by Steam ID, 200 at most).
+    - Bad words are starred out **(owner)**, dressed up ones too (sh1t, f u c k), in English and the commonest of some
+      other languages. Spam limit **(owner)**: 4 messages at once, then one every 2.5 s, the same one at most twice in 20 s
+      (choice). Both are applied again to whatever comes in, so a changed game can't get past them.
+    - Alone, or with friends on one PC, a message will be able to be a cheat **(owner)**: which ones comes later
+      (CHAT_CHEATS in src/game/cheat.ts, empty for now).
   - Testing without Steam: with ?debug=1 the same lobby joins windows of the game on one PC (two windows side by
     side are easiest; tabs work too, a background tab keeps ticking); add
     ?netlag=60&netjitter=20&netloss=0.03 for a bad pretend network. Measured that way (about 190 ms round trip):

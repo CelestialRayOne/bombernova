@@ -21,6 +21,7 @@ export const PAD_LAYOUT: readonly [string, string][] = [
   ['Lay bomb', 'A  (or RT)'],
   ['Bomb special / detonate', 'B  (or RB)'],
   ['Pause', 'Start'],
+  ['Chat', 'Y'],
   ['Menus', 'A select  ·  B back  ·  LB / RB tabs'],
 ];
 
@@ -75,7 +76,11 @@ export class SettingsScene extends Phaser.Scene {
       const { action, slot } = this.listening;
       if (e.code !== 'Escape') {
         // A key belongs to one action only.
-        for (const a of ACTIONS) keys[a] = (keys[a] ?? []).filter((k) => k !== e.code);
+        for (const a of ACTIONS) if (keys[a]) keys[a] = keys[a].filter((k) => k !== e.code);
+        // The chat is the whole PC's: a key given to it leaves player 2's set, and one given to player 2 leaves it.
+        const s = c.progress.settings;
+        if (this.keySet === 2) s.keys.chat = (s.keys.chat ?? []).filter((k) => k !== e.code);
+        else if (action === 'chat' && s.keys2) for (const [a, v] of Object.entries(s.keys2)) s.keys2[a] = v.filter((k) => k !== e.code);
         const list = [...(keys[action] ?? [])];
         list[slot] = e.code;
         keys[action] = list.filter(Boolean).slice(0, 2);
@@ -191,9 +196,11 @@ export class SettingsScene extends Phaser.Scene {
         }
         const keys = s.keys;
         const keys2 = s.keys2;
+        const muted = s.muted;
         c.progress = defaultProgress();
         c.progress.settings.keys = keys;
         if (keys2) c.progress.settings.keys2 = keys2;
+        if (muted) c.progress.settings.muted = muted;
         c.commit();
         this.confirmReset = false;
         reset.setText('PROGRESS ERASED');
@@ -218,6 +225,7 @@ export class SettingsScene extends Phaser.Scene {
     y += setH + 6;
     const rowH = Math.min(44, (h - 130 - setH - 6) / ACTIONS.length);
     for (const a of ACTIONS) {
+      if (a === 'chat' && this.keySet === 2) continue;
       text(this, lx, y + rowH / 2, ACTION_NAMES[a], compact ? 14 : 16, CSS.ink).setOrigin(0, 0.5);
       for (let slot = 0; slot < 2; slot++) {
         const code = keys[a]?.[slot];

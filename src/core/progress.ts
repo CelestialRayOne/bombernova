@@ -60,12 +60,14 @@ export function defaultKeys(): Record<string, string[]> {
     bomb: ['Space', 'KeyJ'],
     special: ['KeyQ', 'KeyK'],
     pause: ['Escape', 'KeyP'],
+    // The whole PC's chat (owner, 2026-12-29); there is none in player 2's set.
+    chat: ['Enter'],
   };
 }
 
 /**
  * Player 2's keys on a shared keyboard (owner: at most two players on one keyboard, a set each). Choice: the arrows,
- * Enter / Numpad 0 to bomb, Right Shift / Numpad 1 for the special, Backspace / Numpad . to pause; player 1 then keeps
+ * / (by the right Shift) or Numpad 0 to bomb (it was Enter until chat took that key: owner, 2026-12-29), Right Shift / Numpad 1 for the special, Backspace / Numpad . to pause; player 1 then keeps
  * WASD, Space, Q and Esc (a key in player 2's set is player 2's).
  */
 export function defaultKeys2(): Record<string, string[]> {
@@ -74,7 +76,7 @@ export function defaultKeys2(): Record<string, string[]> {
     down: ['ArrowDown'],
     left: ['ArrowLeft'],
     right: ['ArrowRight'],
-    bomb: ['Enter', 'Numpad0'],
+    bomb: ['Slash', 'Numpad0'],
     special: ['ShiftRight', 'Numpad1'],
     pause: ['Backspace', 'NumpadDecimal'],
   };

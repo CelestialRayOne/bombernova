@@ -58,3 +58,14 @@ export function bracketWatcher(active: () => boolean, onBracket: (level: number)
     timer = /MAX\d+$/.test(typed) ? setTimeout(fire, wait) : null;
   };
 }
+
+/** The chat's cheats: what is typed (lower case), and what it does, giving the chat's answer. None yet. */
+const CHAT_CHEATS: Readonly<Record<string, () => string>> = {};
+
+/**
+ * Playing alone, or with friends on this PC, a chat message can be a cheat (owner, 2026-12-29: which ones comes later).
+ * Returns what the chat answers, or null for an ordinary message.
+ */
+export function chatCheat(text: string): string | null {
+  return CHAT_CHEATS[text.trim().toLowerCase()]?.() ?? null;
+}

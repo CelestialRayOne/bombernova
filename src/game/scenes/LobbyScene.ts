@@ -99,7 +99,7 @@ export class LobbyScene extends Phaser.Scene {
     const keys1 = c.progress.settings.keys;
     const keys2 = c.progress.settings.keys2 ?? defaultKeys2();
     const bomb1 = keyLabel(keys1.bomb?.[0] ?? 'Space').toUpperCase();
-    const bomb2 = keyLabel(keys2.bomb?.[0] ?? 'Enter').toUpperCase();
+    const bomb2 = keyLabel(keys2.bomb?.[0] ?? 'Slash').toUpperCase();
 
     // ---- Seats ----
     const n = this.max;

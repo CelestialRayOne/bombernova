@@ -52,7 +52,14 @@ let device: Device = 'mouse';
 const deviceListeners = new Set<(d: Device) => void>();
 let game: Phaser.Game | null = null;
 let lastTop: NavLayer | null = null;
+/** A chat message is being typed: menus hear nothing. */
+let typing = false;
 let bindings: () => Record<string, string[]> = () => ({});
+
+export function setNavTyping(on: boolean): void {
+  typing = on;
+  refreshRings();
+}
 
 /** Keys, the controller or the mouse: whatever was used last (prompts and the focus ring follow it). */
 export function inputDevice(): Device {
@@ -92,6 +99,8 @@ export class NavLayer {
   destroyed = false;
   /** Not listening for a moment (a key is being rebound): nothing below listens either. */
   suspended = false;
+  /** A dialog, card or menu over its screen (made by NavLayer.modal). */
+  modal = false;
   readonly seq = ++seq;
   private readonly opened = performance.now();
   private readonly memory: string;
@@ -116,6 +125,7 @@ export class NavLayer {
   /** A layer that lives as long as a container (dialogs, cards, menus drawn inside a scene). */
   static modal(scene: Phaser.Scene, owner: Phaser.GameObjects.GameObject, opts: LayerOptions = {}): NavLayer {
     const layer = new NavLayer(scene, { memory: '', ...opts });
+    layer.modal = true;
     owner.once('destroy', () => layer.destroy());
     return layer;
   }
@@ -254,6 +264,7 @@ function keyAction(code: string): Action | null {
 }
 
 function onKey(e: KeyboardEvent): void {
+  if (typing) return;
   if (e.code.startsWith('Shift') || e.code.startsWith('Control') || e.code.startsWith('Alt') || e.code.startsWith('Meta')) return;
   const reveal = !ringOn();
   setDevice('keys');
@@ -303,7 +314,7 @@ function poll(_time: number, delta: number): void {
   const move = repeat.step(padNavDir(pads), delta / 1000);
   const presses = (['A', 'B', 'LB', 'RB', 'START'] as const).filter(pressed);
   prevPad = pads.held;
-  if (!l) return;
+  if (!l || typing) return;
   if (move) l.handle(move, reveal);
   for (const b of presses) {
     if (l.destroyed) break;

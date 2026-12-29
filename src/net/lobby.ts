@@ -65,6 +65,8 @@ type Msg =
   | { t: 'info'; info: LobbyInfo }
   | { t: 'refuse'; why: Refusal }
   | { t: 'bye' }
+  /** Chat, to everyone in the lobby (in a match too): checked and filtered by whoever shows it (chat.ts). */
+  | { t: 'chat'; text: string }
   | { t: 'start'; start: StartInfo }
   | { t: 'ping'; at: number }
   | { t: 'pong'; at: number };
@@ -157,6 +159,8 @@ function parse(buf: Uint8Array): Msg | null {
       return { t: 'bye' };
     case 'join':
       return { t: 'join' };
+    case 'chat':
+      return typeof raw.text === 'string' && raw.text.length <= 1000 ? { t: 'chat', text: raw.text } : null;
     case 'start': {
       const start = parseStart(raw.start);
       return start ? { t: 'start', start } : null;
@@ -197,6 +201,8 @@ export class Lobby {
   onJoinAsk?: (id: PeerId, who: Member) => void;
   /** A member said goodbye (left on purpose). */
   onBye?: (id: PeerId) => void;
+  /** A member said something in the chat. */
+  onChat?: (id: PeerId, text: string) => void;
   /** Whether this PC is in the match that's on (its members aren't timed out by the lobby: the match waits). */
   inMatch?: (id: PeerId) => boolean;
   private readonly t: Transport;
@@ -276,6 +282,9 @@ export class Lobby {
       case 'bye':
         this.gone(from);
         this.onBye?.(from);
+        return;
+      case 'chat':
+        if (this.status === 'in' && this.info?.members.some((x) => x.id === from)) this.onChat?.(from, m.text);
         return;
       case 'start':
         if (this.info && from === this.info.host && m.start.seats.includes(this.self)) {
@@ -389,6 +398,12 @@ export class Lobby {
   askJoin(): void {
     if (this.status !== 'in' || !this.info || this.isHost) return;
     this.t.send(this.info.host, encode({ t: 'join' }), true);
+  }
+
+  /** Chat: to everyone else in the lobby. */
+  say(text: string): void {
+    if (this.status !== 'in') return;
+    for (const x of this.info?.members ?? []) if (x.id !== this.self) this.t.send(x.id, encode({ t: 'chat', text }), true);
   }
 
   /** The host: change the rules (a slot's bot, a team, the setup's options). */

@@ -70,6 +70,8 @@ export interface Settings {
   /** Joystick size multiplier for touch. */
   stick: number;
   shake: boolean;
+  /** Players muted in the chat, by their Steam id (the name as it was, for the save's reader). */
+  muted?: { id: string; name: string }[];
 }
 
 /** The two campaigns (owner, 2026-12-19): softcore (a death costs scraps) and hardcore (a death resets it all). */

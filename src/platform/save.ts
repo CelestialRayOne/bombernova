@@ -74,11 +74,22 @@ export function sanitizeProgress(raw: unknown): Progress {
     if (isNum(s.music, 0, 1)) out.settings.music = s.music;
     if (isNum(s.stick, 0.6, 1.6)) out.settings.stick = s.stick;
     if (typeof s.shake === 'boolean') out.settings.shake = s.shake;
+    if (Array.isArray(s.muted)) {
+      out.settings.muted = s.muted
+        .filter((m): m is { id: string; name: string } => isRecord(m) && typeof m.id === 'string' && m.id.length > 0 && m.id.length <= 64 && typeof m.name === 'string' && m.name.length <= 24)
+        .slice(-200).map((m) => ({ id: m.id, name: m.name }));
+    }
     if (isRecord(s.keys)) {
       const keys = defaultKeys();
       for (const action of Object.keys(keys)) {
         const v = s.keys[action];
         if (Array.isArray(v) && v.every((k) => typeof k === 'string' && k.length < 32) && v.length <= 3) keys[action] = v as string[];
+      }
+      // A save from before the chat (owner, 2026-12-29) whose player already uses Enter: chat takes T, or waits to be set.
+      if (!Array.isArray(s.keys.chat)) {
+        const used = new Set(Object.entries(keys).flatMap(([a, v]) => (a === 'chat' ? [] : v)));
+        keys.chat = (keys.chat ?? []).filter((k) => !used.has(k));
+        if (!keys.chat.length && !used.has('KeyT')) keys.chat = ['KeyT'];
       }
       out.settings.keys = keys;
     }
@@ -87,6 +98,13 @@ export function sanitizeProgress(raw: unknown): Progress {
       for (const action of Object.keys(keys)) {
         const v = s.keys2[action];
         if (Array.isArray(v) && v.every((k) => typeof k === 'string' && k.length < 32) && v.length <= 3) keys[action] = v as string[];
+      }
+      // Player 2 laid bombs with Enter until it became the chat's (owner, 2026-12-29): that key moves to / (or goes, if / is taken).
+      const old = !(isRecord(s.keys) && Array.isArray(s.keys.chat));
+      const chat = out.settings.keys.chat ?? [];
+      if (old) {
+        const slash = !Object.values(keys).flat().includes('Slash');
+        for (const [a, v] of Object.entries(keys)) keys[a] = v.map((k) => (chat.includes(k) ? (slash ? 'Slash' : '') : k)).filter(Boolean);
       }
       out.settings.keys2 = keys;
     }

@@ -13,6 +13,7 @@ import { Lobby, LOBBY_MAX } from '../../net/lobby';
 import { NetHub } from '../../net/online';
 import { CADET_COLORS } from '../art/cadet';
 import { CSS, UI } from '../config';
+import { chatUi } from '../chat';
 import { NavLayer } from '../nav';
 import { header } from '../screens';
 import { ctx } from '../services';
@@ -185,7 +186,7 @@ export class OnlineScene extends Phaser.Scene {
   /** What the lobby screen shows, in a word: it is drawn again when this changes. */
   private statusKey(hub: NetHub): string {
     const l = hub.lobby;
-    return `${l.status}:${l.info?.rev ?? -1}:${l.info?.host ?? ''}|${l.info?.playing ?? false}:${!!hub.match}:${hub.joining}:${hub.leftMatch}`;
+    return `${l.status}:${l.info?.rev ?? -1}:${l.info?.host ?? ''}|${l.info?.playing ?? false}:${!!hub.match}:${hub.joining}:${hub.leftMatch}:${l.info?.members.filter((m) => chatUi().isMuted(m.id)).length ?? 0}`;
   }
 
   private joinMatch(hub: NetHub): void {
@@ -487,7 +488,7 @@ export class OnlineScene extends Phaser.Scene {
     const x0 = (width - avail) / 2;
     const wS = Math.round(avail * 0.52);
     const wR = avail - wS - gap;
-    const ph = Math.min(430, height - top - 100);
+    const ph = Math.min(430, height - top - 130);
     const py = top;
     const panel = (x: number, w: number, title: string, accent: number) => {
       const g = this.add.graphics();
@@ -507,11 +508,17 @@ export class OnlineScene extends Phaser.Scene {
       text(this, x0 + 22, ry + rh / 2, `${i + 1}`, 16, CSS.dim, { title: true }).setOrigin(0.5);
       const teamW = setup.teams ? Math.round(sw * 0.24) : 0;
       if (m) {
-        const plate = CADET_COLORS[m.suit ?? 0]?.plate ?? [255, 255, 255];
+        const plate = CADET_COLORS[m.suit ?? i]?.plate ?? [255, 255, 255];
         const name = text(this, x0 + 44, ry + rh / 2, m.name, 18, `rgb(${plate[0]},${plate[1]},${plate[2]})`, { title: true }).setOrigin(0, 0.5);
         const tags = [m.id === info.host ? 'HOST' : '', m.id === l.self ? 'YOU' : ''].filter(Boolean).join(' · ');
         if (tags) text(this, name.x + name.width + 12, ry + rh / 2, tags, 13, CSS.dim).setOrigin(0, 0.5);
-        if (m.id !== l.self) this.pingTexts.set(m.id, text(this, x0 + wS - 24 - teamW - 8, ry + rh / 2, '', 13, CSS.mute).setOrigin(1, 0.5));
+        if (m.id !== l.self) {
+          this.pingTexts.set(m.id, text(this, x0 + wS - 24 - teamW - 8, ry + rh / 2, '', 13, CSS.mute).setOrigin(1, 0.5));
+          // One press mutes them in the chat, another hears them again (owner, 2026-12-29).
+          button(this, x0 + wS - 24 - teamW - 142, ry + rh / 2, 76, rh - 8, chatUi().isMuted(m.id) ? 'MUTED' : 'MUTE', () => chatUi().toggleMute(m.id, m.name), {
+            navId: `mute${m.id}`, size: 12,
+          });
+        }
       } else if (host) {
         const values = ['EMPTY', ...BOT_LEVELS.map((b) => `BOT · ${b.toUpperCase()}`)];
         const idx = slot.kind === 'bot' ? 1 + BOT_LEVELS.indexOf(slot.bot) : 0;

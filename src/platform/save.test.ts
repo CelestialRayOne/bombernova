@@ -204,4 +204,30 @@ describe('save: hardcore, a second campaign (owner, 2026-12-19)', () => {
     expect(p.shelf!.basic.damage).toBe(0);
     expect(parseProgress(JSON.stringify({ ...defaultProgress(), campaign: 'nightmare' })).campaign).toBe('soft');
   });
+
+  it('Enter is the chat key (owner, 2026-12-29): player 2 of an older save bombs with / instead, and a player 1 who used Enter keeps it', () => {
+    const old = (keys: Record<string, string[]>, keys2: Record<string, string[]>) => {
+      const p = defaultProgress();
+      const k: Record<string, string[]> = { ...p.settings.keys, ...keys };
+      if (!keys.chat) delete k.chat;
+      return parseProgress(JSON.stringify({ ...p, settings: { ...p.settings, keys: k, keys2: { ...p.settings.keys2, ...keys2 } } })).settings;
+    };
+    const a = old({}, { bomb: ['Enter', 'Numpad0'] });
+    expect(a.keys.chat).toEqual(['Enter']);
+    expect(a.keys2!.bomb).toEqual(['Slash', 'Numpad0']);
+    const b = old({ bomb: ['Enter'] }, { bomb: ['Numpad0'] });
+    expect(b.keys.bomb).toEqual(['Enter']);
+    expect(b.keys.chat).toEqual(['KeyT']);
+    // Chosen since: left as it is.
+    const c = old({ chat: ['KeyT'] }, { bomb: ['Enter'] });
+    expect(c.keys2!.bomb).toEqual(['Enter']);
+  });
+
+  it('muted players are kept; nonsense in the list is not', () => {
+    const p = defaultProgress();
+    p.settings.muted = [{ id: '7656', name: 'BOB' }];
+    expect(parseProgress(JSON.stringify(p)).settings.muted).toEqual([{ id: '7656', name: 'BOB' }]);
+    const raw = { ...p, settings: { ...p.settings, muted: [{ id: 5 }, null, { id: 'x', name: 'y'.repeat(99) }] } };
+    expect(parseProgress(JSON.stringify(raw)).settings.muted).toEqual([]);
+  });
 });

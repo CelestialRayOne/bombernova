@@ -1231,6 +1231,89 @@ test.describe('online battle (netcode, 2026-12-18)', () => {
   });
 });
 
+test.describe('chat (owner, 2026-12-29)', () => {
+  test('in a level: Enter opens it, nothing pauses, what is typed moves no cadet and lays no bomb; sent, the keys play again', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => window.__game.play(1));
+    await active(page, 'Play');
+    await untilRunning(page);
+    const at = () => page.evaluate(() => {
+      const w = window.__game.world() as unknown as { player: { x: number; y: number }; time: number; bombs: unknown[] };
+      return { x: w.player.x, y: w.player.y, time: w.time, bombs: w.bombs.length };
+    });
+    const before = await at();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#chat')).toHaveClass(/open/);
+    await page.keyboard.type('add wasd q p ', { delay: 30 });
+    await page.keyboard.down('d');
+    await page.waitForTimeout(500);
+    await page.keyboard.up('d');
+    const typing = await at();
+    expect(typing.time).toBeGreaterThan(before.time + 0.5);
+    expect([typing.x, typing.y, typing.bombs]).toEqual([before.x, before.y, before.bombs]);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#chat')).not.toHaveClass(/open/);
+    await expect(page.locator('.chat-line').last()).toContainText('add wasd q p d');
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => (window.__game.world() as unknown as { bombs: unknown[] }).bombs.length > 0);
+    // Esc closes the chat, not the game into its pause.
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#chat')).not.toHaveClass(/open/);
+    expect(await page.evaluate(() => (window.__game.game.scene.getScene('Play') as unknown as { paused: boolean }).paused)).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  test('online: a message reaches the other lobby, filtered; one click on a name mutes them; the chat goes on in the match', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const open = async (name: string) => {
+      const page = await context.newPage();
+      await page.goto(`?debug=1&name=${name}`);
+      await page.waitForFunction(() => !!window.__game && window.__game.game.scene.isActive('Title'), null, { timeout: 30_000 });
+      await page.evaluate(() => {
+        const g = window.__game.game as unknown as { scene: { stop(k: string): void; start(k: string, d?: object): void } };
+        g.scene.stop('Title');
+        g.scene.start('Online', {});
+      });
+      await page.waitForFunction(() => window.__game.game.scene.isActive('Online'));
+      return page;
+    };
+    const host = await open('ALICE');
+    const guest = await open('BOB');
+    await host.evaluate(() => (window.__game.game.scene.getScene('Online') as unknown as { host(): void }).host());
+    await host.waitForFunction(() => !!window.__game.net()?.lobby.info);
+    const code = await host.evaluate(() => window.__game.net()!.lobby.info!.code);
+    await guest.evaluate((c) => (window.__game.game.scene.getScene('Online') as unknown as { connect(c: string, h: boolean): void }).connect(c, false), code);
+    await guest.waitForFunction(() => window.__game.net()?.lobby.info?.members.length === 2, null, { timeout: 15_000 });
+    const say = async (p: typeof host, s: string) => {
+      await p.bringToFront();
+      await p.keyboard.press('Enter');
+      await expect(p.locator('#chat')).toHaveClass(/open/);
+      await p.keyboard.type(s);
+      await p.keyboard.press('Enter');
+    };
+    const lines = (p: typeof host) => p.locator('.chat-line');
+    await say(guest, 'hi, what the fuck');
+    await host.bringToFront();
+    await expect(lines(host).last()).toHaveText(/BOB\s*hi, what the \*\*\*\*/);
+    await host.locator('.chat-line button.chat-name').click();
+    await expect(lines(host)).toHaveText(['BOB is muted.']);
+    await say(guest, 'can you hear me');
+    await host.bringToFront();
+    await host.waitForTimeout(500);
+    await expect(lines(host)).toHaveText(['BOB is muted.']);
+    expect(await host.evaluate(() => (window.__game.progress() as unknown as { settings: { muted?: { name: string }[] } }).settings.muted?.map((m) => m.name))).toEqual(['BOB']);
+    // START, and the guest hears the host in the match.
+    await host.evaluate(() => void window.__game.net()!.lobby.start());
+    await host.waitForFunction(() => window.__game.game.scene.isActive('Play'));
+    await say(host, 'good luck');
+    await guest.bringToFront();
+    await guest.waitForFunction(() => window.__game.game.scene.isActive('Play'));
+    await expect(lines(guest).last()).toContainText('good luck');
+    await context.close();
+  });
+});
+
 test.describe('hardcore campaign (owner, 2026-12-19)', () => {
   type Hc = {
     campaign: string; gold: number; earned: number; cleared: number[]; vault: number; hcFalls: number;

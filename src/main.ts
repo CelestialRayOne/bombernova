@@ -4,6 +4,7 @@ import Phaser from 'phaser';
 import { createPlatform, createSaveStore, onVisibilityChange, readSafeArea, webAudio } from './platform';
 import { BASE_HEIGHT, BASE_WIDTH, PAGE_BG, parseFlags } from './game/config';
 import { bracketWatcher, CHEAT_CODE, cheatWatcher } from './game/cheat';
+import { attachChat } from './game/chat';
 import { attachNav } from './game/nav';
 import { BattleSetupScene } from './game/scenes/BattleSetupScene';
 import { BootScene } from './game/scenes/BootScene';
@@ -97,6 +98,8 @@ const game = new Phaser.Game({
 window.addEventListener('keydown', cheatWatcher(CHEAT_CODE, () => game.scene.isActive('Title'), () => game.events.emit('cheat')), { capture: true });
 // The testing brackets (owner): MAX10, MAX20 ... on the main menu.
 window.addEventListener('keydown', bracketWatcher(() => game.scene.isActive('Title'), (n) => game.events.emit('bracket', n)), { capture: true });
+// The chat (owner, 2026-12-29): before the menus' keys, so what is typed never reaches them.
+attachChat(game);
 // Keys and controllers in every menu (the player's own movement, bomb and pause keys work there too).
 attachNav(game, () => ctx().progress.settings.keys);
 

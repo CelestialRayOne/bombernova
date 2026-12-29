@@ -7,11 +7,11 @@ import { inputDevice } from './nav';
 import { emptyPads, type PadButton, padMove, pollPadAt, pollPads } from './pad';
 
 // No ability key since Wall Passer is always on (owner, 2026-12-17): nothing else needed one.
-export type Action = 'up' | 'down' | 'left' | 'right' | 'bomb' | 'special' | 'pause';
-export const ACTIONS: readonly Action[] = ['up', 'down', 'left', 'right', 'bomb', 'special', 'pause'];
+export type Action = 'up' | 'down' | 'left' | 'right' | 'bomb' | 'special' | 'pause' | 'chat';
+export const ACTIONS: readonly Action[] = ['up', 'down', 'left', 'right', 'bomb', 'special', 'pause', 'chat'];
 export const ACTION_NAMES: Readonly<Record<Action, string>> = {
   up: 'Move up', down: 'Move down', left: 'Move left', right: 'Move right', bomb: 'Lay bomb', special: 'Bomb special / detonate',
-  pause: 'Pause',
+  pause: 'Pause', chat: 'Chat',
 };
 
 const DIR_OF: Partial<Record<Action, Dir>> = { up: 0, right: 1, down: 2, left: 3 };
@@ -52,12 +52,20 @@ export function keyLabel(code: string): string {
 const physical = new Map<string, number>();
 let pressSeq = 0;
 let tracking = false;
+/** A chat message is being typed: its keys are letters, not presses. */
+let typing = false;
+
+/** Typing starts or ends: nothing is held, and until it ends no key counts as pressed. */
+export function setTyping(on: boolean): void {
+  typing = on;
+  physical.clear();
+}
 
 function track(): void {
   if (tracking || typeof window === 'undefined') return;
   tracking = true;
   window.addEventListener('keydown', (e) => {
-    if (!physical.has(e.code)) physical.set(e.code, ++pressSeq);
+    if (!typing && !physical.has(e.code)) physical.set(e.code, ++pressSeq);
   }, { capture: true });
   window.addEventListener('keyup', (e) => physical.delete(e.code), { capture: true });
   // Keys let go while another window had the keyboard never say so: nothing is held.
@@ -123,7 +131,7 @@ export class PlayerInput {
   /** A key press (held keys are read from the shared record): bombs, specials and the pause, as they're pressed. */
   private keyDown(e: KeyboardEvent): void {
     const a = this.actionOf(e.code);
-    if (!a) return;
+    if (!a || a === 'chat') return;
     e.preventDefault();
     if (e.repeat) return;
     if (a === 'pause') {
