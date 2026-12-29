@@ -843,8 +843,8 @@ export interface World {
   fieldGhost: Int16Array;
   fieldT: number;
   /**
-   * Everything holds still for this long (owner, 2026-12-19: half a second after coming back from the Void Reaper's
-   * spirit realm, to see where you are).
+   * Everything holds still for this long (owner, 2026-12-19: 1 s after coming back from the Void Reaper's spirit
+   * realm, to see where you are).
    */
   pauseT?: number;
   /** Visible columns (camera), set by the scene each frame. */

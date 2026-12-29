@@ -920,6 +920,50 @@ export class WorldView {
     this.scene.tweens.add({ targets: r, scale: size / 64, alpha: 0, duration: 450, onComplete: () => r.destroy() });
   }
 
+  /** What was moving on its own when everything froze (sparks, tweens), to go on after. */
+  private frozen: { resume(): unknown }[] | null = null;
+  private dropWrecks = false;
+
+  /** Everything on screen stops with the world (owner, 2026-12-29: "this second, EVERYTHING IS PAUSED"), until pauseT is over. */
+  private freeze(): void {
+    this.thaw();
+    const held: { resume(): unknown }[] = [];
+    for (const t of this.scene.tweens.getTweens()) if (t.isPlaying()) held.push(t.pause());
+    const walk = (list: Phaser.GameObjects.GameObject[]) => {
+      for (const o of list) {
+        if (o instanceof Phaser.GameObjects.Particles.ParticleEmitter && o.active) held.push(o.pause());
+        else if (o instanceof Phaser.GameObjects.Container) walk(o.list);
+      }
+    };
+    walk(this.scene.children.list);
+    this.frozen = held;
+    this.dropWrecks = true;
+  }
+
+  private thaw(): void {
+    for (const h of this.frozen ?? []) h.resume();
+    this.frozen = null;
+  }
+
+  /**
+   * Points a cadet out for `time` seconds (owner, 2026-12-29: hard to find on coming back from the spirit realm): rings
+   * closing in on it one after another, and an arrow bobbing over its head.
+   */
+  private hereIAm(x: number, y: number, time: number, color: number): void {
+    const s = this.scene;
+    const turn = (time * 1000) / 3;
+    for (let k = 0; k < 3; k++) {
+      const r = s.add.image(x, y - 18, 'ring').setTint(color).setDepth(9350).setScale(4.4).setAlpha(0).setBlendMode(Phaser.BlendModes.ADD);
+      s.tweens.add({ targets: r, scale: 0.95, alpha: { from: 0.15, to: 1 }, delay: k * turn, duration: turn, ease: 'Cubic.easeOut', onComplete: () => r.destroy() });
+    }
+    const a = s.add.graphics({ x, y: y - 146 }).setDepth(9360);
+    a.fillStyle(color, 1).lineStyle(6, 0x060a1c, 1);
+    const pts = [[-10, -34], [10, -34], [10, -8], [26, -8], [0, 22], [-26, -8], [-10, -8]].map(([px, py]) => new Phaser.Math.Vector2(px, py));
+    a.strokePoints(pts, true, true).fillPoints(pts, true);
+    s.tweens.add({ targets: a, y: a.y + 16, duration: 230, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    s.tweens.add({ targets: a, alpha: 0, delay: time * 1000, duration: 250, onComplete: () => { s.tweens.killTweensOf(a); a.destroy(); } });
+  }
+
   /** Points scored, floating up off a wreck: held a moment before they fade. */
   private scorePop(x: number, y: number, s: string): void {
     const t = this.scene.add.text(x, y, s, {
@@ -1019,6 +1063,7 @@ export class WorldView {
   private lastDt = 0;
 
   update(dt: number): void {
+    if (this.frozen && !this.w.pauseT) this.thaw();
     this.time += dt;
     this.lastDt = dt;
     const w = this.w;
@@ -1391,6 +1436,12 @@ export class WorldView {
       if (!alive) rig.destroy();
       return alive;
     });
+    // Back from the spirit realm: its last void bots stay there (frozen mid-flash they looked like more cadets).
+    if (this.dropWrecks) {
+      for (const rig of this.dyingRobots) rig.destroy();
+      this.dyingRobots = [];
+      this.dropWrecks = false;
+    }
     for (const [id, imgs] of this.laserBeams) {
       if (w.robots.some((r) => r.id === id && (r.state === 'fire' || r.state === 'charge'))) continue;
       for (const i of imgs) i.destroy();
@@ -2228,7 +2279,12 @@ export class WorldView {
         this.floatText(px, py - 300, 'THE SPIRIT REALM: DESTROY THEM ALL', '#c9a0ff', 36);
         break;
       case 'realmEnd':
-        this.ring(px, py, 0xffffff, 400);
+        this.freeze();
+        for (const p of this.w.players) {
+          // Several cadets: each in its own colour.
+          const col = this.w.players.length > 1 ? CADET_COLORS[this.colors[p.id] ?? p.id]!.plate : 0x3ee8ff;
+          if (!p.dead) this.hereIAm(wx(p.x), wy(p.y), this.w.pauseT ?? 1, typeof col === 'number' ? col : toInt(col));
+        }
         break;
       case 'nuke':
         this.floatText(px, py - 200, 'NUKE INCOMING', '#b4ff3a', 30);

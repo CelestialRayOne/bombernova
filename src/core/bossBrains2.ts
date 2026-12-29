@@ -955,7 +955,7 @@ export const REAPER = {
    * held still, before the spirit realm (owner, 2026-12-23: "there should be a 1-2 seconds downtime").
    */
   reap: { cut: 0.3, down: 2 },
-  realm: { stun: 3, spawn: 0.25, first: 1.2, pause: 0.5 },
+  realm: { stun: 3, spawn: 0.25, first: 1.2, pause: 1 },
   /** Harmless to touch for this long after it appears by you (owner, 2026-12-19). */
   safe: 1,
 } as const;
@@ -1012,6 +1012,11 @@ const reaper: Brain = {
     m.wake ??= w.time;
     m.scytheAt ??= w.time + 3;
     m.chaosAt ??= w.time + REAPER.chaos.first;
+    // Back from the realm, the moment's stillness over: now it reels.
+    if (m.stunFx) {
+      m.stunFx = 0;
+      fx(w, 'stun', b.x, b.y);
+    }
     if (b.realm) {
       realmTurn(w, b, dt);
       return;
@@ -1346,7 +1351,8 @@ function leaveRealm(w: World, b: BossState): void {
   }
   b.gx = b.x;
   b.gy = b.y;
-  // A moment's stillness to see where everything is (owner, 2026-12-19).
+  // A moment's stillness to see where everything is (owner, 2026-12-19; 2026-12-29: 1 s, the whole
+  // picture frozen too, and its stun only starts after it).
   w.pauseT = REAPER.realm.pause;
   b.realm = undefined;
   b.visible = true;
@@ -1359,7 +1365,7 @@ function leaveRealm(w: World, b: BossState): void {
   b.action = 'stun';
   b.timer = REAPER.realm.stun;
   b.invulnerable = false;
-  fx(w, 'stun', b.x, b.y);
+  mem(b).stunFx = 1;
 }
 
 // ---- 15. Omega Prime -------------------------------------------------------------------------------------------

@@ -685,7 +685,7 @@ describe('bosses 11 to 15 (owner, 2026-12-18)', () => {
       expect(w.player.x).not.toBe(at.x);
     });
 
-    it('into the realm: your bombs are gone, its pads still work; back out: where you were, the Reaper 2 cells off if it would stand on you, and everything still for half a second', () => {
+    it('into the realm: your bombs are gone, its pads still work; back out: where you were, the Reaper 2 cells off if it would stand on you, and everything still for 1 s, its stun only after (owner, 2026-12-29)', () => {
       const { w, b } = arena(140);
       only(w, b);
       w.hazards.pads = [{ id: 1, x: 10, y: 3, pair: 0, partner: 2 }, { id: 2, x: 30, y: 13, pair: 0, partner: 1 }];
@@ -714,16 +714,21 @@ describe('bosses 11 to 15 (owner, 2026-12-18)', () => {
       expect(w.player.y).toBeCloseTo(from.y, 6);
       expect(Math.abs(b.x - (from.x + 0.5)) + Math.abs(b.y - from.y)).toBeCloseTo(2, 6);
       expect(Math.abs(b.x - w.player.x) >= 1.45 || Math.abs(b.y - w.player.y) >= 1.45).toBe(true);
+      expect(REAPER.realm.pause).toBe(1);
       expect(w.pauseT).toBeCloseTo(REAPER.realm.pause, 6);
-      // Held still: nothing moves for that half second, the boss's stun neither.
+      // Held still: nothing moves for that long, the boss's stun neither.
       const t0 = w.time;
       const st = b.timer;
-      for (let i = 0; i < 25; i++) step(w, { ...NO_INPUT, dir: 1 });
+      w.events.length = 0;
+      for (let i = 0; i < 58; i++) step(w, { ...NO_INPUT, dir: 1 });
+      expect(w.events).toEqual([]);
       expect(w.time).toBe(t0);
       expect(b.timer).toBe(st);
       expect(w.player.x).toBeCloseTo(from.x, 6);
       for (let i = 0; i < 10; i++) step(w, { ...NO_INPUT, dir: 1 });
       expect(w.time).toBeGreaterThan(t0);
+      expect(w.events.filter((e) => e.e === 'bossFx' && e.what === 'stun').length).toBe(1);
+      expect(b.timer).toBeGreaterThan(REAPER.realm.stun - 0.2);
     });
 
     it('when it would die it does the realm again, and dies once the cadet is back', () => {

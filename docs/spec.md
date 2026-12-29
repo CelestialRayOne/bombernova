@@ -566,7 +566,10 @@ like the first ten.
     - a broken cursed portal's horde of void bots comes after you (40, one every 0.25 s);
     - kill them all and you are back where you were. It is stunned for 3 s, at exactly half its HP **(owner)**.
     - Owner, 2026-12-19: going in destroys your bombs; your pads still work there. You come back exactly where you
-      left from; if that would overlap it, it moves 2 cells away. The game holds still for 0.5 s after you return.
+      left from; if that would overlap it, it moves 2 cells away. Everything holds still for 1 s after you return: boss, robots, bombs, flames, the
+      whole picture; its stun starts only then **(owner, 2026-12-29; it was 0.5 s and the picture went on, so it didn't look
+      like a pause)**. The camera is on you at once, and only the pointer moves (owner: "a small visual indicator"): rings close in
+      on every cadet and an arrow bobs over its head (choice).
 
     The second time it enrages **(owner)**, read as when it would die, it does it again; win that and it dies (choice).
 - **Omega Prime (150)**: 4x4, far bigger than the rest **(owner)**.

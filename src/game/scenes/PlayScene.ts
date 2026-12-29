@@ -155,6 +155,8 @@ export class PlayScene extends Phaser.Scene {
   private coopDeaths = 0;
   private acc = 0;
   private camX = 0;
+  /** The world was holding still (pauseT) last frame. */
+  private wasStill = false;
   private settled = false;
   /** Progress for this level's outcome is saved (the moment of winning or dying), before the result card. */
   private committed = false;
@@ -267,6 +269,7 @@ export class PlayScene extends Phaser.Scene {
     }
     this.layoutCamera();
     this.camX = this.targetCamX(true);
+    this.wasStill = false;
     this.applyCamera();
     if (this.split) this.applySplit(0, true);
     this.scale.on('resize', this.onResize, this);
@@ -485,8 +488,14 @@ export class PlayScene extends Phaser.Scene {
       }
       if (this.world.status !== 'play') this.settle();
     }
-    this.view.update((this.paused && !this.online) || waiting ? 0 : dt);
-    if (this.split) this.applySplit(dt);
+    // Back from the spirit realm (owner, 2026-12-29): the whole picture freezes with the world, the camera on the cadet
+    // at once; the first frame still puts everything back in its place.
+    const still = !!this.world.pauseT;
+    this.view.update((this.paused && !this.online) || waiting || (still && this.wasStill) ? 0 : dt);
+    const back = still && !this.wasStill;
+    if (back) this.camX = this.targetCamX(true);
+    this.wasStill = still;
+    if (this.split) this.applySplit(dt, back);
     else {
       this.camX += (this.targetCamX() - this.camX) * Math.min(1, dt * 7);
       this.applyCamera();
