@@ -1007,14 +1007,16 @@ describe('Inferno Core (level 100)', () => {
     expect(w.bombs.includes(c)).toBe(false);
   });
 
-  it('one kicked bomb every 10 s, enraged too; enraged its bombs reach two cells further and leave no fire (owner, 2026-12-29)', () => {
+  it('one kicked bomb every 10 s, halfway between throws, enraged too; enraged its bombs reach two cells further and leave no fire (owner, 2026-12-29)', () => {
     for (const enraged of [false, true]) {
       const { w, b } = arena(100, 30, Math.round(b0(100).y - 0.5));
       b.awake = true;
       b.enraged = enraged;
       const kicks: number[] = [];
+      const throws: number[] = [];
       const ranges = new Set<number>();
-      run(w, 24, (ev) => {
+      run(w, 34, (ev) => {
+        if (fxs(ev, 'bombs').length) throws.push(w.time);
         if (fxs(ev, 'kickBomb').length) kicks.push(w.time);
         for (const m of w.bombs) if (m.owner === 'boss') {
           ranges.add(m.range);
@@ -1022,7 +1024,14 @@ describe('Inferno Core (level 100)', () => {
         }
         expect(w.lingers.length).toBe(0);
       });
-      expect(kicks.length).toBeGreaterThanOrEqual(2);
+      expect(kicks.length).toBeGreaterThanOrEqual(3);
+      // Halfway between throws (owner), so something comes about every 5 s.
+      expect(kicks[0]).toBeGreaterThan(throws[0]!);
+      for (const t of kicks) {
+        const since = t - throws.filter((q) => q < t).pop()!;
+        expect(since).toBeGreaterThan(4.9);
+        expect(since).toBeLessThan(6);
+      }
       for (let k = 1; k < kicks.length; k++) expect(kicks[k]! - kicks[k - 1]!).toBeGreaterThan(9.9);
       expect([...ranges]).toEqual([enraged ? 7 : 5]);
     }

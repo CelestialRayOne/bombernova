@@ -1189,7 +1189,8 @@ function trail(w: World, b: BossState): void {
 
 /**
  * The Inferno Core (owner, 2026-12-18, "Iron Core"): only its bombs. Every 10 s six round you, two of them remote: those
- * go off the moment you step into their blast lines (or after 7 s). Every 10 s it makes a bomb and kicks it at you.
+ * go off the moment you step into their blast lines (or after 7 s). Every 10 s, halfway between throws, it makes a bomb
+ * and kicks it at you.
  * Enraged, its bombs glow and reach two cells further (owner, 2026-12-29: no fire left on the ground any more).
  */
 export const INFERNO = {
@@ -1223,6 +1224,9 @@ const inferno: Brain = {
     if (!p.dead && (b.action === 'idle' || b.action === 'cast')) {
       if (ready(w, b, 'bombs')) {
         arm(w, b, 'bombs', INFERNO.every);
+        // The kick comes halfway to the next throw (owner, 2026-12-29), never sooner than its own 10 s.
+        const m = (b.mem ??= {});
+        m.kick = Math.max(m.kick ?? 0, w.time + INFERNO.every / 2);
         scatter(w, b, p);
         b.action = 'cast';
         b.timer = 0.7;
