@@ -120,8 +120,8 @@ export class MenuScene extends Phaser.Scene {
               id: 'online', title: 'ONLINE PLAY',
               desc: battle ? 'Queue with friends or random players on Steam. Empty seats fill with bots.' : 'Team up with up to 3 friends or random players on Steam.',
               art: (c, x, y, _w, h) => V.network(this, c, x, y, h * 0.42),
-              // Battle online is built (testing between windows of this PC until Steam's networking is in).
-              ...(battle && onlineWay() !== 'none' ? { go: () => this.go('Online') } : { soon: 'ONLINE: COMING SOON' }),
+              // Over Steam, or between windows of this PC for testing.
+              ...(onlineWay() !== 'none' ? { go: () => this.go('Online', { mode: battle ? 'battle' : 'survival' }) } : { soon: 'ONLINE: COMING SOON' }),
             },
           ],
         };

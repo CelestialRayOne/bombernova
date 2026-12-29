@@ -824,8 +824,7 @@ levels, pricier than basic upgrades **(owner)**.
   SOFTCORE / HARDCORE tabs (see Hardcore). BATTLE and
   SURVIVAL each offer LOCAL PLAY and ONLINE PLAY **(owner: "single player and online, or something like that")**;
   choice: "local" because it covers you against bots as well as friends on the same PC. CO-OP offers WITH FRIENDS,
-  QUICK MATCH and SAME SCREEN. What isn't built yet shows a COMING SOON badge (online play, co-op), and the Battle and
-  Survival setups work but their START waits for the modes (see Game modes).
+  QUICK MATCH and SAME SCREEN. What isn't built yet shows a COMING SOON badge (co-op online).
 - Pausing a level: RESUME, RESTART, SETTINGS, GEAR SHOP, QUIT TO MAIN MENU **(owner: quit goes to the main menu, not
   the map)**. Choice: the result card keeps NEXT / RETRY, GEAR SHOP and MAP (going on to another level is a campaign
   step).
@@ -1028,8 +1027,8 @@ levels, pricier than basic upgrades **(owner)**.
 ## Game modes (owner, 2026-12-15)
 
 Built so far: the menus, the Battle and Survival setups (saved with the progress), several cadets in one level, the
-co-op campaign on one screen, Battle and Survival (below), all of them on one PC. Still to come: online play (it needs
-the Steamworks SDK), then Steam achievements, leaderboards and Steam Deck checks.
+co-op campaign on one screen, Battle and Survival (below), on one PC and online. Still to come: the co-op campaign
+online, then Steam achievements, leaderboards and Steam Deck checks.
 
 How several cadets share a level (built 2026-12-16): every cadet has its own upgrades, input and bombs; the simulation
 steps on everyone's inputs alone, so peers that swap inputs stay in step (online play: see Netcode below). Robots and bosses go for the nearest cadet that is up; robots
@@ -1393,7 +1392,21 @@ Survival (built 2026-12-16; choices on the owner's rules):
     in case another was made with the same code at the very same moment, and the older lobby keeps it (the newer one
     picks another). Six letters and digits from 32 make about a billion codes, so a clash is all but never, and never
     lasts.
-  Still to come: Survival online; the co-op campaign online.
+  Still to come: the co-op campaign online.
+- Online Survival (built 2026-12-29) **(owner)**: SURVIVAL > ONLINE PLAY, the same lobbies (host, code, invites, Quick
+  Match, chat) for up to 4 cadets, one run, ending when nobody is left up. Choices:
+  - The host's rules are arena, hazards and difficulty. The run opens with the game's own 1.5 s count, as in Battle.
+  - Each player's screen follows, and listens from, their own cadet; once theirs is out of it, a teammate's who is up.
+    Names are over the cadets and in the top bar; a teammate off the screen has an arrow at its edge in their colour,
+    red with DOWN while they need bringing back (the same 5 s beside them as on one PC).
+  - Leaving takes your cadet with you: it powers down, and no bot plays it. Come back and it is down where it fell,
+    for a teammate to bring back.
+  - Someone new drops into a run that's on beside a teammate, with the upgrades and specials of the weakest cadet up and
+    a moment of safety. A dropped connection leaves your cadet standing, waiting for you.
+  - The end card leads BACK TO LOBBY or to the MAIN MENU. The score goes on each player's own co-op scoreboard, if
+    they were in the run from its start.
+- Every match has its own number, carried by its messages: a goodbye from the match before can't be taken for the new
+  one's. The lobby stays with its host when they are the first back from a match that's over.
 - Co-op campaign: up to 4 cadets **(owner)**. Everyone plays the host's level; everyone keeps their scraps and found
   upgrades, but a clear only counts in a player's own save if they had reached that level **(owner)**. Upgrades are
   each player's own; everyone can visit the Gear Shop between levels **(owner)**. Robots and bosses get +50% HP per

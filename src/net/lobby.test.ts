@@ -5,6 +5,7 @@ import { canonical } from './inputs';
 import { ANYONE } from './local';
 import { Lobby, LOBBY_MAX, MSG_LOBBY, type StartInfo } from './lobby';
 import { LoopbackNet } from './loopback';
+import type { SurvivalRules } from './survival';
 import { NetHub } from './online';
 import { FRAME_MS } from './session';
 import { LoopbackTransport } from './transport';
@@ -175,10 +176,10 @@ describe('online play: the lobby (src/net/lobby.ts)', { timeout: 120_000 }, () =
     const s = got[0]!;
     const order = lobbies[0]!.info!.members.map((m) => m.id);
     expect(s.seats).toEqual([...order, null, null]);
-    expect(s.match.seats.map((x) => x.bot)).toEqual([null, null, null, 'hard', 'hard']);
-    expect(s.match.seats.slice(0, 3).map((x) => x.label)).toEqual(order.map((id) => `N${id}`));
-    expect(s.match.seats[order.indexOf('x')]!.color).toBe(6);
-    expect(s.match.seed).toBe(1234);
+    expect(s.match!.seats.map((x) => x.bot)).toEqual([null, null, null, 'hard', 'hard']);
+    expect(s.match!.seats.slice(0, 3).map((x) => x.label)).toEqual(order.map((id) => `N${id}`));
+    expect(s.match!.seats[order.indexOf('x')]!.color).toBe(6);
+    expect(s.match!.seed).toBe(1234);
     expect(lobbies[2]!.info!.playing).toBe(true);
   });
 
@@ -374,11 +375,11 @@ describe('online play: the lobby (src/net/lobby.ts)', { timeout: 120_000 }, () =
     const seat = host.match!.session.seatAhead('late');
     expect(seat).toBe(2);
     // The next round: a cadet of theirs in the bot's seat, on every PC.
-    const round = host.match!.match.round;
-    w.run(240_000, () => [host, guest, late].every((h) => h.match!.match.round > round && h.match!.game.state.phase === 'play'));
+    const round = host.match!.match!.round;
+    w.run(240_000, () => [host, guest, late].every((h) => h.match!.match!.round > round && h.match!.game.state.phase === 'play'));
     for (const h of [host, guest, late]) {
-      expect(h.match!.match.seats[2]!.bot).toBeNull();
-      expect(h.match!.match.seats[2]!.label).toBe('LATE');
+      expect(h.match!.match!.seats[2]!.bot).toBeNull();
+      expect(h.match!.match!.seats[2]!.label).toBe('LATE');
     }
     expect(late.match!.mySeat).toBe(2);
   });
@@ -410,5 +411,141 @@ describe('online play: the lobby (src/net/lobby.ts)', { timeout: 120_000 }, () =
     w.run(3000);
     expect(host.match).toBeTruthy();
     expect(g.match!.session.seatAhead('h')).toBe(0);
+  });
+
+  /** Survival lobbies on a pretend network, like hubsOn. */
+  function runOn(ids: string[], arena: SurvivalRules['arena'] = 'regular') {
+    const { net, ts, advance } = network(ids, 35);
+    const now = () => net.time;
+    const hubs = new Map<string, NetHub>();
+    const add = (id: string) => {
+      const l = new Lobby({
+        transport: ts.get(id)!, me: { name: id.toUpperCase(), suit: null }, build: BUILD, code: 'Q', now, host: ids[0],
+        ...(id === ids[0] ? { rules: { arena, hazards: 'escalating' as const, difficulty: 'hard' as const } } : {}),
+      });
+      const h = new NetHub(ts.get(id)!, l, now);
+      hubs.set(id, h);
+      return h;
+    };
+    const streams = new Map(ids.map((id, k) => [id, inputStream(170 + k, 1)]));
+    const last = new Map<string, number>();
+    const run = (ms: number, until?: () => boolean) => {
+      const end = net.time + ms;
+      for (let t = Math.floor(net.time) + 1; t <= end; t++) {
+        advance(t);
+        if (t % 16 !== 0) continue;
+        for (const [id, h] of hubs) {
+          const dt = t - (last.get(id) ?? t - 16);
+          last.set(id, t);
+          h.tick(dt, h.match ? () => canonical(streams.get(id)!()[0]!) : undefined);
+          // Each PC's screen looks at another part of the arena: nothing in the game may depend on it.
+          if (h.match) h.match.world.viewX0 = ids.indexOf(id) * 9;
+        }
+        if (until?.()) return;
+      }
+    };
+    /** Every checksum two PCs both have is the same; how many there were. */
+    const inStep = (a: NetHub, b: NetHub): number => {
+      const x = a.match!.session.finalChecks();
+      let n = 0;
+      for (const [f, h] of b.match!.session.finalChecks()) if (x.has(f)) {
+        expect(h).toBe(x.get(f));
+        n++;
+      }
+      return n;
+    };
+    return { net, hubs, add, run, inStep };
+  }
+
+  it('Survival online (owner, 2026-12-29): a lobby of 4 at most, START, and one run with a cadet each, every PC in step', () => {
+    const ids = ['h', 'a', 'b', 'c', 'd'];
+    const w = runOn(ids, 'train');
+    for (const id of ids) w.add(id);
+    w.run(2500);
+    const host = w.hubs.get('h')!;
+    expect(host.lobby.info).toMatchObject({ mode: 'survival', rules: { arena: 'train', hazards: 'escalating', difficulty: 'hard' } });
+    expect(host.lobby.info!.members.length).toBe(4);
+    const inside = [...w.hubs.values()].filter((h) => h.lobby.status === 'in');
+    expect(inside.length).toBe(4);
+    expect([...w.hubs.values()].filter((h) => h.lobby.refusal === 'full').length).toBe(1);
+    host.lobby.start(31);
+    w.run(12_000);
+    for (const h of inside) {
+      expect(h.match!.mode).toBe('survival');
+      expect(h.match!.world.players.length).toBe(4);
+      expect(h.match!.world.info.type).toBe('train');
+      expect(h.match!.world.survival!.difficulty).toBe('hard');
+      expect(h.match!.world.time).toBeGreaterThan(8);
+      expect(h.match!.stats().desyncs).toBe(0);
+      if (h !== host) expect(w.inStep(host, h)).toBeGreaterThan(10);
+    }
+    expect(inside.map((h) => h.match!.mySeat).sort()).toEqual([0, 1, 2, 3]);
+  });
+
+  it('Survival online: leaving takes your cadet with you (no bot); someone new drops in beside the others; coming back, your cadet is there to be revived', () => {
+    const w = runOn(['h', 'g', 'n']);
+    const host = w.add('h');
+    const guest = w.add('g');
+    w.run(2500);
+    // Nobody is hurt in this one (the same on both PCs, from the first frame): it is about who is in it.
+    for (const h of [host, guest]) h.onMatch = (m) => m.world.players.forEach((p) => (p.safeT = Infinity));
+    host.lobby.start(5);
+    w.run(3000);
+    for (const h of [host, guest]) h.onMatch = undefined;
+    const late = w.add('n');
+    w.run(2500);
+    late.joinMatch();
+    w.run(4000, () => !!late.match && late.match.mySeat >= 0);
+    w.run(1000);
+    expect(late.match!.mySeat).toBe(2);
+    expect(late.match!.fromStart).toBe(false);
+    for (const h of [host, guest, late]) {
+      expect(h.match!.world.players.length).toBe(3);
+      expect(h.match!.seats.map((s) => s.label)).toEqual(['H', 'G', 'N']);
+      expect(h.match!.seats[2]!.color).toBe(2);
+    }
+    expect(w.inStep(host, late)).toBeGreaterThan(0);
+    // The guest leaves on purpose.
+    guest.endMatch();
+    w.run(1500);
+    for (const h of [host, late]) {
+      const p = h.match!.world.players[1]!;
+      expect([p.dead, !!p.downed, p.bot]).toEqual([true, false, undefined]);
+      expect(h.match!.over).toBe(false);
+    }
+    // And comes back: down where it fell, for a teammate to bring back.
+    guest.joinMatch();
+    w.run(4000, () => !!guest.match && guest.match.mySeat === 1);
+    w.run(1000);
+    for (const h of [host, late, guest]) {
+      expect(h.match!.world.players.length).toBe(3);
+      expect(h.match!.world.players[1]!.downed || !h.match!.world.players[1]!.dead).toBe(true);
+    }
+    expect(host.match!.stats().desyncs + late.match!.stats().desyncs + guest.match!.stats().desyncs).toBe(0);
+    expect(w.inStep(host, guest)).toBeGreaterThan(0);
+  });
+
+  it('Survival online: the run ends when nobody is up, with the same score on every PC, and the lobby can start another', () => {
+    const w = runOn(['h', 'g']);
+    const host = w.add('h');
+    const guest = w.add('g');
+    w.run(2500);
+    host.lobby.start(8);
+    w.run(180_000, () => !!host.match?.result && !!guest.match?.result);
+    expect(host.match!.result).not.toBeNull();
+    expect(guest.match!.result).toEqual(host.match!.result);
+    expect(host.match!.result!.time).toBeGreaterThan(1);
+    w.run(500);
+    expect(guest.lobby.info!.playing).toBe(false);
+    // The host goes back to the lobby first, the guest still looking at the end card: the lobby stays the host's.
+    host.endMatch();
+    w.run(1500);
+    expect(host.lobby.isHost).toBe(true);
+    expect(guest.lobby.info!.host).toBe('h');
+    expect(guest.match!.over).toBe(true);
+    // START: the guest goes from its end card into the new run (its goodbye to the old one isn't taken for the new one's).
+    host.lobby.start(9);
+    w.run(4000);
+    for (const h of [host, guest]) expect(h.match!.world.time).toBeGreaterThan(0.5);
   });
 });

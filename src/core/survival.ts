@@ -8,12 +8,13 @@
 // revived as in co-op but never bleeds out. Each extra player brings 50% more power-ups. The level type's hazards stay
 // at their simplest (Classic) or grow to the hardest version at 500 s (Escalating).
 import { breakBrick } from './bombs';
+import { bleedOut, REVIVE_SAFE } from './coop';
 import { escalate, hazardStart, setHazardLevel } from './escalate';
 import { generate, newPlayer } from './gen';
 import { initHazards } from './hazards';
 import { levelInfo, typeIntensity } from './levels';
 import { SURVIVAL_COLS, survivalPeak } from './modes';
-import { isWall, nearestCell } from './physics';
+import { isWall, nearestCell, playerBlocked } from './physics';
 import { clearMaxed, WALL_BASIC, WALL_SPECIAL } from './powers';
 import { PLAYER_BASE } from './progress';
 import { computeField, makeRobot } from './robots';
@@ -24,7 +25,7 @@ import {
   type SurvivalDifficulty, survivalLevel, survivalMix, survivalPace, survivalScales, wallDeck, wallSpecials,
 } from './survivalRules';
 import { BASIC_UPGRADES, type LevelInfo, type LevelType, type Loadout, type RobotKind, SPECIAL_IDS, Tile } from './types';
-import type { SurvivalState, World } from './world';
+import type { Player, SurvivalState, World } from './world';
 
 export interface SurvivalSpec {
   type: LevelType;
@@ -373,4 +374,50 @@ export function updateSurvival(w: World, dt: number): void {
     room--;
     w.events.push({ e: 'summon', x: q.x, y: q.y });
   }
+}
+
+/**
+ * Online: a player leaves the run (owner, 2026-12-29: online Survival; choice: no bot plays for them). Their cadet
+ * powers down where it stands, and nobody can bring it back.
+ */
+export function leaveRun(w: World, p: Player): void {
+  if (p.downed) {
+    bleedOut(w, p);
+    return;
+  }
+  if (p.dead) return;
+  p.hp = 0;
+  p.dead = true;
+  p.deadT = 0;
+  p.deathCause = 'leaving the run';
+  p.deathKind = 'shutdown';
+  p.kbLeft = 0;
+  w.events.push({ e: 'playerDie', cause: p.deathCause, kind: 'shutdown', pid: p.id });
+}
+
+/**
+ * Online: someone joins a run that is on, as one more cadet: beside a teammate who is up, with the upgrades and specials
+ * of the weakest one up (choice: a base cadet would last no time against the robots by then), a moment of safety to
+ * look around, and a full tank.
+ */
+export function joinRun(w: World): Player {
+  const up = w.players.filter((p) => !p.dead);
+  const power = (p: Player) => BASIC_UPGRADES.reduce((n, u) => n + (p.ups?.[u] ?? 0), 0);
+  const like = up.length ? up.reduce((a, p) => (power(p) < power(a) ? p : a)) : w.player;
+  const cx = Math.round(like.x);
+  const cy = Math.round(like.y);
+  const p = newPlayer(w.players.length, structuredClone(like.load), cx, cy, w.W);
+  if (like.ups) p.ups = { ...like.ups };
+  p.maxHp = like.maxHp;
+  p.hp = like.maxHp;
+  p.safeT = REVIVE_SAFE;
+  const free = (x: number, y: number) => !playerBlocked(w, x, y, p) && !onHazard(w, x, y) && !w.players.some((q) => !q.dead && Math.round(q.x) === x && Math.round(q.y) === y);
+  const spot = nearestCell(w, cx, cy, free) ?? nearestCell(w, cx, cy, (x, y) => !playerBlocked(w, x, y, p));
+  if (spot) {
+    p.x = spot[0];
+    p.y = spot[1];
+    p.lastCell = spot[1] * w.W + spot[0];
+  }
+  w.players.push(p);
+  return p;
 }

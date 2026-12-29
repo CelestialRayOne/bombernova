@@ -1,4 +1,4 @@
-// Online Battle (owner: Steam lobbies; friends join from the friends list, by invite, or with a lobby code; random
+// Online Battle and Survival (owner: Steam lobbies; friends join from the friends list, by invite, or with a lobby code; random
 // players through Quick Match). Host a lobby or join one with its code; the host sets the rules and fills the empty
 // seats with bots, and START takes everyone into the match. Without Steam (a browser, testing) the same lobby runs
 // between windows of this PC: two tabs of the game can play each other, over a pretend network if asked for.
@@ -7,9 +7,10 @@ import {
   ARENA_TYPES, type ArenaType, type BattleSetup, battleProblem, BOT_LEVELS, FIRST_TO, HAZARDS, SUDDEN_DEATH_AT, TEAM_COUNT,
 } from '../../core/modes';
 import { wornSuit } from '../../core/skins';
+import { SURVIVAL_DIFFICULTIES } from '../../core/survivalRules';
 import { buildId } from '../../net/build';
 import { linkFromQuery, LocalTransport } from '../../net/local';
-import { Lobby, LOBBY_MAX } from '../../net/lobby';
+import { Lobby, lobbyMax, type LobbyOptions, type OnlineMode } from '../../net/lobby';
 import { NetHub } from '../../net/online';
 import { CADET_COLORS } from '../art/cadet';
 import { CSS, UI } from '../config';
@@ -24,6 +25,8 @@ import type { PlayData } from './PlayScene';
 import { arenaName } from './SurvivalSetupScene';
 
 export interface OnlineData {
+  /** Which mode's online play this is (Battle when not given; in a lobby, the lobby's own). */
+  mode?: OnlineMode;
   /** Typing a lobby's code to join it. */
   entering?: boolean;
   code?: string;
@@ -61,6 +64,13 @@ const JOIN_ERRORS: Record<string, string> = {
   'no-steam': 'Steam is not running.',
 };
 
+/** What online Survival's lobby says beside its rules. */
+const SURVIVAL_NOTES = [
+  'One run, up to 4 cadets: it ends when nobody is left up.',
+  'Stay by a cadet who is down for 5 seconds to bring it back.',
+  'Friends can drop into a run that is on.',
+];
+
 /** Letters and digits that can't be mistaken for one another (no O and 0, no I and 1). */
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_LEN = 6;
@@ -91,6 +101,8 @@ export function onlineSlots(setup: BattleSetup, members: number): BattleSetup {
 export class OnlineScene extends Phaser.Scene {
   static readonly KEY = 'Online';
   private data0: OnlineData = {};
+  /** The mode chosen in the menu, kept as the screen rebuilds itself. */
+  private mode: OnlineMode = 'battle';
   private shownStatus = '';
   private pingTexts = new Map<string, Phaser.GameObjects.Text>();
   /** When we last asked to be let into the match that's on. */
@@ -102,6 +114,7 @@ export class OnlineScene extends Phaser.Scene {
 
   init(data: OnlineData): void {
     this.data0 = data ?? {};
+    if (data?.mode) this.mode = data.mode;
     this.pingTexts = new Map();
   }
 
@@ -121,6 +134,7 @@ export class OnlineScene extends Phaser.Scene {
       return;
     }
     const hub = c.net;
+    if (hub?.lobby.info) this.mode = hub.lobby.info.mode;
     if (hub && hub.lobby.status !== 'left') {
       // A match on: straight to it (back from a menu, or it started or let us in while this screen was coming up).
       if (hub.match && !hub.match.over && !hub.match.session.ended) {
@@ -200,7 +214,17 @@ export class OnlineScene extends Phaser.Scene {
       hub.close();
       ctx().net = null;
     }
-    this.scene.start('Menu', { menu: 'battle' });
+    this.scene.start('Menu', { menu: this.mode });
+  }
+
+  private get title(): string {
+    return this.mode === 'survival' ? 'ONLINE SURVIVAL' : 'ONLINE BATTLE';
+  }
+
+  /** Hosting: the rules a new lobby starts with (the ones saved for this mode). */
+  private hostRules(): Partial<LobbyOptions> {
+    const m = ctx().progress.modes;
+    return this.mode === 'survival' ? { rules: m.survival } : { setup: m.battle };
   }
 
   private quickText: Phaser.GameObjects.Text | null = null;
@@ -208,13 +232,18 @@ export class OnlineScene extends Phaser.Scene {
   private quickLine(): string {
     const left = Math.max(0, Math.ceil(this.data0.quickLeft ?? 0));
     const n = ctx().net?.lobby.info?.members.length ?? 1;
-    return n > 1 ? `STARTS IN 0:${String(left).padStart(2, '0')}  ·  BOTS FILL THE EMPTY SEATS` : `LOOKING FOR PLAYERS...  0:${String(left).padStart(2, '0')}`;
+    return n > 1 ? `STARTS IN 0:${String(left).padStart(2, '0')}${this.mode === 'survival' ? '' : '  ·  BOTS FILL THE EMPTY SEATS'}` : `LOOKING FOR PLAYERS...  0:${String(left).padStart(2, '0')}`;
   }
 
   /** Quick Match: bots in the empty seats up to four, then START. */
   private startQuick(): void {
     const l = ctx().net?.lobby;
     if (!l?.isHost || !l.info) return;
+    // Survival has no bots: whoever is in goes.
+    if (l.info.mode === 'survival') {
+      l.start();
+      return;
+    }
     const setup = structuredClone(l.info.setup);
     setup.slots = setup.slots.map((x, i) => (i < l.info!.members.length ? x : { ...x, kind: i < QUICK_SEATS ? 'bot' : 'empty', bot: 'normal' }));
     l.setSetup(setup);
@@ -223,7 +252,7 @@ export class OnlineScene extends Phaser.Scene {
 
   /** Something on Steam's side under way (a lobby made, searched for, joined). */
   private busyView(what: string): void {
-    header(this, 'ONLINE BATTLE', () => this.back(), 'STEAM');
+    header(this, this.title, () => this.back(), 'STEAM');
     const { width, height } = this.scale;
     const t = text(this, width / 2, height / 2, what, 22, CSS.dim, { title: true }).setOrigin(0.5);
     this.tweens.add({ targets: t, alpha: 0.4, duration: 700, yoyo: true, repeat: -1 });
@@ -241,7 +270,7 @@ export class OnlineScene extends Phaser.Scene {
     const me = { name: c.services.platform.steam().name ?? 'CADET', suit: wornSuit(c.progress) };
     const lobby = new Lobby({
       transport: r.transport, me, build: buildId(), code: r.join.code ?? '', now,
-      ...(hosting ? { setup: c.progress.modes.battle, quick } : {}),
+      ...(hosting ? { ...this.hostRules(), quick } : {}),
     });
     const hub = new NetHub(r.transport, lobby, now);
     hub.keepAlive();
@@ -261,7 +290,7 @@ export class OnlineScene extends Phaser.Scene {
     const link = ctx().steam;
     if (!link) return;
     this.scene.restart({ busy: 'FINDING A MATCH...' } satisfies OnlineData);
-    void link.quick(buildId()).then(async (found) => {
+    void link.quick(buildId(), { mode: this.mode }).then(async (found) => {
       if (found) {
         const r = await link.joinLobby(found, buildId());
         if (r.join.ok) {
@@ -276,8 +305,8 @@ export class OnlineScene extends Phaser.Scene {
   /** A new Steam lobby with a code of its own (another lobby has it: a new code). */
   private async hostSteam(quick: boolean): Promise<Awaited<ReturnType<NonNullable<ReturnType<typeof ctx>['steam']>['host']>>> {
     const link = ctx().steam!;
-    let r = await link.host(newCode(), buildId(), quick);
-    for (let k = 1; k < CODE_TRIES && r.join.error === 'taken'; k++) r = await link.host(newCode(), buildId(), quick);
+    let r = await link.host(newCode(), buildId(), { mode: this.mode, quick });
+    for (let k = 1; k < CODE_TRIES && r.join.error === 'taken'; k++) r = await link.host(newCode(), buildId(), { mode: this.mode, quick });
     return r;
   }
 
@@ -287,7 +316,7 @@ export class OnlineScene extends Phaser.Scene {
     const way = onlineWay();
     const back = () => this.back();
     const layer = new NavLayer(this, { back });
-    const top = header(this, 'ONLINE BATTLE', back, way === 'local' ? 'TEST ON THIS PC: OPEN THE GAME IN TWO WINDOWS' : 'STEAM');
+    const top = header(this, this.title, back, way === 'local' ? 'TEST ON THIS PC: OPEN THE GAME IN TWO WINDOWS' : 'STEAM');
     const { width, height } = this.scale;
     const pw = Math.min(620, width - 40);
     const ph = Math.min(360, height - top - 40);
@@ -324,7 +353,7 @@ export class OnlineScene extends Phaser.Scene {
     const transport = new LocalTransport(code, id, linkFromQuery(location.search));
     const now = () => performance.now();
     const me = { name: localName(), suit: wornSuit(c.progress) };
-    const lobby = new Lobby({ transport, me, build: buildId(), code, now, ...(hosting ? { setup: c.progress.modes.battle } : {}) });
+    const lobby = new Lobby({ transport, me, build: buildId(), code, now, ...(hosting ? this.hostRules() : {}) });
     const hub = new NetHub(transport, lobby, now);
     hub.keepAlive();
     // Leaving the page says goodbye at once (the others don't wait out a timeout).
@@ -433,12 +462,14 @@ export class OnlineScene extends Phaser.Scene {
     drawPanel(g, (width - pw) / 2, (height - ph) / 2, pw, ph, UI.gold, 20);
     cont.add(g);
     cont.add(text(this, width / 2, height / 2 - 72, 'NOBODY HAS JOINED YET', 26, CSS.gold, { title: true }).setOrigin(0.5));
-    const why = ['Start with just you and the bots?', "Anyone who joins later takes a bot's place from the next round."].join('\n');
+    const why = (this.mode === 'survival'
+      ? ['Start the run on your own?', 'Anyone who joins later drops in beside you.']
+      : ['Start with just you and the bots?', "Anyone who joins later takes a bot's place from the next round."]).join('\n');
     cont.add(text(this, width / 2, height / 2 - 24, why, 15, CSS.dim, { style: { align: 'center', wordWrap: { width: pw - 50 } } }).setOrigin(0.5));
     const close = () => cont.destroy();
     const layer = NavLayer.modal(this, cont, { back: close });
     const wait = button(this, width / 2 - 125, height / 2 + 62, 220, 52, 'WAIT FOR PLAYERS', close, { size: 16 });
-    const go = button(this, width / 2 + 125, height / 2 + 62, 220, 52, 'START WITH BOTS', () => {
+    const go = button(this, width / 2 + 125, height / 2 + 62, 220, 52, this.mode === 'survival' ? 'START ALONE' : 'START WITH BOTS', () => {
       close();
       start();
     }, { size: 16 });
@@ -465,7 +496,7 @@ export class OnlineScene extends Phaser.Scene {
     const hostName = info.members.find((m) => m.id === info.host)?.name ?? 'THE HOST';
     // A Quick Match lobby's host (after a match too, or having just taken over as host) counts down to its start.
     if (host && info.quick && !info.playing && this.data0.quickLeft === undefined) this.data0.quickLeft = QUICK_WAIT;
-    const head = header(this, info.quick ? 'QUICK MATCH' : 'ONLINE BATTLE', back, info.quick
+    const head = header(this, info.quick ? 'QUICK MATCH' : this.title, back, info.quick
       ? `RANDOM PLAYERS ON STEAM${host ? '  ·  YOU ARE THE HOST' : ''}`
       : host ? 'YOU ARE THE HOST' : `${hostName}'S LOBBY`);
     const banner = this.codeBanner(info.code, head);
@@ -473,8 +504,17 @@ export class OnlineScene extends Phaser.Scene {
     const setup = structuredClone(info.setup);
     const members = info.members.length;
     const eff = onlineSlots(setup, members);
+    const survival = info.mode === 'survival';
+    const rules = { ...info.rules };
+    const seats = lobbyMax(info.mode);
     const push = () => {
       if (!host) return;
+      if (survival) {
+        l.setRules(rules);
+        Object.assign(c.progress.modes.survival, rules);
+        c.commit();
+        return;
+      }
       // The screen is drawn again from the new rules (the keys keep their place): START comes on once there's a
       // bot to play (owner, 2026-12-18: it stayed off).
       l.setSetup(setup);
@@ -497,16 +537,16 @@ export class OnlineScene extends Phaser.Scene {
     };
 
     // ---- Seats ----
-    panel(x0, wS, `PLAYERS (${members} OF ${LOBBY_MAX})`, UI.lime);
-    const rh = Math.min(44, (ph - 56) / LOBBY_MAX - 5);
+    panel(x0, wS, `PLAYERS (${members} OF ${seats})`, UI.lime);
+    const rh = Math.min(44, (ph - 56) / seats - 5);
     const sw = wS - 24;
     let firstNav: Row | null = null;
-    for (let i = 0; i < LOBBY_MAX; i++) {
+    for (let i = 0; i < seats; i++) {
       const ry = py + 46 + i * (rh + 5);
       const slot = eff.slots[i]!;
       const m = info.members[i];
       text(this, x0 + 22, ry + rh / 2, `${i + 1}`, 16, CSS.dim, { title: true }).setOrigin(0.5);
-      const teamW = setup.teams ? Math.round(sw * 0.24) : 0;
+      const teamW = setup.teams && !survival ? Math.round(sw * 0.24) : 0;
       if (m) {
         const plate = CADET_COLORS[m.suit ?? i]?.plate ?? [255, 255, 255];
         const name = text(this, x0 + 44, ry + rh / 2, m.name, 18, `rgb(${plate[0]},${plate[1]},${plate[2]})`, { title: true }).setOrigin(0, 0.5);
@@ -519,6 +559,8 @@ export class OnlineScene extends Phaser.Scene {
             navId: `mute${m.id}`, size: 12,
           });
         }
+      } else if (survival) {
+        text(this, x0 + 44, ry + rh / 2, 'OPEN', 16, CSS.mute).setOrigin(0, 0.5);
       } else if (host) {
         const values = ['EMPTY', ...BOT_LEVELS.map((b) => `BOT · ${b.toUpperCase()}`)];
         const idx = slot.kind === 'bot' ? 1 + BOT_LEVELS.indexOf(slot.bot) : 0;
@@ -535,7 +577,7 @@ export class OnlineScene extends Phaser.Scene {
       } else {
         text(this, x0 + 44, ry + rh / 2, slot.kind === 'bot' ? `BOT · ${slot.bot.toUpperCase()}` : 'OPEN', 16, slot.kind === 'bot' ? CSS.ink : CSS.mute).setOrigin(0, 0.5);
       }
-      if (setup.teams && eff.slots[i]!.kind !== 'empty') {
+      if (teamW && eff.slots[i]!.kind !== 'empty') {
         const tx = x0 + wS - 12 - teamW;
         if (host) {
           selector(this, tx, ry, teamW, rh, '', TEAM_NAMES.slice(0, TEAM_COUNT), setup.slots[i]!.team, (k) => {
@@ -568,26 +610,33 @@ export class OnlineScene extends Phaser.Scene {
       }
       y += st;
     };
-    row('ARENA', ARENA_TYPES.map(arenaName), ARENA_TYPES.indexOf(setup.arena), (i) => (setup.arena = ARENA_TYPES[i] as ArenaType), 'arena');
-    row('HAZARDS', ['CLASSIC', 'ESCALATING'], HAZARDS.indexOf(setup.hazards), (i) => (setup.hazards = HAZARDS[i]!), 'hazards');
-    row('ROUNDS', FIRST_TO.map(roundsName), FIRST_TO.indexOf(setup.firstTo), (i) => (setup.firstTo = FIRST_TO[i]!), 'rounds');
-    row('SUDDEN DEATH', ['OFF', `FROM ${timeName(SUDDEN_DEATH_AT)}`], setup.suddenDeath ? 1 : 0, (i) => (setup.suddenDeath = i === 1), 'sudden');
-    row('TEAMS', ['FREE FOR ALL', 'TEAMS'], setup.teams ? 1 : 0, (i) => {
-      setup.teams = i === 1;
-      // The seats get (or lose) their team column.
-      this.time.delayedCall(0, () => this.scene.restart(this.data0));
-    }, 'teams');
-    if (host) {
-      slider(this, rx + 12, y, rw, rrh, 'POWER-UPS', setup.powerups, (v) => (setup.powerups = v), { id: 'powerups', onRelease: push, accent: UI.gold });
-      y += st;
-      slider(this, rx + 12, y, rw, rrh, 'SPECIALS', setup.specials, (v) => (setup.specials = v), { id: 'specials', onRelease: push, accent: UI.magenta });
+    if (survival) {
+      row('ARENA', ARENA_TYPES.map(arenaName), ARENA_TYPES.indexOf(rules.arena), (i) => (rules.arena = ARENA_TYPES[i] as ArenaType), 'arena');
+      row('HAZARDS', ['CLASSIC', 'ESCALATING'], HAZARDS.indexOf(rules.hazards), (i) => (rules.hazards = HAZARDS[i]!), 'hazards');
+      row('DIFFICULTY', SURVIVAL_DIFFICULTIES.map((d) => d.toUpperCase()), SURVIVAL_DIFFICULTIES.indexOf(rules.difficulty), (i) => (rules.difficulty = SURVIVAL_DIFFICULTIES[i]!), 'difficulty');
+      text(this, rx + 22, y + 12, SURVIVAL_NOTES.join('\n'), 14, CSS.dim, { style: { wordWrap: { width: rw - 20 }, lineSpacing: 6 } });
     } else {
-      row('POWER-UPS', [`${Math.round(setup.powerups * 100)}%`], 0, () => {}, 'powerups');
-      row('SPECIALS', [`${Math.round(setup.specials * 100)}%`], 0, () => {}, 'specials');
+      row('ARENA', ARENA_TYPES.map(arenaName), ARENA_TYPES.indexOf(setup.arena), (i) => (setup.arena = ARENA_TYPES[i] as ArenaType), 'arena');
+      row('HAZARDS', ['CLASSIC', 'ESCALATING'], HAZARDS.indexOf(setup.hazards), (i) => (setup.hazards = HAZARDS[i]!), 'hazards');
+      row('ROUNDS', FIRST_TO.map(roundsName), FIRST_TO.indexOf(setup.firstTo), (i) => (setup.firstTo = FIRST_TO[i]!), 'rounds');
+      row('SUDDEN DEATH', ['OFF', `FROM ${timeName(SUDDEN_DEATH_AT)}`], setup.suddenDeath ? 1 : 0, (i) => (setup.suddenDeath = i === 1), 'sudden');
+      row('TEAMS', ['FREE FOR ALL', 'TEAMS'], setup.teams ? 1 : 0, (i) => {
+        setup.teams = i === 1;
+        // The seats get (or lose) their team column.
+        this.time.delayedCall(0, () => this.scene.restart(this.data0));
+      }, 'teams');
+      if (host) {
+        slider(this, rx + 12, y, rw, rrh, 'POWER-UPS', setup.powerups, (v) => (setup.powerups = v), { id: 'powerups', onRelease: push, accent: UI.gold });
+        y += st;
+        slider(this, rx + 12, y, rw, rrh, 'SPECIALS', setup.specials, (v) => (setup.specials = v), { id: 'specials', onRelease: push, accent: UI.magenta });
+      } else {
+        row('POWER-UPS', [`${Math.round(setup.powerups * 100)}%`], 0, () => {}, 'powerups');
+        row('SPECIALS', [`${Math.round(setup.specials * 100)}%`], 0, () => {}, 'specials');
+      }
     }
 
     // ---- Start ----
-    const problem = battleProblem(eff);
+    const problem = survival ? null : battleProblem(eff);
     const by = Math.min(height - 34, py + ph + 62);
     const bots = eff.slots.filter((s) => s.kind === 'bot').length;
     const lineY = py + ph + 20;
@@ -601,10 +650,10 @@ export class OnlineScene extends Phaser.Scene {
     };
     // A match is on, and we're not in it: in we go (someone new does at once), or JOIN THE MATCH (one who left it).
     if (info.playing && !hub.match) {
-      if (hub.joining) say('JOINING THE MATCH...', CSS.gold, true);
+      if (hub.joining) say('JOINING THE GAME...', CSS.gold, true);
       else {
-        say('A MATCH IS ON: JOIN IT AND PLAY FROM ITS NEXT ROUND', CSS.gold);
-        const join = button(this, width / 2, by, 320, 54, 'JOIN THE MATCH', () => {
+        say(survival ? 'A RUN IS ON: DROP IN BESIDE THEM' : 'A MATCH IS ON: JOIN IT AND PLAY FROM ITS NEXT ROUND', CSS.gold);
+        const join = button(this, width / 2, by, 320, 54, survival ? 'JOIN THE RUN' : 'JOIN THE MATCH', () => {
           c.sfx('uiClick');
           this.joinMatch(hub);
           this.scene.restart(this.data0);
@@ -623,12 +672,12 @@ export class OnlineScene extends Phaser.Scene {
           this.quickText?.setText(this.quickLine());
         }, { navId: 'wait' });
         layer.initial(now.nav);
-      } else say('STARTING SOON: BOTS FILL THE EMPTY SEATS', CSS.dim);
+      } else say(survival ? 'STARTING SOON' : 'STARTING SOON: BOTS FILL THE EMPTY SEATS', CSS.dim);
       return;
     }
     if (!host) {
       // Waiting for the host (owner, 2026-12-18: people join, the host starts when everyone's in).
-      say(`WAITING FOR ${hostName} TO START THE MATCH...`, CSS.dim, true);
+      say(`WAITING FOR ${hostName} TO START...`, CSS.dim, true);
       // Keys start on COPY (a stray press never leaves the lobby).
       layer.initial(banner.copy.nav);
       return;
@@ -636,14 +685,15 @@ export class OnlineScene extends Phaser.Scene {
     const alone = members === 1;
     if (problem) say(alone ? 'WAITING FOR PLAYERS TO JOIN...  (OR ADD A BOT TO PLAY NOW)' : problem.toUpperCase(), alone ? CSS.gold : CSS.red, alone);
     else if (alone) say('WAITING FOR PLAYERS TO JOIN...', CSS.gold, true);
+    else if (survival) say(`${members} PLAYERS  ·  START WHEN EVERYONE IS IN`, CSS.lime);
     else say(`${members} PLAYERS${bots ? ` AND ${bots} ${bots === 1 ? 'BOT' : 'BOTS'}` : ''}  ·  ${roundsName(setup.firstTo)}  ·  START WHEN EVERYONE IS IN`, CSS.lime);
     const go = () => {
-      if (battleProblem(onlineSlots(l.info!.setup, l.info!.members.length))) return;
+      if (!survival && battleProblem(onlineSlots(l.info!.setup, l.info!.members.length))) return;
       c.sfx('uiClick');
       l.start();
     };
     // Never the button a key lands on first: a stray press must not start the match before anyone is in.
-    const start = button(this, width / 2, by, 300, 54, 'START BATTLE', () => (l.info!.members.length === 1 ? this.confirmAlone(go) : go()), { navId: 'start' });
+    const start = button(this, width / 2, by, 300, 54, survival ? 'START THE RUN' : 'START BATTLE', () => (l.info!.members.length === 1 ? this.confirmAlone(go) : go()), { navId: 'start' });
     start.setEnabled(!problem);
     layer.initial(firstNav?.nav ?? banner.copy.nav);
   }

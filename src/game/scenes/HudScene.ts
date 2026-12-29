@@ -89,6 +89,7 @@ export class HudScene extends Phaser.Scene {
     // Online: the connection line, the waiting and watching notes, the round card's countdown, the opening count
     // (new each round).
     this.countCard = null;
+    this.mateTags = [];
     this.netText = null;
     this.waitText = null;
     this.watchText = null;
@@ -432,7 +433,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     const items: [string, () => void][] = this.play.online ? [
       ['RESUME', resume],
       ['SETTINGS', () => this.openSettings()],
-      ['LEAVE MATCH', () => this.play.leaveOnline('lobby')],
+      [this.play.run ? 'LEAVE THE RUN' : 'LEAVE MATCH', () => this.play.leaveOnline('lobby')],
       ['QUIT TO MAIN MENU', () => this.play.leaveOnline('menu')],
     ] : this.play.run ? [
       ['RESUME', resume],
@@ -747,6 +748,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     this.drawViews(g, h);
     if (w.survival) {
       this.drawSurvivalBar(h);
+      this.drawMates(g, h);
       this.drawOxygen(g, h + 14);
       this.drawTouch();
       return;
@@ -818,7 +820,9 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
   private drawOxygen(g: Phaser.GameObjects.Graphics, top: number): void {
     const w = this.play.world;
     const water = w.hazards.water;
-    const people = w.players.filter((q) => !q.bot && !q.dead && !q.won);
+    // Online, each player's screen shows their own.
+    const online = this.play.online;
+    const people = w.players.filter((q) => (online ? q.id === online.mySeat : !q.bot) && !q.dead && !q.won);
     if (!water || !people.length) {
       this.oxyText.setVisible(false);
       return;
@@ -837,7 +841,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
   /** A person's tag when several people play (P1, P2...; in Battle their seat's), or '' for one alone. */
   private personTag(pid: number): string {
     const w = this.play.world;
-    if (w.players.filter((q) => !q.bot).length < 2) return '';
+    if (this.play.online || w.players.filter((q) => !q.bot).length < 2) return '';
     return this.play.match?.seats[pid]?.label ?? `P${pid + 1}`;
   }
 
@@ -859,7 +863,11 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
       const c = (this.cells[i] ??= { tag: text(this, 0, 0, '', 15, css, { title: true }), shown: 1 });
       const downed = q.downed === true;
       const out = q.dead && !downed;
-      const label = downed ? `P${i + 1}  DOWN` : out ? `P${i + 1}  OUT` : q.won ? `P${i + 1}  ✓` : `P${i + 1}  ${Math.max(0, Math.ceil(q.hp))}`;
+      // Online, their name (cut to fit beside the HP).
+      const seat = this.play.online?.seats[i];
+      const cut = Math.max(4, Math.floor(cw / 11) - 4);
+      const who = seat ? ([...seat.label].length > cut ? `${[...seat.label].slice(0, cut - 1).join('')}…` : seat.label) : `P${i + 1}`;
+      const label = downed ? `${who}  DOWN` : out ? `${who}  OUT` : q.won ? `${who}  ✓` : `${who}  ${Math.max(0, Math.ceil(q.hp))}`;
       c.tag.setText(label).setPosition(x + 2, h / 2 - 20).setColor(downed ? CSS.red : out ? CSS.mute : css);
       g.fillStyle(PLAYER_TINTS[col] ?? 0xffffff, out ? 0.3 : 1).fillRoundedRect(x - 6, h / 2 - 16, 3, 28, 1.5);
       if (downed) {
@@ -935,7 +943,10 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
   private survivalIntro(): void {
     if (ctx().debug && new URLSearchParams(location.search).get('nointro') === '1') return;
     const run = this.play.run!;
-    this.play.hold(true);
+    const om = this.play.online;
+    // Online the opening count is the game's own, as in Battle; come in after it: no intro.
+    if (om && om.game.state.ready <= 0) return;
+    if (!om) this.play.hold(true);
     const { width, height } = this.scale;
     const cont = this.add.container(0, 0).setDepth(500);
     const title = text(this, width / 2, height * 0.38, 'SURVIVE!', 64, CSS.gold, { title: true }).setOrigin(0.5).setScale(0.5);
@@ -945,9 +956,43 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
     cont.add([title, subT]);
     this.tweens.add({ targets: title, scale: 1, duration: 380, ease: 'Back.easeOut' });
     this.tweens.add({ targets: subT, alpha: 1, duration: 300, delay: 200 });
+    if (om) {
+      this.countCard = cont;
+      return;
+    }
     this.time.delayedCall(1500, () => {
       cont.destroy();
       this.go();
+    });
+  }
+
+  /** Online Survival: where teammates off the screen are, an arrow at its edge in their colour (red: down). */
+  private mateTags: Phaser.GameObjects.Text[] = [];
+  private drawMates(g: Phaser.GameObjects.Graphics, top: number): void {
+    const om = this.play.online;
+    if (!om?.run) return;
+    const w = this.play.world;
+    const { width, height } = this.scale;
+    const eyes = this.play.eyes();
+    w.players.forEach((p, i) => {
+      const tag = (this.mateTags[i] ??= text(this, 0, 0, '', 14, CSS.ink, { title: true }).setOrigin(0.5).setDepth(40));
+      const at = this.play.screenAt(p);
+      const side = at.x < 0 ? -1 : at.x > width ? 1 : 0;
+      const show = i !== eyes && !p.won && (!p.dead || !!p.downed) && side !== 0;
+      tag.setVisible(show);
+      if (!show) return;
+      const col = this.play.colors[i] ?? i;
+      const down = p.downed === true;
+      const x = side < 0 ? 26 : width - 26;
+      const y = Phaser.Math.Clamp(at.y, top + 40, height - 30);
+      const pulse = down ? 1 + 0.18 * Math.sin(this.time.now / 110) : 1;
+      g.fillStyle(0x060a1c, 0.85).fillTriangle(x + side * 19 * pulse, y, x - side * 11 * pulse, y - 17 * pulse, x - side * 11 * pulse, y + 17 * pulse);
+      g.fillStyle(down ? UI.red : PLAYER_TINTS[col] ?? 0xffffff, 1).fillTriangle(x + side * 14 * pulse, y, x - side * 8 * pulse, y - 12 * pulse, x - side * 8 * pulse, y + 12 * pulse);
+      const plate = CADET_COLORS[col]!.plate;
+      const ink = down ? CSS.red : `rgb(${plate[0]},${plate[1]},${plate[2]})`;
+      if (tag.style.color !== ink) tag.setColor(ink);
+      tag.setText(`${om.seats[i]?.label ?? ''}${down ? ' DOWN' : ''}`);
+      tag.setPosition(side < 0 ? 12 + tag.width / 2 : width - 12 - tag.width / 2, y + 27);
     });
   }
 
@@ -988,13 +1033,22 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
     cont.add(text(this, width / 2, py + 128, top ? 'NEW HIGH SCORE!' : `HIGH SCORE: ${formatScore(r.top)}`, 22, top ? CSS.lime : CSS.gold, { title: true }).setOrigin(0.5));
     const board = `${boardName(r.type)}${r.coop ? ' CO-OP' : ''}`;
     const ranks = [r.typeRank ? `#${r.typeRank} ON ${board}` : '', r.overallRank ? `#${r.overallRank} OF ALL` : ''].filter(Boolean).join('   ·   ');
-    cont.add(text(this, width / 2, py + 164, ranks || 'NOT IN THE TOP 10 THIS TIME', 16, ranks ? CSS.cyan : CSS.mute, { title: true }).setOrigin(0.5));
+    cont.add(text(this, width / 2, py + 164, ranks || (r.kept ? 'NOT IN THE TOP 10 THIS TIME' : 'YOU JOINED ON THE WAY: ONLY A WHOLE RUN GOES ON YOUR SCOREBOARD'), 16, ranks ? CSS.cyan : CSS.mute, { title: true }).setOrigin(0.5));
     cont.add(text(this, width / 2, py + 204, `Lasted ${clockOf(r.time)}${r.newBest ? ' (your longest)' : ''}   ·   Robots destroyed: ${r.kills}   ·   Power-ups: ${r.drops}`, 16, CSS.dim).setOrigin(0.5));
     // What it was played on, and what that does to the score.
     const bonus = [r.escalating ? ESCALATING_SCORE : 1, DIFFICULTY_SCORE[r.difficulty]].reduce((a, b) => a * b, 1);
     const kind = `${r.type === 'regular' ? 'Plain arena' : `${TYPE_NAMES[r.type]}, ${r.escalating ? 'Escalating' : 'Classic'}`}, ${DIFFICULTY_NAMES[r.difficulty]}${bonus !== 1 ? `  (scores x${bonus})` : ''}`;
     cont.add(text(this, width / 2, py + 230, kind, 15, CSS.mute).setOrigin(0.5));
     const by = py + ph - 50;
+    if (this.play.online) {
+      const ow = Math.min(220, (pw - 60) / 2);
+      const lobby = button(this, width / 2 - ow / 2 - 10, by, ow, 52, 'BACK TO LOBBY', () => this.play.leaveOnline('lobby'), { size: 17 });
+      const out = button(this, width / 2 + ow / 2 + 10, by, ow, 52, 'MAIN MENU', () => this.play.leaveOnline('menu'), { size: 17 });
+      for (const b of [lobby, out]) cont.add(b.root);
+      layer.initial(lobby.nav);
+      this.overlay = cont;
+      return;
+    }
     const bw = Math.min(140, (pw - 70) / 4);
     const xs = [-1.5, -0.5, 0.5, 1.5].map((k) => width / 2 + k * (bw + 12));
     const again = button(this, xs[0]!, by, bw, 52, 'AGAIN', () => this.play.restart(), { size: 17 });
@@ -1226,14 +1280,17 @@ or press A on any free controller to play on.`, 18, CSS.dim, { style: { align: '
       if (waiting) this.waitText.setText(`WAITING FOR ${st.waitingFor.map((id) => om.nameOf(id)).join(', ')}...${left > 0 ? `  ${left}` : ''}`);
     }
     // Just in (watching this round): when you play (owner, 2026-12-18: people join a match that's on).
-    const watching = om.mySeat < 0 && !om.over && !om.card;
+    const run = om.mode === 'survival';
+    const me = this.play.world.players[om.mySeat];
+    const down = run && !!me?.downed && !om.over;
+    const watching = (om.mySeat < 0 && !om.over && !om.card) || down;
     if (watching && !this.watchText) {
       this.watchText = text(this, width / 2, height - 46, '', 22, CSS.cyan, { title: true }).setOrigin(0.5).setDepth(60);
       this.tweens.add({ targets: this.watchText, alpha: 0.5, duration: 800, yoyo: true, repeat: -1 });
     }
     if (this.watchText) {
       this.watchText.setVisible(watching).setPosition(width / 2, height - 46);
-      if (watching) this.watchText.setText(om.seatComing ? "YOU'RE IN! YOU PLAY FROM THE NEXT ROUND" : 'WATCHING: EVERY SEAT IS TAKEN');
+      if (watching) this.watchText.setText(down ? "YOU'RE DOWN: A TEAMMATE BESIDE YOU BRINGS YOU BACK" : run ? (om.seatComing ? 'JOINING THE RUN...' : 'WATCHING: EVERY PLACE IS TAKEN') : om.seatComing ? "YOU'RE IN! YOU PLAY FROM THE NEXT ROUND" : 'WATCHING: EVERY SEAT IS TAKEN');
     }
   }
 

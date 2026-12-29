@@ -4,7 +4,7 @@
 import { validInput } from './inputs';
 
 /** Bumped whenever a message changes shape: peers with different versions can't play together. */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 /** Unreliable, every frame: a peer's inputs, its acks of yours, and what keeps the clocks in step. */
 export const MSG_INPUT = 1;
@@ -334,6 +334,23 @@ export function decodeControl(buf: Uint8Array): Control | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * A match's message carries the match's own number at its end: one from the match before (a goodbye said on its end
+ * card just as the host starts the next) is never taken for the new one's.
+ */
+export function forMatch(id: number, data: Uint8Array): Uint8Array {
+  const out = new Uint8Array(data.length + 4);
+  out.set(data);
+  new DataView(out.buffer).setUint32(data.length, id >>> 0);
+  return out;
+}
+
+/** The match a message is for, and the message without the number (null: too short to have one). */
+export function matchOf(data: Uint8Array): { id: number; data: Uint8Array } | null {
+  const n = data.length - 4;
+  return n < 1 ? null : { id: new DataView(data.buffer, data.byteOffset, data.byteLength).getUint32(n), data: data.subarray(0, n) };
 }
 
 /** Which kind of message a packet is (0: not one of ours). */

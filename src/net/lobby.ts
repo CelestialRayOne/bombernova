@@ -2,11 +2,12 @@
 // Battle rules, and START. The same on Steam (whose lobby only says who is in) and between windows on one PC: the
 // members talk over the transport, the host's word is the lobby, and when the host goes the next member is host.
 import type { BattleSetup } from '../core/modes';
-import { sanitizeModes } from '../core/modes';
+import { defaultBattle, MAX_COOP_PLAYERS, sanitizeModes } from '../core/modes';
 import { SUIT_COUNT } from '../core/skins';
 import { type LevelType, SPECIAL_TYPES } from '../core/types';
-import { type BattleMatch, newMatch } from '../game/match';
+import { type BattleMatch, newMatch, newRun } from '../game/match';
 import type { PeerId } from './session';
+import { type NetRun, type SurvivalRules, survivalRules } from './survival';
 import { ANYONE } from './local';
 import type { Transport } from './transport';
 
@@ -14,6 +15,10 @@ import type { Transport } from './transport';
 export const MSG_LOBBY = 3;
 /** Battle's seats. */
 export const LOBBY_MAX = 8;
+/** What a lobby is for (owner, 2026-12-29: Survival online too, up to 4 cadets). */
+export type OnlineMode = 'battle' | 'survival';
+/** How many people a lobby holds. */
+export const lobbyMax = (mode: OnlineMode): number => (mode === 'survival' ? MAX_COOP_PLAYERS : LOBBY_MAX);
 /**
  * A member silent this long has gone from the lobby (ms; pings keep everyone heard). Long (owner, 2026-12-18: a
  * frozen window or a dropped connection mustn't throw anyone out): Steam says at once when someone really leaves.
@@ -39,6 +44,9 @@ export interface LobbyInfo {
   term: number;
   /** Everyone in, in the order they came, the host first: seats fill in this order, and hosts take over in it. */
   members: Member[];
+  mode: OnlineMode;
+  /** Survival: the host's rules. */
+  rules: SurvivalRules;
   /** The host's Battle rules; slots past the members' are bots or empty, as the host sets them. */
   setup: BattleSetup;
   /** A match is on: whoever comes now joins it, and plays from its next round. */
@@ -48,9 +56,12 @@ export interface LobbyInfo {
   rev: number;
 }
 
-/** What START gives every peer: the match, who plays which seat, the order hosts go in, and everyone's name. */
+/** What START gives every peer: the match (or the Survival run), who plays which seat, the order hosts go in, and everyone's name. */
 export interface StartInfo {
-  match: BattleMatch;
+  /** This match's own number: its messages carry it (protocol.ts forMatch). */
+  id: number;
+  match: BattleMatch | null;
+  run: NetRun | null;
   seats: (PeerId | null)[];
   order: PeerId[];
   names: Record<PeerId, string>;
@@ -108,24 +119,34 @@ function parseInfo(v: unknown): LobbyInfo | null {
   if (!members.some((m) => m.id === v.host)) return null;
   // The rules go through the same checks a save does.
   const setup = sanitizeModes({ battle: v.setup }).battle;
+  const mode: OnlineMode = v.mode === 'survival' ? 'survival' : 'battle';
+  if (members.length > lobbyMax(mode)) return null;
+  const rules = survivalRules(sanitizeModes({ survival: v.rules }).survival);
   if (typeof v.rev !== 'number' || !Number.isFinite(v.rev)) return null;
   const term = typeof v.term === 'number' && Number.isInteger(v.term) && v.term >= 0 ? v.term : 0;
-  return { code: v.code, host: v.host, term, members, setup, playing: v.playing === true, quick: v.quick === true, rev: v.rev };
+  return { code: v.code, host: v.host, term, members, mode, rules, setup, playing: v.playing === true, quick: v.quick === true, rev: v.rev };
 }
 
 function parseStart(v: unknown): StartInfo | null {
-  if (!isRec(v) || !isRec(v.match) || !Array.isArray(v.seats) || v.seats.length > LOBBY_MAX || !Array.isArray(v.order) || !isRec(v.names)) return null;
+  if (!isRec(v) || !Array.isArray(v.seats) || v.seats.length > LOBBY_MAX || !Array.isArray(v.order) || !isRec(v.names)) return null;
   const seats = v.seats.map((s) => (s === null ? null : isId(s) ? s : undefined));
   if (seats.some((s) => s === undefined)) return null;
+  if (typeof v.id !== 'number' || !Number.isInteger(v.id) || v.id < 0 || v.id > 0xffffffff) return null;
   if (!v.order.every(isId) || v.order.length > LOBBY_MAX) return null;
+  const names: Record<PeerId, string> = {};
+  for (const [k, n] of Object.entries(v.names)) if (isId(k)) names[k] = cleanName(n);
+  const base = { id: v.id, seats: seats as (PeerId | null)[], order: v.order as PeerId[], names };
+  if (isRec(v.run)) {
+    const run = parseRun(v.run, seats.length);
+    return run && seats.every((s) => s !== null) ? { match: null, run, ...base } : null;
+  }
   const m = v.match;
+  if (!isRec(m)) return null;
   const mseats = m.seats;
   if (!Array.isArray(mseats) || mseats.length !== seats.length) return null;
   const setup = sanitizeModes({ battle: m.setup }).battle;
   const okSeat = (s: unknown) => isRec(s) && typeof s.color === 'number' && typeof s.team === 'number' && (s.bot === null || s.bot === 'easy' || s.bot === 'normal' || s.bot === 'hard') && typeof s.label === 'string';
   if (!mseats.every(okSeat) || typeof m.round !== 'number' || typeof m.seed !== 'number' || !LEVEL_TYPES.includes(m.type as string)) return null;
-  const names: Record<PeerId, string> = {};
-  for (const [k, n] of Object.entries(v.names)) if (isId(k)) names[k] = cleanName(n);
   const match: BattleMatch = {
     setup, round: 1, wins: {}, type: m.type as LevelType, seed: m.seed >>> 0,
     seats: mseats.map((s) => {
@@ -134,7 +155,20 @@ function parseStart(v: unknown): StartInfo | null {
       return { color: color >= 0 && color < SUIT_COUNT ? color : 0, team: Math.max(0, Math.min(3, Math.floor(r.team as number))), bot: r.bot as BattleMatch['seats'][number]['bot'], label: cleanName(r.label) };
     }),
   };
-  return { match, seats: seats as (PeerId | null)[], order: v.order as PeerId[], names };
+  return { match, run: null, ...base };
+}
+
+/** A Survival run as START gives it: one cadet for each player. */
+function parseRun(r: Record<string, unknown>, seats: number): NetRun | null {
+  const list = r.seats;
+  if (!Array.isArray(list) || list.length !== seats || seats < 1 || seats > MAX_COOP_PLAYERS) return null;
+  if (!LEVEL_TYPES.includes(r.type as string) || typeof r.seed !== 'number' || !Number.isFinite(r.seed)) return null;
+  const out: NetRun['seats'] = [];
+  for (const s of list as unknown[]) {
+    if (!isRec(s) || !isSuit(s.color) || s.color === null) return null;
+    out.push({ color: s.color, label: cleanName(s.label) });
+  }
+  return { setup: survivalRules(sanitizeModes({ survival: r.setup }).survival), type: r.type as LevelType, seed: r.seed >>> 0, seats: out };
 }
 
 function parse(buf: Uint8Array): Msg | null {
@@ -179,8 +213,9 @@ export interface LobbyOptions {
   build: string;
   code: string;
   now: () => number;
-  /** Hosting: the rules to start with (the host's saved Battle setup). */
+  /** Hosting: the rules to start with (the host's saved Battle setup, or Survival's). */
   setup?: BattleSetup;
+  rules?: SurvivalRules;
   /** Hosting a Quick Match lobby. */
   quick?: boolean;
   /** Joining: the host if known (Steam's lobby owner); otherwise asked of everyone on the channel. */
@@ -221,8 +256,11 @@ export class Lobby {
     this.build = o.build;
     this.now = o.now;
     this.hostHint = o.host ?? null;
-    if (o.setup) {
-      this.info = { code: o.code, host: this.self, term: 0, members: [{ id: this.self, ...this.me }], setup: structuredClone(o.setup), playing: false, quick: !!o.quick, rev: 1 };
+    if (o.setup || o.rules) {
+      this.info = {
+        code: o.code, host: this.self, term: 0, members: [{ id: this.self, ...this.me }], mode: o.rules ? 'survival' : 'battle',
+        rules: survivalRules(o.rules ?? sanitizeModes({}).survival), setup: structuredClone(o.setup ?? defaultBattle()), playing: false, quick: !!o.quick, rev: 1,
+      };
       this.status = 'in';
     }
   }
@@ -311,7 +349,7 @@ export class Lobby {
     }
     const known = info.members.find((x) => x.id === from);
     if (!known) {
-      if (info.members.length >= LOBBY_MAX) {
+      if (info.members.length >= lobbyMax(info.mode)) {
         this.t.send(from, encode({ t: 'refuse', why: 'full' }), true);
         return;
       }
@@ -413,6 +451,13 @@ export class Lobby {
     this.changed();
   }
 
+  /** The host: change a Survival lobby's rules. */
+  setRules(rules: SurvivalRules): void {
+    if (!this.isHost) return;
+    this.info!.rules = survivalRules(rules);
+    this.changed();
+  }
+
   /** The host: a match is over (or still on), so late comers know. */
   setPlaying(on: boolean): void {
     if (!this.isHost || this.info!.playing === on) return;
@@ -427,6 +472,7 @@ export class Lobby {
   start(seed = Math.floor(Math.random() * 1e9)): StartInfo | null {
     if (!this.isHost) return null;
     const info = this.info!;
+    if (info.mode === 'survival') return this.startRun(seed);
     const setup = structuredClone(info.setup);
     setup.slots = setup.slots.map((s, i) => (i < info.members.length ? { ...s, kind: 'player' } : s.kind === 'player' ? { ...s, kind: 'empty' } : s));
     const match = newMatch(setup, null, seed, null);
@@ -444,10 +490,23 @@ export class Lobby {
       s.label = m.name;
       if (m.suit !== null) s.color = m.suit;
     });
-    const made: StartInfo = { match, seats, order: info.members.map((x) => x.id), names };
+    return this.begin({ match, run: null, seats, order: info.members.map((x) => x.id), names });
+  }
+
+  /** START in a Survival lobby: a cadet for every member, in the suit they wear or their seat's colour. */
+  private startRun(seed: number): StartInfo | null {
+    const { members, rules } = this.info!;
+    const run: NetRun = { setup: rules, type: newRun(rules, null, seed).type, seed, seats: members.map((m, i) => ({ color: m.suit ?? i, label: m.name })) };
+    const ids = members.map((m) => m.id);
+    return this.begin({ match: null, run, seats: ids, order: ids, names: Object.fromEntries(members.map((m) => [m.id, m.name])) });
+  }
+
+  /** The host: everyone is told, and the match begins. */
+  private begin(made: Omit<StartInfo, 'id'>): StartInfo {
+    const info = this.info!;
     // The host plays the very match the others read from its message (the same fields in the same order: the
     // checksums compare them as they are).
-    const start = parseStart(JSON.parse(JSON.stringify(made)))!;
+    const start = parseStart(JSON.parse(JSON.stringify({ id: Math.floor(Math.random() * 0x100000000), ...made })))!;
     info.playing = true;
     this.changed();
     for (const x of info.members) if (x.id !== this.self) this.t.send(x.id, encode({ t: 'start', start }), true);

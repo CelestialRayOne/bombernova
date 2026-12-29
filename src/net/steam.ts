@@ -1,7 +1,7 @@
 // Online play over Steam, the game's side (the desktop app does the Steam part: electron/steamNet.cts). One link for
 // the whole game: it hears what comes in from the first moment (a friend's invite or "Join Game" may come while on
 // any screen), and gives the lobby and the match a Transport whose messages go out once a frame, together.
-import type { NetBridge, NetIncoming, NetJoin } from '../platform/bridge';
+import type { LobbySpec, NetBridge, NetIncoming, NetJoin } from '../platform/bridge';
 import { ANYONE } from './local';
 import type { PeerId } from './session';
 import type { Incoming, Transport } from './transport';
@@ -94,8 +94,8 @@ export class SteamLink {
     return { join: r, transport: t };
   }
 
-  async host(code: string, build: string, quick = false): Promise<{ join: NetJoin; transport: Transport | null }> {
-    return this.use(await this.bridge.host(code, build, quick));
+  async host(code: string, build: string, spec: LobbySpec): Promise<{ join: NetJoin; transport: Transport | null }> {
+    return this.use(await this.bridge.host(code, build, spec));
   }
 
   async join(code: string, build: string): Promise<{ join: NetJoin; transport: Transport | null }> {
@@ -108,8 +108,8 @@ export class SteamLink {
   }
 
   /** Quick Match: an open quick lobby to join (null: none, host one). */
-  quick(build: string): Promise<string | null> {
-    return this.bridge.quick(build);
+  quick(build: string, spec: LobbySpec): Promise<string | null> {
+    return this.bridge.quick(build, spec);
   }
 
   invite(): void {

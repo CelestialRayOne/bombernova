@@ -25,7 +25,7 @@ interface Place {
 
 interface PlayLike extends Phaser.Scene {
   paused: boolean;
-  online: { mySeat: number; match: { seats: { color: number }[] }; session: { seatOf(id: string): number } } | null;
+  online: { mySeat: number; seats: readonly { color: number }[]; session: { seatOf(id: string): number } } | null;
   colors: number[];
   cadetsOnScreen(): { x: number; y: number; tile: number }[];
 }
@@ -236,7 +236,7 @@ export class ChatUi {
     const play = this.play();
     const members = ctx().net?.lobby.info?.members ?? [];
     const seat = play?.online?.session.seatOf(id) ?? -1;
-    const suit = play && !play.online ? play.colors[0] : seat >= 0 ? play?.online?.match.seats[seat]?.color : members.find((m) => m.id === id)?.suit ?? members.findIndex((m) => m.id === id);
+    const suit = play && !play.online ? play.colors[0] : seat >= 0 ? play?.online?.seats[seat]?.color : members.find((m) => m.id === id)?.suit ?? members.findIndex((m) => m.id === id);
     const p = CADET_COLORS[suit ?? 0]?.plate ?? [255, 255, 255];
     return `rgb(${p[0]},${p[1]},${p[2]})`;
   }

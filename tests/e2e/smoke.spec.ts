@@ -18,12 +18,14 @@ type G = {
   give(gold: number): void;
   audio(): { music: string | null; rate: number };
   net(): {
-    lobby: { status: string; info: { code: string; host: string; playing: boolean; members: { id: string; name: string }[] } | null; start(seed?: number): unknown };
+    lobby: { status: string; isHost: boolean; info: { code: string; host: string; mode: string; playing: boolean; members: { id: string; name: string }[] } | null; start(seed?: number): unknown };
     match: {
       mySeat: number; seatComing: boolean;
       stats(): { frame: number; desyncs: number; stalls: number; resyncs: number; away: string[]; waitingFor: string[] };
       session: { host: string; ended: boolean; takeovers(): unknown[] };
-      world: { players: { bot?: unknown }[] };
+      world: { time: number; players: { bot?: unknown; dead: boolean }[] };
+      seats: { label: string }[];
+      result: { score: number } | null;
     } | null;
   } | null;
   netChecks(): [number, number][];
@@ -1310,6 +1312,61 @@ test.describe('chat (owner, 2026-12-29)', () => {
     await guest.bringToFront();
     await guest.waitForFunction(() => window.__game.game.scene.isActive('Play'));
     await expect(lines(guest).last()).toContainText('good luck');
+    await context.close();
+  });
+});
+
+test.describe('online Survival (owner, 2026-12-29)', () => {
+  test('from the menu to a run in two windows: the cadets by name, one leaving takes theirs with them, and the end card leads back to the lobby', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const open = async (name: string) => {
+      const page = await context.newPage();
+      const errors: string[] = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await page.goto(`?debug=1&name=${name}`);
+      await page.waitForFunction(() => !!window.__game && window.__game.game.scene.isActive('Title'), null, { timeout: 30_000 });
+      await page.evaluate(() => {
+        const g = window.__game.game as unknown as { scene: { stop(k: string): void; start(k: string, d?: object): void } };
+        g.scene.stop('Title');
+        g.scene.start('Menu', { menu: 'survival' });
+      });
+      await active(page, 'Menu');
+      await page.waitForTimeout(700);
+      await clickLabel(page, 'Menu', 'ONLINE PLAY');
+      await active(page, 'Online');
+      return { page, errors };
+    };
+    const { page: host, errors: e1 } = await open('ALICE');
+    const { page: guest, errors: e2 } = await open('BOB');
+    await host.bringToFront();
+    await clickLabel(host, 'Online', 'HOST A LOBBY');
+    await host.waitForFunction(() => !!window.__game.net()?.lobby.info);
+    expect(await host.evaluate(() => window.__game.net()!.lobby.info!.mode)).toBe('survival');
+    const code = await host.evaluate(() => window.__game.net()!.lobby.info!.code);
+    await guest.evaluate((c) => (window.__game.game.scene.getScene('Online') as unknown as { connect(c: string, h: boolean): void }).connect(c, false), code);
+    await host.waitForFunction(() => window.__game.net()?.lobby.info?.members.length === 2, null, { timeout: 15_000 });
+    await clickLabel(host, 'Online', 'START THE RUN');
+    for (const p of [host, guest]) {
+      await p.bringToFront();
+      await p.waitForFunction(() => window.__game.game.scene.isActive('Play') && (window.__game.net()?.match?.world.time ?? 0) > 0.3, null, { timeout: 30_000 });
+      expect(await p.evaluate(() => window.__game.net()!.match!.seats.map((s) => s.label))).toEqual(['ALICE', 'BOB']);
+    }
+    expect(await guest.evaluate(() => (window.__game.game.scene.getScene('Play') as unknown as { eyes(): number }).eyes())).toBe(1);
+    // The guest leaves: their cadet powers down on the host's screen, and no bot takes over.
+    await guest.evaluate(() => (window.__game.game.scene.getScene('Play') as unknown as { leaveOnline(to: string): void }).leaveOnline('lobby'));
+    await host.bringToFront();
+    await host.waitForFunction(() => window.__game.net()!.match!.world.players[1]!.dead, null, { timeout: 15_000 });
+    expect(await host.evaluate(() => !!window.__game.net()!.match!.world.players[1]!.bot)).toBe(false);
+    // The last cadet goes too: the run is over, and the card leads back to the lobby.
+    await host.evaluate(() => {
+      const p = window.__game.net()!.match!.world.players[0]!;
+      Object.assign(p, { hp: 0, dead: true, deadT: 0 });
+    });
+    await host.waitForFunction(() => !!window.__game.net()?.match?.result, null, { timeout: 15_000 });
+    await clickLabel(host, 'Hud', 'BACK TO LOBBY');
+    await active(host, 'Online');
+    expect(await host.evaluate(() => window.__game.net()!.lobby.isHost)).toBe(true);
+    expect([...e1, ...e2]).toEqual([]);
     await context.close();
   });
 });

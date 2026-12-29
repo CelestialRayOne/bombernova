@@ -38,7 +38,7 @@ describe('online play over Steam, the game side (src/net/steam.ts)', () => {
   it('hosting gives a transport: a frame\'s messages go out in one batch, what comes in is polled', async () => {
     const f = fakeBridge();
     const link = new SteamLink(f.bridge);
-    const { join, transport } = await link.host('ABCDEF', 'b');
+    const { join, transport } = await link.host('ABCDEF', 'b', { mode: 'battle' });
     expect(join.ok).toBe(true);
     expect(transport!.self).toBe('765');
     transport!.send('111', new Uint8Array([1]), false);
@@ -68,7 +68,7 @@ describe('online play over Steam, the game side (src/net/steam.ts)', () => {
   it("closing leaves the lobby, but an old transport closing late never leaves a newer lobby", async () => {
     const f = fakeBridge();
     const link = new SteamLink(f.bridge);
-    const a = (await link.host('AAAAAA', 'b')).transport!;
+    const a = (await link.host('AAAAAA', 'b', { mode: 'battle' })).transport!;
     const b = (await link.join('BBBBBB', 'b')).transport!;
     // The first one's late close (the hub lets goodbyes go first) after the second lobby was joined.
     a.close();

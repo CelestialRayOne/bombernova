@@ -39,13 +39,20 @@ export interface NetIncoming {
   joins: string[];
 }
 
+/** What a Steam lobby is: who may find it, and how (electron/steamNet.cts). */
+export interface LobbySpec {
+  mode: 'battle' | 'survival';
+  /** Quick Match may find it. */
+  quick?: boolean;
+}
+
 /** Online play over Steam (the desktop app with Steam running). */
 export interface NetBridge {
-  host(code: string, build: string, quick?: boolean): Promise<NetJoin>;
+  host(code: string, build: string, spec: LobbySpec): Promise<NetJoin>;
   join(code: string, build: string): Promise<NetJoin>;
   joinLobby(lobby: string, build: string): Promise<NetJoin>;
-  /** Quick Match: an open lobby to join, or null. */
-  quick(build: string): Promise<string | null>;
+  /** Quick Match: an open lobby of this kind to join, or null. */
+  quick(build: string, spec: LobbySpec): Promise<string | null>;
   leave(): void;
   invite(): void;
   /** Whether others may still come into this lobby. */

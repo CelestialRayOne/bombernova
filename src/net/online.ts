@@ -3,8 +3,9 @@
 import { type Input, NO_INPUT, type World } from '../core/world';
 import { type BattleMatch } from '../game/match';
 import { NetBattle } from './battle';
-import { Lobby, MSG_LOBBY, type StartInfo } from './lobby';
-import { type Control, decodeControl, MSG_CONTROL, MSG_INPUT } from './protocol';
+import { type NetRun, NetSurvival, type RunResult } from './survival';
+import { Lobby, MSG_LOBBY, type OnlineMode, type StartInfo } from './lobby';
+import { type Control, decodeControl, forMatch, matchOf, MSG_CONTROL, MSG_INPUT } from './protocol';
 import { inputDelay, type PeerId, type SeatNews, Session, type SessionStats, type TickResult } from './session';
 import { decodeValue } from './state';
 import type { Transport } from './transport';
@@ -25,39 +26,44 @@ export class OnlineMatch {
   private news: SeatNews[] = [];
   /** This PC has just taken the host's game (it came in, came back after its connection dropped, or was put right). */
   resynced = 0;
+  /** In it since START (not joined on the way). */
+  fromStart = false;
 
-  private constructor(readonly game: NetBattle, readonly session: Session, readonly self: PeerId) {
+  private constructor(readonly game: NetBattle | NetSurvival, readonly session: Session, readonly self: PeerId, readonly id: number) {
     // Never meant to happen (the game is deterministic): if it ever does, it goes in the log, to be put right.
     session.onDesync = (frame, mine, host) => console.warn(`online: out of step at frame ${frame} (${mine.toString(16)} vs the host's ${host.toString(16)}): taking the host's game`);
     session.onSeats = (n) => this.news.push(n);
     session.onResync = () => this.resynced++;
   }
 
-  /** The match START began, on every PC. */
+  /** The match (or the Survival run) START began, on every PC. */
   static start(transport: Transport, start: StartInfo, delay: number, now: () => number): OnlineMatch {
-    const game = new NetBattle(start.match);
+    const game = start.run ? new NetSurvival(start.run) : new NetBattle(start.match!);
     const who = Object.fromEntries(Object.entries(start.names).map(([id, name]) => [id, { name, suit: null }]));
     const session = new Session(game, {
       self: transport.self, seats: start.seats, order: start.order, who, delay, now,
-      send: (to, data, reliable) => transport.send(to, data, reliable),
+      send: (to, data, reliable) => transport.send(to, forMatch(start.id, data), reliable),
     });
-    return new OnlineMatch(game, session, transport.self);
+    const m = new OnlineMatch(game, session, transport.self, start.id);
+    m.fromStart = true;
+    return m;
   }
 
   /** Into a match already on, from the host's game (null: it didn't make sense). */
-  static join(transport: Transport, welcome: Resync, delay: number, now: () => number): OnlineMatch | null {
-    let game: NetBattle;
+  static join(transport: Transport, id: number, welcome: Resync, delay: number, now: () => number): OnlineMatch | null {
+    let game: NetBattle | NetSurvival;
     try {
-      const v = decodeValue(welcome.state) as { state?: { match?: BattleMatch } } | null;
-      if (!v?.state?.match) return null;
-      game = new NetBattle(v.state.match);
+      const v = decodeValue(welcome.state) as { state?: { match?: BattleMatch; run?: NetRun } } | null;
+      if (v?.state?.run) game = new NetSurvival(v.state.run);
+      else if (v?.state?.match) game = new NetBattle(v.state.match);
+      else return null;
     } catch {
       return null;
     }
-    const session = new Session(game, { self: transport.self, delay, now, send: (to, data, reliable) => transport.send(to, data, reliable), welcome });
+    const session = new Session(game, { self: transport.self, delay, now, send: (to, data, reliable) => transport.send(to, forMatch(id, data), reliable), welcome });
     // The host's game didn't take (it never does unless the message was broken).
     if (session.frame < welcome.frame) return null;
-    const m = new OnlineMatch(game, session, transport.self);
+    const m = new OnlineMatch(game, session, transport.self, id);
     m.resynced = 1;
     return m;
   }
@@ -67,9 +73,29 @@ export class OnlineMatch {
     return this.game.world;
   }
 
-  /** The match as it stands (this round's seats and type, the rounds won). */
-  get match(): BattleMatch {
-    return this.game.state.match;
+  get mode(): OnlineMode {
+    return this.game instanceof NetSurvival ? 'survival' : 'battle';
+  }
+
+  /** Battle: the match as it stands (this round's seats and type, the rounds won). */
+  get match(): BattleMatch | null {
+    return this.game instanceof NetBattle ? this.game.state.match : null;
+  }
+
+  /** Survival: the run (its rules, its type, whose cadets). */
+  get run(): NetRun | null {
+    return this.game instanceof NetSurvival ? this.game.state.run : null;
+  }
+
+  /** Every cadet's suit colour and name, by seat. */
+  get seats(): readonly { color: number; label: string }[] {
+    return this.game instanceof NetSurvival ? this.game.state.run.seats : this.game.state.match.seats;
+  }
+
+  /** Survival: how the run ended, once it is certain (null while it is on). */
+  get result(): RunResult | null {
+    const g = this.game;
+    return g instanceof NetSurvival && g.state.result && g.state.overAt <= this.session.confirmed ? g.state.result : null;
   }
 
   /** The seat whose cadet this PC plays in this round (-1: watching, as a newcomer does until the next round). */
@@ -79,7 +105,7 @@ export class OnlineMatch {
     return p && !p.bot ? s : -1;
   }
 
-  /** A newcomer with a seat from the next round (watching this one). */
+  /** A newcomer with a seat from the next round (watching this one), or Survival's, a moment from now. */
   get seatComing(): boolean {
     return this.mySeat < 0 && this.session.seatAhead(this.self) >= 0 && !this.over;
   }
@@ -98,6 +124,7 @@ export class OnlineMatch {
 
   /** The round card, once it is certain (null while the round is on, or while it might still be undone). */
   get card(): RoundCard | null {
+    if (!(this.game instanceof NetBattle)) return null;
     const s = this.game.state;
     if (s.phase === 'play' || !s.last || s.cardFrom > this.session.confirmed) return null;
     return { winner: s.last.winner, next: s.last.next, champion: s.last.champion, left: s.phase === 'over' ? 0 : s.cardLeft / 60 };
@@ -175,7 +202,8 @@ export class NetHub {
     this.leftMatch = false;
     // The match's host runs the lobby too: one who took over from a host gone quiet or gone says so to everyone.
     m.session.onHost = (h) => {
-      if (h === this.lobby.self) this.lobby.takeHost();
+      // (Not once the match is over: its host is only back in the lobby before us, and still runs it.)
+      if (h === this.lobby.self && !m.over) this.lobby.takeHost();
     };
     if (m.session.host === this.lobby.self && !this.lobby.isHost) this.lobby.takeHost();
     this.onPlaying?.(true);
@@ -204,8 +232,11 @@ export class NetHub {
       if (kind === MSG_LOBBY) this.lobby.receive(from, data);
       else if (kind === MSG_INPUT || kind === MSG_CONTROL) {
         const m = this.match;
-        if (m && !m.session.ended) m.session.receive(from, data);
-        else if (kind === MSG_CONTROL && this.joining) this.welcome(from, data);
+        const x = matchOf(data);
+        if (!x) continue;
+        if (m && !m.session.ended) {
+          if (x.id === m.id) m.session.receive(from, x.data);
+        } else if (kind === MSG_CONTROL && this.joining) this.welcome(from, x.id, x.data);
       }
     }
     this.lobby.tick();
@@ -216,10 +247,10 @@ export class NetHub {
   }
 
   /** The host's game, sent us after we asked to come into the match: we're in it. */
-  private welcome(from: PeerId, data: Uint8Array): void {
+  private welcome(from: PeerId, id: number, data: Uint8Array): void {
     const c = decodeControl(data);
     if (!c || c.t !== 'resync' || c.sched.host !== from || !c.sched.order.includes(this.lobby.self)) return;
-    const m = OnlineMatch.join(this.transport, c, inputDelay(this.lobby.worstPing()), this.now);
+    const m = OnlineMatch.join(this.transport, id, c, inputDelay(this.lobby.worstPing()), this.now);
     if (m) this.setMatch(m);
   }
 

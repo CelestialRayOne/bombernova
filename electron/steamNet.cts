@@ -59,7 +59,8 @@ const ENTER_SUCCESS = 1;
 const INVALID = 0;
 /** Steam's largest message. */
 const MAX_MESSAGE = 512 * 1024;
-const MAX_MEMBERS = 8;
+/** People in a lobby, by what it is for (src/net/lobby.ts lobbyMax). */
+const MAX_MEMBERS = { battle: 8, survival: 4 } as const;
 
 /** The lobby data that marks ours, and what it says. */
 const KEY_GAME = 'bn';
@@ -67,6 +68,19 @@ const KEY_BUILD = 'build';
 const KEY_CODE = 'code';
 const KEY_QUICK = 'quick';
 const KEY_OPEN = 'open';
+const KEY_MODE = 'mode';
+
+/** What a lobby is (src/platform/bridge.d.ts). */
+export interface LobbySpec {
+  mode: 'battle' | 'survival';
+  quick?: boolean;
+}
+
+/** A spec from the game page, checked. */
+export function lobbySpec(v: unknown): LobbySpec {
+  const s = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>;
+  return { mode: s.mode === 'survival' ? 'survival' : 'battle', quick: s.quick === true };
+}
 
 export type JoinError = 'no-steam' | 'none' | 'full' | 'version' | 'failed' | 'taken';
 
@@ -132,22 +146,23 @@ export class SteamNet {
   // ---- Lobbies ----
 
   /**
-   * A new lobby, searchable by its code (and by Quick Match when `quick`); friends see it in their friends list. The
+   * A new lobby, searchable by its code (and by Quick Match when `spec.quick`); friends see it in their friends list. The
    * code is the lobby's alone (owner, 2026-12-18): if any open lobby of the game, of any version, has it, 'taken' (the
    * game picks another); checked again once ours is made, in case two were made with it at the same moment: the older
    * lobby (the smaller Steam ID) keeps it.
    */
-  async host(code: string, build: string, quick = false): Promise<NetJoin> {
+  async host(code: string, build: string, spec: LobbySpec = { mode: 'battle' }): Promise<NetJoin> {
     this.leave();
     const mm = this.sdk.matchmaking;
     if ((await this.withCode(code)).length) return { ok: false, error: 'taken' };
-    const r = await mm.createLobby(LOBBY_PUBLIC, MAX_MEMBERS);
+    const r = await mm.createLobby(LOBBY_PUBLIC, MAX_MEMBERS[spec.mode]);
     if (!r.success || !r.lobbyId) return { ok: false, error: 'failed' };
     const id = r.lobbyId;
     mm.setLobbyData(id, KEY_GAME, '1');
     mm.setLobbyData(id, KEY_BUILD, build);
     mm.setLobbyData(id, KEY_CODE, code);
-    mm.setLobbyData(id, KEY_QUICK, quick ? '1' : '0');
+    mm.setLobbyData(id, KEY_QUICK, spec.quick ? '1' : '0');
+    mm.setLobbyData(id, KEY_MODE, spec.mode);
     mm.setLobbyData(id, KEY_OPEN, '1');
     if ((await this.withCode(code)).some((l) => l !== id && less(l, id))) {
       mm.leaveLobby(id);
@@ -182,12 +197,13 @@ export class SteamNet {
     return this.joinLobby(id, build);
   }
 
-  /** Quick Match: an open quick lobby with room, the nearest first; none: null (host one instead). */
-  async findQuick(build: string): Promise<string | null> {
+  /** Quick Match: an open quick lobby of the same mode with room, the nearest first; none: null (host one instead). */
+  async findQuick(build: string, spec: LobbySpec = { mode: 'battle' }): Promise<string | null> {
     const mm = this.sdk.matchmaking;
     mm.addRequestLobbyListStringFilter(KEY_GAME, '1', CMP_EQUAL);
     mm.addRequestLobbyListStringFilter(KEY_QUICK, '1', CMP_EQUAL);
     mm.addRequestLobbyListStringFilter(KEY_OPEN, '1', CMP_EQUAL);
+    mm.addRequestLobbyListStringFilter(KEY_MODE, spec.mode, CMP_EQUAL);
     mm.addRequestLobbyListStringFilter(KEY_BUILD, build, CMP_EQUAL);
     mm.addRequestLobbyListFilterSlotsAvailable(1);
     mm.addRequestLobbyListResultCountFilter(10);

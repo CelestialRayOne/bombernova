@@ -10,6 +10,7 @@ import { type Bounds, DisplayStore, onScreen } from './display.cjs';
 import { Log } from './log.cjs';
 import { isSaveName, SaveFiles, saveFolder } from './saves.cjs';
 import { type SteamHandle, startSteam } from './steam.cjs';
+import { lobbySpec } from './steamNet.cjs';
 
 /** The game's Steam App ID: 480 is Valve's test app (Spacewar) until the real one is set up. */
 const STEAM_APP_ID = 480;
@@ -138,11 +139,11 @@ async function start(): Promise<void> {
   const steamNet = steam.net;
   const str = (v: unknown, max: number): string | null => (typeof v === 'string' && v.length > 0 && v.length <= max ? v : null);
   const noSteam = { ok: false, error: 'no-steam' } as const;
-  ipcMain.handle('bn:net:host', guard((code: unknown, build: unknown, quick: unknown) => {
+  ipcMain.handle('bn:net:host', guard((code: unknown, build: unknown, spec: unknown) => {
     const c = str(code, 16);
     const b = str(build, 100);
     if (!steamNet || !c || !b) return noSteam;
-    return steamNet.host(c, b, quick === true);
+    return steamNet.host(c, b, lobbySpec(spec));
   }));
   ipcMain.handle('bn:net:join', guard((code: unknown, build: unknown) => {
     const c = str(code, 16);
@@ -156,10 +157,10 @@ async function start(): Promise<void> {
     if (!steamNet || !l || !b) return noSteam;
     return steamNet.joinLobby(l, b);
   }));
-  ipcMain.handle('bn:net:quick', guard((build: unknown) => {
+  ipcMain.handle('bn:net:quick', guard((build: unknown, spec: unknown) => {
     const b = str(build, 100);
     if (!steamNet || !b) return null;
-    return steamNet.findQuick(b);
+    return steamNet.findQuick(b, lobbySpec(spec));
   }));
   ipcMain.on('bn:net:leave', (e) => {
     if (trusted(e)) steamNet?.leave();

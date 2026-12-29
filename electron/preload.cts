@@ -19,10 +19,10 @@ const bridge: DesktopBridge = {
   },
   quit: () => ipcRenderer.send('bn:quit'),
   net: {
-    host: (code, build, quick) => ipcRenderer.invoke('bn:net:host', code, build, quick === true),
+    host: (code, build, spec) => ipcRenderer.invoke('bn:net:host', code, build, spec),
     join: (code, build) => ipcRenderer.invoke('bn:net:join', code, build),
     joinLobby: (lobby, build) => ipcRenderer.invoke('bn:net:joinLobby', lobby, build),
-    quick: (build) => ipcRenderer.invoke('bn:net:quick', build),
+    quick: (build, spec) => ipcRenderer.invoke('bn:net:quick', build, spec),
     leave: () => ipcRenderer.send('bn:net:leave'),
     invite: () => ipcRenderer.send('bn:net:invite'),
     setOpen: (open) => ipcRenderer.send('bn:net:open', open),

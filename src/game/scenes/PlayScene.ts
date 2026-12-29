@@ -14,6 +14,7 @@ import { addPlayer, coopScale, createLevel, enemiesCleared, refreshLoadouts, ste
 import { type BasicUpgrade, LEVEL_COUNT, type LevelType, STEP } from '../../core/types';
 import { type GameEvent, NO_INPUT, type Player, type World } from '../../core/world';
 import type { OnlineMatch } from '../../net/online';
+import type { RunResult } from '../../net/survival';
 import type { LoopHandle, MusicId, SfxId } from '../../platform';
 import { registerTheme } from '../art/textures';
 import { CSS, T, TEMP_SPEED } from '../config';
@@ -50,6 +51,8 @@ export interface SurvivalResult {
   time: number;
   best: number;
   newBest: boolean;
+  /** It counts on this PC's scoreboards (online: in it from the start). */
+  kept: boolean;
   kills: number;
   drops: number;
   type: LevelType;
@@ -125,6 +128,10 @@ export class PlayScene extends Phaser.Scene {
   online: OnlineMatch | null = null;
   /** Online: the round card is up (shown once its frame was certain). */
   private cardShown = false;
+  /** Online Survival: whose cadets the view was made for (someone joining starts the screen over). */
+  private crew = '';
+  /** Online Survival: the teammate being watched while our own cadet is out of it. */
+  private watching = 0;
   /** Online: resyncs already said on screen (the first is the one that let us in, said by the lobby). */
   private resyncShown = 0;
   /** Who plays each cadet on what, by player id (null: a bot, or the one player on every device). */
@@ -163,7 +170,10 @@ export class PlayScene extends Phaser.Scene {
     this.cardShown = false;
     this.resyncShown = this.online?.resynced ?? 0;
     this.match = this.online ? this.online.match : data.battle ?? null;
-    this.run = data.survival ?? null;
+    const net = this.online?.run;
+    this.run = net ? { setup: net.setup, type: net.type, people: null, seed: net.seed } : data.survival ?? null;
+    this.crew = this.crewKey();
+    this.watching = 0;
     this.sdShown = false;
     // Same screen: the players given (co-op, Survival with friends), else the co-op party still playing the campaign.
     const party = this.match ? null : this.run ? this.run.people : data.players ?? ctx().party;
@@ -202,7 +212,8 @@ export class PlayScene extends Phaser.Scene {
     const sky = this.add.tileSprite(0, 0, 4096, 2048, `sky_${this.world.info.type}`).setOrigin(0.5).setScrollFactor(m ? 0 : 0.15).setDepth(-100);
     sky.setPosition(this.scale.width / 2, this.scale.height / 2);
     // Suits: Battle's seats, the same-screen party, or alone the one you wear from Cosmetics (owner, 2026-12-17).
-    this.colors = m ? m.seats.map((s) => s.color) : this.locals ? this.locals.map((l) => l.color) : [prog.skins.cadet];
+    const online = this.online;
+    this.colors = online ? online.seats.map((s) => s.color) : m ? m.seats.map((s) => s.color) : this.locals ? this.locals.map((l) => l.color) : [prog.skins.cadet];
     // Your flames and bombs from Cosmetics, on your cadet (the first person's: the save is theirs; online, your seat).
     const mine = this.online ? this.online.mySeat : m ? Math.max(0, m.seats.findIndex((s) => !s.bot)) : 0;
     const looks = this.colors.map((_, i) => (i === mine ? lookOf(prog) : null));
@@ -212,7 +223,7 @@ export class PlayScene extends Phaser.Scene {
         ...(m.setup.teams ? { teamColors: m.seats.map((s) => toInt(hex(TEAM_CSS[s.team] ?? '#ffffff'))) } : {}),
         looks,
       })
-      : new WorldView(this, this.world, this.colors, { looks });
+      : new WorldView(this, this.world, this.colors, { ...(online ? { labels: online.seats.map((s) => s.label) } : {}), looks });
     this.split = this.locals ? new SplitCam(this, this.view, this.locals.length, T) : null;
     this.view.shakeEnabled = prog.settings.shake;
     // Who plays which cadet: co-op's party; Battle's people (bots play by themselves); else one player on everything.
@@ -220,10 +231,9 @@ export class PlayScene extends Phaser.Scene {
       ? m.seats.map((s) => (s.device ? { device: s.device, color: s.color } : null))
       : this.locals ?? [null];
     const people = m ? m.seats.filter((s) => !s.bot).length : 1;
-    const online = this.online;
     this.inputs = online
       // Online: your keys and any controller play your seat; the others' inputs come over the network.
-      ? m!.seats.map((_, i) => (i === online.mySeat ? new PlayerInput(prog.settings.keys) : new PlayerInput(null, { pad: null })))
+      ? online.seats.map((_, i) => (i === online.mySeat ? new PlayerInput(prog.settings.keys) : new PlayerInput(null, { pad: null })))
       : m
         ? m.seats.map((s, i) => (s.bot ? new PlayerInput(null, { pad: null }) : people > 1 && this.devices[i] ? this.inputFor(this.devices[i]!) : new PlayerInput(prog.settings.keys)))
         : this.locals ? this.locals.map((l) => this.inputFor(l)) : [new PlayerInput(prog.settings.keys)];
@@ -360,6 +370,32 @@ export class PlayScene extends Phaser.Scene {
     return out;
   }
 
+  /** Where a cadet is on the (one) screen, in pixels: off it too. */
+  screenAt(p: { x: number; y: number }): { x: number; y: number } {
+    const cam = this.cameras.main;
+    const v = cam.worldView;
+    return { x: cam.x + (wx(p.x) - v.x) * cam.zoom, y: cam.y + (wy(p.y) - v.y) * cam.zoom };
+  }
+
+  /** Online Survival: whose cadets there are, in a word. */
+  private crewKey(): string {
+    return this.online?.run ? this.online.seats.map((s) => `${s.color}${s.label}`).join('|') : '';
+  }
+
+  /**
+   * The cadet the screen follows and listens from: the first; online in Survival, yours, or once it is out of it (it
+   * never is while a teammate can still bring it back) or before you have one, a teammate who is up.
+   */
+  eyes(): number {
+    if (!this.online?.run) return 0;
+    const ps = this.world.players;
+    const mine = ps[this.online.mySeat];
+    if (mine && (!mine.dead || mine.downed || mine.deadT < 2)) return mine.id;
+    const w = ps[this.watching];
+    if (!w || w.dead) this.watching = ps.find((p) => !p.dead)?.id ?? this.watching;
+    return Math.min(this.watching, ps.length - 1);
+  }
+
   private viewWidth(): number {
     const cam = this.cameras.main;
     return cam.width / cam.zoom;
@@ -369,7 +405,7 @@ export class PlayScene extends Phaser.Scene {
     const vw = this.viewWidth();
     const wpx = this.view.widthPx;
     if (wpx <= vw) return wpx / 2;
-    const px = this.view.playerPx().x;
+    const px = this.view.playerPx(this.eyes()).x;
     void snap;
     return Phaser.Math.Clamp(px, vw / 2, wpx - vw / 2);
   }
@@ -461,8 +497,9 @@ export class PlayScene extends Phaser.Scene {
         hud?.toastPublic(`${om.nameOf(id)} LOST CONNECTION: THEIR ${cadet ? 'CADET' : 'SEAT'} WAITS FOR THEM`, CSS.gold);
       }
       for (const id of n.back) hud?.toastPublic(`${om.nameOf(id)} IS BACK`, CSS.lime);
-      for (const id of n.left) hud?.toastPublic(`${om.nameOf(id)} LEFT: A BOT PLAYS FOR THEM`, CSS.dim);
-      for (const id of n.joined) hud?.toastPublic(`${om.nameOf(id)} JOINED: PLAYS FROM THE NEXT ROUND`, CSS.cyan);
+      const run = om.mode === 'survival';
+      for (const id of n.left) hud?.toastPublic(`${om.nameOf(id)} LEFT${run ? '' : ': A BOT PLAYS FOR THEM'}`, CSS.dim);
+      for (const id of n.joined) hud?.toastPublic(`${om.nameOf(id)} JOINED${run ? ' THE RUN' : ': PLAYS FROM THE NEXT ROUND'}`, CSS.cyan);
     }
     if (om.resynced > this.resyncShown) {
       // Our connection dropped and came back (or we just came in): the match as it is now.
@@ -471,17 +508,22 @@ export class PlayScene extends Phaser.Scene {
     }
     // Cadets a late input moved: drawn gliding over to where they really are.
     for (const m of r?.moved ?? []) this.view.nudge(m.seat, m.dx, m.dy);
-    if (om.world !== this.world) {
+    if (om.world !== this.world || this.crewKey() !== this.crew) {
       this.scene.stop(HudScene.KEY);
       this.scene.restart({ level: 1, online: true } satisfies PlayData);
       return true;
+    }
+    const over = om.result;
+    if (over && !this.cardShown) {
+      this.cardShown = true;
+      this.survivalOver(over, om.fromStart);
     }
     const card = om.card;
     if (card && !this.cardShown) {
       this.cardShown = true;
       if (card.champion !== null) ctx().music('musicMenu');
       hud?.showRound(card.next, card.winner, card.champion, true);
-    } else if (!card && this.cardShown && om.game.state.phase === 'play') {
+    } else if (!over && !card && this.cardShown && om.game.state.phase === 'play') {
       // A player's drop played the end of the round again, and it came out otherwise: the card goes.
       this.cardShown = false;
       hud?.showRound(null, null, null, true);
@@ -501,6 +543,7 @@ export class PlayScene extends Phaser.Scene {
   /** Online: out of the match, back to the lobby (the others play on, a bot in this seat), or out of online play. */
   leaveOnline(to: 'lobby' | 'menu'): void {
     const hub = ctx().net;
+    const mode = this.online?.mode ?? 'battle';
     if (hub) {
       if (to === 'menu') {
         hub.close();
@@ -509,7 +552,8 @@ export class PlayScene extends Phaser.Scene {
     }
     ctx().music('musicMenu');
     this.scene.stop(HudScene.KEY);
-    this.scene.start(to === 'menu' ? 'Title' : 'Online');
+    if (to === 'menu') this.scene.start('Title');
+    else this.scene.start('Online', { mode });
   }
 
   /**
@@ -565,6 +609,8 @@ export class PlayScene extends Phaser.Scene {
 
   /** The cadet still up that is nearest by `dist` (the first cadet when nobody is). */
   private closest(dist: (p: Player) => number): Player {
+    // Teammates may be across the arena, on screens of their own: only what is near yours is heard.
+    if (this.online?.run) return this.world.players[this.eyes()] ?? this.world.player;
     let best = this.world.player;
     let bd = Infinity;
     for (const p of this.world.players) {
@@ -1064,7 +1110,7 @@ export class PlayScene extends Phaser.Scene {
    * Survival: everyone is out. The time is kept if it's the best on this PC (per level type, solo or co-op), and the
    * score goes on the level type's scoreboard if it is one of the ten best there (owner, 2026-12-17: scores.ts).
    */
-  private survivalOver(): void {
+  private survivalOver(net: RunResult | null = null, keep = true): void {
     const c = ctx();
     const w = this.world;
     const s = c.progress.modes.survival;
@@ -1073,20 +1119,22 @@ export class PlayScene extends Phaser.Scene {
     const key = survivalKey(type, w.players.length);
     const best = s.best?.[key] ?? 0;
     // The time the last cadet went out (not counting its death playing out).
-    const time = Math.max(...w.players.map((p) => w.time - p.deadT));
-    const newBest = time > best;
+    const time = net?.time ?? Math.max(...w.players.map((p) => w.time - p.deadT));
+    const newBest = keep && time > best;
     if (newBest) s.best = { ...(s.best ?? {}), [key]: Math.round(time * 10) / 10 };
-    const score = w.survival?.score ?? 0;
+    const score = net?.score ?? w.survival?.score ?? 0;
+    const kills = net?.kills ?? w.kills;
     const escalating = Number.isFinite(w.survival?.peak ?? Infinity);
     const boards = (s.scores ??= {});
     const difficulty = w.survival?.difficulty ?? 'normal';
-    const ranks = addScore(boards, type, {
-      score, time: Math.round(time * 10) / 10, kills: w.kills, escalating, difficulty, players: w.players.length, date: dayOf(new Date()),
+    // One who joined a run already on sees its score, but only a whole run goes on their scoreboard (choice).
+    const ranks = !keep ? { typeRank: null, overallRank: null } : addScore(boards, type, {
+      score, time: Math.round(time * 10) / 10, kills, escalating, difficulty, players: w.players.length, date: dayOf(new Date()),
     });
     c.commit();
     c.music('musicMenu');
     (this.scene.get(HudScene.KEY) as HudScene | null)?.showSurvival({
-      time, best: Math.max(best, time), newBest, kills: w.kills, drops: w.survival?.drops ?? 0, type, escalating, difficulty, coop, score,
+      time, best: Math.max(best, time), newBest, kept: keep, kills, drops: net?.drops ?? w.survival?.drops ?? 0, type, escalating, difficulty, coop, score,
       top: Math.max(score, boardOf(boards, type, coop)[0]?.score ?? 0), ...ranks,
     });
   }
