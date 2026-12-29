@@ -364,54 +364,47 @@ const BRICKS: Readonly<Record<SpecialType, (ctx: C2D) => void>> = {
     line(ctx, [[62, T - 2], [58, T + 7], [70, T + 14]], rgba(ore, 0.8), 2.4);
   },
 
-  /** A coal wagon, loaded: its tub from above, the coal in it, and its end with buffers, a coupling hook and wheels. */
+  /**
+   * A little carriage from the side (owner, 2026-12-29: mini train wagons; the coal wagon from above looked like a box):
+   * its roof, windows, and wheels all inside its own cell, so the row below never hides them; its couplings reach the
+   * tile's edges, so a row of them is a train.
+   */
   train(ctx) {
     const c = hex('#1fb5c9');
-    const r = rng(17);
-    // Wheels under it, on both sides.
-    for (const x of [19, T - 19]) {
-      ellipse(ctx, x, T + BRICK_RISE - 10, 9, 8);
-      fillLine(ctx, radial(ctx, x, T + BRICK_RISE - 11, 1, 9, [[0, hex('#d6dce6')], [0.35, hex('#6d7788')], [1, hex('#2a3040')]]), INK, 2.5);
+    ellipse(ctx, 48, 97, 41, 7);
+    ctx.fillStyle = 'rgba(0,0,10,0.45)';
+    ctx.fill();
+    // Couplings, and the frame.
+    rr(ctx, 0.5, 81, T - 1, 6, 2);
+    fillLine(ctx, vgrad(ctx, 81, 87, [[0, hex('#aab4c4')], [1, hex('#5a6476')]]), INK, 2.2);
+    rr(ctx, 7, 77, T - 14, 12, 3);
+    fillLine(ctx, vgrad(ctx, 77, 89, [[0, hex('#5a6476')], [1, hex('#2a3040')]]), INK, 2.5);
+    // Its side.
+    rr(ctx, 6, 26, T - 12, 54, 5);
+    fillLine(ctx, vgrad(ctx, 30, 80, [[0, shade(c, 0.16)], [1, shade(c, -0.26)]]), INK, 3);
+    ctx.fillStyle = '#f4f0dc';
+    ctx.fillRect(8, 68, T - 16, 5);
+    // Windows, lit.
+    for (const x of [13, 37.5, 62]) {
+      rr(ctx, x, 41, 21, 21, 4);
+      fillLine(ctx, vgrad(ctx, 41, 62, [[0, hex('#fff6c8')], [1, hex('#ffcf5a')]]), INK, 2.6);
+      poly(ctx, [[x + 4, 58], [x + 12, 44], [x + 17, 44], [x + 9, 58]]);
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.fill();
     }
-    // The end wall.
-    rr(ctx, 7, T - 20, T - 14, BRICK_RISE + 8, 3);
-    fillLine(ctx, vgrad(ctx, T - 12, T + 12, [[0, shade(c, -0.22)], [1, shade(c, -0.5)]]), INK, 3);
-    // Its beam: buffers and the hook.
-    rr(ctx, 5, T + 3, T - 10, 8, 2);
-    fillLine(ctx, vgrad(ctx, T + 3, T + 11, [[0, hex('#6a7384')], [1, hex('#333a48')]]), INK, 2.2);
-    for (const x of [28, T - 28]) {
-      ellipse(ctx, x, T + 7, 6.5, 6.5);
-      fillLine(ctx, radial(ctx, x - 2, T + 5, 0.5, 8, [[0, hex('#ffffff')], [1, hex('#8b95a6')]]), INK, 2.2);
+    // Its roof, from a little above, with two vents.
+    rr(ctx, 3, 5, T - 6, 31, 12);
+    fillLine(ctx, vgrad(ctx, 5, 36, [[0, hex('#f2fbff')], [0.6, hex('#b4dfe8')], [1, hex('#6fa9b8')]]), INK, 3);
+    for (const x of [24, 56]) {
+      rr(ctx, x, 12, 16, 9, 3);
+      fillLine(ctx, vgrad(ctx, 12, 21, [[0, hex('#8fa3b4')], [1, hex('#566878')]]), INK, 2.2);
     }
-    line(ctx, [[48, T + 3], [48, T + 12], [52, T + 14]], '#e8edf4', 3);
-    // The tub, seen from above.
-    rr(ctx, 6, 7, T - 12, T - 17, 6);
-    fillLine(ctx, lgrad(ctx, 0, 0, T, T, [[0, shade(c, 0.38)], [1, shade(c, -0.1)]]), INK, 3);
-    for (const y of [32, 56]) for (const x of [7.5, T - 20.5]) {
-      ctx.fillStyle = rgba(shade(c, -0.4), 0.9);
-      ctx.fillRect(x, y, 13, 4);
+    line(ctx, [[14, 9.5], [T - 14, 9.5]], 'rgba(255,255,255,0.9)', 2.4);
+    // Wheels.
+    for (const x of [24, T - 24]) {
+      ellipse(ctx, x, 89, 11, 11);
+      fillLine(ctx, radial(ctx, x, 89, 1, 11, [[0, hex('#ffffff')], [0.28, hex('#aeb8c8')], [0.34, hex('#465064')], [0.68, hex('#465064')], [0.74, hex('#dfe6ef')], [1, hex('#8a94a6')]]), INK, 2.6);
     }
-    rr(ctx, 21, 21, T - 42, T - 45, 5);
-    fillLine(ctx, '#1c2230', INK, 2.5);
-    inside(ctx, () => {
-      // Coal, heaped: far lumps first.
-      for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
-        const px = 25 + x * 15.5 + (r() - 0.5) * 5;
-        const py = 25 + y * 14.5 + (r() - 0.5) * 5;
-        const d = 10 + r() * 3;
-        const a0 = r() * 6;
-        const pts = Array.from({ length: 6 }, (_, k): [number, number] => {
-          const a = a0 + (k / 6) * Math.PI * 2;
-          return [px + Math.cos(a) * d, py + Math.sin(a) * d * 0.9];
-        });
-        poly(ctx, pts);
-        fillLine(ctx, lgrad(ctx, px - d, py - d, px + d, py + d, [[0, hex('#8f9cbc')], [0.5, hex('#4d5770')], [1, hex('#272d3e')]]), 'rgba(8,10,20,0.95)', 1.8);
-        poly(ctx, [[px - d * 0.55, py - d * 0.2], [px - d * 0.1, py - d * 0.62], [px + d * 0.2, py - d * 0.3]]);
-        ctx.fillStyle = 'rgba(214,228,255,0.6)';
-        ctx.fill();
-      }
-    });
-    line(ctx, [[11, 62], [11, 13], [70, 12]], 'rgba(255,255,255,0.6)', 2.6);
   },
 
   /** One big drum of waste, yellow with a black hazard sign on its lid, slime running from under it. */

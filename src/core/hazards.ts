@@ -1,7 +1,7 @@
 // Special level hazards: quantum walls, laser beams, water, asteroids, trains, toxic pools, teleport pads,
 // slime and boss puddles, plus belt-carried pickups.
 import { bossCovers } from './boss';
-import { damagePlayer, isPowerPickup, killPlayer, powerCells, powerClaims, powerSpot, SCRAP_BURST } from './combat';
+import { damagePlayer, hurtsNow, isPowerPickup, killPlayer, powerCells, powerClaims, powerSpot, SCRAP_BURST } from './combat';
 import { crushCheck } from './player';
 import { isSoft, isWall, nearestCell, robotBlocked } from './physics';
 import { applyPower } from './powers';
@@ -121,14 +121,14 @@ function updateQuantum(w: World): void {
 const HAZARD_TICK = 0.5;
 const HAZARD_DMG = 12;
 
-function onBeamLine(w: World, cx: number, cy: number): World['hazards']['beams'][number] | undefined {
-  return w.hazards.beams.find((b) => (b.y0 === b.y1 ? b.y0 === cy && cx > Math.min(b.x0, b.x1) && cx < Math.max(b.x0, b.x1)
+/** The beams running through a cell. */
+function beamsOn(w: World, cx: number, cy: number): World['hazards']['beams'] {
+  return w.hazards.beams.filter((b) => (b.y0 === b.y1 ? b.y0 === cy && cx > Math.min(b.x0, b.x1) && cx < Math.max(b.x0, b.x1)
     : b.x0 === cx && cy > Math.min(b.y0, b.y1) && cy < Math.max(b.y0, b.y1)));
 }
 
-function updateBeams(w: World, dt: number): void {
+function updateBeams(w: World): void {
   const cells = w.hazards.beamCells;
-  for (const p of w.players) p.beamTick = Math.max(0, p.beamTick - dt);
   if (!cells) return;
   // A bomb in a beam no longer goes off (owner, 2026-12-19: laid or kicked into one, it keeps its own fuse).
   for (const p of w.players) {
@@ -137,12 +137,9 @@ function updateBeams(w: World, dt: number): void {
     const cy = Math.round(p.y);
     if (!cells[cy * w.W + cx]) continue;
     // Close to the beam line (the beam runs through cell centres).
-    const beam = onBeamLine(w, cx, cy);
-    if (!beam) continue;
-    const off = beam.y0 === beam.y1 ? Math.abs(p.y - cy) : Math.abs(p.x - cx);
-    if (off > 0.4) continue;
-    if (p.beamTick <= 0) {
-      p.beamTick = HAZARD_TICK;
+    for (const beam of beamsOn(w, cx, cy)) {
+      const off = beam.y0 === beam.y1 ? Math.abs(p.y - cy) : Math.abs(p.x - cx);
+      if (off > 0.4 || !hurtsNow(w, p, `beam ${beam.x0},${beam.y0},${beam.x1},${beam.y1}`, HAZARD_TICK)) continue;
       damagePlayer(w, Math.round(HAZARD_DMG * w.info.dmgScale), 'a laser beam', undefined, p);
     }
   }
@@ -336,18 +333,33 @@ function shoveOffTrack(w: World, k: number, row: number): void {
   pushRobotOut(w, k);
 }
 
+/** Which pool a sludge cell belongs to: the first cell of all those touching it. */
+function poolOf(w: World, i: number): number {
+  const toxic = w.hazards.toxic!;
+  const seen = new Set([i]);
+  let first = i;
+  for (const c of seen) {
+    first = Math.min(first, c);
+    for (const n of [c - w.W, c + 1, c + w.W, c - 1]) if (toxic[n] === 1) seen.add(n);
+  }
+  return first;
+}
+
 function updateToxic(w: World, dt: number): void {
-  for (const p of w.players) p.toxicTick = Math.max(0, p.toxicTick - dt);
   for (const pp of w.hazards.puddles) pp.t -= dt;
   w.hazards.puddles = w.hazards.puddles.filter((pp) => pp.t > 0);
   for (const p of w.players) {
     if (p.dead) continue;
     const cx = Math.round(p.x);
     const cy = Math.round(p.y);
-    const inPool = w.hazards.toxic?.[cy * w.W + cx] === 1 || w.hazards.puddles.some((pp) => pp.x === cx && pp.y === cy);
-    if (inPool && p.toxicTick <= 0) {
+    const i = cy * w.W + cx;
+    // Every pool by itself, and a boss's goo by itself.
+    const from: string[] = [];
+    if (w.hazards.toxic?.[i] === 1) from.push(`pool ${poolOf(w, i)}`);
+    if (w.hazards.puddles.some((pp) => pp.x === cx && pp.y === cy)) from.push('goo');
+    for (const source of from) {
+      if (!hurtsNow(w, p, source, HAZARD_TICK)) continue;
       // Same damage and rate as a laser (owner); toxic doesn't touch bombs.
-      p.toxicTick = HAZARD_TICK;
       damagePlayer(w, Math.round(HAZARD_DMG * w.info.dmgScale), 'toxic sludge', undefined, p);
       w.events.push({ e: 'toxic' });
     }
@@ -545,7 +557,7 @@ export function updateHazards(w: World, dt: number): void {
     if (!open) delete w.hazards.trench;
   }
   updateQuantum(w);
-  updateBeams(w, dt);
+  updateBeams(w);
   updateWater(w, dt);
   updateAsteroids(w, dt);
   updateTrains(w, dt);

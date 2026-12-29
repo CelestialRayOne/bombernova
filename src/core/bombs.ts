@@ -1,5 +1,5 @@
 // Bombs: laying, fuses, sliding (kick, belts), explosions, chain reactions, flame damage, lingering fire.
-import { damagePlayer, damageRobot, dropBrickGold, killPlayer, knockPlayer, ROBOT_IFRAMES, spawnPickup } from './combat';
+import { damagePlayer, damageRobot, dropBrickGold, hurtsNow, killPlayer, knockPlayer, ROBOT_IFRAMES, spawnPickup } from './combat';
 import { bombAt, isSoft, isWall } from './physics';
 import { battlePower, burnPowers, maxedForAll, POWER_CODE, POWER_HIDDEN, POWER_LIST, WALL_BASIC, WALL_SPECIAL, wallPower } from './powers';
 import { SPECIAL_NUMBERS } from './progress';
@@ -522,15 +522,15 @@ function applyFlames(w: World, ex: Explosion): void {
     hit.add(p.id);
     if (p.id === 0) ex.playerHit = true;
     // A moment's grace after a flame hit, as robots have (owner, 2026-12-18: a line of bombs going off in your face
-    // was fatal): no flame hurts or pushes this cadet again for ROBOT_IFRAMES, an echo's included (choice: the point is
+    // was fatal): no flame of the same cadet (or boss) hurts or pushes this one again for ROBOT_IFRAMES, an echo's
+    // included; someone else's does (owner, 2026-12-29: different sources never wait for each other) (choice: the point is
     // one hit from one string of blasts); this blast then has had its go at it, as with robots.
     // The Void Reaper's black flames kill outright (owner, 2026-12-18), grace or not.
     if (ex.lethal) {
       killPlayer(w, w.boss?.name ?? 'a black bomb', 'burn', p);
       continue;
     }
-    if (p.flameAt !== undefined && w.time - p.flameAt < ROBOT_IFRAMES) continue;
-    p.flameAt = w.time;
+    if (!hurtsNow(w, p, `flames ${ex.owner === 'player' ? ex.by ?? 0 : 'boss'}`, ROBOT_IFRAMES)) continue;
     const own = ex.owner === 'player' && (ex.by ?? 0) === p.id;
     if (ex.owner === 'player') p.killer = ex.by ?? 0;
     let dmg = ex.damage;

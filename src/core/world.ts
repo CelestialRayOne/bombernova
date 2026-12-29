@@ -469,8 +469,11 @@ export interface Player {
   phasing?: boolean;
   /** Line bombs: last bomb cell laid (for the double-tap). */
   lastBombCell: number;
-  /** When a flame last hurt this cadet: none again for a moment after (bombs.ts applyFlames; owner, 2026-12-18). */
-  flameAt?: number;
+  /**
+   * When each source last hurt this cadet (world time): that one holds off for a moment, never another (owner,
+   * 2026-12-29). Keys: a laser beam, a sludge pool, whose flames.
+   */
+  hurtAt?: Record<string, number>;
   /** Slowed (the Sludge Titan's goo): seconds left and by how much of the cadet's speed. */
   slowT?: number;
   slowK?: number;
@@ -481,9 +484,6 @@ export interface Player {
   blackDir?: Dir | null;
   /** Holding the bomb button: seconds until it may lay the next bomb. */
   bombHoldT?: number;
-  /** Hazard damage timers. */
-  beamTick: number;
-  toxicTick: number;
   /** Oxygen left on water levels, for every cadet but the first (whose tank is hazards.water.left, in the HUD). */
   oxygen?: number;
   /** When its tank's refill sound last played (once every 1.2 s at most, while an air bubble fills it). */

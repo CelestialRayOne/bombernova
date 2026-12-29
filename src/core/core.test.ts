@@ -9,6 +9,7 @@ import { updateAttacks } from './boss';
 import { BOSS_DEATH, damageBoss, updateBoss } from './boss';
 import { beamCells, dangerMap, HOOK_RANGE, inView, LASER_RANGE, laserRange, makeRobot, robotAnimPace, updateRobots } from './robots';
 import { aiSmarts, isBossLevel, levelInfo, levelType, robotWits, TYPE_INTRO } from './levels';
+import { regions } from './grow';
 import { moveAlong, moveAxis, PLAYER_R, robotBlocked } from './physics';
 import { BASIC, CATEGORY_MAX, defaultProgress, frontier, lastOpenLevel, loadoutOf, pickHiddenUpgrade, SPECIAL_NUMBERS, toggleCheat } from './progress';
 import { Rng } from './rng';
@@ -456,6 +457,22 @@ describe('level layout (owner rules)', () => {
       expect([...seen].some((i) => i % w.W >= goalX), `${type} ${l} reachable`).toBe(true);
     }
   });
+  it('only a full-height gate is ever in the way: no other laser beam cuts anything off (owner, 2026-12-29: level 108)', () => {
+    let seen = 0;
+    for (let l = 1; l <= LEVEL_COUNT; l++) {
+      if (levelType(l) !== 'laser') continue;
+      const w = createLevel(l, loadoutOf(defaultProgress()));
+      const gate = new Uint8Array(w.W * w.H);
+      const gates = w.hazards.beams.filter((b) => b.x0 === b.x1 && b.y0 === 1 && b.y1 === w.H - 2);
+      for (const b of gates) for (let y = 2; y < w.H - 2; y++) gate[y * w.W + b.x0] = 1;
+      expect(w.hazards.beams.length, `level ${l}: beams besides the gates`).toBeGreaterThan(gates.length);
+      const now = regions(w);
+      w.hazards.beamCells = gate;
+      expect(now, `level ${l}: separate areas`).toBeLessThanOrEqual(regions(w));
+      seen++;
+    }
+    expect(seen).toBeGreaterThan(10);
+  }, 60_000);
   it('level 50+: conveyor layouts vary from level to level (owner)', () => {
     const shapes = new Set<string>();
     for (let l = 50; l <= 120; l++) {

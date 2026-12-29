@@ -63,8 +63,9 @@ building, tunable at any time; change this file when a choice changes.
       0.85 s **(owner: slightly faster)** / a sea boulder with barnacles and a starfish **(owner: water related)** / rippled sand.
     - toxic: one drum **(owner)**; torn apart at once in every direction, no lid flying up, in a burst of gas that hurts nobody
       **(owner)** / lead-lined tank / stained grating.
-    - train: a loaded coal wagon **(owner: train like)**; its walls are knocked flat, the coal spills, the wheels roll off in
-      steam / riveted bridge iron with buffers / smooth dark slabs **(owner: visibility)**.
+    - train: a mini train wagon **(owner, 2026-12-29)**, choice: a teal passenger carriage seen from the side, windows lit,
+      wheels inside its own cell, coupled to its neighbours; its roof flies one way, its side splits in two, the windows
+      burst, the wheels roll off in steam / riveted bridge iron with buffers / smooth dark slabs **(owner: visibility)**.
     - teleport: an eight-sided block of warped space, one green spiral over all of it, no frame or picture in the middle
       **(owner: the case with a window looked like a power-up)**; curls up into a point and is gone **(owner likes the curl)** /
       obelisk / smooth dark stone **(owner: visibility)**.
@@ -178,8 +179,9 @@ building, tunable at any time; change this file when a choice changes.
   evenly everywhere at once, never past its own square
   **(owner)** (visual only; the cell still never hurts anyone). It visibly crumbles and blocks
   the way for about 0.3 s before anyone can walk through **(owner)**.
-- Flames hit each unit once per explosion. A cadet hurt by a flame can't be hurt or pushed by another flame for 0.45 s,
-  as robots **(owner, 2026-12-18: a line of bombs going off in your face was nearly always fatal; it had none)**;
+- Flames hit each unit once per explosion. A cadet hurt by a flame can't be hurt or pushed by another flame of the same
+  cadet's (or boss's) bombs for 0.45 s, as robots **(owner, 2026-12-18: a line of bombs going off in your face was nearly
+  always fatal; it had none)**; someone else's flames hurt at once (see the next point);
   choice: an echo's flames included (one hit from one string of blasts). Robots (not
   bosses) can't be hurt again for 0.45 s after a hit, so two flames back to back count once **(owner)**; an Echo Bomb's
   second burst ignores it (owner: it must hurt, that's the point of it). A boss takes each bomb's blast once: after
@@ -187,6 +189,10 @@ building, tunable at any time; change this file when a choice changes.
   **(owner)**. Lingering fire burns a boss as one: one tick every 0.5 s however many burning cells it covers (it used
   to tick once per cell, so one bomb's fire could hurt a boss several times at once). Your own flames hurt you as much
   as they hurt robots **(owner)**, minus Flame Shield.
+- Different sources never wait for each other: a cadet hurt by one is hurt by any other at once **(owner, 2026-12-29: a
+  second laser did nothing right after the first)**. Choice, what counts as one source: a laser beam (two crossing on
+  a cell both hurt), a sludge pool (cells that touch), a boss's goo, all the bombs of one cadet or boss; a robot, a
+  boss's shot, strike or touch always did.
 - The flames shoot out fast **(owner, 2026-12-16)**: 12 ms a cell, and every arm is alight within 0.15 s however long
   it is (a golden bomb's, which runs to the walls, used to burn out before it was drawn all the way).
 - Knockback **(owner)**: only the flames push the player, never standing near a blast **(owner)**. The closer the
@@ -331,6 +337,10 @@ Player: 100 HP, flame damage 20 at the start (upgrades raise both).
   like the rest **(owner: they waited for bombs too much)**. Choice: chasers are twice as common as each of the others.
   The kicker is never cautious or a dodger and ducks out of blasts less, so it's there to kick your bombs back
   **(owner: less evasive)**.
+- Cornered in a blast it means to dodge, a robot never just stops: it runs for the nearest safe cell however far, even
+  when it can't make it **(owner, 2026-12-29)**. Choice: with none to run to, it goes for the cell furthest from the
+  bombs, then back and forth. A bomb laid right on top of a robot never holds it there: it walks off, also with bombs
+  either side, and between swings at a cadet beside it **(owner, 2026-12-29)**.
 - Robots get smarter as the levels go on **(owner: more evasive, come at you from behind, hide then strike)**. Choice,
   on a scale from 0 at level 1 to full at level 120: up to half the chasers and drifters become flankers,
   ambushers or dodgers; any robot ducks out of a blast about to go off up to 50% of the time; drifters are less
@@ -817,11 +827,12 @@ levels, pricier than basic upgrades **(owner)**.
   A bomb on a reappearing wall goes off. A vanished wall is fully gone (flames and units pass) **(owner)**. From level
   50 a full-height quantum gate crosses the level, so you get through only while it's off **(owner: you have to use
   the feature)**; choice: one gate from level 50, two from 111 (owner, 2026-12-19: never two before Regeneration).
-- **Laser**: always-on beams between emitter walls, blocking nothing **(owner)**. Player damage once every 0.5 s
+- **Laser**: always-on beams between emitter walls, blocking nothing **(owner)**. Player damage once every 0.5 s, each beam by itself,
   while in a beam **(owner)**. A bomb in a beam keeps its own fuse, laid or kicked into it **(owner, 2026-12-19: it used
   to go off at once)**. Robots are immune **(owner)**. From level
   50 a beam runs the full height of the level, so you have to cross it **(owner)**; choice: one from level 50, two
-  from 100.
+  from 111. Only those are ever in the way: any other beam that would cut part of the level off, together with the
+  steel and the beams round it, is put somewhere else **(owner, 2026-12-29: level 108 had one you had to walk through)**.
 - **Water**: an oxygen bar that runs out; when it's empty the player dies **(owner)**. It lasts longer on wider
   maps **(owner)**. From level 50 it runs out much faster and air bubbles refill it, so you have to reach them
   **(owner)**. Choice: the tank lasts 60 s at level 50, down to 35 s at level 150; a 2x2 bubble every 10-13 columns,
@@ -1189,8 +1200,9 @@ Battle (built 2026-12-16; choices on the owner's rules):
   too, if there is another way), and when cursed turns reversed controls the right way round; with Dropping Bombs it
   moves only to get out of the way, by a way out worked out with where each bomb will drop (one comes back the moment
   its blast starts) and ending where none falls; Hard runs after someone to pass any other curse on. They hold fire
-  when a teammate is in the blast. Boxed in with no way out, they go to where the fire comes last and keep to it. All
-  of it runs from the world's own random numbers, so online peers will see the same bots.
+  when a teammate is in the blast. Boxed in with no way out, they go to where the fire comes last, of those cells the
+  one nearest to safety, and run on for it to the last moment even when they won't make it **(owner, 2026-12-29: they
+  just stopped)**; with nowhere better they go back and forth (choice; not with Dropping Bombs). All of it runs from the world's own random numbers, so online peers will see the same bots.
 - Every level type (owner, 2026-12-17: look at each one carefully): bots see a bomb on the move where it will be,
   riding a belt or kicked, cell by cell (it goes off where it is by then, rides into flames still burning and goes off
   there, and is in the way of the cells it gets to); a meteor landing on a bomb, a train running over one (the next

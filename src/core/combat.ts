@@ -42,6 +42,18 @@ export function nearestPlayer(w: World, x: number, y: number): Player {
   return best;
 }
 
+/**
+ * May `source` hurt this cadet now, `every` seconds after it last did? Marks it as hurting them if so. Each source keeps
+ * its own time: one never spares a cadet another (owner, 2026-12-29: a second laser did nothing right after the first).
+ */
+export function hurtsNow(w: World, p: Player, source: string, every: number): boolean {
+  const at = (p.hurtAt ??= {});
+  const last = at[source];
+  if (last !== undefined && w.time - last < every - 1e-6) return false;
+  at[source] = w.time;
+  return true;
+}
+
 /** Hurts a cadet (`p`, the first one unless given). */
 export function damagePlayer(w: World, dmg: number, cause: string, kind?: DeathKind, p: Player = w.player): void {
   if (p.dead || p.won || dmg <= 0 || (p.safeT ?? 0) > 0) return;

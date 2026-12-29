@@ -14,7 +14,7 @@ export function newPlayer(id: number, load: Loadout, x: number, y: number, W: nu
     id, load, team: 0,
     x, y, hp: load.maxHp, maxHp: load.maxHp, facing: 1, moving: false, moveDir: null, mvx: 0, mvy: 0, vel: 0,
     passBombs: new Set(), kbDir: null, kbLeft: 0, flash: 0, kickT: 0, dead: false, deadT: 0, deathCause: '',
-    lastBombCell: -1, lastBombTime: -10, beamTick: 0, toxicTick: 0, padLock: -1, regenAcc: 0,
+    lastBombCell: -1, lastBombTime: -10, padLock: -1, regenAcc: 0,
     anim: 0, stepT: 0, slimeT: 0, lastCell: y * W + x, holdT: 0, won: false, wonT: 0,
   };
 }
@@ -498,6 +498,26 @@ export function generate(info: LevelInfo, load: Loadout): World {
       }
     }
     rng.shuffle(segs);
+    // How many separate areas the beams leave to walk in (bricks count as open: they break).
+    const areas = (): number => {
+      const seen = new Uint8Array(N);
+      let n = 0;
+      for (let s = 0; s < N; s++) {
+        if (seen[s] || beamCells[s] || solid(s)) continue;
+        n++;
+        seen[s] = 1;
+        const q = [s];
+        for (let h = 0; h < q.length; h++) {
+          for (const c of [q[h]! - W, q[h]! + 1, q[h]! + W, q[h]! - 1]) {
+            if (seen[c] || beamCells[c] || solid(c)) continue;
+            seen[c] = 1;
+            q.push(c);
+          }
+        }
+      }
+      return n;
+    };
+    let apart = areas();
     for (const s of segs) {
       if (hz.beams.length >= wanted) break;
       const cells: number[] = [];
@@ -509,12 +529,18 @@ export function generate(info: LevelInfo, load: Loadout): World {
         cells.push(idx(x, y));
       }
       if (clash) continue;
+      // Only a gate is ever in the way: a beam that cuts anything off, with the steel and beams round it, isn't put
+      // there (owner, 2026-12-29: level 108 had one you had to walk through).
+      for (const c of cells) beamCells[c] = 1;
+      const now = areas();
+      if (now > apart) {
+        for (const c of cells) beamCells[c] = 0;
+        continue;
+      }
+      apart = now;
       tiles[idx(s.x0, s.y0)] = Tile.Emitter;
       tiles[idx(s.x1, s.y1)] = Tile.Emitter;
-      for (const c of cells) {
-        beamCells[c] = 1;
-        featureCell[c] = 1;
-      }
+      for (const c of cells) featureCell[c] = 1;
       hz.beams.push(s);
     }
     hz.beamCells = beamCells;

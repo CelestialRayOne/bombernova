@@ -241,32 +241,43 @@ function targetField(w: World, r: Robot, playerField: Int16Array): Int16Array {
   return playerField;
 }
 
-/** First step of the shortest walk (up to 4 steps) to a cell outside `map`, or null. */
+/**
+ * First step out of the blast lines in `map`: towards the nearest cell outside them, however far (it may be too far to
+ * make it). With none in reach it still runs (owner, 2026-12-29: cornered, robots just stopped, even if it's futile):
+ * to the reachable cell furthest from any bomb, and once there back and forth. Never into flames burning right now.
+ * Null only when it has nowhere to step at all.
+ */
 function escapeStep(w: World, r: Robot, cx: number, cy: number, map: Uint8Array): Dir | null {
+  const alight = new Set<number>();
+  for (const e of w.explosions) for (const c of e.cells) alight.add(c.y * w.W + c.x);
+  const gap = (x: number, y: number) => w.bombs.reduce((m, b) => Math.min(m, Math.abs(b.x - x) + Math.abs(b.y - y)), 99);
   const first = new Map<number, Dir>();
   const start = cy * w.W + cx;
-  let frontier = [start];
-  const seen = new Set([start]);
-  for (let depth = 0; depth < 4 && frontier.length; depth++) {
-    const next: number[] = [];
-    for (const c of frontier) {
-      const x = c % w.W;
-      const y = (c - x) / w.W;
-      for (let d = 0 as Dir; d < 4; d = (d + 1) as Dir) {
-        const nx = x + DX[d]!;
-        const ny = y + DY[d]!;
-        const n = ny * w.W + nx;
-        if (seen.has(n) || robotBlocked(w, nx, ny, r.kind)) continue;
-        seen.add(n);
-        const f = c === start ? d : first.get(c)!;
-        first.set(n, f);
-        if (!map[n]) return f;
-        next.push(n);
+  const q = [start];
+  let best = start;
+  let far = gap(cx, cy);
+  for (let h = 0; h < q.length; h++) {
+    const c = q[h]!;
+    const x = c % w.W;
+    const y = (c - x) / w.W;
+    for (let d = 0 as Dir; d < 4; d = (d + 1) as Dir) {
+      const nx = x + DX[d]!;
+      const ny = y + DY[d]!;
+      const n = ny * w.W + nx;
+      if (n === start || first.has(n) || alight.has(n) || robotBlocked(w, nx, ny, r.kind)) continue;
+      first.set(n, c === start ? d : first.get(c)!);
+      if (!map[n]) return first.get(n)!;
+      const g = gap(nx, ny);
+      if (g > far) {
+        far = g;
+        best = n;
       }
+      q.push(n);
     }
-    frontier = next;
   }
-  return null;
+  if (best !== start) return first.get(best)!;
+  const open = openDirs(w, r, cx, cy).filter((d) => !alight.has((cy + DY[d]!) * w.W + cx + DX[d]!));
+  return open.length ? w.rng.pick(open) : null;
 }
 
 function chooseStep(w: World, r: Robot, cx: number, cy: number, homing: boolean, danger: Uint8Array, soon: () => Uint8Array): Dir | null {
@@ -286,11 +297,9 @@ function chooseStep(w: World, r: Robot, cx: number, cy: number, homing: boolean,
   const inDanger = careful && map[cy * w.W + cx] === 1;
   const safe = careful ? opts.filter((d) => !map[at(d)]) : opts;
   if (inDanger) {
-    // Get out of the blast line first: the nearest safe cell within a few steps (it may lie past another
-    // dangerous cell).
+    // Get out of the blast line first: a safe cell next to it, or a run for the nearest one, in time or not.
     if (safe.length) return w.rng.pick(safe);
-    const esc = escapeStep(w, r, cx, cy, map);
-    if (esc !== null) return esc;
+    return escapeStep(w, r, cx, cy, map);
   }
   const playerField = r.kind === 'phantom' ? w.fieldGhost : w.field;
   const def = ROBOT_DEFS[r.kind];
@@ -732,8 +741,9 @@ export function updateRobots(w: World, dt: number): void {
       continue;
     }
     // Between swings, still in reach: it stays where it is, facing you, for the next one (owner, 2026-12-20: they moved
-    // between attacks).
-    if (close && r.meleeCd > 0 && r.state === 'walk') {
+    // between attacks). Not on a bomb: one laid right on top of it, it walks off (owner, 2026-12-29).
+    const onBomb = r.kind !== 'phantom' && !!bombAt(w, Math.round(r.x), Math.round(r.y));
+    if (close && r.meleeCd > 0 && r.state === 'walk' && !onBomb) {
       r.hold = true;
       const dx = p.x - r.x;
       const dy = p.y - r.y;
@@ -829,12 +839,17 @@ export function updateRobots(w: World, dt: number): void {
       r.ty = cy + DY[d]!;
       if (r.kind === 'phantom' && isSoft(w, r.tx, r.ty) !== isSoft(w, cx, cy)) w.events.push({ e: 'phase', id: r.id });
     } else if (robotBlocked(w, r.tx, r.ty, r.kind)) {
-      // Something (a bomb) appeared ahead: turn back to the cell we came from.
+      // Something (a bomb) appeared ahead: turn back to the cell we came from. Bombs on both (a line laid past it, one
+      // right on top of it): on to the middle of the cell it is in, to step off from there. (It used to turn round
+      // every step and get nowhere: owner, 2026-12-29.)
       const bx = r.tx - DX[r.dir]!;
       const by = r.ty - DY[r.dir]!;
-      r.dir = ((r.dir + 2) % 4) as Dir;
-      r.tx = bx;
-      r.ty = by;
+      const inside = Math.round(r.x) === r.tx && Math.round(r.y) === r.ty;
+      if (!inside || !robotBlocked(w, bx, by, r.kind)) {
+        r.dir = ((r.dir + 2) % 4) as Dir;
+        r.tx = bx;
+        r.ty = by;
+      }
     }
     let speed = r.speed;
     if (r.kind === 'hunter' && r.alert > 0) speed = HUNTER_CHASE * w.info.speedScale;

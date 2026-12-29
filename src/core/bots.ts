@@ -1011,24 +1011,59 @@ function escape(w: World, p: Player, b: Burns, foes: Player[], o: Partial<Search
   return all.find((r) => holds(w, p, b, r, foes, o.from, o.t0)) ?? all[0]!;
 }
 
+/** How far each cell is from the nearest one no blast it can see coming reaches, flames on the way or not (-1: cut off). */
+function toSafety(w: World, p: Player, b: Burns): Int16Array {
+  const N = w.W * w.H;
+  const out = new Int16Array(N).fill(-1);
+  const q: number[] = [];
+  const open = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    if (blockedFor(w, p, i)) continue;
+    open[i] = 1;
+    if (b.first[i] === Infinity && !b.remote[i] && !b.noStay[i]) {
+      out[i] = 0;
+      q.push(i);
+    }
+  }
+  for (let h = 0; h < q.length; h++) {
+    const c = q[h]!;
+    for (const n of [c - w.W, c + 1, c + w.W, c - 1]) {
+      if (!open[n] || out[n]! >= 0) continue;
+      out[n] = out[c]! + 1;
+      q.push(n);
+    }
+  }
+  return out;
+}
+
+/** Hiding: a cell the fire reaches this much sooner (s) is as good as the last one to burn, if it is on the way out. */
+const RUN_SLACK = 0.3;
+
 /**
- * Boxed in with no cell to stay on (choice): the cell it can reach that burns last, so it lives as long as it can
- * while the blasts around it may open a way out.
+ * Boxed in with no cell to stay on (choice): of the cells it can reach that burn last, so it lives as long as it can
+ * while the blasts around it may open a way out, the one nearest to safety. It keeps running for it even when it won't
+ * make it, and with no better cell than its own it goes back and forth (owner, 2026-12-29: they just stopped).
  */
 function hide(w: World, p: Player, b: Burns): Route | null {
-  let best = -1;
-  let latest = -Infinity;
-  const opts: SearchOpts = { limit: 12, margin: marginOf(w, p) * 0.3 };
-  search(w, p, b, (i, _s, t) => {
-    const n = nextBurn(b, i, t);
-    if (n > latest) {
-      latest = n;
-      best = i;
-    }
-    return false;
-  }, opts);
-  if (best < 0 || best === cellOf(w, p)) return null;
-  return search(w, p, b, (i) => i === best, opts);
+  const here = cellOf(w, p);
+  const all = bfs(w, p, b, { limit: 12, margin: marginOf(w, p) * 0.3 }, () => 1).map((r) => ({ r, until: r.time + nextBurn(b, r.end, r.time) }));
+  const last = all.reduce((m, c) => Math.max(m, c.until), 0);
+  const good = all.filter((c) => c.until >= last - RUN_SLACK).map((c) => c.r);
+  const safety = toSafety(w, p, b);
+  const far = (r: Route) => (safety[r.end]! < 0 ? 9999 : safety[r.end]!);
+  let best: Route | null = null;
+  for (const r of good) if (!best || far(r) < far(best)) best = r;
+  if (best && best.end !== here) return best;
+  // Dropping Bombs: every cell it steps onto gets one more, so it stays where it is.
+  if (p.curse === 'drop') return null;
+  // Too late to cross another cell: on towards safety all the same, but never into flames that come before its own.
+  const until = nextBurn(b, here, 0);
+  for (const n of [here - w.W, here + 1, here + w.W, here - 1]) {
+    if (safety[n]! < 0 || safety[n]! >= safety[here]! || busyWhile(b, n, 0, 1 / pace(p))) continue;
+    const burn = nextBurn(b, n, 0);
+    if (burn > 0 && burn >= until - RUN_SLACK) return { path: [n], end: n, steps: 1, time: 1 / pace(p), spare: 0 };
+  }
+  return good.find((r) => r.steps === 1) ?? null;
 }
 
 /**
