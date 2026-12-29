@@ -16,7 +16,7 @@ import { BELT_FRAMES, FLAME_FRAMES, FLOOR_VARIANTS, WALL_VARIANTS } from '../art
 import { CADET_COLORS, cadetPrefix } from '../art/cadet';
 import { ASTEROID_TAIL, FLAME_GLOW, type FlameColor } from '../art/fx';
 import { CRATE_RISE } from '../art/tiles';
-import { PAD_COLORS } from '../art/themes';
+import { PAD_COLORS, padSwirl } from '../art/themes';
 import { toInt } from '../art/paint';
 import { panelKey, PANEL, type PowerArt } from '../art/powerIcons';
 import { CSS, FONT_UI, T, WALL_RISE } from '../config';
@@ -419,9 +419,9 @@ export class WorldView {
     }
     this.padImgs = [];
     for (const pd of this.w.hazards.pads) {
-      const col = toInt(PAD_COLORS[pd.pair % PAD_COLORS.length]!);
-      const pad = this.scene.add.image(wx(pd.x), wy(pd.y), 'pad').setTint(col).setDepth(D_OVER);
-      const swirl = this.scene.add.image(wx(pd.x), wy(pd.y), 'swirl').setTint(col).setDepth(D_OVER + 0.2).setBlendMode(Phaser.BlendModes.ADD);
+      const col = PAD_COLORS[pd.pair % PAD_COLORS.length]!;
+      const pad = this.scene.add.image(wx(pd.x), wy(pd.y), 'pad').setTint(toInt(col)).setDepth(D_OVER);
+      const swirl = this.scene.add.image(wx(pd.x), wy(pd.y), 'swirl').setTint(toInt(padSwirl(col))).setDepth(D_OVER + 0.2);
       this.padImgs.push({ pad, swirl });
     }
   }

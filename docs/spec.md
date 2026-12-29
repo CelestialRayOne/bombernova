@@ -842,7 +842,8 @@ levels, pricier than basic upgrades **(owner)**.
   sizes and directions; a snake winding up and down across the level; the loop crossed by full-height belts. It carries the
   player when standing still, speeds them up going with it and slows them going against it. Bombs and gold ride it
   too, like Atomic **(owner)**. Robots are unaffected **(owner)**. The belt gets faster on later levels.
-- **Teleport**: colour-coded pad pairs, player only, step off before a pad works again **(owner)**. Every pad has
+- **Teleport**: colour-coded pad pairs, each pair its own colour, no two alike **(owner; again 2026-12-29: two pairs both
+  looked yellow)**, player only, step off before a pad works again **(owner)**. Every pad has
   at least one free tile next to it, so you can always step off **(owner)**. Some pockets of
   the map can only be reached through a pad. From level 50 the level is cut by full-height steel and a pad pair is the
   only way on **(owner)**; choice: one cut from level 50, two from 111 **(owner, 2026-12-19: never two lines you must cross before then)**. The far pad lands in a cleared 3x3 so it's

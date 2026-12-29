@@ -1,6 +1,6 @@
 // One palette per level type (owner: every special level has its own art direction; vibrant; visibility first).
 import type { LevelType } from '../../core/types';
-import { hex, type RGB } from './paint';
+import { hex, mix, type RGB } from './paint';
 
 export interface Theme {
   id: LevelType;
@@ -108,5 +108,13 @@ export const THEMES: Readonly<Record<LevelType, Theme>> = {
   }),
 };
 
-/** Teleport pair colours (each pair unique: owner). */
-export const PAD_COLORS: readonly RGB[] = ['#3ee8ff', '#ff3fa4', '#ffc93c', '#9bff4a', '#ff7a2f', '#b06bff', '#ffffff', '#3a7bff'].map(hex);
+/**
+ * Teleport pair colours, each pair its own (owner; again 2026-12-29: gold and lime looked the same yellow in the game):
+ * cyan, pink, yellow, green, orange, white, blue, red, purple, the ones furthest apart first. No level has more pairs.
+ */
+export const PAD_COLORS: readonly RGB[] = ['#19d3ff', '#ff4fc0', '#ffe11a', '#1fc23a', '#ff7a1a', '#ffffff', '#2f5bff', '#e01f2d', '#9a3dff'].map(hex);
+
+/** A pad's spiral: its own colour, paler (on the white one, grey). Drawn as it is: added as light it washed the colour out. */
+export function padSwirl(col: RGB): RGB {
+  return Math.min(...col) > 230 ? hex('#7d88a8') : mix(col, [255, 255, 255], 0.6);
+}
