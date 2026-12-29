@@ -112,6 +112,7 @@ export interface CampaignSlot {
   equipped: Record<Category, SpecialId | null>;
   cleared: number[];
   found: number[];
+  prized: number[];
 }
 
 export interface Progress {
@@ -133,6 +134,8 @@ export interface Progress {
   cleared: number[];
   /** Levels whose hidden upgrade has been found (one per level, ever: owner). */
   found: number[];
+  /** Boss levels whose boss has given its prize, a special or an upgrade (one each, ever: progress.ts bossPrize). */
+  prized: number[];
   /** Total deaths (stats only). */
   deaths: number;
   /** The Battle and Survival setups last chosen. */

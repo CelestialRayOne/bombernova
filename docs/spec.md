@@ -222,7 +222,12 @@ building, tunable at any time; change this file when a choice changes.
   power-up; picking it up unlocks it at once **(owner)**. It never lies where it hurts (a laser beam, toxic, a boss's goo or
   fire; choice: a train's track too): then it hops to the nearest open cell that doesn't **(owner, 2026-12-29)**. Every boss level is finished through the hidden portal,
   like any level **(owner)**. A boss whose special you already own drops extra scraps instead (x2.5 its scrap
-  shower) **(owner)**. Bosses 13-15 drop scraps; all of them are finished through the
+  shower) **(owner)**. A boss with no special to give you (13-15, or one whose special you already had before beating it) drops
+  an upgrade: flame range, speed or bomb capacity, the fuse once those are maxed, then life or damage; with nothing left
+  to upgrade, slightly more scraps **(owner, 2026-12-29)**. It adds a level for good, like the hidden one, and the card at the
+  end shows it. Choice: once per boss and campaign (a replay gives scraps as before, or the same boss would hand out thousands of
+  scraps' worth each time); 25% more scraps; the save notes it (`prized`), and bosses 13-15 beaten before this give theirs on
+  the next win. All bosses are finished through the
   hidden portal once the boss and all robots are dead.
 - The currency is **Scraps**: metal scraps (nuts, gears, bent plates), not gold **(owner)**. About 50% of bricks hide
   scraps, each worth a quarter of the old brick drop **(owner: a slight nerf)**; robots pay 20% less than before
@@ -241,7 +246,7 @@ building, tunable at any time; change this file when a choice changes.
 ## Campaign
 
 - 150 levels, 15 bosses (every 10th level) **(owner)**. Bosses 1-12 (levels 10-120) each unlock one special
-  **(owner)**, bosses 13-15 give scraps only **(owner)**. 12 specials (Gold Armor was cut: owner). Kick is the first unlock, at level 10 **(owner)**.
+  **(owner)**, bosses 13-15 an upgrade **(owner, 2026-12-29; it was scraps only)**. 12 specials (Gold Armor was cut: owner). Kick is the first unlock, at level 10 **(owner)**.
 - Level types: levels 1-9 are regular **(owner)**. Every boss level is a special type, level 10 included: level 10
   is ice **(owner)**. From 11 to 30 every other level is special, now and then three in a row; every level after 30
   is special **(owner)**. All nine special types are introduced by level 30 **(owner)**, in the owner's order: 10 ice
@@ -392,9 +397,9 @@ follow the player up to 6 tiles into the maze (8 while dashing) so the arena edg
 | 10 | 100 | Inferno Core | ice | Lingering Flame |
 | 11 | 110 | Hydra Array | laser | Line Bombs |
 | 12 | 120 | Nano Hive | conveyor | Regeneration |
-| 13 | 130 | Solar Tyrant | asteroid | scraps |
-| 14 | 140 | Void Reaper | teleport | scraps |
-| 15 | 150 | Omega Prime | quantum | scraps |
+| 13 | 130 | Solar Tyrant | asteroid | an upgrade |
+| 14 | 140 | Void Reaper | teleport | an upgrade |
+| 15 | 150 | Omega Prime | quantum | an upgrade |
 
 Echo Bombs and Remote Control swapped places **(owner, 2026-12-29: Remote Control is by far the strongest, so it comes
 later)**. Choice: a save that already has Remote Control keeps it; Echo Bombs then wait at level 30.
@@ -985,7 +990,7 @@ levels, pricier than basic upgrades **(owner)**.
   as the balance test counts it), those levels cleared and the next one open, and every special their bosses give.
   Choice: the hidden upgrades come in the game's own odds, spread evenly, so the same number always gives the same
   cadet; MAX0 puts your own save back (the
-  one from before the first bracket, the cheat's own save if that was on). The number counts once no digit follows
+  one from before the first bracket, the cheat's own save if that was on). The upgrades bosses 13-15 give are in too. The number counts once no digit follows
   for a moment, or at once on Enter. The table of each level's scraps (core/brackets.ts) is checked against the
   levels by a test.
 

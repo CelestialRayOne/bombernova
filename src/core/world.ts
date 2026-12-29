@@ -227,6 +227,8 @@ export interface Pickup {
   power?: PowerId;
   /** The void bots' reward: picking it up wins the level (owner). */
   wins?: boolean;
+  /** A boss's upgrade (owner, 2026-12-29): not the level's hidden one. */
+  boss?: boolean;
   /** The hidden upgrade's type, chosen by the game layer when it is revealed (drawn as its icon). */
   upgrade?: BasicUpgrade;
   x: number;
@@ -704,7 +706,7 @@ export type GameEvent =
   | { e: 'grow'; kind: GrowKind; x: number; y: number; warn: boolean }
   | { e: 'reveal'; what: 'gold' | 'portal' | 'upgrade'; x: number; y: number }
   /** The cadet picked up the level's hidden upgrade (the game layer applies it to the save). */
-  | { e: 'upgrade'; x: number; y: number; upgrade?: BasicUpgrade; bonus?: boolean }
+  | { e: 'upgrade'; x: number; y: number; upgrade?: BasicUpgrade; bonus?: boolean; boss?: boolean }
   /** Cursed portal: about to break (warning), broken (void bots incoming), a void bot steps out, the reward drops. */
   | { e: 'curseWarn'; x: number; y: number }
   | { e: 'curseBreak'; x: number; y: number }
@@ -766,6 +768,8 @@ export type GameEvent =
    */
   | { e: 'bossFx'; what: BossFx; x: number; y: number; fx?: number; fy?: number }
   | { e: 'special'; x: number; y: number }
+  /** A boss drops an upgrade instead (the game layer picks which). */
+  | { e: 'bossUpgrade'; x: number; y: number }
   /** The cadet picked up the boss's special (the level still ends through the portal). */
   | { e: 'rewardTaken' }
   | { e: 'win' }
@@ -867,6 +871,8 @@ export interface World {
   rewardTaken: boolean;
   /** The boss's special is already owned (a replay): it drops extra scraps instead (owner). Set by the game layer. */
   rewardOwned: boolean;
+  /** What the boss gives with no special to give (progress.ts bossPrize), set by the game layer. */
+  bossPrize?: 'upgrade' | 'scraps';
   /**
    * Easter egg (owner): about one level in ten (rolled at level start, not tied to the level) the portal has hit
    * points. Blasting it to pieces unleashes 20 void bots, one a second; killing them all drops a rare permanent

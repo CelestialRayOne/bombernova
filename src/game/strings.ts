@@ -91,6 +91,6 @@ export const TIPS: readonly string[] = [
   'Bigger blast radius means more bricks per bomb.',
   "Robots switch off when they're off screen.",
   'A portal you find early stays locked until every robot is gone.',
-  "Can't find the portal? After a while, its brick starts to glow.",
+  "Can't find the portal? Once every robot is destroyed, its brick glows.",
   'Upgrade your HP before tough levels: dying costs 5% of your scraps.',
 ];

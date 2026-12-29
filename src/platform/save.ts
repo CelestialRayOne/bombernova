@@ -66,6 +66,7 @@ export function sanitizeProgress(raw: unknown): Progress {
   if (isInt(raw.hcFalls, 0, 1e9)) out.hcFalls = raw.hcFalls;
   out.coop = sanitizeCoop(raw.coop);
   // The other campaign is read like the fields above (its own levels, upgrades and scraps).
+  if (Array.isArray(raw.prized)) out.prized = [...new Set(raw.prized.filter((l): l is number => isInt(l, 1, LEVEL_COUNT)))].sort((a, b) => a - b);
   if (isRecord(raw.shelf)) out.shelf = takeSlot(sanitizeProgress({ ...raw.shelf, version: SAVE_VERSION, found: Array.isArray(raw.shelf.found) ? raw.shelf.found : [] }));
   // The testing cheat (owner): the save from before it, kept whole to put back (one level deep, never nested).
   if (isRecord(raw.cheat) && raw.cheat.version === SAVE_VERSION) out.cheat = sanitizeProgress({ ...raw.cheat, cheat: undefined });

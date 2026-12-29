@@ -154,7 +154,7 @@ export function step(w: World, input: Input | readonly Input[] = NO_INPUT, dt = 
     // Entering the portal sweeps up all gold still lying around (owner).
     // Scraps left lying around stay there (owner: no auto-pickup); a revealed hidden upgrade is still taken.
     for (const pk of w.pickups) {
-      if (pk.kind === 'upgrade' && !pk.wins) w.events.push({ e: 'upgrade', x: pk.x, y: pk.y, ...(pk.upgrade ? { upgrade: pk.upgrade } : {}) });
+      if (pk.kind === 'upgrade' && !pk.wins) w.events.push({ e: 'upgrade', x: pk.x, y: pk.y, ...(pk.upgrade ? { upgrade: pk.upgrade } : {}), ...(pk.boss ? { boss: true } : {}) });
     }
     w.pickups = w.pickups.filter((pk) => pk.kind !== 'upgrade' || pk.wins);
     winLevel(w, into);

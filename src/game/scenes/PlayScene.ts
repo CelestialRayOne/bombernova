@@ -1,6 +1,9 @@
 // The level: runs the simulation at a fixed step, draws it, plays sounds, and settles results.
 import Phaser from 'phaser';
-import { BASIC, defaultKeys2, grantSpecial, loadoutOf, pickHiddenUpgrade, pickRareUpgrade, SCRAP_RATE, settleLevel } from '../../core/progress';
+import {
+  BASIC, bossPrize, defaultKeys2, grantSpecial, loadoutOf, markPrized, pickBossUpgrade, pickHiddenUpgrade, pickRareUpgrade,
+  SCRAP_RATE, settleLevel,
+} from '../../core/progress';
 import { coopClear, coopDeath, type CoopResult } from '../../core/coopScore';
 import { bank, type Fall, levelGoldScale, scrapMult } from '../../core/hardcore';
 
@@ -68,7 +71,8 @@ export interface SurvivalResult {
   overallRank: number | null;
 }
 
-export type VoidPrize = { id: BasicUpgrade; level: number } | { scraps: number };
+/** An upgrade given for good, or the scraps paid once everything is maxed. */
+export type Prize = { id: BasicUpgrade; level: number } | { scraps: number };
 
 export interface LevelResult {
   won: boolean;
@@ -79,7 +83,9 @@ export interface LevelResult {
   cause: string;
   reward: string | null;
   /** What the void bots' reward gave: an upgrade, or scraps once everything is maxed (null: not picked up). */
-  voidPrize: VoidPrize | null;
+  voidPrize: Prize | null;
+  /** What a boss with no special to give dropped. */
+  bossPrize: Prize | null;
   kills: number;
   time: number;
   firstClear: boolean;
@@ -162,7 +168,8 @@ export class PlayScene extends Phaser.Scene {
   foundUpgrade: BasicUpgrade | null = null;
   /** The special unlocked in this run (shown on the result card). */
   private rewardShown: string | null = null;
-  private voidPrize: VoidPrize | null = null;
+  private voidPrize: Prize | null = null;
+  private bossPrize: Prize | null = null;
   /** Rev sounds still playing, by robot id (cut when the dash starts). */
   private revs = new Map<number, { stop(): void }>();
   private fuseLoopT = 0;
@@ -204,6 +211,7 @@ export class PlayScene extends Phaser.Scene {
     this.foundUpgrade = null;
     this.rewardShown = null;
     this.voidPrize = null;
+    this.bossPrize = null;
   }
 
   create(): void {
@@ -301,6 +309,9 @@ export class PlayScene extends Phaser.Scene {
     }
     // A boss whose special you already own drops extra scraps instead (owner).
     if (this.world.info.reward && prog.owned.includes(this.world.info.reward)) this.world.rewardOwned = true;
+    // One without a special for you gives an upgrade (owner, 2026-12-29).
+    const prize = this.world.info.boss ? bossPrize(prog, this.level, this.world.info.reward) : null;
+    if (prize) this.world.bossPrize = prize;
     // Replaying a level you already cleared pays half (owner); hardcore pays 25% more from every scrap dropped (owner,
     // 2026-12-19): bricks, robots, bosses, the void bots.
     this.world.goldScale = levelGoldScale(prog, this.level);
@@ -875,6 +886,7 @@ export class PlayScene extends Phaser.Scene {
         const id = this.world.info.reward;
         if (id && !c.progress.owned.includes(id)) {
           grantSpecial(c.progress, id);
+          markPrized(c.progress, this.level);
           c.commit();
           this.rewardShown = id;
         }
@@ -885,7 +897,7 @@ export class PlayScene extends Phaser.Scene {
         break;
       }
       case 'upgrade':
-        this.grantUpgrade(ev.upgrade ?? null, !!ev.bonus);
+        this.grantUpgrade(ev.upgrade ?? null, ev.boss ? 'boss' : ev.bonus ? 'void' : 'level');
         break;
       case 'curseWarn':
         // Owner: a warning that something bad will happen, without saying what.
@@ -1036,6 +1048,13 @@ export class PlayScene extends Phaser.Scene {
       case 'summon':
         this.sfx('teleport', 0.5, ev.x);
         break;
+      case 'bossUpgrade': {
+        const pk = this.world.pickups.find((q) => q.boss);
+        const id = pickBossUpgrade(ctx().progress, Math.random());
+        if (pk && id) pk.upgrade = id;
+        this.sfx('portalReveal');
+        break;
+      }
       case 'special':
         this.sfx('portalReveal');
         break;
@@ -1087,6 +1106,7 @@ export class PlayScene extends Phaser.Scene {
         if (!had) reward = w.info.reward;
       }
     }
+    if (won && w.info.boss) markPrized(p, this.level);
     const coop = w.mode !== 'coop' ? null
       : won ? coopClear(p, this.level, { time: w.time, players: w.players.length, date: dayOf(new Date()) })
         : this.coopDeaths > 0 ? { deaths: this.coopDeaths } : null;
@@ -1094,7 +1114,7 @@ export class PlayScene extends Phaser.Scene {
     c.inPlay = false;
     const result: LevelResult = {
       won, level: this.level, gold: w.roundGold, bonus, penalty, cause: (w.players.find((q) => q.dead) ?? w.player).deathCause, reward,
-      voidPrize: won ? this.voidPrize : null, kills: w.kills,
+      voidPrize: won ? this.voidPrize : null, bossPrize: won ? this.bossPrize : null, kills: w.kills,
       time: w.time, firstClear, fall: pay.fall, coop,
     };
     this.result = result;
@@ -1199,18 +1219,20 @@ export class PlayScene extends Phaser.Scene {
    * The level's hidden upgrade (owner): +1 level of a basic upgrade, permanent as if bought in the Gear Shop, saved
    * at once and applied to this run straight away. Everything maxed: a pile of gold instead.
    */
-  private grantUpgrade(chosen: BasicUpgrade | null, bonus = false): void {
+  private grantUpgrade(chosen: BasicUpgrade | null, from: 'level' | 'void' | 'boss' = 'level'): void {
     const c = ctx();
     const p = c.progress;
     const w = this.world;
-    // The void bots' reward is extra: it doesn't use up the level's hidden upgrade.
-    if (!bonus && !p.found.includes(this.level)) p.found.push(this.level);
-    const id = chosen && p.basic[chosen] < BASIC[chosen].max ? chosen : pickHiddenUpgrade(p, Math.random());
+    // The void bots' reward and a boss's are extra: they don't use up the level's hidden upgrade.
+    if (from === 'boss') markPrized(p, this.level);
+    if (from === 'level' && !p.found.includes(this.level)) p.found.push(this.level);
+    const id = chosen && p.basic[chosen] < BASIC[chosen].max ? chosen
+      : from === 'boss' ? pickBossUpgrade(p, Math.random()) : pickHiddenUpgrade(p, Math.random());
     const hud = this.scene.get(HudScene.KEY) as HudScene | null;
     if (id) {
       p.basic[id]++;
-      if (!bonus) this.foundUpgrade = id;
-      else this.voidPrize = { id, level: p.basic[id] };
+      if (from === 'level') this.foundUpgrade = id;
+      else this[from === 'boss' ? 'bossPrize' : 'voidPrize'] = { id, level: p.basic[id] };
       // Every cadet gets it (owner), at once.
       const fresh = loadoutOf(p);
       if (TEMP_SPEED !== null) fresh.speed = TEMP_SPEED;
@@ -1219,7 +1241,7 @@ export class PlayScene extends Phaser.Scene {
     } else {
       const gold = Math.round((100 + this.level * 12) * SCRAP_RATE * scrapMult(p));
       bank(p, gold);
-      if (bonus) this.voidPrize = { scraps: gold };
+      if (from !== 'level') this[from === 'boss' ? 'bossPrize' : 'voidPrize'] = { scraps: gold };
       hud?.upgradeToast(`+${gold} SCRAPS!`, null);
     }
     c.commit();

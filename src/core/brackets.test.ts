@@ -62,7 +62,9 @@ describe('testing brackets (owner, 2026-12-18: MAX10, MAX20 ...)', () => {
     for (const n of [1, 37, 50, 100, 150]) {
       const p = defaultProgress();
       applyBracket(p, n);
-      expect(Object.values(p.basic).reduce((a, b) => a + b, 0), `MAX${n}`).toBe(n);
+      // The bosses with no special gave an upgrade each too (owner, 2026-12-29).
+      const bosses = [130, 140, 150].filter((l) => l <= n).length;
+      expect(Object.values(p.basic).reduce((a, b) => a + b, 0), `MAX${n}`).toBe(n + bosses);
       for (const id of BASIC_UPGRADES) expect(p.basic[id], `${id} at MAX${n}`).toBeLessThanOrEqual(BASIC[id].max);
       const q = defaultProgress();
       applyBracket(q, 20);

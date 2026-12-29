@@ -297,6 +297,9 @@ function killBoss(w: World): void {
  */
 export const BOSS_DEATH = 4;
 
+/** A boss with neither a special nor an upgrade left to give (owner, 2026-12-29: "slightly more scraps"; choice: 25%). */
+export const BOSS_SCRAPS = 1.25;
+
 function dropLoot(w: World): void {
   const b = w.boss!;
   b.looted = true;
@@ -304,27 +307,32 @@ function dropLoot(w: World): void {
   const cy = Math.round(b.y - 0.5);
   // Its summoned robots outlive it (owner): they have to be cleared like the rest.
   const special = !!w.info.reward && !w.rewardOwned;
-  // The special never lies where picking it up hurts (owner, 2026-12-29): on the nearest open cell that doesn't.
-  const spot = (special ? powerSpot(w, cx, cy, undefined, (i) => hurtsAt(w, i)) : null) ??
+  // No special to give: an upgrade, or slightly more scraps once nothing is left to upgrade (owner, 2026-12-29).
+  const upgrade = !special && w.bossPrize === 'upgrade';
+  const prize = special || upgrade;
+  // The prize never lies where picking it up hurts (owner, 2026-12-29): on the nearest open cell that doesn't.
+  const spot = (prize ? powerSpot(w, cx, cy, undefined, (i) => hurtsAt(w, i)) : null) ??
     nearestCell(w, cx, cy, (x, y) => !isWall(w, x, y) && !isSoft(w, x, y)) ?? [cx, cy];
-  if (special) {
-    const pk = spawnPickup(w, 'special', spot[0], spot[1], 0);
+  if (prize) {
+    const pk = spawnPickup(w, special ? 'special' : 'upgrade', spot[0], spot[1], 0);
+    if (upgrade) pk.boss = true;
     // It hops there out of the wreck.
     if (spot[0] !== cx || spot[1] !== cy) {
       pk.fromX = cx;
       pk.fromY = cy;
     }
-    w.events.push({ e: 'special', x: spot[0], y: spot[1] });
+    w.events.push({ e: special ? 'special' : 'bossUpgrade', x: spot[0], y: spot[1] });
   }
   // Scrap shower around the wreck; a beaten boss on a replay drops extra scraps instead of its special (owner).
-  const total = bossGold(w.info.level, w.info.bossIndex) * w.goldScale * (w.info.reward && !special ? 2.5 : 1);
-  const n = special ? 6 : 14;
+  const extra = prize ? 1 : w.info.reward ? 2.5 : w.bossPrize === 'scraps' ? BOSS_SCRAPS : 1;
+  const total = bossGold(w.info.level, w.info.bossIndex) * w.goldScale * extra;
+  const n = prize ? 6 : 14;
   // Uneven pieces (owner: drops vary; the bigger the pile, the more it's worth).
   const wts = Array.from({ length: n }, () => w.rng.range(0.4, 1.8));
   const sum = wts.reduce((a, b) => a + b, 0);
   for (let k = 0; k < n; k++) {
     const c = nearestCell(w, cx + w.rng.int(-2, 2), cy + w.rng.int(-2, 2), (x, y) => !isWall(w, x, y) && !isSoft(w, x, y) && !(x === spot[0] && y === spot[1])) ?? spot;
-    const pk = spawnPickup(w, k === 0 && !special ? 'goldBig' : 'gold', c[0], c[1], Math.max(1, Math.round((total * wts[k]!) / sum)));
+    const pk = spawnPickup(w, k === 0 && !prize ? 'goldBig' : 'gold', c[0], c[1], Math.max(1, Math.round((total * wts[k]!) / sum)));
     pk.fromX = cx;
     pk.fromY = cy;
   }

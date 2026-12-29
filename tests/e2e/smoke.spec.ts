@@ -1432,22 +1432,23 @@ test.describe('online Survival (owner, 2026-12-29)', () => {
 });
 
 test.describe('end of a level (owner, 2026-12-29)', () => {
-  test("the card shows the void bots' upgrade, beside the boss's special on a boss level", async ({ page }) => {
+  test("the card shows the void bots' upgrade, beside the boss's special or upgrade on a boss level", async ({ page }) => {
     await page.goto('?debug=1');
     await page.waitForFunction(() => !!window.__game && window.__game.game.scene.isActive('Title'), null, { timeout: 30_000 });
-    for (const boss of [false, true]) {
-      const lines = await page.evaluate(async (boss) => {
+    // Level 130's boss has no special: an upgrade (owner, 2026-12-29).
+    for (const level of [3, 20, 130]) {
+      const lines = await page.evaluate(async (level) => {
         interface Obj { type: string; text?: string; list?: Obj[] }
         interface Wo { info: { level: number; reward?: string }; player: { x: number; y: number }; pickups: object[]; status: string }
         const g = window.__game as unknown as { play(l: number): void; world(): Wo | null; game: { scene: { getScene(k: string): { children: { list: Obj[] } }; isActive(k: string): boolean } } };
-        const level = boss ? 20 : 3;
         g.play(level);
         const frame = () => new Promise((ok) => requestAnimationFrame(ok));
         for (let k = 0; k < 600 && !(g.world()?.info.level === level && g.game.scene.isActive('Hud')); k++) await frame();
         const w = g.world()!;
         const at = { x: w.player.x, y: w.player.y, amount: 1, age: 1, slideDir: null };
         w.pickups.push({ ...at, id: 9001, kind: 'upgrade', wins: true });
-        if (boss) w.pickups.push({ ...at, id: 9002, kind: 'special' });
+        if (level === 20) w.pickups.push({ ...at, id: 9002, kind: 'special' });
+        if (level === 130) w.pickups.push({ ...at, id: 9002, kind: 'upgrade', boss: true });
         const texts = (l: Obj[]): string[] => l.flatMap((o) => (o.list ? texts(o.list) : o.text ? [o.text] : []));
         let all: string[] = [];
         for (let k = 0; k < 900 && !all.includes('LEVEL CLEAR!'); k++) {
@@ -1457,10 +1458,11 @@ test.describe('end of a level (owner, 2026-12-29)', () => {
           all = texts(g.game.scene.getScene('Hud').children.list);
         }
         return all;
-      }, boss);
+      }, level);
       expect(lines).toContain('LEVEL CLEAR!');
       expect(lines.some((t) => t.startsWith('From the void bots.')), lines.join(' | ')).toBe(true);
-      expect(lines.some((t) => t.startsWith('UNLOCKED: '))).toBe(boss);
+      expect(lines.some((t) => t.startsWith('UNLOCKED: '))).toBe(level === 20);
+      expect(lines.some((t) => t.startsWith('From Solar Tyrant. Yours for good'))).toBe(level === 130);
     }
   });
 });

@@ -99,6 +99,7 @@ export function defaultProgress(): Progress {
     settings: { sfx: 0.8, music: 0.55, keys: defaultKeys(), keys2: defaultKeys2(), stick: 1, shake: true },
     cleared: [],
     found: [],
+    prized: [],
     deaths: 0,
     modes: defaultModes(),
     skins: defaultSkins(),
@@ -168,6 +169,35 @@ export function pickRareUpgrade(p: Progress, r: number): BasicUpgrade | null {
   const rare = (['range', 'speed', 'bombs', 'fuse', 'fuse'] as const).filter((id) => p.basic[id] < BASIC[id].max);
   if (rare.length) return rare[Math.floor(r * rare.length) % rare.length]!;
   return pickHiddenUpgrade(p, r);
+}
+
+/**
+ * What a boss with no special to give drops (owner, 2026-12-29): a dear upgrade (flame range, speed or bomb capacity), the
+ * fuse once those are maxed, then life or damage; null when nothing is left to upgrade.
+ */
+export function pickBossUpgrade(p: Progress, r: number): BasicUpgrade | null {
+  for (const ids of [['range', 'speed', 'bombs'], ['fuse'], ['hp', 'damage']] as const) {
+    const open = ids.filter((id) => p.basic[id] < BASIC[id].max);
+    if (open.length) return open[Math.floor(r * open.length) % open.length]!;
+  }
+  return null;
+}
+
+/**
+ * What the boss of a level gives besides its special (`reward`): an upgrade if it has no special for you, slightly more
+ * scraps if you need no upgrade, null for the special itself or a boss that has given its prize already. Choice: one
+ * prize a boss, ever, or a replayed boss would hand out thousands of scraps' worth each time.
+ */
+export function bossPrize(p: Progress, level: number, reward: SpecialId | null): 'upgrade' | 'scraps' | null {
+  if (reward && !p.owned.includes(reward)) return null;
+  // Saves from before this: a cleared boss that had a special gave it.
+  if (p.prized.includes(level) || (reward && p.cleared.includes(level))) return null;
+  return pickBossUpgrade(p, 0) ? 'upgrade' : 'scraps';
+}
+
+/** Notes that a boss has given its prize. */
+export function markPrized(p: Progress, level: number): void {
+  if (!p.prized.includes(level)) p.prized.push(level);
 }
 
 /** Picks the hidden upgrade for a fresh find (r in [0, 1)); null when every basic upgrade is maxed. */

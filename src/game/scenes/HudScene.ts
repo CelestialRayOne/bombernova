@@ -305,6 +305,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
       const air = this.play.world.hazards.water?.pockets?.length ? ' FIND AN AIR BUBBLE' : '';
       this.toast(`${tag ? `${tag}: ` : ''}OXYGEN LOW!${air}`, CSS.red);
     }
+    if (ev.e === 'bossUpgrade') this.toast('UPGRADE DROPPED! GRAB IT!', CSS.gold);
     if (ev.e === 'special') this.toast('SPECIAL DROPPED! GRAB IT!', CSS.gold);
   }
 
@@ -495,11 +496,12 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
       const cat = SPECIAL_CATEGORY[s.id];
       prizes.push({ icon: `pw_${s.id}`, title: `UNLOCKED: ${s.name.toUpperCase()}`, line: `${CATEGORY_NAMES[cat]}. ${s.describe(ctx().progress.cat[cat])}` });
     }
-    if (r.won && r.voidPrize) {
-      const v = r.voidPrize;
+    const boss = this.play.world.info.boss;
+    for (const [v, giver] of [[r.bossPrize, boss ? bossName(boss) : ''], [r.voidPrize, 'the void bots']] as const) {
+      if (!r.won || !v) continue;
       prizes.push('id' in v
-        ? { icon: `pw_${v.id}`, title: `+1 ${BASIC_NAMES[v.id].toUpperCase()}`, line: `From the void bots. Yours for good: now level ${v.level} of ${BASIC[v.id].max}.` }
-        : { icon: 'pw_scraps', title: `+${formatGold(v.scraps)} SCRAPS`, line: 'From the void bots. Every upgrade is maxed already.' });
+        ? { icon: `pw_${v.id}`, title: `+1 ${BASIC_NAMES[v.id].toUpperCase()}`, line: `From ${giver}. Yours for good: now level ${v.level} of ${BASIC[v.id].max}.` }
+        : { icon: 'pw_scraps', title: `+${formatGold(v.scraps)} SCRAPS`, line: `From ${giver}. Every upgrade is maxed already.` });
     }
     // Co-op's score for the level (owner, 2026-12-29), or on a loss what it has cost so far.
     const extra = r.coop && !r.fall ? 34 : 0;
@@ -804,7 +806,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     // dim grey panel with a "+". Out of its brick, waiting on the floor: its own panel, pulsing. Collected: bright, with
     // a green check badge (its own panel when found this run).
     const got = ctx().progress.found.includes(w.info.level);
-    const loose = !got && w.pickups.find((pk) => pk.kind === 'upgrade' && !pk.wins);
+    const loose = !got && w.pickups.find((pk) => pk.kind === 'upgrade' && !pk.wins && !pk.boss);
     const state = got ? 'got' : loose ? 'loose' : 'hidden';
     const key = got && this.play.foundUpgrade ? `pw_${this.play.foundUpgrade}` : loose ? `pw_${loose.upgrade ?? 'scraps'}` : 'pw_hidden';
     const ux = width / 2 + (portalLevel ? 236 : 189);

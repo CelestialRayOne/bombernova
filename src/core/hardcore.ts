@@ -26,6 +26,7 @@ export function freshSlot(): CampaignSlot {
     equipped: Object.fromEntries(CATEGORIES.map((c) => [c, null])) as Record<Category, SpecialId | null>,
     cleared: [],
     found: [],
+    prized: [],
   };
 }
 
@@ -34,6 +35,7 @@ export function takeSlot(p: Progress): CampaignSlot {
   return {
     unlocked: p.unlocked, gold: p.gold, earned: p.earned, basic: { ...p.basic }, fuse: p.fuse, cat: { ...p.cat }, owned: [...p.owned],
     equipped: { ...p.equipped }, cleared: [...p.cleared], found: [...p.found],
+    prized: [...p.prized],
   };
 }
 
@@ -49,6 +51,7 @@ export function putSlot(p: Progress, s: CampaignSlot): void {
   p.equipped = { ...s.equipped };
   p.cleared = [...s.cleared];
   p.found = [...s.found];
+  p.prized = [...s.prized];
 }
 
 /** Either campaign as it stands, whether it is being played or on the shelf (a fresh one if never started). */

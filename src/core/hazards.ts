@@ -506,7 +506,7 @@ export function updatePickups(w: World, dt: number): void {
         continue;
       }
       if (pk.kind === 'upgrade') {
-        w.events.push({ e: 'upgrade', x: pk.x, y: pk.y, ...(pk.upgrade ? { upgrade: pk.upgrade } : {}), ...(pk.wins ? { bonus: true } : {}) });
+        w.events.push({ e: 'upgrade', x: pk.x, y: pk.y, ...(pk.upgrade ? { upgrade: pk.upgrade } : {}), ...(pk.wins ? { bonus: true } : {}), ...(pk.boss ? { boss: true } : {}) });
         // The void bots' reward ends the level (owner). On a boss level, a special still lying around is taken too.
         if (pk.wins) {
           if (w.pickups.some((q) => q.kind === 'special') && !w.rewardTaken) {
@@ -528,12 +528,14 @@ export function updatePickups(w: World, dt: number): void {
     // The void bots' reward ends the level at once (owner, 2026-12-18): every scrap still lying about is banked
     // with it, so taking it never throws scraps away.
     for (const q of keep) {
+      // A boss's upgrade still lying around is taken too, as its special is.
+      if (q.boss) w.events.push({ e: 'upgrade', x: q.x, y: q.y, ...(q.upgrade ? { upgrade: q.upgrade } : {}), boss: true });
       if (q.kind !== 'gold' && q.kind !== 'goldBig') continue;
       w.roundGold += q.amount;
       w.events.push({ e: 'gold', amount: q.amount, x: q.x, y: q.y, pid: cursedWin.id });
     }
   }
-  w.pickups = cursedWin ? keep.filter((q) => q.kind !== 'special' && q.kind !== 'gold' && q.kind !== 'goldBig') : keep;
+  w.pickups = cursedWin ? keep.filter((q) => !q.boss && q.kind !== 'special' && q.kind !== 'gold' && q.kind !== 'goldBig') : keep;
 }
 
 export function winLevel(w: World, p: Player = w.player): void {

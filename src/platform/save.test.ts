@@ -116,11 +116,12 @@ describe('save: Cosmetics (owner, 2026-12-17)', () => {
 
 describe('save: level progression (owner: no jumping ahead)', () => {
   it('a save that skipped levels (the testing level jump) comes back to the first level not cleared, keeping the rest', () => {
-    const raw = { ...defaultProgress(), unlocked: 78, cleared: [1, 2, 3, 4, 10, 77], found: [2, 77], gold: 1234 };
+    const raw = { ...defaultProgress(), unlocked: 78, cleared: [1, 2, 3, 4, 10, 77], found: [2, 77], prized: [10, 10, 999, 'x'], gold: 1234 };
     const p = sanitizeProgress(JSON.parse(JSON.stringify(raw)));
     expect(p.unlocked).toBe(5);
     expect(p.cleared).toEqual([1, 2, 3, 4, 10, 77]);
     expect(p.found).toEqual([2, 77]);
+    expect(p.prized).toEqual([10]);
     expect(p.gold).toBe(1234);
   });
 

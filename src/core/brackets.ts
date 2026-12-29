@@ -3,7 +3,7 @@
 // have earned, the levels up to it cleared and the next one open, and every special its bosses gave. MAX0 puts your own save back.
 import { scrapMult } from './hardcore';
 import { levelInfo } from './levels';
-import { defaultProgress, grantSpecial, pickHiddenUpgrade } from './progress';
+import { defaultProgress, grantSpecial, markPrized, pickBossUpgrade, pickHiddenUpgrade } from './progress';
 import { CATEGORIES, LEVEL_COUNT, type Progress } from './types';
 
 /**
@@ -73,6 +73,7 @@ export function applyBracket(p: Progress, level: number): boolean {
   // Each level's hidden upgrade found too (owner, 2026-12-23), one a level. Choice: the kinds come in the game's own odds
   // spread evenly (golden-ratio steps, not dice), so the same bracket is always the same cadet to test with.
   p.found = [...p.cleared];
+  p.prized = [];
   for (const l of p.found) {
     const id = pickHiddenUpgrade(p, (l * 0.618033988749895) % 1);
     if (id) p.basic[id]++;
@@ -80,6 +81,11 @@ export function applyBracket(p: Progress, level: number): boolean {
   for (let l = 10; l <= n; l += 10) {
     const s = levelInfo(l).reward;
     if (s) grantSpecial(p, s);
+    else {
+      const id = pickBossUpgrade(p, (l * 0.618033988749895) % 1);
+      if (id) p.basic[id]++;
+    }
+    markPrized(p, l);
   }
   return true;
 }
