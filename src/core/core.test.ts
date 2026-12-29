@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addBomb, breakBrick, explode, FUSE, GOLDEN_BOSS_MULT, LINE_FUSE, playerLayBomb } from './bombs';
+import { addBomb, breakBrick, explode, FUSE, GOLDEN_BOSS_MULT, LINE_FUSE, playerLayBomb, updateBombs } from './bombs';
 import { damagePlayer, damageRobot, deathKindOf, killPlayer, killRobot, knockPlayer, nearestPlayer, SCRAP_BURST, scrapTier } from './combat';
 import { BLEED_OUT, REVIVE_AIR, REVIVE_HP, REVIVE_SAFE, REVIVE_TIME } from './coop';
 import { trainSpeed, waterTank } from './gen';
@@ -14,7 +14,7 @@ import { BASIC, CATEGORY_MAX, defaultProgress, frontier, lastOpenLevel, loadoutO
 import { Rng } from './rng';
 import { createSurvival } from './survival';
 import { addPlayer, BURN_DEATH_TIME, coopScale, createLevel, DEATH_TIME, refreshLoadouts, step } from './sim';
-import { BASIC_UPGRADES, CATEGORIES, DX, DY, hasSpecial, LEVEL_COUNT, ROWS, SPECIAL_IDS, SPECIAL_TYPES, Tile, type Dir, type Loadout } from './types';
+import { BASIC_UPGRADES, CATEGORIES, DX, DY, hasSpecial, LEVEL_COUNT, ROWS, SPECIAL_IDS, SPECIAL_TYPES, Tile, type Dir, type Loadout, STEP } from './types';
 import { NO_INPUT, type Input, type World } from './world';
 
 const baseLoad = (): Loadout => loadoutOf(defaultProgress());
@@ -866,6 +866,37 @@ describe('boss rewards', () => {
     expect(owned.pickups.some((p) => p.kind === 'special')).toBe(false);
     expect(total(owned)).toBeGreaterThan(total(fresh) * 2);
   });
+
+  it('a special never drops where it hurts: the nearest open cell without a laser, toxic, goo, boss fire or track (owner, 2026-12-29)', () => {
+    // The boss dies in the middle of an open arena, everything within 2 cells of it hurting in one way.
+    const drop = (hurt: (w: World, x: number, y: number) => void) => {
+      const w = createLevel(20, loadoutOf(defaultProgress()));
+      for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+      Object.assign(w.hazards, { beamCells: null, toxic: null, trains: null, puddles: [] });
+      const b = w.boss!;
+      b.x = 12.5;
+      b.y = 7.5;
+      for (let y = 5; y <= 9; y++) for (let x = 10; x <= 14; x++) if (Math.abs(x - 12) + Math.abs(y - 7) <= 2) hurt(w, x, y);
+      b.invulnerable = false;
+      b.visible = true;
+      damageBoss(w, 1e9);
+      updateBoss(w, BOSS_DEATH);
+      const pk = w.pickups.find((p) => p.kind === 'special')!;
+      return [pk.x, pk.y, Math.abs(pk.x - 12) + Math.abs(pk.y - 7)] as const;
+    };
+    expect(drop(() => {})[2]).toBe(0);
+    expect(drop((w, x, y) => { (w.hazards.beamCells ??= new Uint8Array(w.W * w.H))[y * w.W + x] = 1; })[2], 'laser').toBe(3);
+    expect(drop((w, x, y) => { (w.hazards.toxic ??= new Uint8Array(w.W * w.H))[y * w.W + x] = 1; })[2], 'toxic').toBe(3);
+    expect(drop((w, x, y) => { w.hazards.puddles.push({ x, y, t: 9 }); })[2], 'goo').toBe(3);
+    expect(drop((w, x, y) => { w.lingers.push({ x, y, t: 9, tick: 9, damage: 1, boss: true }); })[2], 'boss fire').toBe(3);
+    // Your own fire never hurts you: it may lie in that.
+    expect(drop((w, x, y) => { w.lingers.push({ x, y, t: 9, tick: 9, damage: 1 }); })[2], 'own fire').toBe(0);
+    const [, y, d] = drop((w, _x, y) => {
+      w.hazards.trains ??= { tracks: [], list: [], interval: [9, 9], speed: 1 };
+      if (y === 7 && !w.hazards.trains.tracks.length) w.hazards.trains.tracks.push({ row: 7, next: 99 });
+    });
+    expect([y !== 7, d], 'track').toEqual([true, 1]);
+  });
 });
 
 describe('scrap pickups', () => {
@@ -1195,6 +1226,60 @@ describe('kicker bot AI (owner: goes out of its way to kick)', () => {
       w.events.length = 0;
     }
     expect(kicked).toBe(true);
+  });
+});
+
+describe('piercing flames and a crumbling brick (owner report, 2026-12-29)', () => {
+  // A brick at (9, 5) another blast has just broken, bricks still standing behind it at 10 and 11; a bomb at (7, 5).
+  const setup = (pierce: boolean, belt: boolean) => {
+    const prog = defaultProgress();
+    prog.basic.range = 5;
+    if (pierce) {
+      prog.owned = ['pierce'];
+      prog.equipped.flame = 'pierce';
+    }
+    const w = createLevel(1, loadoutOf(prog));
+    for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) w.tiles[y * w.W + x] = Tile.Floor;
+    w.robots = [];
+    w.player.x = 20;
+    w.player.y = 9;
+    for (const x of [10, 11]) w.tiles[5 * w.W + x] = Tile.Soft;
+    w.collapse.set(5 * w.W + 9, 0.5);
+    const b = addBomb(w, 7, 5, 'normal', { by: 0, golden: false });
+    if (belt) {
+      // Carried down to its row by a belt, 0.1 s before it goes off.
+      const dirs = new Int8Array(w.W * w.H).fill(-1);
+      for (let y = 2; y < 5; y++) dirs[y * w.W + 7] = 2;
+      w.hazards.belt = { dirs, speed: 1.6 };
+      b.y = 4.4;
+      b.slideDir = 2;
+      b.slideSpeed = 1.6;
+    }
+    b.fuse = 0.1;
+    return w;
+  };
+  for (const belt of [false, true]) {
+    it(`${belt ? 'off a belt' : 'lying still'}: they go on through it and break the next one, as through a standing brick`, () => {
+      const w = setup(true, belt);
+      for (let k = 0; k < 9; k++) updateBombs(w, STEP);
+      expect(w.bombs.length).toBe(0);
+      expect([10, 11].map((x) => w.tiles[5 * w.W + x])).toEqual([Tile.Floor, Tile.Soft]);
+      // The crumbling cell itself still holds no fire.
+      expect(w.explosions[0]!.cells.some((c) => c.y === 5 && c.x === 9)).toBe(false);
+    });
+  }
+  it('ordinary flames still stop at it', () => {
+    const w = setup(false, false);
+    for (let k = 0; k < 9; k++) updateBombs(w, STEP);
+    expect([10, 11].map((x) => w.tiles[5 * w.W + x])).toEqual([Tile.Soft, Tile.Soft]);
+  });
+  it('robots know: the cell behind the crumbling brick is no cover', () => {
+    const at = (pierce: boolean) => {
+      const w = setup(pierce, false);
+      w.tiles[5 * w.W + 10] = Tile.Floor;
+      return dangerMap(w)[5 * w.W + 10];
+    };
+    expect([at(true), at(false)]).toEqual([1, 0]);
   });
 });
 

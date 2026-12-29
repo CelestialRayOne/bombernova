@@ -6,6 +6,27 @@ import { defaultProgress } from '../../core/progress';
 import { registerShared, registerTheme } from '../art/textures';
 import { GameContext, getServices, setContext } from '../services';
 
+/** The parts of Phaser's quad batch used below; its types leave them out. */
+interface QuadBatch {
+  maxTexturesPerBatch: number;
+  finalizeTextureCount(count: number): void;
+  programManager: { getCurrentProgramSuite(): unknown };
+}
+
+/**
+ * Phaser builds one shader for each number of textures drawn together, the first time that number comes up: 20-40 ms,
+ * a stutter in the middle of play (a level type's first broken block). Build them all here, behind the loading text.
+ */
+function buildShaders(scene: Phaser.Scene): void {
+  const r = scene.renderer;
+  if (!(r instanceof Phaser.Renderer.WebGL.WebGLRenderer)) return;
+  const quads = r.renderNodes.getNode('BatchHandlerQuad') as unknown as QuadBatch;
+  for (let n = 1; n <= quads.maxTexturesPerBatch; n++) {
+    quads.finalizeTextureCount(n);
+    quads.programManager.getCurrentProgramSuite();
+  }
+}
+
 export class BootScene extends Phaser.Scene {
   static readonly KEY = 'Boot';
 
@@ -29,6 +50,7 @@ export class BootScene extends Phaser.Scene {
       this.time.delayedCall(30, () => {
         registerShared(this);
         registerTheme(this, 'regular');
+        buildShaders(this);
         const c = new GameContext(sv, progress);
         setContext(c);
         // Online play over Steam: a friend's invite or "Join Game" opens online play and joins their lobby (not in

@@ -12,7 +12,7 @@ import { SPECIAL_NUMBERS, SPECIALS } from '../../core/progress';
 import type { Look } from '../../core/skins';
 import { DX, DY, hasSpecial, Tile } from '../../core/types';
 import type { Bomb, BossFx, Explosion, GameEvent, Pickup, Player, Projectile, Robot, Telegraph, World } from '../../core/world';
-import { BELT_FRAMES, crateVariants, FLAME_FRAMES, FLOOR_VARIANTS, WALL_VARIANTS } from '../art/textures';
+import { BELT_FRAMES, FLAME_FRAMES, FLOOR_VARIANTS, WALL_VARIANTS } from '../art/textures';
 import { CADET_COLORS, cadetPrefix } from '../art/cadet';
 import { ASTEROID_TAIL, FLAME_GLOW, type FlameColor } from '../art/fx';
 import { CRATE_RISE } from '../art/tiles';
@@ -43,6 +43,8 @@ const PICKUP_PANEL = (T * 0.88) / PANEL;
 /** Depth bands. */
 const D_FLOOR = 0;
 const D_OVER = 1;
+/** The two rails of a track, up and down from the middle of its row (art/tiles.ts paintTrack). */
+const RAILS = [-18, 18] as const;
 const row = (y: number) => 10 + wy(y) + T / 2;
 
 /** A boss's warned strike as drawn: its cells, and what some styles add (a falling rock or missile, a bolt, a beam). */
@@ -91,6 +93,8 @@ export class WorldView {
   private padImgs: { pad: Img; swirl: Img }[] = [];
   private trackWarn = new Map<number, Img[]>();
   private trackImgs: Img[] = [];
+  private trackZap: Phaser.GameObjects.Graphics | null = null;
+  private trackZapStep = -1;
   private toxicImgs: Img[] = [];
   private blackIceG: Phaser.GameObjects.Graphics | null = null;
   /** Escalating hazards (grow.ts): the growth list as last drawn, what had landed, every cell it touched. */
@@ -358,7 +362,7 @@ export class WorldView {
       // the rows, and the bottom wall no longer covers part of the last row. Train tunnels keep the rise: they
       // hide a train that stands as tall as a wall.
       const flush = y > 0 && !tunnel;
-      this.walls.set(i, scene.add.image(bx, flush ? by + WALL_RISE : by, tunnel ? 'tunnel' : `border_${type}_${(x + y) % 5 === 0 ? 1 : 0}`)
+      this.walls.set(i, scene.add.image(bx, flush ? by + WALL_RISE : by, tunnel ? 'tunnel' : this.borderKey(x, y))
         .setOrigin(0.5, 1).setDepth(row(y)));
     } else if (t === Tile.Hard) {
       this.walls.set(i, scene.add.image(bx, by, `wall_${type}_${(x * 5 + y * 3) % WALL_VARIANTS}`).setOrigin(0.5, 1).setDepth(row(y)));
@@ -369,6 +373,14 @@ export class WorldView {
       const wall = scene.add.image(bx, by, 'quantum').setOrigin(0.5, 1).setDepth(row(y));
       this.quantum.set(i, { wall, ghost });
     }
+  }
+
+  /** The border's picture there: along the top and bottom, down a side (turned a quarter), or a corner. */
+  private borderKey(x: number, y: number): string {
+    const lr = x === 0 ? 'l' : x === this.w.W - 1 ? 'r' : '';
+    const tb = y === 0 ? 't' : y === this.w.H - 1 ? 'b' : '';
+    const part = lr && tb ? tb + lr : lr ? 'v' : 'h';
+    return `border_${this.w.info.type}_${part}${part.length === 1 && (x + y) % 5 === 0 ? 1 : 0}`;
   }
 
   private tunnelAt(x: number, y: number): boolean {
@@ -570,9 +582,7 @@ export class WorldView {
   private addCrate(x: number, y: number): void {
     const i = y * this.w.W + x;
     if (this.crates.has(i)) return;
-    // Mixed, with no pattern to see, and the same on every PC.
-    const v = (((x * 73856093) ^ (y * 19349663)) >>> 4) % crateVariants(this.w.info.type);
-    this.crates.set(i, this.scene.add.image(wx(x), wy(y) + T / 2, `crate_${this.w.info.type}_${v}`).setOrigin(0.5, 1).setDepth(row(y) - 1));
+    this.crates.set(i, this.scene.add.image(wx(x), wy(y) + T / 2, `crate_${this.w.info.type}`).setOrigin(0.5, 1).setDepth(row(y) - 1));
   }
 
   /**
@@ -833,6 +843,12 @@ export class WorldView {
    * the heart), flickers, then fades out evenly everywhere at once, never past its own square.
    */
   private shatter(img: Img, x: number, y: number): void {
+    // Every special level type breaks its bricks its own way (owner, 2026-12-29).
+    const type = this.w.info.type;
+    if (type !== 'regular') {
+      breakBrickView(this.scene, type, img, D_OVER + 0.2);
+      return;
+    }
     const cx = wx(x);
     const bottom = wy(y) + T / 2;
     if (!this.scene.textures.exists('brick_burn')) {
@@ -856,12 +872,6 @@ export class WorldView {
       c.closePath();
       c.fill();
       tex!.refresh();
-    }
-    // Every special level type breaks its bricks its own way (owner, 2026-12-29).
-    const type = this.w.info.type;
-    if (type !== 'regular') {
-      breakBrickView(this.scene, type, img, 'brick_burn');
-      return;
     }
     const burn = this.scene.add.image(cx, bottom - 3, 'brick_burn').setOrigin(0.5, 1).setDepth(row(y) + 1);
     img.destroy();
@@ -2543,20 +2553,56 @@ export class WorldView {
       for (const c of cars) c.destroy();
       this.trains.delete(id);
     }
-    // A train on its way (owner): after the flashing warning, the track ahead of it keeps a faint glow, pulsing
-    // towards you the way the train comes, until it has gone by, so you never forget which track it's on.
+    // A train on its way (owner): after the flashing warning, lightning plays on the rails ahead of it (owner,
+    // 2026-12-29; it was a red glow pulsing along), until it has gone by, so you never forget which track it's on.
     const coming = new Map<number, number>();
     for (const t of tr.list) if (t.warn <= 0) coming.set(t.row, Math.min(coming.get(t.row) ?? Infinity, t.x));
     for (const [r, imgs] of this.trackWarn) {
       const warning = warnRows.has(r);
       const blink = warning && Math.floor(time * 6) % 2 === 0;
-      const head = coming.get(r);
-      imgs.forEach((img, k) => {
-        const x = k + 1;
-        if (warning) img.setVisible(blink).setAlpha(1);
-        else if (head !== undefined && x < head + 0.5) img.setVisible(true).setAlpha(0.2 + 0.13 * Math.sin(time * 7 + x * 0.45));
-        else img.setVisible(false);
-      });
+      for (const img of imgs) img.setVisible(blink);
+    }
+    this.syncTrackZap(coming, time);
+  }
+
+  /** Small arcs jumping along the rails a train is coming down, more of them close to it; new ones 16 times a second. */
+  private syncTrackZap(coming: ReadonlyMap<number, number>, time: number): void {
+    if (!coming.size) {
+      this.trackZap?.clear();
+      this.trackZapStep = -1;
+      return;
+    }
+    const step = Math.floor(time * 16);
+    if (step === this.trackZapStep) return;
+    this.trackZapStep = step;
+    const g = (this.trackZap ??= this.scene.add.graphics().setDepth(D_OVER + 0.5).setBlendMode(Phaser.BlendModes.ADD)).clear();
+    const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+    for (const [r, head] of coming) {
+      const end = Math.min(this.w.W - 2, head - 0.5);
+      if (end < 1) continue;
+      // The rails are live: a faint light along both.
+      for (const rail of RAILS) {
+        g.lineStyle(7, 0x4ad8ff, rnd(0.12, 0.22)).lineBetween(wx(1) - T / 2, wy(r) + rail, wx(end), wy(r) + rail);
+      }
+      for (let x = 1; x <= end; x++) {
+        if (Math.random() > (head - x < 5 ? 0.6 : 0.24)) continue;
+        // Along one rail, or across to the other.
+        const from = Math.random() < 0.5 ? 0 : 1;
+        const to = Math.random() < 0.4 ? 1 - from : from;
+        const x0 = wx(x) + rnd(-T / 2, 0);
+        const len = to === from ? rnd(0.45, 0.95) * T : rnd(0.15, 0.5) * T;
+        const pts = Array.from({ length: 7 }, (_, k) => {
+          const f = k / 6;
+          const off = k === 0 || k === 6 ? 0 : rnd(-13, 13) - (to === from ? 8 : 0);
+          return [Math.min(wx(end), x0 + len * f), wy(r) + RAILS[from]! + (RAILS[to]! - RAILS[from]!) * f + off] as const;
+        });
+        for (const [w, color, a] of [[11, 0x2a9cff, 0.28], [5, 0x6ae6ff, 0.75], [2, 0xffffff, 1]] as const) {
+          g.lineStyle(w, color, a).beginPath();
+          pts.forEach(([px, py], k) => (k ? g.lineTo(px, py) : g.moveTo(px, py)));
+          g.strokePath();
+        }
+        g.fillStyle(0xd8fbff, 0.9).fillCircle(pts[6]![0], pts[6]![1], 3.5);
+      }
     }
   }
 

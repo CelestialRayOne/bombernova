@@ -42,17 +42,33 @@ building, tunable at any time; change this file when a choice changes.
 - Blocks **(owner)**: in a level, one look for hard walls and one for breakable blocks, unmistakable at a glance.
   The plain arena has bolted grey steel blocks and lower, cracked orange bricks. Every special level type has its own
   floor, border, solid wall, brick and way of breaking **(owner, 2026-12-29: "make them more distinct"; it was one steel
-  and one brick in each type's colours)**; the ice floor and the plain arena stay as they were **(owner)**. Themes
-  (approved by the owner), brick and how it breaks / solid wall / floor:
-  ice: frozen block, shatters / glacier rock round a steel core / as it was; conveyor: cargo crate, bursts into planks /
-  machine press / factory plate; teleport: rune crystals, pulled into a point / obelisk / star mosaic; quantum: voxel
-  cube, glitches away / containment pylon / circuit board; laser: mirror glass, cut in two and melts / heat sink /
-  scorched tiles; water: coral reef, crumbles in bubbles / sunken column / rippled sand; asteroid: glowing ore, chunks
-  drift off / cratered rock / moon dust; train: luggage, the cases tumble / concrete pillar / station tiles; toxic:
-  waste drums, eaten away into goo / lead-lined tank / stained grating.
-  Choice, so what breaks is always plain to see: bricks are lower, inset and bright, solid walls taller, full-tile and
-  grey; every brick starts with the same bright flash and is gone in 0.5 s, wherever it is. Break sounds are the same
-  everywhere **(owner)**. The level map's pictures stand on each type's own floor. All of them: /dev/blocks.html.
+  and one brick in each type's colours)**; the ice floor and the plain arena stay as they were **(owner)**.
+  - A type has **one** breakable block, always the same: variety confuses players **(owner, 2026-12-29)**.
+  - No two types break alike **(owner, 2026-12-29)**: each has a script of its own (view/brickBreak.ts), with its own start,
+    length, motion and end. It is only a picture: the cell opens when the game says (see bricks and flames), and what comes
+    to rest lies on the floor, under cadets, bombs and power-ups.
+  - Block and how it breaks / solid wall / floor. Marked (owner): asked for in the 2026-12-29 round; the rest is choice.
+    - ice: a plain block of ice, no gems **(owner)**; shatters into pieces that lie there for about 0.8 s, then melt
+      **(owner: 0.5-1 s, like Diablo 2's frozen deaths)** / glacier rock round a steel core / as it was.
+    - asteroid: rock with glowing ore; blown into rocks that fly 1 to 2 cells every way, fast **(owner)** / cratered rock / moon dust.
+    - laser: a plasma cell, violet glass between pale corners with a bolt on it; bursts into dozens of splinters **(owner: many
+      more pieces)** / a smooth dull blast block / scorched tiles.
+    - conveyor: a plain wooden crate, no strap or buckle **(owner)**; its lid's planks fly up and its sides fall open / a machine's
+      housing, three pressed ribs, no stripes and nothing round **(owner)** / factory plate.
+    - quantum: a block of green code; its pixels turn into code that runs down and goes dark **(owner: computer like, vanishes in
+      pixels, matrix style)** / containment pylon / plain dark panels **(owner: visibility)**.
+    - water: reef with red coral **(owner)**; slumps like a sand castle and washes away, its coral and air drifting up / a sea
+      boulder with barnacles and a starfish **(owner: water related)** / rippled sand.
+    - toxic: one drum **(owner)**; swells and blows its lid off in a cloud of gas that hurts nobody **(owner)** / lead-lined tank /
+      stained grating.
+    - train: a teal freight container; crushed flat in three blows / plain concrete / smooth dark slabs **(owner: visibility)**.
+    - teleport: a warp core, a case with a small vortex in its window; curls up into it and is gone **(owner likes the curl)** /
+      obelisk / smooth dark stone **(owner: visibility)**.
+  - Borders with a direction to them (conveyor, quantum, laser, train, toxic) are turned a quarter down the sides **(owner)**;
+    toxic's pipes and the train station's blue line go round the corners.
+  - Choice, so what breaks is always plain to see: breakable blocks are lower, inset and bright, solid walls taller, full-tile
+    and grey. Break sounds are the same everywhere **(owner)**. The level map's pictures stand on each type's own floor. All of
+    them: /dev/blocks.html.
 - Bombs **(owner)**: a plain sphere, no ring or band around it; a fuse that is long at first and burns down to nothing as the timer runs out.
 - Regular floor: dark teal hex-panel deck with soft glowing seams.
 - Death animations: robots break apart and their debris disappears after a short time **(owner)**. The cadet has
@@ -149,7 +165,8 @@ building, tunable at any time; change this file when a choice changes.
   co-op a teammate's bomb blocks yours too)**; a boss's bombs and a cadet's block each other (choice). Flames pass
   through robots **(owner)**, gold and pickups. Battle's bots and the robots that dodge know all of it.
 - A brick swallows the flame that breaks it: no fire and no damage on its cell, for anyone **(owner)**. While it
-  collapses it keeps absorbing the flames of any number of other bombs **(owner)**. On the plain arena (each special
+  collapses it keeps absorbing the flames of any number of other bombs **(owner)**; piercing flames go on through it as
+  through a standing brick, for one of the bricks they can pierce (2026-12-29: it used to stop them dead). On the plain arena (each special
   level type has its own way of breaking: see Blocks) it turns into a smooth, very bright yellow glow (white
   at the heart, like Atomic Bomberman's own brick animation, which plays on the brick's cell only) and fades out
   evenly everywhere at once, never past its own square
@@ -180,7 +197,8 @@ building, tunable at any time; change this file when a choice changes.
   it is still hidden when it unlocks, its brick glows cyan straight away **(owner)**, a smooth breathing glow over the
   brick rather than a blink **(owner)**.
 - Boss level: the boss is spawned at the far right of the map **(owner)**. Bosses 1-12 (levels 10-120) drop their special
-  power-up; picking it up unlocks it at once **(owner)**. Every boss level is finished through the hidden portal,
+  power-up; picking it up unlocks it at once **(owner)**. It never lies where it hurts (a laser beam, toxic, a boss's goo or
+  fire; choice: a train's track too): then it hops to the nearest open cell that doesn't **(owner, 2026-12-29)**. Every boss level is finished through the hidden portal,
   like any level **(owner)**. A boss whose special you already own drops extra scraps instead (x2.5 its scrap
   shower) **(owner)**. Bosses 13-15 drop scraps; all of them are finished through the
   hidden portal once the boss and all robots are dead.
@@ -573,6 +591,8 @@ like the first ten.
   which blasts don't hurt it **(owner: bombs already ticking must not finish it off)**.
 - The new win condition is killing all of them **(owner)**: the last one drops a rare permanent upgrade (flame range,
   speed or bomb capacity, any upgrade if those are maxed) **(owner)**, and picking it up wins the level **(owner)**.
+  The card at the end of the level shows it, beside the boss's special if there is one **(owner, 2026-12-29)**; choice: with
+  the level it is on now, or the scraps it paid once everything is maxed.
   It does not use up the level's own hidden upgrade. On a boss level, a special still lying around is taken too; and
   every scrap still lying about, anywhere in the level, is banked with it **(owner, 2026-12-19: no losing them)**.
 
@@ -609,7 +629,7 @@ like the first ten.
   bomb on blue; flame range a flame over a double arrow on red; speed a roller skate with speed lines on green;
   damage a blast on purple; max HP a heart on pink; Remote Control a detonator with its antenna sending; Echo Bombs a
   blue blast and its echo; Line Bombs three bombs and an arrow; Magnet Skates a magnet and a snowflake; Wall Passer a
-  ghost slipping through a brick; Slime Skates a dripping blob of green slime; Golden Flame a golden bomb with
+  ghost slipping through a brick; Slime Skates a boot pulling its heel out of green slime, strands and all **(owner, 2026-12-29: redesigned)**; Golden Flame a golden bomb with
   sparkles; Piercing Flame a flame driven through a brick; Lingering Flame flames on the floor and an hourglass; Kick
   a boot sending a bomb flying; Flame Shield a shield a flame breaks on; Regeneration a heart with a green cross; the
   curse a skull. Battle's bomb, flame and speed power-ups use the bomb, flame range and speed pictures.
@@ -803,8 +823,9 @@ levels, pricier than basic upgrades **(owner)**.
   x2.2, the push 1.2 tiles longer per size step. They detonate bombs
   **(owner)** and leave robots unhurt **(owner)**.
 - **Train**: full-width horizontal tracks. Trains come out of tunnels on the far right **(owner)**. A "!" warning and
-  the track flashing red 3 s before a train passes **(owner)**; after that the track ahead of the train keeps a faint
-  red glow, pulsing the way it comes, until it has gone by, so you don't forget which track it's on **(owner)**. Very
+  the track flashing red 3 s before a train passes **(owner)**; after that lightning sparks slightly along the rails ahead
+  of the train until it has gone by, so you don't forget which track it's on **(owner, 2026-12-29: instead of a red wave)**;
+  choice: small arcs along a rail or across to the other, more of them close to the train. Very
   fast, but not instant **(owner)**, and faster every level **(owner)**; choice: 13 tiles/s at level 26 up to 20 at
   level 146 (it used to stop at 18 from level 106). A hit kills
   the player instantly **(owner)**, sets off any bomb it runs over **(owner)** and pushes robots aside unhurt **(owner)**.

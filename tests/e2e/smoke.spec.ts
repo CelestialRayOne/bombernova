@@ -1373,6 +1373,97 @@ test.describe('online Survival (owner, 2026-12-29)', () => {
   });
 });
 
+test.describe('end of a level (owner, 2026-12-29)', () => {
+  test("the card shows the void bots' upgrade, beside the boss's special on a boss level", async ({ page }) => {
+    await page.goto('?debug=1');
+    await page.waitForFunction(() => !!window.__game && window.__game.game.scene.isActive('Title'), null, { timeout: 30_000 });
+    for (const boss of [false, true]) {
+      const lines = await page.evaluate(async (boss) => {
+        interface Obj { type: string; text?: string; list?: Obj[] }
+        interface Wo { info: { level: number; reward?: string }; player: { x: number; y: number }; pickups: object[]; status: string }
+        const g = window.__game as unknown as { play(l: number): void; world(): Wo | null; game: { scene: { getScene(k: string): { children: { list: Obj[] } }; isActive(k: string): boolean } } };
+        const level = boss ? 20 : 3;
+        g.play(level);
+        const frame = () => new Promise((ok) => requestAnimationFrame(ok));
+        for (let k = 0; k < 600 && !(g.world()?.info.level === level && g.game.scene.isActive('Hud')); k++) await frame();
+        const w = g.world()!;
+        const at = { x: w.player.x, y: w.player.y, amount: 1, age: 1, slideDir: null };
+        w.pickups.push({ ...at, id: 9001, kind: 'upgrade', wins: true });
+        if (boss) w.pickups.push({ ...at, id: 9002, kind: 'special' });
+        const texts = (l: Obj[]): string[] => l.flatMap((o) => (o.list ? texts(o.list) : o.text ? [o.text] : []));
+        let all: string[] = [];
+        for (let k = 0; k < 900 && !all.includes('LEVEL CLEAR!'); k++) {
+          await frame();
+          // A new level's cards wait for a press.
+          if (k % 20 === 0 && w.status === 'play') window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter' }));
+          all = texts(g.game.scene.getScene('Hud').children.list);
+        }
+        return all;
+      }, boss);
+      expect(lines).toContain('LEVEL CLEAR!');
+      expect(lines.some((t) => t.startsWith('From the void bots.')), lines.join(' | ')).toBe(true);
+      expect(lines.some((t) => t.startsWith('UNLOCKED: '))).toBe(boss);
+    }
+  });
+});
+
+test.describe('level types (owner, 2026-12-29)', () => {
+  test('one breakable block to a type, sides of the border turned, and every type breaks its blocks its own way, leaving nothing behind', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await page.goto('?debug=1');
+    await page.waitForFunction(() => !!window.__game && window.__game.game.scene.isActive('Title'), null, { timeout: 30_000 });
+    const looks: string[] = [];
+    for (const type of ['ice', 'conveyor', 'teleport', 'quantum', 'laser', 'water', 'asteroid', 'train', 'toxic']) {
+      const r = await page.evaluate(async (type) => {
+        interface Img { texture: { key: string }; frame: { name: string } }
+        interface Tween { totalDuration: number; duration: number; seek(ms: number): void; complete(): void }
+        interface Play {
+          view: { crates: Map<number, Img>; walls: Map<number, Img>; shatter(i: Img, x: number, y: number): void } | null;
+          children: { list: Img[] };
+          tweens: { getTweens(): Tween[] };
+          update(): void;
+        }
+        const g = window.__game as unknown as { survival(s: object): void; world(): { W: number; H: number; info: { type: string } } | null; game: { scene: { getScene(k: string): Play } } };
+        g.survival({ arena: type });
+        const frame = () => new Promise((ok) => requestAnimationFrame(ok));
+        let s = g.game.scene.getScene('Play');
+        for (let k = 0; k < 600 && !(g.world()?.info.type === type && s.view?.crates.size); k++) {
+          await frame();
+          s = g.game.scene.getScene('Play');
+        }
+        const w = g.world()!;
+        const v = s.view!;
+        const kinds = new Set([...v.crates.values()].map((i) => i.texture.key));
+        // Row 1: never a train's tunnel.
+        const side = v.walls.get(w.W)!.texture.key;
+        const top = v.walls.get(3)!.texture.key;
+        // Nothing else moves while the block breaks.
+        s.update = () => {};
+        const [i, img] = [...v.crates][0]!;
+        v.crates.delete(i);
+        const before = new Set(s.children.list);
+        const old = new Set(s.tweens.getTweens());
+        v.shatter(img, i % w.W, Math.floor(i / w.W));
+        const added = s.children.list.filter((o) => !before.has(o));
+        const tween = s.tweens.getTweens().find((t) => !old.has(t))!;
+        const long = tween.duration || tween.totalDuration;
+        for (let k = 0; k < 400 && added.some((o) => s.children.list.includes(o)); k++) await frame();
+        return { kinds: [...kinds], side, top, pieces: added.length, long, left: added.filter((o) => s.children.list.includes(o)).length };
+      }, type);
+      expect(r.kinds, type).toEqual([`crate_${type}`]);
+      expect(r.side, type).toMatch(/_v\d$/);
+      expect(r.top, type).toMatch(/_h\d$/);
+      expect(r.pieces, type).toBeGreaterThan(8);
+      expect(r.left, type).toBe(0);
+      looks.push(`${r.long}/${r.pieces}`);
+    }
+    // No two alike: not in length and number of pieces both.
+    expect(new Set(looks).size).toBe(9);
+    expect(errors).toEqual([]);
+  });
+});
+
 test.describe('ranked (owner, 2026-12-29)', () => {
   test('without a rating server ranked says it opens later; with one, a match from the search to both new ratings', async ({ browser }) => {
     const port = 8793;

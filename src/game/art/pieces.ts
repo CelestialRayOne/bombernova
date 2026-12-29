@@ -20,19 +20,29 @@ export interface Piece {
 const rect = (x: number, y: number, w: number, h: number): Pt[] => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 
 /** Slices of the whole brick around a point, `n` of them, uneven. */
-function burst(cx: number, cy: number, n: number, seed: number, rings = 1): Pt[][] {
+function burst(cx: number, cy: number, n: number, seed: number): Pt[][] {
   const r = rng(seed);
   const angles = Array.from({ length: n }, (_, k) => ((k + (r() - 0.5) * 0.5) / n) * Math.PI * 2);
-  const far = (a: number, d: number): Pt => [cx + Math.cos(a) * d, cy + Math.sin(a) * d];
+  const far = (a: number): Pt => [cx + Math.cos(a) * 200, cy + Math.sin(a) * 200];
+  return angles.map((a, k) => [[cx, cy], far(a), far(k + 1 < n ? angles[k + 1]! : angles[0]! + Math.PI * 2)]);
+}
+
+/** Broken along a crooked grid; `split`: that share of its pieces broken once more, corner to corner. */
+function broken(nx: number, ny: number, seed: number, split: number): Pt[][] {
+  const r = rng(seed);
+  const x0 = 5;
+  const y0 = 6;
+  const w = (T - 10) / nx;
+  const h = (H - 8) / ny;
+  const at: Pt[][] = Array.from({ length: ny + 1 }, (_, y) => Array.from({ length: nx + 1 }, (_, x): Pt => [
+    x0 + (x + (x && x < nx ? (r() - 0.5) * 0.7 : 0)) * w, y0 + (y + (y && y < ny ? (r() - 0.5) * 0.7 : 0)) * h,
+  ]));
   const out: Pt[][] = [];
-  for (let k = 0; k < n; k++) {
-    const a = angles[k]!;
-    const b = k + 1 < n ? angles[k + 1]! : angles[0]! + Math.PI * 2;
-    if (rings === 1) out.push([[cx, cy], far(a, 200), far(b, 200)]);
-    else {
-      const d = 24 + r() * 8;
-      out.push([[cx, cy], far(a, d), far(b, d)], [far(a, d), far(a, 200), far(b, 200), far(b, d)]);
-    }
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+    const [a, b, c, d] = [at[y]![x]!, at[y]![x + 1]!, at[y + 1]![x + 1]!, at[y + 1]![x]!];
+    if (r() >= split) out.push([a, b, c, d]);
+    else if (r() < 0.5) out.push([a, b, c], [a, c, d]);
+    else out.push([a, b, d], [b, c, d]);
   }
   return out;
 }
@@ -43,20 +53,22 @@ function grid(nx: number, ny: number): Pt[][] {
   return out;
 }
 
+/** The quantum block's pixels: columns, rows. */
+export const PIXELS = [6, 7] as const;
+
 const SHAPES: Readonly<Record<SpecialType, readonly Pt[][]>> = {
-  ice: burst(50, 52, 7, 5, 2),
-  // Planks: across the top, then the front's.
-  conveyor: [...Array.from({ length: 5 }, (_, k) => rect(0, 6 + k * 16.4, T, 16.4)), rect(0, 88, 32, 34), rect(32, 88, 32, 34), rect(64, 88, 32, 34)],
+  ice: broken(3, 3, 12, 0.7),
+  // The lid's planks (its sides are drawn apart: debris.ts).
+  conveyor: Array.from({ length: 5 }, (_, k) => rect(0, 6 + k * 16.4, T, 16.4)),
   teleport: burst(48, 60, 8, 9),
-  quantum: grid(5, 6),
-  // Two halves, cut on the slant.
-  laser: [[[0, 0], [T, 0], [T, 34], [0, 78]], [[0, 78], [T, 34], [T, H], [0, H]]],
-  water: burst(46, 58, 6, 21, 2),
-  asteroid: burst(48, 54, 6, 33),
-  // The three suitcases.
-  train: [rect(0, 0, 51, 45), rect(51, 0, 45, 45), rect(0, 45, T, H - 45)],
-  // The four drums.
-  toxic: [rect(0, 0, 48, 49), rect(48, 0, 48, 49), rect(0, 49, 48, H - 49), rect(48, 49, 48, H - 49)],
+  quantum: grid(...PIXELS),
+  laser: broken(5, 5, 27, 0.7),
+  // Courses of sand, top to bottom.
+  water: Array.from({ length: 8 }, (_, k) => rect(0, (k * H) / 8, T, H / 8 + 1)),
+  asteroid: broken(3, 3, 35, 0),
+  // Between the ribs.
+  train: Array.from({ length: 8 }, (_, k) => rect(k * 12, 0, 12, H)),
+  toxic: [rect(0, 0, T, H)],
 };
 
 /** Cuts a painted brick into its pieces, side by side on one sheet. */

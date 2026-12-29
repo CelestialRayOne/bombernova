@@ -206,11 +206,10 @@ export function dangerMap(w: World, maxFuse = Infinity): Uint8Array {
         const x = cx + DX[d]! * k;
         const y = cy + DY[d]! * k;
         if (isWall(w, x, y)) break;
-        if (isSoft(w, x, y)) {
+        if (isSoft(w, x, y) || w.collapse.has(y * w.W + x)) {
           if (pierce-- > 0) continue;
           break;
         }
-        if (w.collapse.has(y * w.W + x)) break;
         out[y * w.W + x] = 1;
         // On through its own cadet's bombs, stopped by anyone else's (as the real blast).
         const other = bombAt(w, x, y);

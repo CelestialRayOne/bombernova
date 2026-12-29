@@ -65,93 +65,29 @@ export const FLOORS: Readonly<Record<Exclude<SpecialType, 'ice'>, FloorPainter>>
     seam(ctx, th, 0.95, 3);
   },
 
-  /** A star mosaic: dark violet stone, inlaid stars and the lines of constellations. */
-  teleport(ctx, th, base, variant, r) {
-    ctx.fillStyle = radial(ctx, 48, 48, 6, 74, [[0, shade(base, 0.1)], [1, shade(base, -0.2)]]);
-    ctx.fillRect(0, 0, T, T);
-    // Four tesserae round a diamond.
-    for (const [x, y] of [[0, 0], [T, 0], [T, T], [0, T]] as const) {
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(Math.abs(x - 40), y);
-      ctx.lineTo(x, Math.abs(y - 40));
-      ctx.closePath();
-      ctx.fillStyle = rgba(shade(base, -0.28), 0.75);
-      ctx.fill();
-      ctx.strokeStyle = rgba(shade(th.glow, -0.45), 0.5);
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-    }
-    const inlay = [226, 190, 255] as RGB;
+  /** Smooth dark violet stone; a small inlay here and there (owner, 2026-12-29: the star mosaic hid what stood on it). */
+  teleport(ctx, th, base, variant) {
+    chamfer(ctx, 3, 3, T - 6, T - 6, 7);
+    ctx.fillStyle = lgrad(ctx, 0, 0, T, T, [[0, shade(base, 0.05)], [1, shade(base, -0.05)]]);
+    ctx.fill();
     if (variant === 1) {
-      ellipse(ctx, 48, 48, 29, 29);
-      ctx.strokeStyle = rgba(inlay, 0.32);
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      star(ctx, 48, 48, 8, 25, 8);
-      ctx.fillStyle = rgba(inlay, 0.26);
+      star(ctx, 48, 48, 5, 13, 4);
+      ctx.fillStyle = rgba(shade(base, 0.2), 0.7);
       ctx.fill();
-    } else {
-      const pts = Array.from({ length: 4 }, (_, k) => [18 + k * 20, 26 + r() * 44] as const);
-      if (variant === 2) stroke(ctx, pts, rgba(inlay, 0.24), 1.6);
-      pts.forEach(([x, y], k) => {
-        if (variant === 0 && k % 2) return;
-        star(ctx, x, y, 1.6, 5 + (k % 2) * 2.5, 4);
-        ctx.fillStyle = rgba(inlay, 0.42);
-        ctx.fill();
-      });
     }
     seam(ctx, th, 0.7, 2);
   },
 
-  /** A circuit board: copper-blue traces turning at 45 degrees, pads and a chip. */
-  quantum(ctx, th, base, variant, r) {
-    const trace = rgba([64, 170, 220], 0.32);
-    const pad = (x: number, y: number) => {
-      ctx.fillStyle = rgba([110, 210, 250], 0.5);
-      ctx.beginPath();
-      ctx.arc(x, y, 3.6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = rgba(shade(base, -0.5));
-      ctx.beginPath();
-      ctx.arc(x, y, 1.5, 0, Math.PI * 2);
-      ctx.fill();
-    };
-    // They leave each tile at the same places, so they run on into the next one.
-    if (variant === 0) {
-      stroke(ctx, [[0, 24], [30, 24], [48, 42], [48, T]], trace, 2.4);
-      stroke(ctx, [[T, 24], [74, 24], [66, 32], [66, 60]], trace, 2.4);
-      stroke(ctx, [[0, 72], [22, 72]], trace, 2.4);
-      stroke(ctx, [[T, 72], [82, 72], [76, 78]], trace, 2.4);
-      stroke(ctx, [[48, 0], [48, 14]], trace, 2.4);
-      for (const [x, y] of [[66, 60], [22, 72], [76, 78], [48, 14]] as const) pad(x, y);
-    } else if (variant === 1) {
-      for (const y of [24, 72]) stroke(ctx, [[0, y], [T, y]], trace, 2.4);
-      stroke(ctx, [[48, 0], [48, T]], trace, 2.4);
-      rr(ctx, 27, 27, 42, 42, 4);
-      fillLine(ctx, lgrad(ctx, 27, 27, 69, 69, [[0, shade(base, 0.12)], [1, shade(base, -0.4)]]), rgba([64, 150, 200], 0.55), 2);
-      for (let k = 0; k < 4; k++) {
-        ctx.fillStyle = rgba([110, 200, 240], 0.45);
-        for (const e of [22, 69]) {
-          ctx.fillRect(e, 32 + k * 9, 5, 3);
-          ctx.fillRect(32 + k * 9, e, 3, 5);
-        }
-      }
-      ctx.fillStyle = rgba(th.glow, 0.4);
-      ctx.fillRect(33, 33, 6, 6);
-    } else {
-      stroke(ctx, [[0, 24], [20, 24], [68, 72], [T, 72]], trace, 2.4);
-      stroke(ctx, [[0, 72], [26, 72], [34, 80]], trace, 2.4);
-      stroke(ctx, [[48, 0], [48, 20], [66, 38]], trace, 2.4);
-      stroke(ctx, [[T, 24], [80, 24]], trace, 2.4);
-      stroke(ctx, [[48, T], [48, 82]], trace, 2.4);
-      for (const [x, y] of [[34, 80], [66, 38], [80, 24], [48, 82]] as const) pad(x, y);
+  /** Plain dark panels (owner, 2026-12-29: the circuit board hid what stood on it). */
+  quantum(ctx, th, base, variant) {
+    rr(ctx, 3, 3, T - 6, T - 6, 4);
+    ctx.fillStyle = lgrad(ctx, 0, 0, T, T, [[0, shade(base, 0.05)], [1, shade(base, -0.06)]]);
+    ctx.fill();
+    if (variant === 1) {
+      ctx.fillStyle = rgba(shade(base, 0.2), 0.8);
+      for (const [x, y] of [[12, 12], [T - 16, 12], [12, T - 16], [T - 16, T - 16]] as const) ctx.fillRect(x, y, 4, 4);
     }
-    if (r() < 0.7) {
-      ctx.fillStyle = rgba(th.glow, 0.16);
-      ctx.fillRect(8 + r() * 50, 8 + r() * 80, 10 + r() * 20, 2.5);
-    }
-    seam(ctx, th, 0.9, 2);
+    seam(ctx, th, 0.85, 2);
   },
 
   /** Dark fire-proof tiles, scored and burnt by stray beams. */
@@ -230,40 +166,13 @@ export const FLOORS: Readonly<Record<Exclude<SpecialType, 'ice'>, FloorPainter>>
     } else crater(24 + r() * 48, 24 + r() * 48, 6);
   },
 
-  /** A station platform: pale square tiles, worn, a strip of yellow studs here and there. */
-  train(ctx, th, base, variant, r) {
-    for (let y = 0; y < 3; y++) {
-      for (let x = 0; x < 3; x++) {
-        rr(ctx, 1.5 + x * 32, 1.5 + y * 32, 29, 29, 2.5);
-        const c = shade(base, (r() - 0.5) * 0.14);
-        ctx.fillStyle = lgrad(ctx, x * 32, y * 32, x * 32 + 30, y * 32 + 30, [[0, shade(c, 0.1)], [1, shade(c, -0.07)]]);
-        ctx.fill();
-      }
-    }
-    if (variant === 1) {
-      // Studs for the blind along the platform.
-      ctx.fillStyle = 'rgba(196,158,52,0.8)';
-      rr(ctx, 1.5, 33.5, T - 3, 29, 2.5);
-      ctx.fill();
-      for (let x = 0; x < 9; x++) {
-        for (let y = 0; y < 3; y++) {
-          ctx.fillStyle = 'rgba(110,84,22,0.7)';
-          ctx.beginPath();
-          ctx.arc(8 + x * 10, 40 + y * 8.6, 2.7, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = 'rgba(240,206,104,0.9)';
-          ctx.beginPath();
-          ctx.arc(7.6 + x * 10, 39.2 + y * 8.6, 2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-    } else if (variant === 2) {
-      stroke(ctx, [[34, 2], [44, 14], [40, 26], [56, 40]], rgba(shade(base, -0.5), 0.5), 1.6);
-    }
-    speckle(ctx, r, 16, base, 0.25, 0.3);
-    ctx.strokeStyle = rgba(th.seam, 0.35);
-    ctx.lineWidth = 2;
-    ctx.strokeRect(1, 1, T - 2, T - 2);
+  /** A station platform: one smooth dark slab to a tile (owner, 2026-12-29: small tiles and studs hid what stood on them). */
+  train(ctx, th, base, _variant, r) {
+    rr(ctx, 2, 2, T - 4, T - 4, 3);
+    ctx.fillStyle = lgrad(ctx, 0, 0, T, T, [[0, shade(base, 0.06)], [1, shade(base, -0.05)]]);
+    ctx.fill();
+    speckle(ctx, r, 14, base, 0.14, 0.35);
+    seam(ctx, th, 0.75, 2);
   },
 
   /** Stained steel grating over the dark, a solid plate or a drain in it. */
@@ -300,8 +209,90 @@ export const FLOORS: Readonly<Record<Exclude<SpecialType, 'ice'>, FloorPainter>>
 
 // ---- The arena's frame: a front face (T-8 .. T+R) and a top panel (T x T) ----------------------------------------------
 
+/** The toxic border's pipes: their middles, from the plate's outer edge (the same from either, so corners meet). */
+const PIPE_OUT = 25;
+const PIPE_IN = T - PIPE_OUT;
+
+function plate(ctx: C2D, th: Theme): void {
+  ctx.fillStyle = rgba(shade(th.border, 0.1));
+  ctx.fillRect(0, 0, T, T + R);
+}
+
+/** A length of pipe along the path `lay` puts down, round whichever way it runs. */
+function pipe(ctx: C2D, lay: () => void): void {
+  for (const [w, c] of [[27, INK], [22, '#6b4a30'], [16, '#9a7048'], [9, '#bd8f5e'], [3, '#e0b984']] as const) {
+    ctx.strokeStyle = c;
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    lay();
+    ctx.stroke();
+  }
+}
+
+/** The bracket over both pipes, across the wall's run. */
+function clamp(ctx: C2D, th: Theme): void {
+  const b = th.border;
+  rr(ctx, 38, 7, 20, T - 14, 4);
+  fillLine(ctx, lgrad(ctx, 38, 0, 58, 0, [[0, shade(b, 0.48)], [1, shade(b, 0.16)]]), INK, 2.5);
+  for (const y of [14, T - 14]) rivet(ctx, 48, y, 3, shade(b, 0.5));
+}
+
+/** Where a border tile stands: along the top or bottom, down a side, or in a corner (t/b, l/r). */
+export type BorderPart = 'h' | 'v' | 'tl' | 'tr' | 'bl' | 'br';
+/** Borders with a direction to them: down the sides they are turned a quarter (owner, 2026-12-29). */
+const TURNS: ReadonlySet<SpecialType> = new Set(['conveyor', 'quantum', 'laser', 'train', 'toxic']);
+
+/**
+ * A border tile's top panel, T x T, as it runs there. The pipes and the station's line turn the corner; the others'
+ * plates stand one to a tile, so a corner is one like the rest.
+ */
+export function paintBorderTop(ctx: C2D, type: SpecialType, th: Theme, lit: boolean, part: BorderPart): void {
+  const top = BORDER_TOPS[type];
+  const side = () => {
+    ctx.save();
+    if (TURNS.has(type)) {
+      ctx.translate(0, T);
+      ctx.rotate(-Math.PI / 2);
+    }
+    top(ctx, th, lit);
+    ctx.restore();
+  };
+  if (part === 'v') side();
+  else if (part === 'h' || (type !== 'toxic' && type !== 'train')) top(ctx, th, lit);
+  else {
+    // Drawn as the top left corner, mirrored into the others.
+    ctx.save();
+    ctx.translate(part[1] === 'r' ? T : 0, part[0] === 'b' ? T : 0);
+    ctx.scale(part[1] === 'r' ? -1 : 1, part[0] === 'b' ? -1 : 1);
+    if (type === 'toxic') {
+      plate(ctx, th);
+      for (const d of [PIPE_OUT, PIPE_IN]) pipe(ctx, () => {
+        ctx.moveTo(T + 4, d);
+        ctx.lineTo(T, d);
+        ctx.arc(T, T, T - d, -Math.PI / 2, -Math.PI, true);
+        ctx.lineTo(d, T + 4);
+      });
+    } else {
+      top(ctx, th, false);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(T, T);
+      ctx.lineTo(0, T);
+      ctx.closePath();
+      ctx.clip();
+      side();
+    }
+    ctx.restore();
+  }
+}
+
+/** The top corners' lower edge, in place of the front face: the side wall already runs on down from there. */
+export function sideRunsOn(type: SpecialType, part: BorderPart): boolean {
+  return (type === 'toxic' || type === 'train') && (part === 'tl' || part === 'tr');
+}
+
 /** A border's top panel, T x T: every one runs on into the next. `lit`: the variant that carries a light. */
-export const BORDER_TOPS: Readonly<Record<SpecialType, (ctx: C2D, th: Theme, lit: boolean) => void>> = {
+const BORDER_TOPS: Readonly<Record<SpecialType, (ctx: C2D, th: Theme, lit: boolean) => void>> = {
   /** Snow drifted over blue rock. */
   ice(ctx, th, lit) {
     const b = th.border;
@@ -431,47 +422,39 @@ export const BORDER_TOPS: Readonly<Record<SpecialType, (ctx: C2D, th: Theme, lit
       glow(ctx, 48, 48, 28, th.wallAccent, 0.6);
     }
   },
-  /** The station's wall: glazed tiles with a coloured line. */
+  /** The station's wall: pale glazed tiles with a blue line along it. */
   train(ctx, _th, lit) {
-    ctx.fillStyle = '#5d6672';
+    ctx.fillStyle = '#6d7783';
     ctx.fillRect(0, 0, T, T);
     for (let y = 0; y < 6; y++) {
-      for (let x = -1; x < 4; x++) {
-        const px = x * 32 + (y % 2 ? 16 : 0);
-        const line = y === 2 || y === 3;
-        const c: RGB = line ? [46, 92, 168] : [176, 186, 196];
-        ctx.fillStyle = lgrad(ctx, 0, y * 16, 0, y * 16 + 16, [[0, shade(c, 0.16)], [1, shade(c, -0.12)]]);
-        ctx.fillRect(px + 1, y * 16 + 1, 30, 14);
+      for (let x = -1; x < 3; x++) {
+        const px = x * 48 + (y % 2 ? 24 : 0);
+        const c: RGB = y === 2 || y === 3 ? [44, 92, 172] : [158, 168, 180];
+        ctx.fillStyle = lgrad(ctx, 0, y * 16, 0, y * 16 + 16, [[0, shade(c, 0.1)], [1, shade(c, -0.08)]]);
+        ctx.fillRect(px + 1, y * 16 + 1, 46, 14);
       }
     }
     if (lit) {
-      ellipse(ctx, 48, 48, 23, 22);
+      ellipse(ctx, 48, 48, 23, 23);
       fillLine(ctx, '#f4f6fa', INK, 2.5);
-      ellipse(ctx, 48, 48, 15, 14.4);
+      ellipse(ctx, 48, 48, 15, 15);
       ctx.strokeStyle = '#e2453c';
       ctx.lineWidth = 6;
       ctx.stroke();
     }
   },
-  /** Rusted pipework on a green-grey plate. */
+  /** Two rusty pipes along a plate, clamped down once a tile. */
   toxic(ctx, th, lit) {
-    const b = th.border;
-    ctx.fillStyle = lgrad(ctx, 0, 0, 0, T, [[0, shade(b, 0.2)], [1, shade(b, -0.12)]]);
-    ctx.fillRect(0, 0, T, T);
-    for (const y of [24, 70]) {
-      ctx.fillStyle = INK;
-      ctx.fillRect(0, y - 13, T, 26);
-      ctx.fillStyle = vgrad(ctx, y - 11, y + 11, [[0, [148, 112, 74]], [0.35, [190, 146, 96]], [1, [72, 50, 36]]]);
-      ctx.fillRect(0, y - 11, T, 22);
-    }
-    rr(ctx, 38, 7, 20, 34, 3);
-    fillLine(ctx, lgrad(ctx, 38, 7, 58, 41, [[0, shade(b, 0.45)], [1, shade(b, 0.02)]]), INK, 2.2);
-    rr(ctx, 14, 53, 20, 34, 3);
-    fillLine(ctx, lgrad(ctx, 14, 53, 34, 87, [[0, shade(b, 0.45)], [1, shade(b, 0.02)]]), INK, 2.2);
+    plate(ctx, th);
+    for (const y of [PIPE_OUT, PIPE_IN]) pipe(ctx, () => {
+      ctx.moveTo(-4, y);
+      ctx.lineTo(T + 4, y);
+    });
+    clamp(ctx, th);
     if (lit) {
-      ellipse(ctx, 72, 70, 9, 8);
+      ellipse(ctx, 48, 48, 9, 9);
       fillLine(ctx, '#b4ff45', INK, 2);
-      glow(ctx, 72, 70, 26, [150, 255, 60], 0.6);
+      glow(ctx, 48, 48, 26, [150, 255, 60], 0.6);
     }
   },
 };

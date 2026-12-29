@@ -2,7 +2,6 @@
 // arena painted as WorldView lays it out, and the type's picture from the level map.
 import { SPECIAL_TYPES, type LevelType } from '../src/core/types';
 import { LEVEL_ART, paintLevelArt } from '../src/game/art/levelArt';
-import { crateVariants } from '../src/game/art/textures';
 import { THEMES } from '../src/game/art/themes';
 import { CRATE_RISE, paintBorder, paintCrate, paintFloor, paintWall } from '../src/game/art/tiles';
 import { T, WALL_RISE } from '../src/game/config';
@@ -38,9 +37,9 @@ function corner(type: LevelType): HTMLCanvasElement {
       put(x, y, 0, false, (k) => paintFloor(k, th, (x + y) % 2 === 0, v));
     }
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      if (!x || !y) put(x, y, WALL_RISE, y > 0, (k) => paintBorder(k, th, (x + y) % 5 === 0 ? 1 : 0));
+      if (!x || !y) put(x, y, WALL_RISE, y > 0, (k) => paintBorder(k, th, (x || y) && (x + y) % 5 === 0 ? 1 : 0, x ? 'h' : y ? 'v' : 'tl'));
       else if (MAP[y - 1]![x - 1] === '#') put(x, y, WALL_RISE, false, (k) => paintWall(k, th));
-      else if (MAP[y - 1]![x - 1] === 'b') put(x, y, CRATE_RISE, false, (k) => paintCrate(k, th, (x * 2 + y) % crateVariants(type)));
+      else if (MAP[y - 1]![x - 1] === 'b') put(x, y, CRATE_RISE, false, (k) => paintCrate(k, th));
     }
   });
   c.style.width = `${W * T * 0.68}px`;

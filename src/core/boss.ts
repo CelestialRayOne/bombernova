@@ -4,7 +4,7 @@ import { breakBrick } from './bombs';
 import { type Brain, BRAINS, ENGAGE, FLICKER, flickerCatch, type HurtSource, landLob } from './bossBrains';
 import { BRAINS2 } from './bossBrains2';
 import { floorNear, half, shoot, telegraph } from './bossKit';
-import { damagePlayer, killPlayer, knockPlayer, nearestPlayer, spawnPickup } from './combat';
+import { damagePlayer, killPlayer, knockPlayer, nearestPlayer, powerSpot, hurtsAt, spawnPickup } from './combat';
 import { bossName } from './levels';
 import { isSoft, isWall, lineOfSight, nearestCell } from './physics';
 import { bossGold, SPECIAL_NUMBERS } from './progress';
@@ -303,10 +303,17 @@ function dropLoot(w: World): void {
   const cx = Math.round(b.x - 0.5);
   const cy = Math.round(b.y - 0.5);
   // Its summoned robots outlive it (owner): they have to be cleared like the rest.
-  const spot = nearestCell(w, cx, cy, (x, y) => !isWall(w, x, y) && !isSoft(w, x, y)) ?? [cx, cy];
   const special = !!w.info.reward && !w.rewardOwned;
+  // The special never lies where picking it up hurts (owner, 2026-12-29): on the nearest open cell that doesn't.
+  const spot = (special ? powerSpot(w, cx, cy, undefined, (i) => hurtsAt(w, i)) : null) ??
+    nearestCell(w, cx, cy, (x, y) => !isWall(w, x, y) && !isSoft(w, x, y)) ?? [cx, cy];
   if (special) {
-    spawnPickup(w, 'special', spot[0], spot[1], 0);
+    const pk = spawnPickup(w, 'special', spot[0], spot[1], 0);
+    // It hops there out of the wreck.
+    if (spot[0] !== cx || spot[1] !== cy) {
+      pk.fromX = cx;
+      pk.fromY = cy;
+    }
     w.events.push({ e: 'special', x: spot[0], y: spot[1] });
   }
   // Scrap shower around the wreck; a beaten boss on a replay drops extra scraps instead of its special (owner).

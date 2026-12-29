@@ -94,7 +94,7 @@ export const THEMES: Readonly<Record<LevelType, Theme>> = {
   }),
   train: T({
     id: 'train',
-    floorA: '#5b6573', floorB: '#636e7d', seam: '#2b3139', glow: '#ffe14a',
+    floorA: '#3f4753', floorB: '#454e5b', seam: '#262c35', glow: '#ffe14a',
     wallTop: '#d0d6e0', wallFront: '#57627a', wallAccent: '#ff5a3c', border: '#30353f',
     crate: ['#ff4f6e', '#ff7a3a', '#c04fff'], crateTrim: '#22262e',
     sky0: '#0a0c12', sky1: '#232a3a', nebula: '#3a6aff',

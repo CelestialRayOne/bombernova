@@ -168,6 +168,18 @@ export function powerSpot(w: World, x: number, y: number, but?: Pickup, avoid?: 
 }
 
 /**
+ * Does standing on cell `i` hurt a cadet: a laser beam, toxic, a boss's goo or fire, a train's track? (Every one of
+ * them, those not dangerous this very moment too: the track between two trains.)
+ */
+export function hurtsAt(w: World, i: number): boolean {
+  const h = w.hazards;
+  const x = i % w.W;
+  const y = (i - x) / w.W;
+  return !!h.beamCells?.[i] || h.toxic?.[i] === 1 || h.puddles.some((p) => p.x === x && p.y === y) ||
+    w.lingers.some((l) => l.boss && l.x === x && l.y === y) || !!h.trains?.tracks.some((t) => t.row === y);
+}
+
+/**
  * How big a scrap pickup looks, from its worth against a brick's usual drop on that level (owner: like gold piles,
  * bigger = more). Choice: under 1.6 bricks small, under 3.5 medium, else a large pile.
  */

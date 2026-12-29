@@ -1,7 +1,7 @@
 // HUD over the play scene: status bar, boss/oxygen bars, touch controls, intro cards, pause and result cards.
 import Phaser from 'phaser';
 import { bossName } from '../../core/levels';
-import { CATEGORY_NAMES, SPECIALS } from '../../core/progress';
+import { BASIC, CATEGORY_NAMES, SPECIALS } from '../../core/progress';
 import { cosmeticScraps, isHardcore } from '../../core/hardcore';
 import { inAirAt, OXYGEN_WARN, oxygenOf } from '../../core/hazards';
 import { robotsAlive } from '../../core/robots';
@@ -11,7 +11,7 @@ import { CSS, UI } from '../config';
 import { actionPrompt, keyLabel } from '../input';
 import { inputDevice, NavLayer } from '../nav';
 import { ctx } from '../services';
-import { BOSS_TAUNTS, BOSS_TIPS, ROBOT_INTRO, ROBOT_NAMES, TIPS, TYPE_INTRO, TYPE_NAMES } from '../strings';
+import { BASIC_NAMES, BOSS_TAUNTS, BOSS_TIPS, ROBOT_INTRO, ROBOT_NAMES, TIPS, TYPE_INTRO, TYPE_NAMES } from '../strings';
 import { BLEED_OUT } from '../../core/coop';
 import { type BattleMatch, seatSide, sideName } from '../match';
 import { TEAM_CSS, TEAM_NAMES } from './BattleSetupScene';
@@ -239,7 +239,7 @@ export class HudScene extends Phaser.Scene {
     this.card(`NEW: ${TYPE_NAMES[type].toUpperCase()}`, TYPE_INTRO[type], UI.magenta, (cont, x, y) => {
       cont.add(this.add.image(x, y, `floor_${type}_a1`).setScale(1.2));
       cont.add(this.add.image(x - 110, y + 20, `wall_${type}_0`).setScale(0.9));
-      cont.add(this.add.image(x + 110, y + 20, `crate_${type}_0`).setScale(0.9));
+      cont.add(this.add.image(x + 110, y + 20, `crate_${type}`).setScale(0.9));
     }, `type:${type}`);
   }
 
@@ -275,7 +275,7 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     this.card(title, body, info.boss ? UI.red : UI.cyan, (cont, x, y) => {
       const type = info.type;
       cont.add(this.add.image(x - 95, y + 30, `wall_${type}_0`).setOrigin(0.5, 1).setScale(0.85));
-      cont.add(this.add.image(x + 95, y + 30, `crate_${type}_0`).setOrigin(0.5, 1).setScale(0.85));
+      cont.add(this.add.image(x + 95, y + 30, `crate_${type}`).setOrigin(0.5, 1).setScale(0.85));
       cont.add(text(this, x - 95, y + 52, 'SOLID', 17, CSS.dim).setOrigin(0.5));
       cont.add(text(this, x + 95, y + 52, 'BREAKABLE', 17, CSS.gold).setOrigin(0.5));
     }, '', 'OK');
@@ -486,8 +486,24 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
     const { width, height } = this.scale;
     const cont = this.add.container(0, 0);
     cont.add(dimmer(this, 0.72));
-    const pw = Math.min(560, width - 40);
-    const ph = Math.min(r.reward ? 470 : r.won ? 400 : r.fall ? 340 : 330, height - 30);
+    // What the level gave: the void bots' upgrade and the boss's special (both, when it happens on a boss level).
+    const prizes: { icon: string; title: string; line: string }[] = [];
+    if (r.won && r.reward) {
+      const s = SPECIALS[r.reward as SpecialId];
+      const cat = SPECIAL_CATEGORY[s.id];
+      prizes.push({ icon: `pw_${s.id}`, title: `UNLOCKED: ${s.name.toUpperCase()}`, line: `${CATEGORY_NAMES[cat]}. ${s.describe(ctx().progress.cat[cat])}` });
+    }
+    if (r.won && r.voidPrize) {
+      const v = r.voidPrize;
+      prizes.push('id' in v
+        ? { icon: `pw_${v.id}`, title: `+1 ${BASIC_NAMES[v.id].toUpperCase()}`, line: `From the void bots. Yours for good: now level ${v.level} of ${BASIC[v.id].max}.` }
+        : { icon: 'pw_scraps', title: `+${formatGold(v.scraps)} SCRAPS`, line: 'From the void bots. Every upgrade is maxed already.' });
+    }
+    const tall = prizes.length ? 352 + prizes.length * 118 : r.won ? 400 : r.fall ? 340 : 330;
+    // Short screens: two of them go side by side.
+    const beside = prizes.length > 1 && height - 30 < tall;
+    const pw = Math.min(beside ? 860 : 560, width - 40);
+    const ph = Math.min(beside ? 470 : tall, height - 30);
     const px = (width - pw) / 2;
     const py = (height - ph) / 2;
     const g = this.add.graphics();
@@ -509,19 +525,21 @@ TIP: ${TIPS[(info.level - 1) % TIPS.length]!}`;
       y += k ? 25 : 34;
       cont.add(text(this, width / 2, y, `Robots destroyed: ${r.kills}   Time: ${Math.floor(r.time / 60)}:${String(Math.floor(r.time % 60)).padStart(2, '0')}`, k ? 15 : 18, CSS.dim).setOrigin(0.5));
       y += k ? 20 : 30;
-      if (r.reward) {
-        const s = SPECIALS[r.reward as SpecialId];
-        const rh = k ? 84 : 108;
+      const rh = k ? 84 : 108;
+      const rw = beside ? (pw - 70) / 2 : pw - 60;
+      prizes.forEach((prize, n) => {
+        const rx = px + 30 + (beside ? n * (rw + 10) : 0);
+        const ry = y + (beside ? 0 : n * (rh + 10));
         const cg = this.add.graphics();
-        drawPanel(cg, px + 30, y, pw - 60, rh, UI.gold, 14, UI.panel2);
+        drawPanel(cg, rx, ry, rw, rh, UI.gold, 14, UI.panel2);
         cont.add(cg);
-        const icon = this.add.image(px + (k ? 72 : 80), y + rh / 2, `pw_${s.id}`).setScale(k ? 0.5 : 0.62);
+        const icon = this.add.image(rx + (k ? 42 : 50), ry + rh / 2, prize.icon).setScale(k ? 0.5 : 0.62);
         this.tweens.add({ targets: icon, scale: icon.scale * 1.12, duration: 500, yoyo: true, repeat: -1 });
         cont.add(icon);
-        const tx = px + (k ? 116 : 130);
-        cont.add(text(this, tx, y + (k ? 10 : 16), `UNLOCKED: ${s.name.toUpperCase()}`, k ? 17 : 20, CSS.gold, { title: true }));
-        cont.add(text(this, tx, y + (k ? 34 : 46), `${CATEGORY_NAMES[SPECIAL_CATEGORY[s.id]]}. ${s.describe(ctx().progress.cat[SPECIAL_CATEGORY[s.id]])}`, k ? 13 : 15, CSS.dim, { style: { wordWrap: { width: pw - (k ? 160 : 180) } } }));
-      }
+        const tx = rx + (k ? 86 : 100);
+        cont.add(text(this, tx, ry + (k ? 10 : 16), prize.title, k || beside ? 17 : 20, CSS.gold, { title: true }));
+        cont.add(text(this, tx, ry + (k ? 34 : 46), prize.line, k || beside ? 13 : 15, CSS.dim, { style: { wordWrap: { width: rw - (k ? 100 : 120) } } }));
+      });
     } else if (r.fall) {
       // A hardcore death (owner, 2026-12-19): the campaign starts over, and every scrap the run collected goes to Cosmetics.
       const f = r.fall;

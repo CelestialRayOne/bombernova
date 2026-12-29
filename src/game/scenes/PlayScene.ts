@@ -67,6 +67,8 @@ export interface SurvivalResult {
   overallRank: number | null;
 }
 
+export type VoidPrize = { id: BasicUpgrade; level: number } | { scraps: number };
+
 export interface LevelResult {
   won: boolean;
   level: number;
@@ -75,6 +77,8 @@ export interface LevelResult {
   penalty: number;
   cause: string;
   reward: string | null;
+  /** What the void bots' reward gave: an upgrade, or scraps once everything is maxed (null: not picked up). */
+  voidPrize: VoidPrize | null;
   kills: number;
   time: number;
   firstClear: boolean;
@@ -153,6 +157,7 @@ export class PlayScene extends Phaser.Scene {
   foundUpgrade: BasicUpgrade | null = null;
   /** The special unlocked in this run (shown on the result card). */
   private rewardShown: string | null = null;
+  private voidPrize: VoidPrize | null = null;
   /** Rev sounds still playing, by robot id (cut when the dash starts). */
   private revs = new Map<number, { stop(): void }>();
   private fuseLoopT = 0;
@@ -192,6 +197,7 @@ export class PlayScene extends Phaser.Scene {
     this.revs.clear();
     this.foundUpgrade = null;
     this.rewardShown = null;
+    this.voidPrize = null;
   }
 
   create(): void {
@@ -1073,7 +1079,8 @@ export class PlayScene extends Phaser.Scene {
     c.commit();
     c.inPlay = false;
     const result: LevelResult = {
-      won, level: this.level, gold: w.roundGold, bonus, penalty, cause: (w.players.find((q) => q.dead) ?? w.player).deathCause, reward, kills: w.kills,
+      won, level: this.level, gold: w.roundGold, bonus, penalty, cause: (w.players.find((q) => q.dead) ?? w.player).deathCause, reward,
+      voidPrize: won ? this.voidPrize : null, kills: w.kills,
       time: w.time, firstClear, fall: pay.fall,
     };
     this.result = result;
@@ -1189,6 +1196,7 @@ export class PlayScene extends Phaser.Scene {
     if (id) {
       p.basic[id]++;
       if (!bonus) this.foundUpgrade = id;
+      else this.voidPrize = { id, level: p.basic[id] };
       // Every cadet gets it (owner), at once.
       const fresh = loadoutOf(p);
       if (TEMP_SPEED !== null) fresh.speed = TEMP_SPEED;
@@ -1197,6 +1205,7 @@ export class PlayScene extends Phaser.Scene {
     } else {
       const gold = Math.round((100 + this.level * 12) * scrapMult(p));
       bank(p, gold);
+      if (bonus) this.voidPrize = { scraps: gold };
       hud?.upgradeToast(`+${gold} SCRAPS!`, null);
     }
     c.commit();

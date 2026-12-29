@@ -4,7 +4,7 @@ import {
   type C2D, type RGB, chamfer, ellipse, fillLine, glow, lgrad, mix, radial, rgba, rivet, rng, rr, shade, stripes, vgrad,
 } from './paint';
 import { BRICK_RISE, paintBrick, paintSolid } from './blocks';
-import { BORDER_TOPS, FLOORS, paintBorderFront } from './ground';
+import { type BorderPart, FLOORS, paintBorderFront, paintBorderTop, sideRunsOn } from './ground';
 import type { Theme } from './themes';
 
 const R = WALL_RISE;
@@ -181,10 +181,15 @@ export function paintWall(ctx: C2D, th: Theme): void {
   for (const [x, y] of [[15, 15], [w - 15, 15], [15, T - 15], [w - 15, T - 15]] as const) rivet(ctx, x, y, 4.5, shade(top, 0.05));
 }
 
-export function paintBorder(ctx: C2D, th: Theme, variant: number): void {
+export function paintBorder(ctx: C2D, th: Theme, variant: number, part: BorderPart = 'h'): void {
   if (th.id !== 'regular') {
-    paintBorderFront(ctx, th.id, th);
-    borderPanel(ctx, th, variant);
+    if (sideRunsOn(th.id, part)) {
+      ctx.save();
+      ctx.translate(0, R);
+      borderPanel(ctx, th, 0, 'v');
+      ctx.restore();
+    } else paintBorderFront(ctx, th.id, th);
+    borderPanel(ctx, th, variant, part);
     return;
   }
   const b = th.border;
@@ -195,13 +200,13 @@ export function paintBorder(ctx: C2D, th: Theme, variant: number): void {
 }
 
 /** A border tile's top face, T x T from the current origin: the plain arena's bolted steel panel, or the level type's own. */
-function borderPanel(ctx: C2D, th: Theme, variant: number): void {
+function borderPanel(ctx: C2D, th: Theme, variant: number, part: BorderPart = 'h'): void {
   if (th.id !== 'regular') {
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 0, T, T);
     ctx.clip();
-    BORDER_TOPS[th.id](ctx, th, variant === 1);
+    paintBorderTop(ctx, th.id, th, variant === 1, part);
     ctx.restore();
     return;
   }
@@ -228,9 +233,9 @@ function borderPanel(ctx: C2D, th: Theme, variant: number): void {
 
 export const CRATE_RISE = BRICK_RISE;
 
-export function paintCrate(ctx: C2D, th: Theme, variant = 0): void {
+export function paintCrate(ctx: C2D, th: Theme): void {
   if (th.id !== 'regular') {
-    paintBrick(ctx, th.id, variant);
+    paintBrick(ctx, th.id);
     return;
   }
   // The plain arena's: a lower block of loose, cracked bricks in a warm colour. Mortar lines, chips and cracks say "this breaks".
@@ -434,7 +439,7 @@ export function paintTunnel(ctx: C2D, th: Theme): void {
   for (const top of [R - T, R]) {
     ctx.save();
     ctx.translate(0, top);
-    borderPanel(ctx, th, 0);
+    borderPanel(ctx, th, 0, 'v');
     ctx.restore();
   }
   ctx.fillStyle = '#05060a';

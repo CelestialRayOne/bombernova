@@ -337,7 +337,7 @@ export function blastSide(owner: Bomb['owner'], by: number | undefined): number 
 /**
  * Where a blast's flames go from (cx, cy): a cross, each arm stopping at a hard wall, and destroying and stopping at
  * the first soft brick (piercing flames burn on through \`pierce\` more). A brick swallows the flame that breaks it, and
- * a collapsing one keeps absorbing flames (owner) - except an echo's (\`throughCollapse\`): it goes on through the
+ * a collapsing one keeps absorbing flames (owner), costing piercing ones as much as a standing one - except an echo's (\`throughCollapse\`): it goes on through the
  * bricks a blast just broke (owner: the second burst clears the brick behind). A bomb in the way is set off (after
  * CHAIN_DELAY). Flames go on through the same cadet's bombs (owner, 2026-12-17: so a cadet's bombs lined up towards a
  * boss each reach it), and stop at anyone else's (owner: the classic rule, a bomb shields you from the blast behind
@@ -364,7 +364,9 @@ function blastCells(
       const collapsing = !soft && w.collapse.has(y * w.W + x);
       if (soft || (collapsing && !throughCollapse)) {
         if (soft) broken.push([x, y]);
-        if (soft && pierce > 0) {
+        // Piercing flames burn on through a crumbling brick as through a standing one (owner's report, 2026-12-29: now and
+        // then a bomb didn't pierce: a brick another blast had just broken stopped its flames dead).
+        if (pierce > 0) {
           pierce--;
           continue;
         }

@@ -393,7 +393,10 @@ function reach(w: World, cx: number, cy: number, range: number, pierce: number, 
         if (left-- > 0) continue;
         break;
       }
-      if (w.collapse.has(i) && !echo) break;
+      if (w.collapse.has(i) && !echo) {
+        if (left-- > 0) continue;
+        break;
+      }
       out.push(i);
       const b = w.bombs.find((q) => Math.round(q.x) === x && Math.round(q.y) === y);
       if (b && blastSide(b.owner, b.by) !== side) break;
@@ -427,7 +430,10 @@ function reachTimed(w: World, b: Planned, brokenAt: Map<number, number>, echo = 
       const at = brokenAt.get(i);
       const openAt = crumbling !== undefined ? crumbling : at !== undefined ? at + w.collapseTotal : -1;
       if (openAt >= 0) {
-        if (t < openAt - CRUMBLE_EDGE && !echo) break;
+        if (t < openAt - CRUMBLE_EDGE && !echo) {
+          if (left-- > 0) continue;
+          break;
+        }
         burned.push(i);
       } else if (w.tiles[i] === Tile.Soft) {
         broke.push(i);

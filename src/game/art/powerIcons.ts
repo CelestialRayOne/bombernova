@@ -339,39 +339,68 @@ const GLYPHS: Readonly<Record<PowerArt, (ctx: C2D) => void>> = {
       ctx.fill();
     }
   },
-  // Slime Skates: a sticky trail - a glossy blob of green slime, dripping.
+  // Slime Skates: a sticky trail - a boot pulling its heel out of the slime it walks in, strands and all (owner,
+  // 2026-12-29: redesigned; it was a plain blob).
   slime: (ctx) => {
-    ctx.beginPath();
-    ctx.moveTo(14, 62);
-    ctx.bezierCurveTo(12, 44, 22, 30, 36, 30);
-    ctx.bezierCurveTo(44, 30, 46, 34, 50, 34);
-    ctx.bezierCurveTo(54, 30, 60, 26, 68, 28);
-    ctx.bezierCurveTo(84, 32, 90, 48, 86, 62);
-    ctx.bezierCurveTo(84, 70, 78, 71, 73, 71);
-    ctx.bezierCurveTo(73, 76, 73, 80, 69, 80);
-    ctx.bezierCurveTo(65, 80, 65, 75, 64, 71);
-    ctx.lineTo(44, 72);
-    ctx.bezierCurveTo(44, 80, 45, 88, 39, 88);
-    ctx.bezierCurveTo(33, 88, 34, 80, 33, 71);
-    ctx.bezierCurveTo(22, 71, 15, 69, 14, 62);
-    ctx.closePath();
-    fillInk(ctx, radial(ctx, 40, 40, 2, 50, [[0, hex('#eaffb8')], [0.42, hex('#7aff3a')], [1, hex('#249010')]]), 3.2);
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ellipse(ctx, 32, 41, 8, 4.5, -0.45);
-    ctx.fill();
-    ellipse(ctx, 70, 37, 4, 2.4, 0.3);
-    ctx.fill();
-    for (const [x, y, r] of [[58, 50, 5], [44, 58, 3.4], [72, 60, 2.8]] as const) {
+    const goo = lgrad(ctx, 0, 60, 0, 92, [[0, hex('#c8ff6a')], [0.45, hex('#66ee2c')], [1, hex('#1f8a10')]]);
+    // Strands from the raised heel down to the puddle, each thin in the middle.
+    for (const [x0, x1, y0, w] of [[25, 20, 60, 5.5], [38, 36, 66, 4.5], [50, 51, 70, 3.5]] as const) {
       ctx.beginPath();
-      ctx.arc(x, y, r, 0, TAU);
-      ctx.strokeStyle = 'rgba(20,90,0,0.65)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,0.5)';
-      ctx.beginPath();
-      ctx.arc(x - r * 0.35, y - r * 0.35, r * 0.3, 0, TAU);
-      ctx.fill();
+      ctx.moveTo(x0 - w, y0);
+      ctx.quadraticCurveTo((x0 + x1) / 2 - 1, (y0 + 82) / 2, x1 - w - 2, 84);
+      ctx.lineTo(x1 + w + 2, 84);
+      ctx.quadraticCurveTo((x0 + x1) / 2 + 1.5, (y0 + 82) / 2, x0 + w, y0);
+      ctx.closePath();
+      fillInk(ctx, goo, 2.8);
     }
+    // The puddle, trailing off behind.
+    ctx.beginPath();
+    ctx.moveTo(7, 85);
+    ctx.bezierCurveTo(8, 77, 22, 80, 30, 79);
+    ctx.bezierCurveTo(44, 77, 52, 78, 62, 77);
+    ctx.bezierCurveTo(78, 74, 94, 77, 94, 84);
+    ctx.bezierCurveTo(94, 93, 74, 92, 58, 92);
+    ctx.bezierCurveTo(36, 93, 7, 94, 7, 85);
+    ctx.closePath();
+    fillInk(ctx, goo, 3.2);
+    // The boot, heel up, on its toes.
+    at(ctx, 76, 74, 0.3, 1, 1, () => {
+      ctx.beginPath();
+      ctx.moveTo(-48, -52);
+      ctx.lineTo(-20, -52);
+      ctx.lineTo(-18, -28);
+      ctx.quadraticCurveTo(8, -28, 13, -10);
+      ctx.lineTo(13, 0);
+      ctx.lineTo(-48, 0);
+      ctx.closePath();
+      fillInk(ctx, lgrad(ctx, -48, -52, 0, 0, [[0, hex('#ffffff')], [1, hex('#a9b6e6')]]), 3.2);
+      // Its cuff and laces.
+      rr(ctx, -52, -59, 36, 11, 5);
+      fillInk(ctx, lgrad(ctx, 0, -59, 0, -48, [[0, hex('#ffb35a')], [1, hex('#f0661a')]]), 2.8);
+      line(ctx, [[-31, -39], [-20, -39]], INK, 2.6);
+      line(ctx, [[-31, -31], [-20, -31]], INK, 2.6);
+      // Slime up over the sole, running down.
+      ctx.beginPath();
+      ctx.moveTo(-50, -14);
+      ctx.quadraticCurveTo(-42, -22, -36, -14);
+      ctx.quadraticCurveTo(-30, -7, -24, -14);
+      ctx.quadraticCurveTo(-16, -22, -9, -13);
+      ctx.quadraticCurveTo(-3, -7, 3, -13);
+      ctx.quadraticCurveTo(16, -16, 16, -2);
+      ctx.quadraticCurveTo(16, 7, 6, 6);
+      ctx.lineTo(-44, 6);
+      ctx.quadraticCurveTo(-54, 5, -50, -14);
+      ctx.closePath();
+      fillInk(ctx, lgrad(ctx, 0, -20, 0, 6, [[0, hex('#d6ff86')], [0.5, hex('#6cf030')], [1, hex('#2a9a14')]]), 3);
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ellipse(ctx, -42, -11, 4, 2, -0.5);
+      ctx.fill();
+      ellipse(ctx, 7, -7, 4, 2, 0.4);
+      ctx.fill();
+    });
+    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    ellipse(ctx, 22, 84, 6, 1.8, -0.05);
+    ctx.fill();
   },
   // Golden Flame: now and then a golden bomb - endless flames, robots gone in one hit.
   golden: (ctx) => {

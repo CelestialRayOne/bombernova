@@ -5,7 +5,8 @@ import type { BombSkin } from '../../core/skins';
 import { ROBOT_KINDS, SPECIAL_IDS, SPECIAL_TYPES, type LevelType } from '../../core/types';
 import { T, WALL_RISE } from '../config';
 import { bossParts } from './bosses';
-import { BRICK_VARIANTS } from './blocks';
+import { DEBRIS } from './debris';
+import type { BorderPart } from './ground';
 import { BOSS_ART } from './bossArt';
 import { CADET_BLUE, CADET_COLORS, CADET_VOID, cadetParts, cadetPrefix, type PartSpec } from './cadet';
 import * as FX from './fx';
@@ -36,7 +37,7 @@ function addParts(scene: Phaser.Scene, parts: PartSpec[]): void {
   }
 }
 
-/** The pieces on each brick's sheet, by the sheet's texture key. */
+/** The pieces on each type's brick sheet, by the sheet's texture key. */
 export const PIECES = new Map<string, readonly Piece[]>();
 
 export const FLAME_FRAMES = 3;
@@ -44,8 +45,6 @@ export const FLAME_FRAMES = 3;
 export const BELT_FRAMES = 16;
 export const WALL_VARIANTS = 1;
 export const FLOOR_VARIANTS = 3;
-/** Different looking bricks of a level type (the plain arena has the one). */
-export const crateVariants = (type: LevelType): number => (type === 'regular' ? 1 : BRICK_VARIANTS);
 
 /** The main menu's big cadet: the same parts painted 4x larger, so it stays crisp at menu size. */
 export const HERO_SCALE = 4;
@@ -184,18 +183,20 @@ export function registerTheme(scene: Phaser.Scene, type: LevelType): void {
     add(scene, `floor_${type}_b${v}`, T, T, (c) => TL.paintFloor(c, th, true, v));
   }
   for (let v = 0; v < WALL_VARIANTS; v++) add(scene, `wall_${type}_${v}`, T, T + WALL_RISE, (c) => TL.paintWall(c, th));
-  for (let v = 0; v < 2; v++) add(scene, `border_${type}_${v}`, T, T + WALL_RISE, (c) => TL.paintBorder(c, th, v));
-  for (let v = 0; v < crateVariants(type); v++) add(scene, `crate_${type}_${v}`, T, T + TL.CRATE_RISE, (c) => TL.paintCrate(c, th, v));
-  // The pieces each brick breaks into (view/brickBreak.ts), cut out of its own picture.
+  for (const part of ['h', 'v', 'tl', 'tr', 'bl', 'br'] as BorderPart[]) {
+    for (let v = 0; v < (part.length > 1 ? 1 : 2); v++) add(scene, `border_${type}_${part}${v}`, T, T + WALL_RISE, (c) => TL.paintBorder(c, th, v, part));
+  }
+  add(scene, `crate_${type}`, T, T + TL.CRATE_RISE, (c) => TL.paintCrate(c, th));
+  // The pieces the brick breaks into (view/brickBreak.ts), cut out of its own picture, and what else flies out of it.
   if (type !== 'regular') {
-    for (let v = 0; v < crateVariants(type); v++) {
-      const key = `pieces_${type}_${v}`;
-      if (scene.textures.exists(key)) continue;
-      const { sheet, pieces } = cutBrick(type, scene.textures.get(`crate_${type}_${v}`).getSourceImage() as HTMLCanvasElement);
+    const key = `pieces_${type}`;
+    if (!scene.textures.exists(key)) {
+      const { sheet, pieces } = cutBrick(type, scene.textures.get(`crate_${type}`).getSourceImage() as HTMLCanvasElement);
       const tex = scene.textures.addCanvas(key, sheet);
       pieces.forEach((p, k) => tex?.add(String(k), 0, p.sx, p.sy, p.w, p.h));
       PIECES.set(key, pieces);
     }
+    for (const d of DEBRIS[type] ?? []) add(scene, d.key, d.w, d.h, d.paint);
   }
   if (type === 'quantum') {
     add(scene, 'quantum', T, T + WALL_RISE, (c) => TL.paintQuantum(c, th));
