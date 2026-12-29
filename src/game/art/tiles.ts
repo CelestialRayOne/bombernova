@@ -3,6 +3,8 @@ import { T, WALL_RISE } from '../config';
 import {
   type C2D, type RGB, chamfer, ellipse, fillLine, glow, lgrad, mix, radial, rgba, rivet, rng, rr, shade, stripes, vgrad,
 } from './paint';
+import { BRICK_RISE, paintBrick, paintSolid } from './blocks';
+import { BORDER_TOPS, FLOORS, paintBorderFront } from './ground';
 import type { Theme } from './themes';
 
 const R = WALL_RISE;
@@ -17,8 +19,12 @@ export function paintFloor(ctx: C2D, th: Theme, odd: boolean, variant: number): 
   const h = T;
   ctx.fillStyle = lgrad(ctx, 0, 0, w, h, [[0, shade(base, 0.08)], [1, shade(base, -0.1)]]);
   ctx.fillRect(0, 0, w, h);
-  switch (th.pattern) {
-    case 'deck': {
+  if (th.id !== 'regular' && th.id !== 'ice') {
+    FLOORS[th.id](ctx, th, base, variant, r);
+    return;
+  }
+  switch (th.id) {
+    case 'regular': {
       // Inset deck plate with chamfered corners and a faint hex weave.
       ctx.save();
       chamfer(ctx, 5, 5, w - 10, h - 10, 12);
@@ -80,180 +86,6 @@ export function paintFloor(ctx: C2D, th: Theme, odd: boolean, variant: number): 
       for (let k = 0; k < 5; k++) sparkle(ctx, r() * w, r() * h, 2 + r() * 3);
       break;
     }
-    case 'industrial': {
-      // Diamond plate.
-      ctx.fillStyle = rgba(shade(base, -0.05));
-      ctx.fillRect(4, 4, w - 8, h - 8);
-      for (let y = 8; y < h - 4; y += 12) {
-        for (let x = 8 + ((y / 12) % 2) * 6; x < w - 4; x += 12) {
-          ctx.save();
-          ctx.translate(x, y);
-          ctx.rotate(((x + y) / 12) % 2 ? 0.7 : -0.7);
-          ctx.fillStyle = rgba(shade(base, 0.2), 0.8);
-          ctx.fillRect(-4, -1.2, 8, 2.4);
-          ctx.fillStyle = rgba(shade(base, -0.4), 0.6);
-          ctx.fillRect(-4, 1.2, 8, 1.2);
-          ctx.restore();
-        }
-      }
-      ctx.strokeStyle = rgba(th.seam);
-      ctx.lineWidth = 3;
-      ctx.strokeRect(1.5, 1.5, w - 3, h - 3);
-      if (variant === 2) {
-        stripes(ctx, 6, h - 14, 22, 8, [40, 34, 20], th.glow, 5);
-      }
-      break;
-    }
-    case 'cosmic': {
-      ctx.fillStyle = radial(ctx, w / 2, h / 2, 0, w * 0.75, [[0, shade(base, 0.12)], [1, shade(base, -0.15)]]);
-      ctx.fillRect(0, 0, w, h);
-      for (let k = 0; k < 14; k++) {
-        ctx.fillStyle = `rgba(255,255,255,${0.2 + r() * 0.6})`;
-        ctx.fillRect(r() * w, r() * h, 1.5, 1.5);
-      }
-      if (variant === 1) {
-        ctx.strokeStyle = rgba(th.glow, 0.35);
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(w / 2, h / 2, 26, 0, Math.PI * 2);
-        ctx.stroke();
-        for (let k = 0; k < 6; k++) {
-          const a = (k / 6) * Math.PI * 2;
-          ctx.beginPath();
-          ctx.moveTo(w / 2 + Math.cos(a) * 20, h / 2 + Math.sin(a) * 20);
-          ctx.lineTo(w / 2 + Math.cos(a) * 32, h / 2 + Math.sin(a) * 32);
-          ctx.stroke();
-        }
-      }
-      ctx.strokeStyle = rgba(shade(th.glow, -0.4), 0.5);
-      ctx.lineWidth = 2;
-      ctx.strokeRect(2, 2, w - 4, h - 4);
-      break;
-    }
-    case 'glitch': {
-      ctx.strokeStyle = rgba(th.glow, 0.12);
-      ctx.lineWidth = 1;
-      for (let k = 12; k < w; k += 12) {
-        ctx.beginPath();
-        ctx.moveTo(k, 0);
-        ctx.lineTo(k, h);
-        ctx.moveTo(0, k);
-        ctx.lineTo(w, k);
-        ctx.stroke();
-      }
-      for (let k = 0; k < 3; k++) {
-        ctx.fillStyle = r() < 0.5 ? 'rgba(255,63,164,0.25)' : 'rgba(62,232,255,0.22)';
-        ctx.fillRect(r() * w, r() * h, 8 + r() * 24, 2 + r() * 3);
-      }
-      ctx.strokeStyle = rgba(th.seam);
-      ctx.lineWidth = 3;
-      ctx.strokeRect(1.5, 1.5, w - 3, h - 3);
-      break;
-    }
-    case 'grid': {
-      ctx.strokeStyle = rgba(th.glow, 0.2);
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      const y0 = 20 + r() * 50;
-      ctx.moveTo(0, y0);
-      ctx.lineTo(w * 0.4, y0);
-      ctx.lineTo(w * 0.55, y0 + 14);
-      ctx.lineTo(w, y0 + 14);
-      ctx.stroke();
-      ctx.fillStyle = rgba(th.glow, 0.35);
-      ctx.beginPath();
-      ctx.arc(w * 0.4, y0, 3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = rgba(shade(base, 0.12), 0.9);
-      ctx.lineWidth = 2;
-      chamfer(ctx, 4, 4, w - 8, h - 8, 10);
-      ctx.stroke();
-      break;
-    }
-    case 'sand': {
-      for (let k = 0; k < 60; k++) {
-        ctx.fillStyle = r() < 0.5 ? rgba(shade(base, 0.25), 0.4) : rgba(shade(base, -0.25), 0.35);
-        ctx.fillRect(r() * w, r() * h, 2, 2);
-      }
-      ctx.strokeStyle = rgba(shade(base, 0.3), 0.35);
-      ctx.lineWidth = 2;
-      for (let k = 0; k < 3; k++) {
-        const y = 15 + k * 30 + r() * 8;
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.bezierCurveTo(w * 0.3, y - 8, w * 0.6, y + 8, w, y);
-        ctx.stroke();
-      }
-      if (variant === 2) {
-        // Shell.
-        ctx.fillStyle = rgba([255, 214, 186]);
-        ellipse(ctx, w * 0.7, h * 0.7, 7, 5);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(160,90,80,0.8)';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      }
-      ctx.strokeStyle = rgba(th.seam, 0.5);
-      ctx.lineWidth = 2;
-      ctx.strokeRect(1, 1, w - 2, h - 2);
-      break;
-    }
-    case 'lunar': {
-      for (let k = 0; k < 40; k++) {
-        ctx.fillStyle = rgba(r() < 0.5 ? shade(base, 0.2) : shade(base, -0.3), 0.4);
-        ctx.fillRect(r() * w, r() * h, 2, 2);
-      }
-      const craters = variant === 0 ? 1 : 2;
-      for (let k = 0; k < craters; k++) {
-        const cx = 20 + r() * (w - 40);
-        const cy = 20 + r() * (h - 40);
-        const cr = 6 + r() * 10;
-        ctx.fillStyle = rgba(shade(base, -0.35));
-        ellipse(ctx, cx, cy, cr, cr * 0.8);
-        ctx.fill();
-        ctx.strokeStyle = rgba(shade(base, 0.3), 0.8);
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, cr, cr * 0.8, 0, 0.2, Math.PI - 0.2);
-        ctx.stroke();
-      }
-      ctx.strokeStyle = rgba(th.seam, 0.6);
-      ctx.lineWidth = 2;
-      ctx.strokeRect(1, 1, w - 2, h - 2);
-      break;
-    }
-    case 'platform': {
-      ctx.fillStyle = rgba(shade(base, 0.04));
-      ctx.fillRect(3, 3, w - 6, h - 6);
-      for (let k = 0; k < 30; k++) {
-        ctx.fillStyle = rgba(shade(base, r() < 0.5 ? 0.15 : -0.2), 0.4);
-        ctx.fillRect(r() * w, r() * h, 3, 2);
-      }
-      ctx.strokeStyle = rgba(th.seam);
-      ctx.lineWidth = 3;
-      ctx.strokeRect(1.5, 1.5, w - 3, h - 3);
-      break;
-    }
-    case 'hazard': {
-      ctx.fillStyle = rgba(shade(base, -0.04));
-      ctx.fillRect(4, 4, w - 8, h - 8);
-      if (variant === 1) {
-        // Drain grate.
-        ctx.fillStyle = rgba(shade(base, -0.5));
-        rr(ctx, w / 2 - 18, h / 2 - 12, 36, 24, 4);
-        ctx.fill();
-        ctx.fillStyle = rgba(shade(base, 0.15));
-        for (let k = 0; k < 5; k++) ctx.fillRect(w / 2 - 15 + k * 7, h / 2 - 10, 3, 20);
-      }
-      for (let k = 0; k < 2; k++) {
-        ctx.fillStyle = radial(ctx, r() * w, r() * h, 0, 18, [[0, [120, 90, 40], 0.3], [1, [120, 90, 40], 0]]);
-        ctx.fillRect(0, 0, w, h);
-      }
-      ctx.strokeStyle = rgba(th.seam);
-      ctx.lineWidth = 3;
-      ctx.strokeRect(1.5, 1.5, w - 3, h - 3);
-      break;
-    }
   }
 }
 
@@ -288,8 +120,12 @@ export function sparkle(ctx: C2D, x: number, y: number, s: number): void {
 // ---- Hard walls (T x T+R): top face y in [0, T), front face y in [T, T+R) ----------------------------------
 
 export function paintWall(ctx: C2D, th: Theme): void {
-  // One design everywhere (owner: one hard-wall look): a heavy, dark steel block. Solid, matte, bolted down; nothing
-  // about it looks like it could break.
+  // Every special level type has its own (owner, 2026-12-29: blocks.ts).
+  if (th.id !== 'regular') {
+    paintSolid(ctx, th.id);
+    return;
+  }
+  // The plain arena's: a heavy, dark steel block. Solid, matte, bolted down; nothing about it looks like it could break.
   const w = T;
   // Always reads as steel: the theme colour is only a tint (bricks keep the strong colour).
   const top = mix(th.wallTop, [150, 160, 182], 0.5);
@@ -346,6 +182,11 @@ export function paintWall(ctx: C2D, th: Theme): void {
 }
 
 export function paintBorder(ctx: C2D, th: Theme, variant: number): void {
+  if (th.id !== 'regular') {
+    paintBorderFront(ctx, th.id, th);
+    borderPanel(ctx, th, variant);
+    return;
+  }
   const b = th.border;
   ctx.fillStyle = vgrad(ctx, T - 6, T + R, [[0, shade(b, 0.05)], [1, shade(b, -0.4)]]);
   ctx.fillRect(0, T - 8, T, R + 8);
@@ -353,8 +194,17 @@ export function paintBorder(ctx: C2D, th: Theme, variant: number): void {
   borderPanel(ctx, th, variant);
 }
 
-/** A border tile's top face, T x T from the current origin: a bolted steel panel (variant 1 carries a light). */
+/** A border tile's top face, T x T from the current origin: the plain arena's bolted steel panel, or the level type's own. */
 function borderPanel(ctx: C2D, th: Theme, variant: number): void {
+  if (th.id !== 'regular') {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, T, T);
+    ctx.clip();
+    BORDER_TOPS[th.id](ctx, th, variant === 1);
+    ctx.restore();
+    return;
+  }
   const w = T;
   const b = th.border;
   ctx.fillStyle = lgrad(ctx, 0, 0, 0, T, [[0, shade(b, 0.25)], [1, shade(b, -0.1)]]);
@@ -376,11 +226,14 @@ function borderPanel(ctx: C2D, th: Theme, variant: number): void {
 
 // ---- Crates (soft bricks): T x T+R*0.75 ----------------------------------------------------------------
 
-export const CRATE_RISE = Math.round(R * 0.8);
+export const CRATE_RISE = BRICK_RISE;
 
-export function paintCrate(ctx: C2D, th: Theme): void {
-  // One design everywhere (owner: one breakable look): a lower block of loose, cracked bricks in the level's warm
-  // colour. Mortar lines, chips and cracks say "this breaks".
+export function paintCrate(ctx: C2D, th: Theme, variant = 0): void {
+  if (th.id !== 'regular') {
+    paintBrick(ctx, th.id, variant);
+    return;
+  }
+  // The plain arena's: a lower block of loose, cracked bricks in a warm colour. Mortar lines, chips and cracks say "this breaks".
   const w = T;
   const rise = CRATE_RISE;
   const body = th.crate[0] as RGB;
@@ -449,25 +302,6 @@ export function paintCrate(ctx: C2D, th: Theme): void {
     ctx.arc(px, py, pr, 0, Math.PI * 2);
     ctx.fill();
   }
-}
-
-/** Brick breaking: four chunks of brick (debris textures). */
-export function paintCrateShard(ctx: C2D, th: Theme, k: number): void {
-  const body = th.crate[0] as RGB;
-  const s = 30;
-  ctx.beginPath();
-  ctx.moveTo(2, 6 + (k % 2) * 3);
-  ctx.lineTo(s - 6 - (k % 2) * 5, 2);
-  ctx.lineTo(s - 2, s - 10);
-  ctx.lineTo(10 + (k % 3) * 3, s - 3);
-  ctx.closePath();
-  fillLine(ctx, lgrad(ctx, 0, 0, s, s, [[0, shade(body, 0.2)], [1, shade(body, -0.35)]]), INK, 2.5);
-  ctx.strokeStyle = rgba(shade(body, -0.6), 0.9);
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(5, 15);
-  ctx.lineTo(s - 5, 13);
-  ctx.stroke();
 }
 
 // ---- Special features --------------------------------------------------------------------------------

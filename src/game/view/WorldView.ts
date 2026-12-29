@@ -12,7 +12,7 @@ import { SPECIAL_NUMBERS, SPECIALS } from '../../core/progress';
 import type { Look } from '../../core/skins';
 import { DX, DY, hasSpecial, Tile } from '../../core/types';
 import type { Bomb, BossFx, Explosion, GameEvent, Pickup, Player, Projectile, Robot, Telegraph, World } from '../../core/world';
-import { BELT_FRAMES, CRATE_VARIANTS, FLAME_FRAMES, FLOOR_VARIANTS, WALL_VARIANTS } from '../art/textures';
+import { BELT_FRAMES, crateVariants, FLAME_FRAMES, FLOOR_VARIANTS, WALL_VARIANTS } from '../art/textures';
 import { CADET_COLORS, cadetPrefix } from '../art/cadet';
 import { ASTEROID_TAIL, FLAME_GLOW, type FlameColor } from '../art/fx';
 import { CRATE_RISE } from '../art/tiles';
@@ -22,6 +22,7 @@ import { panelKey, PANEL, type PowerArt } from '../art/powerIcons';
 import { CSS, FONT_UI, T, WALL_RISE } from '../config';
 import { formatScore } from '../format';
 import { BossDeath, DEATH_SHOW } from './bossDeath';
+import { breakBrickView } from './brickBreak';
 import { type BossView, LOOKS, makeBossView } from './bossLooks';
 import { CadetRig, RobotRig } from './rigs';
 
@@ -569,7 +570,8 @@ export class WorldView {
   private addCrate(x: number, y: number): void {
     const i = y * this.w.W + x;
     if (this.crates.has(i)) return;
-    const v = (x * 11 + y * 7) % CRATE_VARIANTS;
+    // Mixed, with no pattern to see, and the same on every PC.
+    const v = (((x * 73856093) ^ (y * 19349663)) >>> 4) % crateVariants(this.w.info.type);
     this.crates.set(i, this.scene.add.image(wx(x), wy(y) + T / 2, `crate_${this.w.info.type}_${v}`).setOrigin(0.5, 1).setDepth(row(y) - 1));
   }
 
@@ -826,7 +828,7 @@ export class WorldView {
   }
 
   /**
-   * A brick burning away (owner). Like Atomic Bomberman's own "xbrick" animation (FPC Atomic plays it on the brick's
+   * A brick burning away on the plain arena (owner). Like Atomic Bomberman's own "xbrick" animation (FPC Atomic plays it on the brick's
    * cell only, with no flame drawn there meanwhile): the block becomes a smooth, very bright yellow glow (white at
    * the heart), flickers, then fades out evenly everywhere at once, never past its own square.
    */
@@ -854,6 +856,12 @@ export class WorldView {
       c.closePath();
       c.fill();
       tex!.refresh();
+    }
+    // Every special level type breaks its bricks its own way (owner, 2026-12-29).
+    const type = this.w.info.type;
+    if (type !== 'regular') {
+      breakBrickView(this.scene, type, img, 'brick_burn');
+      return;
     }
     const burn = this.scene.add.image(cx, bottom - 3, 'brick_burn').setOrigin(0.5, 1).setDepth(row(y) + 1);
     img.destroy();

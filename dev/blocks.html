@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bombernova Level types</title>
+    <style>
+      body { margin: 0; padding: 24px; background: #0c1124; color: #dfe8ff; font: 14px/1.4 system-ui, sans-serif; }
+      h1 { margin: 0 0 4px; font-size: 22px; }
+      p { margin: 0 0 20px; color: #9fb0d8; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(600px, 1fr)); gap: 14px; }
+      .card { background: #151c38; border: 1px solid #2a3768; border-radius: 10px; padding: 12px; }
+      .card h2 { margin: 0 0 8px; font-size: 15px; }
+      .row { display: flex; gap: 12px; align-items: flex-start; }
+      canvas { display: block; border-radius: 6px; }
+    </style>
+  </head>
+  <body>
+    <h1>Level types</h1>
+    <p>Each type's border, floor, solid walls and bricks as they stand in a level, and its picture on the level map.</p>
+    <div class="grid" id="grid"></div>
+    <script type="module" src="./blocks.ts"></script>
+  </body>
+</html>

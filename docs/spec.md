@@ -39,9 +39,20 @@ building, tunable at any time; change this file when a choice changes.
   look-around-and-shrug, big stretch, hands-on-hips foot tapping, helmet scratch, wave, watch check). Each robot type moves its own way (waddle and
   springy antenna, four-legged gait, spinning wheels and radar, rippling tendrils, jelly wobble with a sloshing
   core). Melee attacks wind up, strike and follow through.
-- Blocks **(owner)**: exactly one look for hard walls and one for breakable blocks, unmistakable at a glance.
-  Choice: hard walls are bolted grey steel blocks (the level palette only tints them); breakable blocks are lower,
-  cracked bricks in the level's colour. Every special level type has its own palette **(owner: distinct art)**.
+- Blocks **(owner)**: in a level, one look for hard walls and one for breakable blocks, unmistakable at a glance.
+  The plain arena has bolted grey steel blocks and lower, cracked orange bricks. Every special level type has its own
+  floor, border, solid wall, brick and way of breaking **(owner, 2026-12-29: "make them more distinct"; it was one steel
+  and one brick in each type's colours)**; the ice floor and the plain arena stay as they were **(owner)**. Themes
+  (approved by the owner), brick and how it breaks / solid wall / floor:
+  ice: frozen block, shatters / glacier rock round a steel core / as it was; conveyor: cargo crate, bursts into planks /
+  machine press / factory plate; teleport: rune crystals, pulled into a point / obelisk / star mosaic; quantum: voxel
+  cube, glitches away / containment pylon / circuit board; laser: mirror glass, cut in two and melts / heat sink /
+  scorched tiles; water: coral reef, crumbles in bubbles / sunken column / rippled sand; asteroid: glowing ore, chunks
+  drift off / cratered rock / moon dust; train: luggage, the cases tumble / concrete pillar / station tiles; toxic:
+  waste drums, eaten away into goo / lead-lined tank / stained grating.
+  Choice, so what breaks is always plain to see: bricks are lower, inset and bright, solid walls taller, full-tile and
+  grey; every brick starts with the same bright flash and is gone in 0.5 s, wherever it is. Break sounds are the same
+  everywhere **(owner)**. The level map's pictures stand on each type's own floor. All of them: /dev/blocks.html.
 - Bombs **(owner)**: a plain sphere, no ring or band around it; a fuse that is long at first and burns down to nothing as the timer runs out.
 - Regular floor: dark teal hex-panel deck with soft glowing seams.
 - Death animations: robots break apart and their debris disappears after a short time **(owner)**. The cadet has
@@ -138,7 +149,8 @@ building, tunable at any time; change this file when a choice changes.
   co-op a teammate's bomb blocks yours too)**; a boss's bombs and a cadet's block each other (choice). Flames pass
   through robots **(owner)**, gold and pickups. Battle's bots and the robots that dodge know all of it.
 - A brick swallows the flame that breaks it: no fire and no damage on its cell, for anyone **(owner)**. While it
-  collapses it keeps absorbing the flames of any number of other bombs **(owner)**. It turns into a smooth, very bright yellow glow (white
+  collapses it keeps absorbing the flames of any number of other bombs **(owner)**. On the plain arena (each special
+  level type has its own way of breaking: see Blocks) it turns into a smooth, very bright yellow glow (white
   at the heart, like Atomic Bomberman's own brick animation, which plays on the brick's cell only) and fades out
   evenly everywhere at once, never past its own square
   **(owner)** (visual only; the cell still never hurts anyone). It visibly crumbles and blocks

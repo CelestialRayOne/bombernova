@@ -1,8 +1,10 @@
 // Level-type illustrations for the level map (owner: a small picture of each level's type, not a real preview).
 // 96 px square, transparent outside a round badge; drawn in each type's palette.
 import type { LevelType } from '../../core/types';
+import { T } from '../config';
 import { type C2D, type RGB, ellipse, fillLine, glow, hex, lgrad, radial, rgba, rr, shade } from './paint';
 import { THEMES } from './themes';
+import { paintFloor } from './tiles';
 
 export const LEVEL_ART = 96;
 const INK = 'rgba(6,8,22,0.95)';
@@ -55,6 +57,18 @@ export function paintLevelArt(ctx: C2D, type: LevelType): void {
   const th = THEMES[type];
   badge(ctx, s, th.floorB, th.floorA);
   clip(ctx, s, () => {
+    // Its own floor behind, dimmed, so the picture in front stays clear (owner, 2026-12-29).
+    ctx.save();
+    ctx.scale(0.5, 0.5);
+    for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+      ctx.save();
+      ctx.translate(x * T, y * T);
+      paintFloor(ctx, th, (x + y) % 2 === 1, 0);
+      ctx.restore();
+    }
+    ctx.restore();
+    ctx.fillStyle = 'rgba(6,8,22,0.3)';
+    ctx.fillRect(0, 0, s, s);
     switch (type) {
       case 'regular': {
         // Station deck: a brick wall and a lit bomb.
